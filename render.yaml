@@ -1,0 +1,61 @@
+# Render blueprint for apps/api — the only process that talks to Postgres.
+#
+# Domains below are placeholders. Replace `example.com` with the real domain,
+# and keep the Neon project in the same region as this service.
+services:
+  - type: web
+    name: saas-api
+    runtime: node
+    region: oregon
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @saas/api build
+    startCommand: node apps/api/dist/index.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # True only on *.onrender.com. Preview auth uses a bearer token because
+      # onrender.com is a public suffix and cookies cannot span it.
+      - key: PREVIEW
+        value: "false"
+
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: BETTER_AUTH_URL
+        value: https://api.example.com
+
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+
+      - key: DODO_PAYMENTS_API_KEY
+        sync: false
+      - key: DODO_WEBHOOK_SECRET
+        sync: false
+      - key: DODO_PRODUCT_ID_PRO
+        sync: false
+
+      - key: BREVO_API_KEY
+        sync: false
+
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_ZONE_ID
+        sync: false
+
+      - key: SENTRY_DSN
+        sync: false

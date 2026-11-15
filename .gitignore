@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.turbo/
+.astro/
+.wrangler/
+.vite/
+coverage/
+reports/
+.stryker-tmp/
+playwright-report/
+test-results/
+.eslintcache
+*.sarif
+
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+*.log
+.DS_Store
+Thumbs.db
+
+# Local-only skill references: kept on disk, never committed.
+.agents/saas-engineering-standards/

@@ -1,0 +1,17 @@
+id: no-raw-process-env
+language: TypeScript
+severity: error
+message: Read environment through @t3-oss/env-core; process.env bypasses validation and typing.
+rule:
+  kind: member_expression
+  regex: '^process\.env'
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"
+ignores:
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/env.ts"

@@ -1,0 +1,16 @@
+id: no-direct-fetch
+language: TypeScript
+severity: error
+message: Use ky, safeFetch, or fetchUserUrl; direct fetch bypasses timeout, retry, and SSRF policy.
+rule:
+  pattern: fetch($$$ARGS)
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"
+ignores:
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "packages/security/lib/ssrf.ts"

@@ -1,0 +1,22 @@
+# Working in `@saas/marketing`
+
+Astro site on Cloudflare Workers: landing, blog, and the public creator profile.
+
+## Rules
+
+- **Zero JS on profile pages.** No client islands on `/{slug}`. Clicks are counted by the API.
+- **No server-only imports.** `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` are forbidden here and the boundary check enforces it.
+- **No Node builtins.** `fs`, `net`, `pg` do not exist in the Workers runtime.
+- **One server-rendered route.** Only the profile sets `prerender = false`; everything else is static.
+- **No URLs from string literals.** Once `@saas/config` lands, site and route values come from there; today `astro.config.mjs` holds a single `example.com` placeholder.
+- **No `.astro` extension in a URL**, and no way to request a source file over HTTP.
+- Blog content lives in `src/content/blog/` as MDX (D33), not in the database.
+
+## Before finishing
+
+```bash
+pnpm --filter @saas/marketing build
+pnpm typecheck
+pnpm lint
+pnpm boundaries
+```

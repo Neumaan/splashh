@@ -1,0 +1,22 @@
+{
+  "name": "saas-marketing",
+  // Astro 6+ uses the adapter's unified entrypoint for both `astro dev` and
+  // production; pointing `main` at `dist/_worker.js` is the pre-Astro-6 form.
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+  },
+  "observability": {
+    "enabled": true,
+  },
+  // Replace with the real domain. The zone must be on Cloudflare nameservers.
+  "routes": [
+    {
+      "pattern": "www.example.com",
+      "custom_domain": true,
+    },
+  ],
+}

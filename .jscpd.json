@@ -1,0 +1,19 @@
+{
+  "threshold": 0,
+  "minTokens": 70,
+  "format": ["typescript", "tsx", "javascript", "jsx", "astro"],
+  "reporters": ["console"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.astro/**",
+    "**/.turbo/**",
+    "**/tests/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/reports/**",
+    "**/coverage/**",
+    "**/playwright-report/**",
+    "**/test-results/**"
+  ]
+}

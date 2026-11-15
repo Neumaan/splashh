@@ -1,0 +1,103 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "rules": {
+    // ARCHITECTURE.md §7: no `any`, no floating promises, no dead conditions,
+    // no async function that never awaits (a stub in disguise), and no `!`
+    // non-null assertion to force an incomplete type through.
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/require-await": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/consistent-type-imports": "error",
+    // Error hygiene: no loose equality, no silently swallowed throws, no
+    // unfinished-work comments, no function-scoped `var`, no `let` that never
+    // reassigns. TODO/FIXME/MOCK/PLACEHOLDER/DUMMY are all unfinished work.
+    "eqeqeq": "error",
+    "no-empty": ["error", { "allowEmptyCatch": false }],
+    "no-warning-comments": [
+      "error",
+      {
+        "terms": ["todo", "fixme", "mock", "placeholder", "dummy"],
+        "location": "anywhere"
+      }
+    ],
+    "no-var": "error",
+    "prefer-const": "error",
+    // Numbers with meaning live in a named constant or `@saas/config`. 0/1/-1
+    // are allowed because they are structural, not policy.
+    "no-magic-numbers": [
+      "error",
+      {
+        "ignore": [-1, 0, 1],
+        "ignoreArrayIndexes": true,
+        "ignoreDefaultValues": true,
+        "ignoreEnums": true,
+        "ignoreNumericLiteralTypes": true,
+        "ignoreReadonlyClassProperties": true,
+        "ignoreTypeIndexes": true
+      }
+    ],
+    // A function should be readable in one screen and testable without a
+    // fixture explosion. 60 lines is the ceiling, not a target.
+    "max-lines-per-function": [
+      "error",
+      { "max": 60, "skipComments": true, "skipBlankLines": true }
+    ],
+    // A pyramid of if/for/switch/try is a design smell. Three levels is the
+    // limit; extract a function instead of indenting further.
+    "max-depth": ["error", { "max": 3 }],
+    // Oxlint exposes cyclomatic complexity, not Sonar's cognitive variant.
+    // Combined with max-depth and max-lines-per-function, it catches the same
+    // "impossible to test" shape.
+    "complexity": ["error", { "max": 15 }],
+    // The scaffold's `export {};` files are deliberate module markers, not
+    // accidental empty specifiers.
+    "unicorn/require-module-specifiers": "off"
+  },
+  "overrides": [
+    {
+      // HTTP statuses, IP fixtures and byte counts are test data, not policy.
+      // Production code still has to name its numbers.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-magic-numbers": "off",
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      // Prefix lengths are the range data itself: 127.0.0.0/8 is not a tuning
+      // knob, and `PREFIX_EIGHT` would make the table harder to audit.
+      "files": ["packages/security/lib/ip.ts"],
+      "rules": {
+        "no-magic-numbers": "off"
+      }
+    },
+    {
+      // Build/test configuration is allowed to contain literal ports,
+      // timeouts and retries; the application source is not.
+      "files": ["playwright.config.ts"],
+      "rules": {
+        "no-magic-numbers": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    ".agents/**",
+    "docs/**",
+    "**/dist/**",
+    "**/.astro/**",
+    "**/.turbo/**",
+    "**/.wrangler/**",
+    "**/coverage/**",
+    "**/node_modules/**"
+  ]
+}

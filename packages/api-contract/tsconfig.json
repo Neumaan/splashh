@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The strict-objects test walks the package with `node:fs`; contract
+    // source stays browser-only, enforced by the depcruise core-module rule.
+    "types": ["node"]
+  },
+  "include": ["*.ts", "lib", "tests"]
+}

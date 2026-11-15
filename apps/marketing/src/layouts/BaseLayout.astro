@@ -1,0 +1,61 @@
+---
+import { site } from "@saas/config";
+
+interface Props {
+  /** Full title. The page owns the brand suffix; there is no title template. */
+  title: string;
+  /** Meta description, under 160 characters. */
+  description: string;
+  /** Absolute path or absolute URL for the social card. */
+  image?: string;
+  /** Keeps the page out of the index; set only when the page is not public. */
+  noindex?: boolean;
+}
+
+const {
+  title,
+  description,
+  image = site.defaultOgImage,
+  noindex = false,
+} = Astro.props;
+
+const OG_IMAGE_WIDTH = 1200;
+const OG_IMAGE_HEIGHT = 630;
+
+// Query and hash are never canonical, and the site builds without trailing
+// slashes, so the canonical is the path with them stripped. `og:url` is the
+// same string: two URLs in one document is a contradiction crawlers resolve
+// inconsistently.
+const path = Astro.url.pathname.replace(/\/+$/u, "") || "/";
+const canonical = new URL(path, site.marketingUrl).href;
+const ogImage = new URL(image, site.marketingUrl).href;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content={String(OG_IMAGE_WIDTH)} />
+    <meta property="og:image:height" content={String(OG_IMAGE_HEIGHT)} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

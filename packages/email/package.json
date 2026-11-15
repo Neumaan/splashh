@@ -1,0 +1,24 @@
+{
+  "name": "@saas/email",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "types": "./index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@getbrevo/brevo": "^6.2.0",
+    "@react-email/components": "^1.0.12",
+    "ky": "^2.2.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "react-email": "^6.11.12",
+    "typescript": "^7.0.2"
+  }
+}
