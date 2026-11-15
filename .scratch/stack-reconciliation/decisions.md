@@ -184,4 +184,5 @@ Still absent by choice: `drizzle.config.ts`, the `generate`/`migrate` scripts in
 **Remaining artefacts:**
 
 - **this file** — D1-D48 + fact corrections + Neon budget rules
-- **`conflicts.md`** — the pre-rewrite audit: ~58 blockers, ~17 stale-wording items, ~25 gaps. Historical; the files it describes no longer exist in that state.
+
+The pre-rewrite audit (`conflicts.md`, ~58 blockers / ~17 stale-wording items / ~25 gaps) was deleted: it described a file set that no longer exists in that state.
