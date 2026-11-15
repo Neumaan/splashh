@@ -1,0 +1,22 @@
+{
+  "name": "@saas/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "types": "./index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@saas/config": "workspace:*",
+    "@saas/db": "workspace:*",
+    "@upstash/redis": "^1.0.0",
+    "better-auth": "^1.7.23"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

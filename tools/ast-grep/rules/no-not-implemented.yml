@@ -1,0 +1,18 @@
+id: no-not-implemented
+language: TypeScript
+severity: error
+message: Do not ship an unimplemented or TODO throw; implement it or leave the code out.
+rule:
+  pattern: throw new Error($MESSAGE)
+constraints:
+  MESSAGE:
+    regex: "(?i)(not[ _-]?implemented|todo)"
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"
+ignores:
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

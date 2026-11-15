@@ -1,0 +1,24 @@
+# Working in `@saas/api`
+
+The only server. Fastify on Render, a long-lived process with a bounded pool.
+
+## Rules
+
+- **This is the only place a Postgres connection exists.** Never add one to a Worker or a frontend package.
+- **Scope every query by `userId`.** No RLS, no fallback: an omitted `where` is an IDOR. Add a per-resource test that proves the scope.
+- **Validate at the boundary.** Env vars, request input, webhook payloads and outbound responses all pass through Zod.
+- **Webhooks read the raw body.** Register `fastify-raw-body` on the route and compare HMACs with `timingSafeEqual`; never parse first.
+- **Errors flow through `@saas/errors`.** Throw `AppError`; map SQLSTATE rather than leaking driver text.
+- **No polling.** No keep-warm database ping, no cron shorter than 30 minutes.
+- **`/health` must not query.** It answers from memory so the 13-minute warm ping is nearly free.
+- **Outbound calls go through the SSRF guard** in `@saas/security`. Never call a user-supplied URL directly.
+
+## Before finishing
+
+```bash
+pnpm --filter @saas/api build
+pnpm typecheck
+pnpm lint
+pnpm boundaries
+pnpm test
+```

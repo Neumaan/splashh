@@ -1,0 +1,20 @@
+{
+  // Assets-only Worker: the SPA has no server runtime. Deep links fall back
+  // to index.html so the client router owns every path.
+  "name": "saas-web",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+  },
+  "observability": {
+    "enabled": true,
+  },
+  // Replace with the real domain. The zone must be on Cloudflare nameservers.
+  "routes": [
+    {
+      "pattern": "app.example.com",
+      "custom_domain": true,
+    },
+  ],
+}

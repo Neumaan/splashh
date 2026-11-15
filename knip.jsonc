@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/knip/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [],
+      "project": [],
+    },
+    "apps/*": {
+      "entry": ["src/index.ts", "src/main.tsx", "src/pages/**/*.astro"],
+      "project": ["src/**/*.{ts,tsx}"],
+    },
+    "packages/*": {
+      "project": ["*.ts", "lib/**/*.ts", "tests/**/*.ts"],
+    },
+  },
+  "rules": {
+    // Nothing is written yet, so "unused" would fire on every dependency and
+    // every placeholder file. Unlisted and unresolved stay on: those catch
+    // real mistakes today.
+    "dependencies": "off",
+    "devDependencies": "off",
+    "optionalPeerDependencies": "off",
+    "unlisted": "error",
+    "unresolved": "error",
+    "exports": "error",
+    "types": "error",
+  },
+}

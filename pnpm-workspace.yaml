@@ -1,0 +1,54 @@
+packages:
+  - apps/*
+  - packages/*
+
+allowBuilds:
+  "@ast-grep/cli": true
+  "@swc/core": true
+  # core-js's postinstall only prints a donation banner; deny it explicitly so
+  # pnpm does not treat the ignored script as an unapproved build.
+  core-js: false
+  esbuild: true
+  protobufjs: true
+  workerd: true
+
+# The repo compiles with TypeScript 7, whose package no longer exposes the JS
+# compiler API. dependency-cruiser still needs that API to read TypeScript, so
+# it gets its own TypeScript 6 copy. This is the documented side-by-side setup;
+# nothing outside dependency-cruiser resolves this version.
+packageExtensions:
+  dependency-cruiser@18:
+    dependencies:
+      typescript: 6.0.3
+  # Stryker's sandbox rewrites tsconfig `extends`/`references` with
+  # `ts.parseConfigFileTextToJson`, which TypeScript 7 removed. It gets its own
+  # TypeScript 6 copy for that preprocessing step; the code under test is still
+  # compiled by Vite/oxc, not by this version.
+  "@stryker-mutator/core@10":
+    dependencies:
+      typescript: 6.0.3
+
+# Inngest bundles an OpenTelemetry stack that requires `@opentelemetry/api`
+# 1.10, while Sentry 11's older OTel core caps it below 1.10. 1.10 is an
+# additive minor of a 1.x API, so 1.10 is the single instance that works for
+# both; the cap is acknowledged here rather than silently ignored.
+#
+# `vite-tsconfig-paths` reads tsconfigs through `tsconfck`, whose peer range is
+# still TS 5. It only parses `compilerOptions`, which TS 7 has not changed.
+peerDependencyRules:
+  allowedVersions:
+    "@opentelemetry/api": "1.10"
+    "tsconfck>typescript": "7"
+
+minimumReleaseAgeExclude:
+  - "@astrojs/cloudflare@14.4.8"
+  - "@astrojs/markdown-satteri@0.4.10"
+  - "@astrojs/mdx@8.1.6"
+  - "@astrojs/sitemap@3.7.5"
+  - "@astrojs/vite-plugin-astro@0.1.3"
+  - astro@7.4.12
+  - "@eslint/config-array@0.23.6"
+  - "@playwright/test@1.65.1"
+  - eslint@10.15.0
+  - playwright-core@1.65.1
+  - playwright@1.65.1

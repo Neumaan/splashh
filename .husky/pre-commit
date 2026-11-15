@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+
+# Cheapest and most catastrophic first: a secret never reaches a commit.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact
+else
+  echo "gitleaks not installed: skipping local secret scan (CI still runs it)" >&2
+fi
+
+pnpm exec lint-staged
+pnpm syncpack:lint
+pnpm run lint
+pnpm lint:urls
+pnpm lint:structural
+pnpm lint:duplication
+pnpm run typecheck
+pnpm lint:boundaries
+pnpm run test

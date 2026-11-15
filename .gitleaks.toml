@@ -1,0 +1,10 @@
+# Extends the default rules; nothing is disabled.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated artefacts that contain no secrets of their own"
+paths = [
+  '''pnpm-lock\.yaml''',
+  '''node_modules/''',
+]

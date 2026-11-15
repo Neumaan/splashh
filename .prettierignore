@@ -1,0 +1,11 @@
+node_modules
+dist
+.turbo
+.astro
+.wrangler
+coverage
+reports
+.stryker-tmp
+playwright-report
+test-results
+pnpm-lock.yaml

@@ -1,0 +1,15 @@
+id: no-empty-catch
+language: TypeScript
+severity: error
+message: Do not swallow an error with an empty or comment-only catch; handle it, rethrow it, or let it propagate.
+rule:
+  kind: catch_clause
+  has:
+    kind: statement_block
+    regex: '(?s)^\{\s*(?://[^\r\n]*\s*|/\*.*?\*/\s*)*\}$'
+    stopBy: neighbor
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"

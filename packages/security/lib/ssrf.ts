@@ -1,0 +1,357 @@
+import { lookup } from "node:dns/promises";
+import { isIP, type LookupFunction } from "node:net";
+
+import ky, { ResponseSizeError, TimeoutError } from "ky";
+import { Agent } from "undici";
+
+import { isPublicAddress } from "./ip";
+
+export const SSRF_MAX_REDIRECTS = 3;
+const SSRF_MAX_MEBIBYTES = 2;
+const KIBIBYTE = 1024;
+const MEBIBYTE = KIBIBYTE * KIBIBYTE;
+export const SSRF_MAX_BYTES = SSRF_MAX_MEBIBYTES * MEBIBYTE;
+export const SSRF_TIMEOUT_MS = 8_000;
+
+const IPV4_FAMILY = 4;
+const IPV6_FAMILY = 6;
+type IpFamily = typeof IPV4_FAMILY | typeof IPV6_FAMILY;
+const HTTP_REDIRECT_MIN = 300;
+const HTTP_REDIRECT_MAX = 400;
+
+export type SsrfReason =
+  | "invalid-url"
+  | "protocol-not-allowed"
+  | "credentials-not-allowed"
+  | "port-not-allowed"
+  | "blocked-address"
+  | "dns-failed"
+  | "redirect-without-location"
+  | "too-many-redirects"
+  | "response-too-large"
+  | "timeout"
+  | "request-failed";
+
+export class SsrfError extends Error {
+  readonly reason: SsrfReason;
+
+  constructor(reason: SsrfReason, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "SsrfError";
+    this.reason = reason;
+  }
+}
+
+export interface ResolvedAddress {
+  readonly address: string;
+  readonly family: IpFamily;
+}
+
+export interface HopResponse {
+  readonly status: number;
+  readonly location: string | null;
+  readonly contentType: string | null;
+  readonly body: Uint8Array;
+}
+
+export interface GuardedResponse {
+  /** The URL that produced `body`, after every redirect. */
+  readonly url: URL;
+  readonly status: number;
+  readonly contentType: string | null;
+  readonly body: Uint8Array;
+}
+
+type Resolver = (hostname: string) => Promise<readonly ResolvedAddress[]>;
+type Transport = (
+  url: URL,
+  address: ResolvedAddress,
+  timeoutMs: number,
+) => Promise<HopResponse>;
+
+export interface SsrfGuardOptions {
+  /** Test seam: replace the DNS resolver. */
+  readonly resolve?: Resolver;
+  /** Test seam: replace the pinned ky/undici transport. */
+  readonly transport?: Transport;
+  readonly maxRedirects?: number;
+  readonly maxBytes?: number;
+  readonly timeoutMs?: number;
+}
+
+function bareHostname(url: URL): string {
+  const { hostname } = url;
+  return hostname.startsWith("[") && hostname.endsWith("]")
+    ? hostname.slice(1, -1)
+    : hostname;
+}
+
+function isRedirectStatus(status: number): boolean {
+  return status >= HTTP_REDIRECT_MIN && status < HTTP_REDIRECT_MAX;
+}
+
+/**
+ * Steps 1 of the SSRF contract: the URL itself, before any network work.
+ * Hostname *content* is never trusted; only the resolved addresses are.
+ */
+export function assertSafeUrl(url: URL): void {
+  if (url.protocol !== "https:") {
+    throw new SsrfError(
+      "protocol-not-allowed",
+      `Only https: is allowed, got ${url.protocol}`,
+    );
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw new SsrfError(
+      "credentials-not-allowed",
+      "URLs with embedded credentials are not fetched",
+    );
+  }
+  // `URL` normalises the default 443 to "", so any non-empty port is a
+  // non-default port; the explicit "443" comparison was unreachable.
+  if (url.port !== "") {
+    throw new SsrfError(
+      "port-not-allowed",
+      `Only port 443 is allowed, got ${url.port}`,
+    );
+  }
+
+  const hostname = bareHostname(url);
+  if (hostname === "") {
+    throw new SsrfError("invalid-url", "URL has no hostname");
+  }
+  if (isIP(hostname) !== 0 && !isPublicAddress(hostname)) {
+    throw new SsrfError(
+      "blocked-address",
+      `Refusing to connect to ${hostname}`,
+    );
+  }
+}
+
+const systemResolver: Resolver = async (hostname) => {
+  const literal = isIP(hostname);
+  if (literal !== 0) {
+    return [
+      {
+        address: hostname,
+        family: literal === IPV6_FAMILY ? IPV6_FAMILY : IPV4_FAMILY,
+      },
+    ];
+  }
+
+  try {
+    const answers = await lookup(hostname, { all: true, verbatim: true });
+    return answers.map(({ address, family }) => ({
+      address,
+      family: family === IPV6_FAMILY ? IPV6_FAMILY : IPV4_FAMILY,
+    }));
+  } catch (error) {
+    throw new SsrfError("dns-failed", `Could not resolve ${hostname}`, {
+      cause: error,
+    });
+  }
+};
+
+/**
+ * Pin the socket to the address that was checked. Letting the connector
+ * resolve again reopens the DNS-rebinding hole this guard exists to close.
+ */
+function pinnedLookup({ address, family }: ResolvedAddress): LookupFunction {
+  return (_hostname, options, callback) => {
+    if (options.all === true) {
+      callback(null, [{ address, family }]);
+      return;
+    }
+    callback(null, address, family);
+  };
+}
+
+/**
+ * Node's global fetch is undici and accepts a dispatcher, but `@types/node`
+ * bundles its own copy of `undici-types`, so the two `Dispatcher` identities do
+ * not unify. They are the same object at runtime; bridge the type once, here,
+ * rather than weakening every call site.
+ */
+function pinnedFetch(
+  agent: Agent,
+): (input: Request, init?: RequestInit) => Promise<Response> {
+  return (input, init) =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- duplicate undici type identity, same runtime value
+    fetch(input, { ...init, dispatcher: agent } as unknown as RequestInit);
+}
+
+const systemTransport: Transport = async (url, target, timeoutMs) => {
+  const agent = new Agent({ connect: { lookup: pinnedLookup(target) } });
+  try {
+    const response = await ky.get(url, {
+      fetch: pinnedFetch(agent),
+      // The guard drives the hops; ky must not follow or retry them.
+      redirect: "manual",
+      retry: 0,
+      timeout: timeoutMs,
+      throwHttpErrors: false,
+      credentials: "omit",
+      headers: { accept: "text/html,application/xhtml+xml" },
+      // Enforced while the body is read, not from Content-Length.
+      maxResponseSize: SSRF_MAX_BYTES,
+    });
+
+    const { status } = response;
+    if (isRedirectStatus(status)) {
+      await response.body?.cancel();
+      return {
+        status,
+        location: response.headers.get("location"),
+        contentType: null,
+        body: new Uint8Array(),
+      };
+    }
+
+    return {
+      status,
+      location: null,
+      contentType: response.headers.get("content-type"),
+      body: new Uint8Array(await response.arrayBuffer()),
+    };
+  } catch (error) {
+    if (error instanceof ResponseSizeError) {
+      throw new SsrfError(
+        "response-too-large",
+        `Response exceeded ${String(SSRF_MAX_MEBIBYTES)} MB`,
+        { cause: error },
+      );
+    }
+    if (error instanceof TimeoutError) {
+      throw new SsrfError("timeout", "Request exceeded its time budget", {
+        cause: error,
+      });
+    }
+    throw new SsrfError("request-failed", `Fetch failed: ${url.href}`, {
+      cause: error,
+    });
+  } finally {
+    await agent.close();
+  }
+};
+
+/**
+ * The only way to fetch a user-supplied URL.
+ *
+ * Steps 1-3 run on every hop: validate the URL, resolve it, reject if *any*
+ * answer is non-public, then connect to the checked address. Redirects are
+ * followed manually, at most three times, and the whole operation shares one
+ * deadline.
+ *
+ * Content type is returned, not judged: the caller knows whether it expects
+ * HTML (unfurl) or an image (avatar) and must reject anything else.
+ */
+function parseInput(input: string | URL): URL {
+  try {
+    return new URL(input instanceof URL ? input.href : input);
+  } catch (error) {
+    throw new SsrfError("invalid-url", "Not a valid URL", { cause: error });
+  }
+}
+
+/**
+ * The runtime may dial any answer, so every one of them must be public. The
+ * first safe answer is the one the socket is pinned to.
+ */
+function selectAddress(
+  addresses: readonly ResolvedAddress[],
+  hostname: string,
+): ResolvedAddress {
+  if (addresses.length === 0) {
+    throw new SsrfError("dns-failed", `No addresses for ${hostname}`);
+  }
+
+  for (const entry of addresses) {
+    if (!isPublicAddress(entry.address)) {
+      throw new SsrfError(
+        "blocked-address",
+        `Refusing to connect to ${entry.address}`,
+      );
+    }
+  }
+
+  const target = addresses[0];
+  if (target === undefined) {
+    throw new SsrfError("dns-failed", `No usable address for ${hostname}`);
+  }
+  return target;
+}
+
+function remainingBudget(deadline: number): number {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    throw new SsrfError("timeout", "Request exceeded its time budget");
+  }
+  return remaining;
+}
+
+function redirectTarget(current: URL, response: HopResponse): URL {
+  if (response.location === null) {
+    throw new SsrfError(
+      "redirect-without-location",
+      `HTTP ${String(response.status)} without a Location header`,
+    );
+  }
+
+  try {
+    return new URL(response.location, current);
+  } catch (error) {
+    throw new SsrfError("invalid-url", "Redirect target is not a URL", {
+      cause: error,
+    });
+  }
+}
+
+function assertBodySize(body: Uint8Array, maxBytes: number): void {
+  if (body.byteLength > maxBytes) {
+    throw new SsrfError("response-too-large", "Response exceeded its cap");
+  }
+}
+
+export async function fetchUserUrl(
+  input: string | URL,
+  options: SsrfGuardOptions = {},
+): Promise<GuardedResponse> {
+  const {
+    resolve = systemResolver,
+    transport = systemTransport,
+    maxRedirects = SSRF_MAX_REDIRECTS,
+    maxBytes = SSRF_MAX_BYTES,
+    timeoutMs = SSRF_TIMEOUT_MS,
+  } = options;
+
+  let current = parseInput(input);
+  const deadline = Date.now() + timeoutMs;
+
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    assertSafeUrl(current);
+
+    const hostname = bareHostname(current);
+    const addresses = await resolve(hostname);
+    const target = selectAddress(addresses, hostname);
+    const remaining = remainingBudget(deadline);
+    const response = await transport(current, target, remaining);
+
+    if (isRedirectStatus(response.status)) {
+      current = redirectTarget(current, response);
+      continue;
+    }
+
+    assertBodySize(response.body, maxBytes);
+    return {
+      url: current,
+      status: response.status,
+      contentType: response.contentType,
+      body: response.body,
+    };
+  }
+
+  throw new SsrfError(
+    "too-many-redirects",
+    `More than ${String(maxRedirects)} redirects`,
+  );
+}

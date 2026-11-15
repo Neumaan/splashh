@@ -1,0 +1,17 @@
+id: no-fake-delays
+language: TypeScript
+severity: error
+message: Do not use setTimeout or sleep in production code; a delay hides a race and slows every test.
+rule:
+  any:
+    - pattern: setTimeout($$$ARGS)
+    - pattern: sleep($$$ARGS)
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"
+ignores:
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
