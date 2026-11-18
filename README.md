@@ -68,7 +68,21 @@ The config is `.github/dependabot.yml`. `pnpm-lock.yaml` is the lockfile Dependa
 
 ## Git hooks
 
-`.husky/pre-commit` runs gitleaks when it is installed, then `lint-staged`, `syncpack:lint`, `lint`, `lint:urls`, `lint:structural`, `lint:duplication`, `typecheck`, the boundary check, and `test`. `.husky/commit-msg` runs commitlint (Conventional Commits). Hooks activate after `git init`; the repo now has one.
+`.husky/pre-commit` runs gitleaks when it is installed, then `lint-staged`, `syncpack:lint`, `lint`, `lint:urls`, `lint:structural`, `lint:duplication` and the boundary check. `.husky/pre-push` runs `typecheck` and `test`. `.husky/commit-msg` runs commitlint (Conventional Commits). Hooks activate after `git init`; the repo now has one.
+
+## Branches, Node and CI
+
+Two long-lived branches. `dev` is the integration branch: every pull request targets it, and it is where "does it work" is answered. `main` is the deploy branch: it receives `dev` through a release pull request and nothing else. Direct pushes to both are blocked; the required status check is the `verify` job.
+
+Node is **26** — `.node-version`, `engines`, every workflow and `render.yaml` agree. `@types/node` follows it.
+
+The gate is split by cost (D58):
+
+- **Every pull request** — gitleaks, Conventional Commits, OSV dependency advisories, format, syncpack, lint, hardcoded URLs, structural rules, duplication, boundaries, knip, the production build, and Playwright.
+- **Before every push, on the machine** — `typecheck` and `test`, in `.husky/pre-push`.
+- **Weekly, Mondays 04:00 UTC** — the full `pnpm verify`, types and tests included, as the backstop for a push that skipped the hook (`weekly-verify.yml`).
+
+`pnpm verify` remains the full twelve-step gate. Run it before you call work done; CI runs a strict subset of it on each pull request.
 
 ## Where the decisions live
 
