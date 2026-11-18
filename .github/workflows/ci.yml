@@ -57,8 +57,11 @@ jobs:
       # bad. Dependabot moves us forward; this asks the question the lockfile
       # cannot. Kept out of `pnpm verify`, which must stay deterministic and
       # offline: advisories appear without a commit.
+      # Pinned to a release tag: this project publishes no floating `v2` ref,
+      # so `@v2` fails to resolve and takes the whole job down in three
+      # seconds. Dependabot keeps the pin current.
       - name: Dependency advisories
-        uses: google/osv-scanner-action/osv-scanner-action@v2
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
         with:
           scan-args: |-
             --lockfile=./pnpm-lock.yaml
