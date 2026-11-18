@@ -14,7 +14,7 @@ services:
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
-        value: "24"
+        value: "26"
       - key: NODE_ENV
         value: production
       # True only on *.onrender.com. Preview auth uses a bearer token because
