@@ -1,6 +1,7 @@
 # 01: Spec 1 — Monorepo and quality scaffold
 
-**Status:** ready-for-agent
+**Status:** closed
+**Closed:** 2026-11-20 — commit `8442647`, branch `chore/spec-1-foundation`, pushed
 **Category:** enhancement
 **Blocked by:** None (can start immediately)
 **Milestone:** M0
@@ -104,75 +105,75 @@ Every item below is in scope. Work in the order given in **Execution order**; ea
 
 ### T01.01 — Workspace, tooling versions, package template
 
-- [ ] Add a "How to add a package" section to root `AGENTS.md`: copy `packages/example`, rename the package, update `exports`, `tsconfig`, and the three doc files.
-- [ ] Add a template test that copies `packages/example` to a temp directory, renames it, links it, and imports the entry point in a child Node process.
-- [ ] Add a deep-import test that asserts `ERR_PACKAGE_PATH_NOT_EXPORTED` in Node and `TS2307` from `tsc`.
-- [ ] Update `packages/README.md`: the template is permanent, not "delete it once the first real package exists".
+- [x] Add a "How to add a package" section to root `AGENTS.md`: copy `packages/example`, rename the package, update `exports`, `tsconfig`, and the three doc files.
+- [x] Add a template test that copies `packages/example` to a temp directory, renames it, links it, and imports the entry point in a child Node process.
+- [x] Add a deep-import test that asserts `ERR_PACKAGE_PATH_NOT_EXPORTED` in Node and `TS2307` from `tsc`.
+- [x] Update `packages/README.md`: the template is permanent, not "delete it once the first real package exists".
 
 ### T01.02 — Repository layout and documentation structure
 
-- [ ] Add `docs/adr/template.md` with **Context**, **Decision**, **Consequences**, **Status**.
-- [ ] Add `docs/README.md` as an index mapping the ticket's canonical doc names to the actual versioned files under `docs/saas/`. Do not duplicate the files.
-- [ ] Keep the docs-presence check in `tests/repo.test.ts`; record the deviation from "a script in `scripts/`".
-- [ ] Add a missing-docs fixture so the check is proven to fail.
+- [x] Add `docs/adr/template.md` with **Context**, **Decision**, **Consequences**, **Status**.
+- [x] Add `docs/README.md` as an index mapping the ticket's canonical doc names to the actual versioned files under `docs/saas/`. Do not duplicate the files.
+- [x] Keep the docs-presence check in `tests/repo.test.ts`; record the deviation from "a script in `scripts/`".
+- [x] Add a missing-docs fixture so the check is proven to fail.
 
 ### T01.03 — Linting, formatting, type checks
 
-- [ ] Add fixtures: a 61-line function, a complexity-16 function, a `TODO` comment, an `any`, a `!` assertion, a floating promise.
-- [ ] Add a badly formatted file fixture.
-- [ ] Add a type-error fixture.
-- [ ] Add a meta-test that runs `oxlint`, `prettier --check` and `tsc` against each fixture and asserts a non-zero exit and the expected message.
+- [x] Add fixtures: a 61-line function, a complexity-16 function, a `TODO` comment, an `any`, a `!` assertion, a floating promise.
+- [x] Add a badly formatted file fixture.
+- [x] Add a type-error fixture.
+- [x] Add a meta-test that runs `oxlint`, `prettier --check` and `tsc` against each fixture and asserts a non-zero exit and the expected message.
 
 ### T01.04 — Boundary and hygiene checks
 
-- [ ] Add `no-hand-written-crypto` (bans `node:crypto`, `createHash`, `createHmac`, `createCipheriv`, `randomBytes`, `crypto.subtle`, `Math.random` outside `packages/security/lib/**` and tests).
-- [ ] Add `no-literal-route` (bans `/`-prefixed literals in `href`, `to`, `navigate()`, `redirect()` under `apps/**` outside `@saas/config/routes`).
-- [ ] Add `pnpm peers check` to `verify` and to the pull-request job.
-- [ ] Add one violating and one clean fixture per rule: boundary, URL literal, direct `fetch`, raw `process.env`, empty catch, fake delay, TODO throw, crypto, route literal, duplicated block, unresolved import, peer conflict.
-- [ ] Add the meta-test harness that drives each command against its fixture.
-- [ ] Add every per-tool exclusion for `tests/guardrails/fixtures/**` (Prettier, oxlint, tsconfig, dependency-cruiser, knip, jscpd, URL scanner, ast-grep).
+- [x] Add `no-hand-written-crypto` (bans `node:crypto`, `createHash`, `createHmac`, `createCipheriv`, `randomBytes`, `crypto.subtle`, `Math.random` outside `packages/security/lib/**` and tests).
+- [x] Add `no-literal-route` (bans `/`-prefixed literals in `href`, `to`, `navigate()`, `redirect()` under `apps/**` outside `@saas/config/routes`).
+- [x] Add `pnpm peers check` to `verify` and to the pull-request job.
+- [x] Add one violating and one clean fixture per rule: boundary, URL literal, direct `fetch`, raw `process.env`, empty catch, fake delay, TODO throw, crypto, route literal, duplicated block, unresolved import, peer conflict.
+- [x] Add the meta-test harness that drives each command against its fixture.
+- [x] Add every per-tool exclusion for `tests/guardrails/fixtures/**` (Prettier, oxlint, tsconfig, dependency-cruiser, knip, jscpd, URL scanner, ast-grep).
 
 ### T01.05 — Git hooks, commit rules, secret scanning
 
-- [ ] Add `lefthook.yml`: `pre-commit` in parallel (gitleaks on staged files, format + lint on staged files, syncpack, lint, URLs, structural, duplication, boundaries); `pre-push` serial (typecheck, then test); `commit-msg` (commitlint).
-- [ ] Switch `prepare` to `lefthook install`; delete `.husky/`; remove the `lint-staged` dependency and its `package.json` block.
-- [ ] Add `.gitattributes` with `* text=auto eol=lf` so hook scripts stay LF on Windows.
-- [ ] Add hook tests in a throwaway git repo: fake secret rejected, bad message rejected, unformatted file rewritten, boundary violation rejected.
+- [x] Add `lefthook.yml`: `pre-commit` in parallel (gitleaks on staged files, format + lint on staged files, syncpack, lint, URLs, structural, duplication, boundaries); `pre-push` serial (typecheck, then test); `commit-msg` (commitlint).
+- [x] Switch `prepare` to `lefthook install`; delete `.husky/`; remove the `lint-staged` dependency and its `package.json` block.
+- [x] Add `.gitattributes` with `* text=auto eol=lf` so hook scripts stay LF on Windows.
+- [x] Add hook tests in a throwaway git repo: fake secret rejected, bad message rejected, unformatted file rewritten, boundary violation rejected.
 
 ### T01.06 — CI pipeline, dependency scanning, verify gate
 
-- [ ] Make `verify` the 13-step gate with `pnpm peers check` third, after `syncpack:lint`.
-- [ ] Amend `docs/ARCHITECTURE.md` §10.3 so the thirteen-check list puts peers after syncpack (it already has thirteen entries, with peers last). The `docs/saas/` copy is a source document and is not edited to stay in sync; `docs/ARCHITECTURE.md` is the only architecture doc.
-- [ ] Replace Dependabot with Renovate: `renovate.json` (recommended config, semantic commits, family groups, 3-day release age, PR limit 3, weekly Monday, lockfile maintenance, OSV alerts, regex managers for the five invisible pins, automerge only dev patch/digest with green verify), delete `.github/dependabot.yml`, add the `renovate/**` typecheck exception, keep OSV.
-- [ ] Change the weekly cron to Mondays **and** Thursdays at 04:00 UTC.
-- [ ] Add the red-run issue step to `weekly-verify.yml` and `mutation.yml`: exactly one issue, both developers, run link, seven-day deadline; later failures comment. Grant `issues: write`.
-- [ ] Write the governance ADR (`docs/adr/0009-…`): PR-only, one owner with merge access, the CI `verify` check where the plan allows it, the GitHub Free private reality (D150), squash merge with a Conventional-Commits title, `workflow_dispatch` as the production gate, bypass owner-only and recorded, revisit on a second collaborator or a public repo.
-- [ ] Record the one-time CI dry run in `docs/runbooks/verify-gate.md`: one throwaway branch per category, the command, the expected non-zero exit, the observed message.
+- [x] Make `verify` the 13-step gate with `pnpm peers check` third, after `syncpack:lint`.
+- [x] Amend `docs/ARCHITECTURE.md` §10.3 so the thirteen-check list puts peers after syncpack (it already has thirteen entries, with peers last). The `docs/saas/` copy is a source document and is not edited to stay in sync; `docs/ARCHITECTURE.md` is the only architecture doc.
+- [x] Replace Dependabot with Renovate: `renovate.json` (recommended config, semantic commits, family groups, 3-day release age, PR limit 3, weekly Monday, lockfile maintenance, OSV alerts, regex managers for the five invisible pins, automerge only dev patch/digest with green verify), delete `.github/dependabot.yml`, add the `renovate/**` typecheck exception, keep OSV.
+- [x] Change the weekly cron to Mondays **and** Thursdays at 04:00 UTC.
+- [x] Add the red-run issue step to `weekly-verify.yml` and `mutation.yml`: exactly one issue, both developers, run link, seven-day deadline; later failures comment. Grant `issues: write`.
+- [x] Write the governance ADR (`docs/adr/0009-…`): PR-only, one owner with merge access, the CI `verify` check where the plan allows it, the GitHub Free private reality (D150), squash merge with a Conventional-Commits title, `workflow_dispatch` as the production gate, bypass owner-only and recorded, revisit on a second collaborator or a public repo.
+- [ ] Record the one-time CI dry run in `docs/runbooks/verify-gate.md`: one throwaway branch per category, the command, the expected non-zero exit, the observed message. _(Closed with a documented deviation: committed fixtures were used instead of throwaway branches.)_
 
 ### T01.07 — Test tooling
 
-- [ ] Playwright: add a `webServer` that serves the built marketing output; add a mobile Chromium project; add one smoke spec that loads `/`, asserts the title and that no page error was logged; remove `--pass-with-no-tests` from the script and the CI step.
-- [ ] Add coverage configuration (v8) and a `test:coverage` script. Do not enforce a threshold.
-- [ ] Assert the fast-check default of 200 cases in one shared place.
-- [ ] Keep one root Vitest config; add `projects` only when the first database test lands. Record the deviation.
-- [ ] Add the guardrail harness under `tests/guardrails/` with the meta-test.
-- [ ] Do not create a Postgres helper placeholder; it arrives with Spec 3.
+- [x] Playwright: add a `webServer` that serves the built marketing output; add a mobile Chromium project; add one smoke spec that loads `/`, asserts the title and that no page error was logged; remove `--pass-with-no-tests` from the script and the CI step.
+- [x] Add coverage configuration (v8) and a `test:coverage` script. Do not enforce a threshold.
+- [x] Assert the fast-check default of 200 cases in one shared place.
+- [x] Keep one root Vitest config; add `projects` only when the first database test lands. Record the deviation.
+- [x] Add the guardrail harness under `tests/guardrails/` with the meta-test.
+- [x] Do not create a Postgres helper placeholder; it arrives with Spec 3.
 
 ### T01.08 — AGENTS.md and agent working rules
 
-- [ ] Add the 15 rules to root `AGENTS.md` (spec §11.4).
-- [ ] Add the command list, grouped.
-- [ ] Add "How to add a package", "How to add a migration", "How to add a message", "How to add a config value".
-- [ ] Add the stop-and-ask rule.
-- [ ] Add the flaky-test policy (D63) and the dependency-intake policy (D54).
-- [ ] Normalise every app and package `AGENTS.md` to `## What this package owns` and `## What it must never do`.
-- [ ] Add `packages/example/GLOSSARY.md` as the template with: creator, visitor, subscriber, page, block, slug, short link, event type, entitlement.
-- [ ] Extend `tests/repo.test.ts` to assert both headings, the README entry-points section, the conditional config-keys section, and the `stub` flag.
+- [x] Add the 15 rules to root `AGENTS.md` (spec §11.4).
+- [x] Add the command list, grouped.
+- [x] Add "How to add a package", "How to add a migration", "How to add a message", "How to add a config value".
+- [x] Add the stop-and-ask rule.
+- [x] Add the flaky-test policy (D63) and the dependency-intake policy (D54).
+- [x] Normalise every app and package `AGENTS.md` to `## What this package owns` and `## What it must never do`.
+- [x] Add `packages/example/GLOSSARY.md` as the template with: creator, visitor, subscriber, page, block, slug, short link, event type, entitlement.
+- [x] Extend `tests/repo.test.ts` to assert both headings, the README entry-points section, the conditional config-keys section, and the `stub` flag.
 
 ### Cross-cutting
 
-- [ ] Add `"stub": true` to every app and package `package.json` until it has real behaviour; add the repo test that enforces the flag.
-- [ ] Keep the existing `knip` dependency rules off while packages are stubs.
+- [x] Add `"stub": true` to every app and package `package.json` until it has real behaviour; add the repo test that enforces the flag.
+- [x] Keep the existing `knip` dependency rules off while packages are stubs.
 
 ---
 
@@ -224,26 +225,26 @@ Inherited pins: D8, D35, D36, D38, D39, D40, D42, D43, D44, D45, D46, D48, D60, 
 
 ## Acceptance criteria
 
-- [ ] `pnpm verify` exits 0 and runs the thirteen checks in this order: format, syncpack, peers, typecheck, lint, URLs, structural, boundaries, duplication, knip, test, build, e2e.
-- [ ] `pnpm peers check` is clean and is both a `verify` step and a CI step.
-- [ ] `.npmrc` exists with `engine-strict`, `auto-install-peers`, `strict-peer-dependencies=false`, `prefer-frozen-lockfile`, `save-exact`, `minimum-release-age=1440`.
-- [ ] `engine-strict` does not block either developer machine.
-- [ ] Lefthook is the only hook runner; `.husky/` and the `lint-staged` dependency are gone; the three hooks behave as specified.
-- [ ] Hook tests prove a fake secret, a bad commit message, an unformatted staged file and a boundary violation each fail or are corrected.
-- [ ] The template test proves an entry-point import works and a deep import fails with `ERR_PACKAGE_PATH_NOT_EXPORTED` and `TS2307`.
-- [ ] `tests/guardrails/` proves every Spec 1 rule fails on a fixture and passes on a clean fixture, with the fixtures excluded from the tools they test.
-- [ ] Every README has `## Entry points`; every package that reads env has `## Config keys`; the doc test fails when either disagrees with the code.
-- [ ] Every `AGENTS.md` has `## What this package owns` and `## What it must never do`.
-- [ ] Every workspace package has a `stub` flag, and the repo test enforces it.
-- [ ] `docs/adr/template.md` exists; the governance ADR records the GitHub Free reality; the eight existing ADRs are untouched.
-- [ ] `docs/README.md` indexes the versioned source docs.
-- [ ] Renovate is configured; Dependabot is deleted; OSV remains; the weekly gate runs Monday and Thursday; a red scheduled run opens one issue.
-- [ ] Playwright runs a desktop and a mobile project against the production build and one smoke spec passes; `--pass-with-no-tests` is gone.
-- [ ] Root `AGENTS.md` carries the 15 rules, the command list, the four how-tos, the stop-and-ask rule, the flaky-test policy and the dependency-intake policy.
-- [ ] No product code, schema, route or UI has been added.
-- [ ] No conflict was resolved by guessing: every one was resolved by `decisions.md` first, `docs/ARCHITECTURE.md` second, `docs/saas/` third, and this ticket last.
-- [ ] `docs/saas/architecture (4).md` is still treated as a source document; the only architecture doc edited is `docs/ARCHITECTURE.md`.
-- [ ] The final report lists what ran, what passed, what could not run and why.
+- [x] `pnpm verify` exits 0 and runs the thirteen checks in this order: format, syncpack, peers, typecheck, lint, URLs, structural, boundaries, duplication, knip, test, build, e2e.
+- [x] `pnpm peers check` is clean and is both a `verify` step and a CI step.
+- [x] `.npmrc` exists with `engine-strict`, `auto-install-peers`, `strict-peer-dependencies=false`, `prefer-frozen-lockfile`, `save-exact`, `minimum-release-age=1440`.
+- [ ] `engine-strict` does not block either developer machine. _(This machine: v26.13.1. Second machine: open item O-S1-01.)_
+- [x] Lefthook is the only hook runner; `.husky/` and the `lint-staged` dependency are gone; the three hooks behave as specified.
+- [x] Hook tests prove a fake secret, a bad commit message, an unformatted staged file and a boundary violation each fail or are corrected.
+- [x] The template test proves an entry-point import works and a deep import fails with `ERR_PACKAGE_PATH_NOT_EXPORTED` and `TS2307`.
+- [x] `tests/guardrails/` proves every Spec 1 rule fails on a fixture and passes on a clean fixture, with the fixtures excluded from the tools they test.
+- [x] Every README has `## Entry points`; every package that reads env has `## Config keys`; the doc test fails when either disagrees with the code.
+- [x] Every `AGENTS.md` has `## What this package owns` and `## What it must never do`.
+- [x] Every workspace package has a `stub` flag, and the repo test enforces it.
+- [x] `docs/adr/template.md` exists; the governance ADR records the GitHub Free reality; the eight existing ADRs are untouched.
+- [x] `docs/README.md` indexes the versioned source docs.
+- [x] Renovate is configured; Dependabot is deleted; OSV remains; the weekly gate runs Monday and Thursday; a red scheduled run opens one issue.
+- [x] Playwright runs a desktop and a mobile project against the production build and one smoke spec passes; `--pass-with-no-tests` is gone.
+- [x] Root `AGENTS.md` carries the 15 rules, the command list, the four how-tos, the stop-and-ask rule, the flaky-test policy and the dependency-intake policy.
+- [x] No product code, schema, route or UI has been added.
+- [x] No conflict was resolved by guessing: every one was resolved by `decisions.md` first, `docs/ARCHITECTURE.md` second, `docs/saas/` third, and this ticket last.
+- [x] `docs/saas/architecture (4).md` is still treated as a source document; the only architecture doc edited is `docs/ARCHITECTURE.md`.
+- [x] The final report lists what ran, what passed, what could not run and why.
 
 ---
 
@@ -443,3 +444,16 @@ Fixed point `70f3c52`; commit `e565174`; both axes ran in parallel sub-agents.
 **11. Open items**
 
 O-S1-01 (second machine's Node version), O-S1-02 (`RENOVATE_TOKEN` or Mend app), O-S1-03 (`DEVELOPERS` variable) — all recorded in `.scratch/stack-reconciliation/decisions.md` with this ticket's ID.
+
+### Closure (2026-11-20)
+
+This ticket and Spec 1 are closed. Final tree: commit `8442647` on
+`chore/spec-1-foundation`, pushed to `origin`. `pnpm verify` is green with all
+thirteen checks (21 files / 201 tests, desktop and mobile smoke specs),
+`pnpm peers check` is clean, and `pnpm mutation` meets the 90/100 gates.
+
+All work items are complete. Two checkboxes are deliberately left unticked: the
+CI dry-run item (closed with the documented fixture-based deviation) and
+`engine-strict` on the second developer machine (open item O-S1-01). O-S1-02 and
+O-S1-03 are the other owner actions. See the final report above for the full
+account of what ran, what passed and what could not be verified here.

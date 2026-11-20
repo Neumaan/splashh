@@ -1,6 +1,7 @@
 # Spec 1 — Monorepo and quality scaffold
 
-Status: ready-for-agent
+Status: closed
+Closed: 2026-11-20 (commit 8442647; final history rewrite of the pushed branch)
 Category: enhancement
 Source tickets: `docs/saas/phase-one-tickets.md` §6 (T01.01–T01.08)
 Source decisions: `.scratch/stack-reconciliation/decisions.md` D49–D73 (Spec 1 rounds), plus the inherited pins D8, D35–D48, D60, D93, D111, D150
@@ -705,3 +706,27 @@ Do the work in this order. Each phase leaves `pnpm verify` green.
 The next agent should be able to start at §8.1 and finish at §9 without asking a question. If a question does arise, it goes into `.scratch/stack-reconciliation/decisions.md` as an open item with the ID of the ticket it blocks — never into a hard-coded guess.
 
 If any two sources disagree, apply §0: `decisions.md` first, `docs/ARCHITECTURE.md` second, `docs/saas/` third, this spec last. A decision in `decisions.md` is never overridden by prose elsewhere.
+
+---
+
+## 13. Closure (2026-11-20)
+
+Spec 1 is closed. The implementation lives in commit `8442647` on
+`chore/spec-1-foundation` and was pushed to `origin`. The single implementation
+ticket is closed with its checklist ticked; its `## Comments` section carries the
+full final report.
+
+**Verified:** `pnpm verify` exits 0 with the thirteen checks in the required
+order (21 test files, 201 tests, two Playwright projects); `pnpm peers check` is
+clean; `pnpm mutation` meets both gates (`security` 94.01%, `auth` 100%). No
+product code, schema, route or UI was added. The eight original ADRs are
+untouched.
+
+**Owner actions left open, recorded in the decision log:** O-S1-01 (second
+machine's Node version), O-S1-02 (`RENOVATE_TOKEN` or the Mend app), O-S1-03
+(`DEVELOPERS` variable for red-run issues). One ticket item remains unticked
+because it is a documented deviation: the CI dry run was proven with committed
+fixtures rather than throwaway branches. Neither is undone work.
+
+Spec 2 onward is not part of this closure; its rules and fixtures arrive with
+that spec per D93.
