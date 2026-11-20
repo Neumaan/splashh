@@ -447,8 +447,10 @@ O-S1-01 (second machine's Node version), O-S1-02 (`RENOVATE_TOKEN` or Mend app),
 
 ### Closure (2026-11-20)
 
-This ticket and Spec 1 are closed. Final tree: commit `8442647` on
-`chore/spec-1-foundation`, pushed to `origin`. `pnpm verify` is green with all
+This ticket and Spec 1 are closed. Spec 1 had exactly one implementation ticket
+— this file — covering all eight work items T01.01–T01.08, so closing it closes
+the whole spec. Final tree: commit `8442647` on `chore/spec-1-foundation`,
+pushed to `origin`. `pnpm verify` is green with all
 thirteen checks (21 files / 201 tests, desktop and mobile smoke specs),
 `pnpm peers check` is clean, and `pnpm mutation` meets the 90/100 gates.
 

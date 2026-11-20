@@ -711,10 +711,12 @@ If any two sources disagree, apply §0: `decisions.md` first, `docs/ARCHITECTURE
 
 ## 13. Closure (2026-11-20)
 
-Spec 1 is closed. The implementation lives in commit `8442647` on
-`chore/spec-1-foundation` and was pushed to `origin`. The single implementation
-ticket is closed with its checklist ticked; its `## Comments` section carries the
-full final report.
+Spec 1 is closed. It produced exactly one implementation ticket
+(`issues/01-spec-1-monorepo-quality-scaffold.md`), which covered all eight work
+items T01.01–T01.08; closing that ticket therefore closes the whole spec. The
+implementation lives in commit `8442647` on `chore/spec-1-foundation` and was
+pushed to `origin`. The ticket is closed with its checklist ticked; its
+`## Comments` section carries the full final report.
 
 **Verified:** `pnpm verify` exits 0 with the thirteen checks in the required
 order (21 test files, 201 tests, two Playwright projects); `pnpm peers check` is
