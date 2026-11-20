@@ -14,7 +14,7 @@ Link-in-bio SaaS monorepo. Three apps and eight packages (plus `packages/example
 | `packages/db`           | Drizzle schema and scoped query helpers                                   |
 | `packages/auth`         | Better Auth configuration and session model                               |
 | `packages/ui`           | shadcn/ui primitives and Tailwind tokens, source-only                     |
-| `packages/email`        | Brevo client and React Email templates                                    |
+| `packages/email`        | Resend client and React Email templates                                   |
 | `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                                   |
 | `packages/errors`       | `AppError`, `safeFetch`, SQLSTATE mapping — leaf                          |
 

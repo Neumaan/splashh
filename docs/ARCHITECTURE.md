@@ -23,7 +23,7 @@ This document records the definitive architectural decisions, technology stack, 
 | **External HTTP**         | **`ky`**                                                                             | Lightweight fetch client with retries and timeouts for 3rd-party APIs                                                     | Universal                                                                   |
 | **Structured Logging**    | **`pino`**                                                                           | High-performance JSON logging with request tracing                                                                        | Fastify native logger                                                       |
 | **Background Jobs**       | **Inngest**                                                                          | Event-driven background tasks, retries, and scheduled crons                                                               | Mounted on Fastify (`/api/inngest`)                                         |
-| **Email Delivery**        | **Brevo** (+ **Amazon SES** at scale)                                                | Transactional notifications, receipts, and creator newsletters                                                            | Included in `@saas/email`                                                   |
+| **Email Delivery**        | **Resend** (+ **Resend Pro** before beta)                                            | Transactional notifications, receipts, and creator newsletters                                                            | Included in `@saas/email`                                                   |
 | **Email Templates**       | **React Email**                                                                      | Type-safe, responsive JSX email templates compiled to HTML                                                                | Included in `@saas/email`                                                   |
 | **Date & Time**           | **`date-fns`** + native `Intl`                                                       | Modular date math, relative time, and IANA timezone formatting                                                            | Universal                                                                   |
 | **Currency & Number**     | **`Intl.NumberFormat`**                                                              | Native, locale-aware currency and number formatting (0 kB)                                                                | Universal                                                                   |
@@ -64,7 +64,7 @@ packages/config/
 ### A. Native Cryptography (`node:crypto` in `packages/security`)
 
 - **Secure Randomness**: Standard `crypto.randomBytes()` and `crypto.randomInt()` for OTPs, reset tokens, and salts. Zero reliance on `Math.random()`.
-- **HMAC Verification**: Standard `crypto.createHmac("sha256", secret)` for verifying Dodo Payments and Brevo webhooks.
+- **HMAC Verification**: Standard `crypto.createHmac("sha256", secret)` for Dodo Payments webhooks; Resend webhooks are verified with Svix HMAC-SHA256 against the raw body.
 - **Constant-Time Comparison**: Non-negotiable `crypto.timingSafeEqual` guardrail to eliminate timing attacks on signatures and tokens:
   ```ts
   // packages/security/lib/hmac.ts
@@ -182,7 +182,7 @@ project/
 │   ├── db/                      # Neon Postgres (UUIDv7, pg, pgvector) + Drizzle ORM schemas
 │   ├── auth/                    # Better Auth configuration + preview-host bearer gate
 │   ├── ui/                      # Shared @saas/ui package (shadcn/ui + Phosphor Icons + Tailwind CSS)
-│   ├── email/                   # Brevo client + React Email templates
+│   ├── email/                   # Resend client + React Email templates
 │   ├── security/                # SSRF guard, rate limiting hook, constant-time HMAC, crypto utilities
 │   └── errors/                  # AppError, assertFound, safeTry, safeFetch, pgCode → HTTP mapping
 ├── docker-compose.yml           # Local Postgres 18 (Docker, not a Neon branch)

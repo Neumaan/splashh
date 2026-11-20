@@ -4,19 +4,28 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 ## Terms
 
-| Term      | Meaning here                                                              |
-| --------- | ------------------------------------------------------------------------- |
-| **Site**  | Name, branding, domain and social links. One object, imported everywhere. |
-| **Plan**  | A subscription tier with its Dodo product id and quotas.                  |
-| **Route** | A path or URL builder shared by marketing, web and the API.               |
-| **Limit** | A rate-limit quota per route and role.                                    |
+| Term               | Meaning here                                                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Site**           | Product identity: name, registered domain, subdomain URLs, support address and social links.                                       |
+| **Plan**           | The subscription a creator buys. Phase one has one plan, `pro`, with two billing intervals.                                        |
+| **Price**          | An amount, currency and interval attached to a plan. The interval is monthly or annual, not a plan.                                |
+| **Quota**          | A plan entitlement: subscribers, marketing emails per month, quizzes, event types, versions.                                       |
+| **Entitlement**    | The resolved set of quotas and feature switches for a plan.                                                                        |
+| **Rate limit**     | An abuse throttle per route and identity. Never a plan entitlement, never a product feature.                                       |
+| **Route**          | A path or URL builder shared by marketing, web and the API.                                                                        |
+| **Reserved slug**  | A brand, impersonation or system name a creator may not claim under `/@`. Product routes cannot collide because of the `@` prefix. |
+| **Default**        | A product default that every creator starts with, such as double opt-in or the reminder time.                                      |
+| **Badge**          | The "Made with Splashh" mark on a creator page. On by default; the creator can remove it.                                          |
+| **Ops limit**      | An operational threshold, not a plan entitlement: maintenance retention, Neon consumption alert percentages, job budgets (D123).   |
+| **Inngest budget** | The background-execution ceiling and its alert points (D119).                                                                      |
 
 ## Status
 
-`index.ts` is an empty placeholder. The field list arrives with the PRD — nothing is invented here in advance.
+Scaffold. The Spec 2 decisions are recorded as D74–D118 and the Spec 3 round as D119–D144 in `.scratch/stack-reconciliation/decisions.md`; the implementation is still pending.
 
 ## Boundaries
 
 - A leaf package: it imports nothing else from the workspace.
 - No Node-only APIs. The Workers build reads it too.
 - No build step (D8); consumers import the source.
+- Quotas and rate limits are distinct types. A quota is a plan entitlement; a rate limit is an abuse throttle. They do not share a table, a helper or a name.

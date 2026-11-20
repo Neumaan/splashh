@@ -14,7 +14,7 @@ Structure, tooling and deployment config. The product surface (pages, links, the
 | `packages/db`           | Drizzle schema and query helpers                               | source                      |
 | `packages/auth`         | Better Auth configuration                                      | source                      |
 | `packages/ui`           | shadcn/ui + Tailwind components                                | source                      |
-| `packages/email`        | Brevo client and React Email templates                         | source                      |
+| `packages/email`        | Resend client and React Email templates                        | source                      |
 | `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                        | source                      |
 | `packages/errors`       | `AppError`, `safeFetch`, SQLSTATE mapping                      | source                      |
 
