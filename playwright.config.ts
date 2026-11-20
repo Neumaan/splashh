@@ -1,15 +1,30 @@
 import { defineConfig, devices } from "@playwright/test";
 
+/**
+ * End-to-end runs against the production build, not a dev server: `pnpm build`
+ * is step 12 of `pnpm verify` and step 13 is this suite. The static server is
+ * a dependency-free helper so a smoke failure cannot be blamed on tooling.
+ */
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: Boolean(process.env["CI"]),
-  retries: process.env["CI"] === undefined ? 0 : 2,
+  // A flaky test is quarantined, never retried until green (D63).
+  retries: 0,
   reporter: process.env["CI"] === undefined ? "list" : "github",
   use: {
     baseURL: process.env["E2E_BASE_URL"] ?? "http://localhost:4321",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", use: { ...devices["Pixel 7"] } },
+  ],
+  webServer: {
+    command: "node scripts/serve-static.mjs apps/marketing/dist/client 4321",
+    url: "http://localhost:4321",
+    reuseExistingServer: process.env["CI"] === undefined,
+    timeout: 30_000,
+  },
 });

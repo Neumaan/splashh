@@ -2,7 +2,11 @@
 
 Astro site on Cloudflare Workers: landing, blog, and the public creator profile.
 
-## Rules
+## What this package owns
+
+The public Astro site: landing page, blog, and the server-rendered creator profile.
+
+## What it must never do
 
 - **Zero JS on profile pages.** No client islands on `/{slug}`. Clicks are counted by the API.
 - **No server-only imports.** `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` are forbidden here and the boundary check enforces it.

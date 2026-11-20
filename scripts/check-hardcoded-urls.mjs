@@ -4,8 +4,12 @@
  * domain lives in `@saas/config`; localhost and API origins live in validated
  * env. Build config (`astro.config.mjs`) and tests are out of scope: the first
  * is deployment wiring, the second is fixtures.
+ *
+ * With no arguments the scanner walks the repository. With arguments it scans
+ * exactly those files, which is how the guardrail meta-test proves the rule
+ * fails without weakening the repo-wide run.
  */
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { extname, join, relative, sep } from "node:path";
 
 const SKIP_DIRS = new Set([
@@ -25,6 +29,7 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".astro"]);
 const COMMENT_PREFIXES = ["//", "/*", "*", "<!--"];
 const URL_PATTERN = /\bhttps?:\/\/[^\s"'`<>]+/u;
 const CONFIG_PREFIX = "packages/config/";
+const GUARDRAIL_FIXTURES = "tests/guardrails/fixtures/";
 
 function toPosix(path) {
   return path.split(sep).join("/");
@@ -47,10 +52,18 @@ function isApplicationSource(path) {
   return parts.at(-1) === "index.ts" || parts.includes("lib");
 }
 
+/** The guardrail's own evidence must not fail the repo-wide scan. */
+function isGuardrailFixture(path) {
+  return toPosix(path).replace(/^\.\//u, "").startsWith(GUARDRAIL_FIXTURES);
+}
+
 async function* walk(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) {
+      if (
+        !SKIP_DIRS.has(entry.name) &&
+        !isGuardrailFixture(join(directory, entry.name))
+      ) {
         yield* walk(join(directory, entry.name));
       }
       continue;
@@ -62,24 +75,43 @@ async function* walk(directory) {
   }
 }
 
+async function* filesFor(input) {
+  const info = await stat(input);
+  if (info.isFile()) {
+    yield input;
+    return;
+  }
+  yield* walk(input);
+}
+
+const ARGUMENTS_BEFORE_PATHS = 2;
+const inputs = process.argv.slice(ARGUMENTS_BEFORE_PATHS);
 const findings = [];
 
-for await (const file of walk(".")) {
-  const path = toPosix(relative(".", file));
-  if (!isApplicationSource(path)) {
-    continue;
+function matchesInLine(line, path, index) {
+  const trimmed = line.trimStart();
+  if (COMMENT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) {
+    return [];
   }
+  const match = URL_PATTERN.exec(line);
+  return match === null ? [] : [{ path, line: index + 1, url: match[0] }];
+}
 
+async function* findingsIn(file) {
+  const path = toPosix(relative(".", file));
+  if (inputs.length === 0 && !isApplicationSource(path)) {
+    return;
+  }
   const contents = await readFile(file, "utf8");
   for (const [index, line] of contents.split(/\r?\n/u).entries()) {
-    const trimmed = line.trimStart();
-    if (COMMENT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) {
-      continue;
-    }
+    yield* matchesInLine(line, path, index);
+  }
+}
 
-    const match = URL_PATTERN.exec(line);
-    if (match !== null) {
-      findings.push({ path, line: index + 1, url: match[0] });
+for (const input of inputs.length === 0 ? ["."] : inputs) {
+  for await (const file of filesFor(input)) {
+    for await (const finding of findingsIn(file)) {
+      findings.push(finding);
     }
   }
 }

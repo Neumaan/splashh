@@ -21,3 +21,9 @@ Five public entry points at the package root, with implementation in `lib/` and 
 - Leaf package: imports nothing else from the workspace.
 - Read by every app and package, including the Workers build, so no Node-only API.
 - Exported as source. No build step (D8).
+
+## Entry points
+
+| Export path    | File       |
+| -------------- | ---------- |
+| `@saas/config` | `index.ts` |

@@ -26,13 +26,14 @@
     "mutation:auth": "pnpm --filter @saas/auth exec stryker run",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test --pass-with-no-tests",
-    "verify": "pnpm format:check && pnpm syncpack:lint && pnpm typecheck && pnpm lint && pnpm lint:urls && pnpm lint:structural && pnpm lint:boundaries && pnpm lint:duplication && pnpm knip && pnpm test && pnpm build && pnpm test:e2e",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "verify": "pnpm format:check && pnpm syncpack:lint && pnpm peers check && pnpm typecheck && pnpm lint && pnpm lint:urls && pnpm lint:structural && pnpm lint:boundaries && pnpm lint:duplication && pnpm knip && pnpm test && pnpm build && pnpm test:e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
-    "prepare": "husky"
+    "prepare": "lefthook install"
   },
   "devDependencies": {
     "@ast-grep/cli": "^0.51.2",
@@ -46,10 +47,9 @@
     "dependency-cruiser": "^18.7.2",
     "expect-type": "^1.4.0",
     "fast-check": "^4.10.2",
-    "husky": "^9.1.7",
     "jscpd": "^5.4.3",
     "knip": "^6.45.1",
-    "lint-staged": "^17.6.0",
+    "lefthook": "2.2.2",
     "oxlint": "^1.93.0",
     "oxlint-tsgolint": "^7.0.2007",
     "prettier": "^3.10.1",
@@ -58,14 +58,5 @@
     "turbo": "^2.11.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
-  },
-  "lint-staged": {
-    "*.{ts,tsx,astro}": [
-      "oxlint --type-aware --fix",
-      "prettier --write"
-    ],
-    "*.{js,mjs,cjs,json,jsonc,md,mdx,css,yml,yaml}": [
-      "prettier --write"
-    ]
   }
 }

@@ -1,6 +1,10 @@
 # Working in `@saas/security`
 
-## Rules
+## What this package owns
+
+Cryptography, tokens, rate-limit primitives and the SSRF guard.
+
+## What it must never do
 
 - **Constant time, always.** Signatures and tokens are compared with `timingSafeEqual`, never `===`.
 - **Never `Math.random()`** for anything a user can see or reuse.

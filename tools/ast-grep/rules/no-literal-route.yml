@@ -1,0 +1,17 @@
+# JSX half of the route rule. ast-grep needs the Tsx parser to see attributes,
+# so the call half lives in no-literal-route-call.yml with the TypeScript parser.
+id: no-literal-route
+language: Tsx
+severity: error
+message: A route path is a config value in @saas/config/routes; do not put a /-prefixed literal in href or to.
+rule:
+  kind: jsx_attribute
+  regex: '^(href|to)="/'
+files:
+  - "apps/**/*.tsx"
+  - "apps/**/*.astro"
+ignores:
+  - "tests/guardrails/fixtures/**"
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

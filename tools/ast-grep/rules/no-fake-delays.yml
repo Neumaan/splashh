@@ -12,6 +12,7 @@ files:
   - "packages/**/*.ts"
   - "packages/**/*.tsx"
 ignores:
+  - "tests/guardrails/fixtures/**"
   - "**/tests/**"
   - "**/*.test.ts"
   - "**/*.test.tsx"

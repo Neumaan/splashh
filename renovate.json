@@ -1,0 +1,76 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "schedule": ["before 5am on monday"],
+  "timezone": "UTC",
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 3,
+  "prHourlyLimit": 0,
+  "labels": ["dependencies"],
+  "dependencyDashboard": true,
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 5am on monday"]
+  },
+  "packageRules": [
+    {
+      "description": "Group the families that move together (D71).",
+      "matchPackagePatterns": ["^astro$", "^@astrojs/", "^astro@"],
+      "groupName": "astro"
+    },
+    {
+      "matchPackagePatterns": ["^@stryker-mutator/"],
+      "groupName": "stryker"
+    },
+    {
+      "matchPackagePatterns": ["^@opentelemetry/", "^@sentry/"],
+      "groupName": "opentelemetry"
+    },
+    {
+      "description": "Majors get individual review, never a group.",
+      "matchUpdateTypes": ["major"],
+      "groupName": null
+    },
+    {
+      "description": "Only dev-only patch and digest updates may automerge, and only after verify is green.",
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["patch", "digest"],
+      "automerge": true,
+      "automergeType": "pr"
+    }
+  ],
+  "regexManagers": [
+    {
+      "description": "render.yaml NODE_VERSION",
+      "fileMatch": ["^render\\.yaml$"],
+      "matchStrings": ["NODE_VERSION:\\s*\"(?<currentValue>v?\\d+)\""],
+      "datasourceTemplate": "node"
+    },
+    {
+      "description": ".node-version",
+      "fileMatch": ["^\\.node-version$"],
+      "matchStrings": ["(?<currentValue>v?\\d+(?:\\.\\d+)*)"],
+      "datasourceTemplate": "node"
+    },
+    {
+      "description": "engines.node in the root package.json",
+      "fileMatch": ["^package\\.json$"],
+      "matchStrings": ["\"node\":\\s*\"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "node"
+    },
+    {
+      "description": "node-version in every workflow",
+      "fileMatch": ["^\\.github/workflows/[^/]+\\.ya?ml$"],
+      "matchStrings": ["node-version:\\s*(?<currentValue>v?\\d+)"],
+      "datasourceTemplate": "node"
+    },
+    {
+      "description": "The local Postgres image tag",
+      "fileMatch": ["^docker-compose\\.yml$"],
+      "matchStrings": ["image:\\s*postgres:(?<currentValue>\\d+)"],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

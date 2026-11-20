@@ -2,7 +2,11 @@
 
 The only server. Fastify on Render, a long-lived process with a bounded pool.
 
-## Rules
+## What this package owns
+
+The Fastify server, its routes and plugins, and the only Postgres connection in the workspace.
+
+## What it must never do
 
 - **This is the only place a Postgres connection exists.** Never add one to a Worker or a frontend package.
 - **Scope every query by `userId`.** No RLS, no fallback: an omitted `where` is an IDOR. Add a per-resource test that proves the scope.

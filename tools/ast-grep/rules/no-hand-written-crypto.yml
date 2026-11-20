@@ -1,0 +1,27 @@
+id: no-hand-written-crypto
+language: TypeScript
+severity: error
+message: Cryptography and randomness belong to @saas/security; do not import node:crypto or call a crypto primitive here.
+rule:
+  any:
+    - pattern: import { $$$NAMES } from "node:crypto"
+    - pattern: import { $$$NAMES } from "crypto"
+    - pattern: import $NAME from "node:crypto"
+    - pattern: import("node:crypto")
+    - pattern: createHash($$$ARGS)
+    - pattern: createHmac($$$ARGS)
+    - pattern: createCipheriv($$$ARGS)
+    - pattern: randomBytes($$$ARGS)
+    - pattern: crypto.subtle.$METHOD($$$ARGS)
+    - pattern: Math.random()
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"
+ignores:
+  - "tests/guardrails/fixtures/**"
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "packages/security/lib/**"

@@ -1,6 +1,10 @@
 # Working in `@saas/errors`
 
-## Rules
+## What this package owns
+
+The shared error vocabulary, `AppError`, safe outcomes and SQLSTATE mapping.
+
+## What it must never do
 
 - **One error shape.** Route code throws `AppError`; it never invents a second error class.
 - **No leaked internals.** A client sees a stable code, a status and a developer-facing message; the UI localizes by code. Driver text stays in the log.

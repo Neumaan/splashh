@@ -12,7 +12,7 @@ packages/<name>/
   tsconfig.json
 ```
 
-`packages/example` is the copy-me template: delete it once the first real package follows the shape, or copy its three files as a starting point.
+`packages/example` is the permanent copy-me template: copy the whole directory when adding a package. It is not deleted once real packages exist — the template test copies it to prove that a rename produces a working package and that a deep import still fails.
 
 ## Two layers, not one
 

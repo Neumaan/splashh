@@ -28,3 +28,9 @@ The SSRF guard is implemented (`lib/ip.ts`, `lib/ssrf.ts`, tests in `tests/`). T
 
 - Node-only (`node:dns`, `node:net`, undici); never imported by a Worker or the SPA, and the dependency-cruiser edges enforce that.
 - Quotas come from `@saas/config`. No literal rate limits in this package.
+
+## Entry points
+
+| Export path      | File       |
+| ---------------- | ---------- |
+| `@saas/security` | `index.ts` |

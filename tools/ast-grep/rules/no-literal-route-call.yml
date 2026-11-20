@@ -1,0 +1,21 @@
+# Call half of the route rule. The JSX attribute half is no-literal-route.yml;
+# ast-grep cannot parse both with one language.
+id: no-literal-route-call
+language: TypeScript
+severity: error
+message: A route path is a config value in @saas/config/routes; do not pass a /-prefixed literal to navigate() or redirect().
+rule:
+  any:
+    - pattern: navigate("$ROUTE")
+    - pattern: redirect("$ROUTE")
+constraints:
+  ROUTE:
+    regex: "^/"
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+ignores:
+  - "tests/guardrails/fixtures/**"
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

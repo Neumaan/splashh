@@ -32,3 +32,9 @@ const window = z
 - No database imports and no server-only code: the SPA bundles this package.
 - Exported as source, no build step (D8).
 - The only channel types cross the API boundary through.
+
+## Entry points
+
+| Export path          | File       |
+| -------------------- | ---------- |
+| `@saas/api-contract` | `index.ts` |

@@ -1,6 +1,10 @@
 # Working in `@saas/email`
 
-## Rules
+## What this package owns
+
+The Resend client and pure React Email templates.
+
+## What it must never do
 
 - **Templates are pure.** Props in, HTML out; no queries, no environment reads inside a template.
 - **No hardcoded sender or URL.** Both come from `@saas/config`.

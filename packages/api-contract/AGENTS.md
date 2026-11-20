@@ -1,6 +1,10 @@
 # Working in `@saas/api-contract`
 
-## Rules
+## What this package owns
+
+The oRPC and Zod contract: route shape, request schemas and declared response schemas.
+
+## What it must never do
 
 - **Schemas, not interfaces.** Zod gives the runtime check and the type; a hand-written type that drifts is a bug.
 - **`z.strictObject`, never `z.object`.** Unknown keys are rejected, not stripped, so a client cannot smuggle `role: "admin"` past validation. A test scans this package and fails on `z.object(`.

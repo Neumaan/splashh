@@ -12,3 +12,9 @@ Scaffold. `index.ts` is an empty placeholder; no components or theme yet.
 - No data fetching, no router, no session access.
 - Source-only export, no build step (D8).
 - Icons come from Phosphor (`@phosphor-icons/react`), not a second icon set.
+
+## Entry points
+
+| Export path | File       |
+| ----------- | ---------- |
+| `@saas/ui`  | `index.ts` |

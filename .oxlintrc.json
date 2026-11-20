@@ -98,6 +98,7 @@
     "**/.turbo/**",
     "**/.wrangler/**",
     "**/coverage/**",
-    "**/node_modules/**"
+    "**/node_modules/**",
+    "tests/guardrails/fixtures/**"
   ]
 }

@@ -2,7 +2,11 @@
 
 Authenticated React SPA for creators. Vite build, static assets on Cloudflare Workers.
 
-## Rules
+## What this package owns
+
+The authenticated React dashboard: routing, server-state wiring and the oRPC client.
+
+## What it must never do
 
 - **The contract is the only API surface.** Import routes and types from `@saas/api-contract`; never hand-write a fetch path.
 - **`ky` is the client.** Do not replace it with `fetch`.

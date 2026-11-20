@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -38,3 +39,12 @@ jobs:
           name: mutation-reports
           path: packages/*/reports/mutation/
           retention-days: 14
+
+      # D68: one issue per red audit, seven-day deadline, later failures
+      # comment on the same issue. Shared with weekly-verify.yml.
+      - name: Open or update the red-run issue
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEVELOPERS: ${{ vars.DEVELOPERS }}
+        run: node scripts/github/red-run-issue.mjs "Scheduled mutation failed"
