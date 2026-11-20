@@ -1,6 +1,6 @@
 # `@saas/email`
 
-Brevo client and React Email templates, imported by `apps/api` only.
+Resend client and React Email templates, imported by `apps/api` only.
 
 ## Status
 

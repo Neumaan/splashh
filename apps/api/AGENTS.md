@@ -10,7 +10,7 @@ The only server. Fastify on Render, a long-lived process with a bounded pool.
 - **Webhooks read the raw body.** Register `fastify-raw-body` on the route and compare HMACs with `timingSafeEqual`; never parse first.
 - **Errors flow through `@saas/errors`.** Throw `AppError`; map SQLSTATE rather than leaking driver text.
 - **No polling.** No keep-warm database ping, no cron shorter than 30 minutes.
-- **`/health` must not query.** It answers from memory so the 13-minute warm ping is nearly free.
+- **`/health` must not query.** It answers from memory so the 3-minute external check is nearly free.
 - **Outbound calls go through the SSRF guard** in `@saas/security`. Never call a user-supplied URL directly.
 
 ## Before finishing

@@ -14,7 +14,7 @@ const RETRYABLE_STATUS_CODES = [
 ];
 
 /**
- * Outbound HTTP for trusted services (Brevo, Dodo, R2). One configured
+ * Outbound HTTP for trusted services (Resend, Dodo, R2). One configured
  * instance, so no call site can quietly opt out of the timeout or retry policy.
  *
  * User-supplied URLs never use this: they go through `fetchUserUrl` in

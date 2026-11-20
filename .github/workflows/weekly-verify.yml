@@ -1,0 +1,41 @@
+name: Weekly verify
+
+# The two checks the pull-request job leaves to the developer machine: types and
+# tests. Weekly is the backstop for a push that skipped the local hook, and for
+# the slow drift only a cold cache reveals (a dependency that quietly stops
+# type-checking, a test that only passes against a warm workspace).
+on:
+  schedule:
+    # Mondays at 04:00 UTC, an hour after the mutation audit starts.
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    name: full verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The whole gate, including `typecheck` and `test`, in the documented
+      # order. This is the definition of green; the pull-request job runs a
+      # strict subset of it.
+      - run: pnpm verify

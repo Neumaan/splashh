@@ -14,7 +14,7 @@ Link-in-bio SaaS monorepo. Three apps and eight packages (plus `packages/example
 | `packages/db`           | Drizzle schema and scoped query helpers                                   |
 | `packages/auth`         | Better Auth configuration and session model                               |
 | `packages/ui`           | shadcn/ui primitives and Tailwind tokens, source-only                     |
-| `packages/email`        | Brevo client and React Email templates                                    |
+| `packages/email`        | Resend client and React Email templates                                   |
 | `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                                   |
 | `packages/errors`       | `AppError`, `safeFetch`, SQLSTATE mapping — leaf                          |
 
@@ -30,6 +30,13 @@ Packages are deep modules: see [packages/README.md](./packages/README.md) before
 - **TypeScript 7** (`tsc`), full strict config, type-aware `oxlint`. Do not reintroduce ESLint — it cannot load against TS 7.
 - **`ky` is the HTTP client.** Never replace it with native `fetch`.
 - **Finish with `pnpm verify`**: typecheck, lint, boundaries, knip, tests.
+
+## Pins
+
+- **Node 26**, pnpm 12.8.1. `engines`, `.node-version`, every workflow and `render.yaml` all say 26; do not lower a pin to make a machine work — upgrade the machine.
+- **Branches:** pull request → `dev` → release pull request → `main`. `main` deploys; `dev` is where working is proven. No direct pushes, one approval, squash merge, Conventional Commits.
+- **Gate split:** `typecheck` and `test` run in `.husky/pre-push` and in the weekly full gate; every other check blocks the pull request. `pnpm verify` is still the full local gate.
+- **Decisions:** the working log is `.scratch/stack-reconciliation/decisions.md`; the hard-to-reverse ones are promoted to `docs/adr/`.
 
 ## Agent skills
 

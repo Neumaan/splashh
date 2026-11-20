@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 # The default token on this repo carries no `pull-requests` scope, so the
@@ -12,13 +12,16 @@ permissions:
   contents: read
   pull-requests: read
 
-# A new push to the same branch makes the previous run irrelevant.
+# A new push to the same branch makes the previous run irrelevant. With heavy
+# commit volume this is what keeps one pull request from costing one run per
+# commit.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
+    name: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,7 +32,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -39,18 +42,46 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The `commit-msg` hook is local and skippable, and it never runs for a
+      # Dependabot branch or a commit made in the GitHub UI, so the message
+      # rule needs one check the server actually performs.
+      - name: Conventional Commits
+        if: github.event_name == 'pull_request'
+        run: >-
+          pnpm exec commitlint
+          --from "${{ github.event.pull_request.base.sha }}"
+          --to "${{ github.event.pull_request.head.sha }}"
+          --verbose
+
+      # Packages we already pinned that the advisory database now knows to be
+      # bad. Dependabot moves us forward; this asks the question the lockfile
+      # cannot. Kept out of `pnpm verify`, which must stay deterministic and
+      # offline: advisories appear without a commit.
+      # Pinned to a release tag: this project publishes no floating `v2` ref,
+      # so `@v2` fails to resolve and takes the whole job down in three
+      # seconds. Dependabot keeps the pin current.
+      - name: Dependency advisories
+        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=./pnpm-lock.yaml
+
       - run: pnpm format:check
       - run: pnpm syncpack:lint
-      - run: pnpm typecheck
+      # `typecheck` and `test` are deliberately absent. They run on the
+      # developer machine before every push and in the weekly full gate, per
+      # D58. Every check that remains here is cheap, deterministic, and catches
+      # a break the author cannot see locally.
       - run: pnpm lint
       - run: pnpm lint:urls
       - run: pnpm lint:structural
       - run: pnpm lint:duplication
       - run: pnpm lint:boundaries
       - run: pnpm knip
-      - run: pnpm test
       # Proves every bundle and asset the deploy step will upload actually
       # compiles: esbuild for the API, Vite for the SPA, Astro for marketing.
+      # The compiler still rejects a file that does not parse, so a syntax-level
+      # break cannot reach `main` even without `tsc`.
       - name: Production build
         run: pnpm build
       # `--pass-with-no-tests` keeps this green until the first scenario lands;

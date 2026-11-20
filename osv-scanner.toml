@@ -1,0 +1,30 @@
+# Exceptions to the advisory gate in `.github/workflows/ci.yml`.
+#
+# Each entry is a claim about reachability, not a claim that the package is
+# safe, so each carries the argument and an expiry. On expiry the gate speaks
+# again: either upgrade then, or re-argue the entry and move the date.
+#
+# Anything with a fix that costs nothing is fixed instead of listed here — the
+# `qs` override in `pnpm-workspace.yaml` is that case. Everything below needs a
+# major-version jump inside a dependency that pins the old major, or has no
+# patched release at all.
+
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+effectiveUntil = 2027-02-01
+reason = "esbuild 0.18.20 arrives through drizzle-kit's deprecated @esbuild-kit loader. The advisory is CORS on esbuild's own dev server; that loader only calls transform and build, never serve, so the vulnerable component never starts. Dev-only."
+
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+effectiveUntil = 2027-02-01
+reason = "glob 10.5.0 arrives through inngest -> OpenTelemetry GCP resource detector -> gaxios -> rimraf 5. The advisory needs an attacker-controlled pattern plus an aborted walk; these are literal internal paths, and the GCP detector is inert outside GCP. A fix means glob 14 under rimraf 5, whose call sites assume the 10 API."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-02-01
+reason = "minimatch 9.0.9 (the same rimraf path) and 10.2.6 (Stryker's file matcher). The advisory needs an attacker-controlled pattern; every pattern in both paths is a literal path from our own tooling. A fix means minimatch 11 under parents that pin 9 and 10."
+
+[[IgnoredVulns]]
+id = "GHSA-fc5q-39xc-vjpf"
+effectiveUntil = 2027-02-01
+reason = "picomatch 2.3.2 and 4.0.7, both reached from Astro's build-time path matching. ReDoS needs a crafted extglob pattern and these patterns are internal. No patched release exists, so there is nothing to upgrade to until upstream ships one."

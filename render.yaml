@@ -1,27 +1,34 @@
 # Render blueprint for apps/api — the only process that talks to Postgres.
 #
-# Domains below are placeholders. Replace `example.com` with the real domain,
-# and keep the Neon project in the same region as this service.
+# Region is Virginia to match the Neon project (aws-us-east-1) and Upstash
+# (us-east-1). Migrations do not run here: a push-triggered GitHub Actions
+# workflow diffs the push, applies pending migrations with the direct, unpooled
+# URL only when packages/db/drizzle changed, then triggers this service's deploy
+# hook (D127, D151). That keeps Neon asleep on non-database pushes and keeps app
+# deploys from racing schema changes.
 services:
   - type: web
-    name: saas-api
+    name: splashh-api
     runtime: node
-    region: oregon
+    region: virginia
     plan: free
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter @saas/api build
     startCommand: node apps/api/dist/index.js
     healthCheckPath: /health
-    autoDeploy: true
+    # Auto-deploy is off: a push to main must not ship app code before the
+    # deploy workflow has run its migration step and called the deploy hook
+    # (D150, D151).
+    autoDeploy: false
     envVars:
       - key: NODE_VERSION
-        value: "24"
+        value: "26"
       - key: NODE_ENV
         value: production
-      # True only on *.onrender.com. Preview auth uses a bearer token because
-      # onrender.com is a public suffix and cookies cannot span it.
-      - key: PREVIEW
-        value: "false"
+      - key: LOG_LEVEL
+        value: info
 
+      # Pooled connection for the running API; DIRECT_URL is the unpooled
+      # connection used only by the migration workflow (D128).
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -30,7 +37,7 @@ services:
       - key: BETTER_AUTH_SECRET
         generateValue: true
       - key: BETTER_AUTH_URL
-        value: https://api.example.com
+        value: https://api.splashh.me
 
       - key: GOOGLE_CLIENT_ID
         sync: false
@@ -41,15 +48,31 @@ services:
         sync: false
       - key: UPSTASH_REDIS_REST_TOKEN
         sync: false
+      - key: RATE_LIMIT_SALT
+        sync: false
+
+      - key: SENSITIVE_DATA_KEY_ID
+        sync: false
+      - key: SENSITIVE_DATA_KEYS
+        sync: false
 
       - key: DODO_PAYMENTS_API_KEY
         sync: false
-      - key: DODO_WEBHOOK_SECRET
+      - key: DODO_PAYMENTS_WEBHOOK_KEY
         sync: false
-      - key: DODO_PRODUCT_ID_PRO
+      - key: DODO_PRODUCT_ID_PRO_MONTHLY
+        sync: false
+      - key: DODO_PRODUCT_ID_PRO_YEARLY
         sync: false
 
-      - key: BREVO_API_KEY
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_WEBHOOK_SECRET
+        sync: false
+
+      - key: INNGEST_EVENT_KEY
+        sync: false
+      - key: INNGEST_SIGNING_KEY
         sync: false
 
       - key: CLOUDFLARE_API_TOKEN

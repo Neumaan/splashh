@@ -40,6 +40,14 @@ peerDependencyRules:
     "@opentelemetry/api": "1.10"
     "tsconfck>typescript": "7"
 
+# One advisory in the lockfile had a fix that costs nothing: `qs` 6.15.1 sits
+# under Stryker's typed-rest-client, and 6.16.1 is a patch inside the same
+# major. Everything else the advisory gate reports needs a major-version jump
+# inside a dependency that pins the old major, or has no patched release; those
+# are reasoned about, with an expiry, in osv-scanner.toml.
+overrides:
+  "qs@<6.16.1": "6.16.1"
+
 minimumReleaseAgeExclude:
   - "@astrojs/cloudflare@14.4.8"
   - "@astrojs/markdown-satteri@0.4.10"
