@@ -1,6 +1,10 @@
 # Working in `@saas/config`
 
-## Rules
+## What this package owns
+
+Every product decision that can change: site metadata, plans, routes, limits and defaults.
+
+## What it must never do
 
 - **Nothing hardcoded elsewhere.** If a URL, quota, plan name or domain can change, it belongs here.
 - **Stay a leaf.** No imports from other workspace packages; `.dependency-cruiser.cjs` fails the build if one appears.

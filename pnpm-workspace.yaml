@@ -9,6 +9,8 @@ allowBuilds:
   # pnpm does not treat the ignored script as an unapproved build.
   core-js: false
   esbuild: true
+  # Lefthook's postinstall installs the git hooks; it is the only hook runner.
+  lefthook: true
   protobufjs: true
   workerd: true
 

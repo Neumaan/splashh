@@ -25,3 +25,9 @@ node apps/api/dist/index.js
 - Every query scopes by `userId` in the `where` clause; there is no RLS.
 - Webhooks verify HMAC over the raw body before parsing (`fastify-raw-body` per route).
 - `/health` answers without a database query, so the keep-warm ping costs almost nothing.
+
+## Entry points
+
+| Export path | File           |
+| ----------- | -------------- |
+| `@saas/api` | `src/index.ts` |

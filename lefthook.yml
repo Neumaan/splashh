@@ -1,0 +1,36 @@
+# Lefthook is the only hook runner (D64). Independent pre-commit checks run in
+# parallel; pre-push stays serial because typecheck and test are the expensive
+# pair and the second one should only run once the first has passed.
+pre-commit:
+  parallel: true
+  commands:
+    secrets:
+      run: node scripts/hooks/secret-scan.mjs
+    format:
+      glob: "*.{ts,tsx,js,mjs,cjs,json,jsonc,md,mdx,css,yml,yaml,astro}"
+      run: pnpm exec prettier --write {staged_files}
+    lint:
+      glob: "*.{ts,tsx}"
+      run: pnpm exec oxlint --type-aware --deny-warnings {staged_files}
+    syncpack:
+      run: pnpm syncpack:lint
+    urls:
+      run: pnpm lint:urls
+    structural:
+      run: pnpm lint:structural
+    duplication:
+      run: pnpm lint:duplication
+    boundaries:
+      run: pnpm lint:boundaries
+
+pre-push:
+  commands:
+    typecheck:
+      run: pnpm typecheck
+    test:
+      run: pnpm test
+
+commit-msg:
+  commands:
+    commitlint:
+      run: pnpm exec commitlint --edit {1}

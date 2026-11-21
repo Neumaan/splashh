@@ -24,3 +24,13 @@ pnpm --filter @saas/marketing build
 ## Deploy
 
 `wrangler.jsonc` declares the Worker, the `ASSETS` binding and the custom domain. The domain is `example.com` until the real one is known.
+
+## Entry points
+
+| Export path       | File                    |
+| ----------------- | ----------------------- |
+| `@saas/marketing` | `src/pages/index.astro` |
+
+## Config keys
+
+None read from the environment in source. Site and route values come from `@saas/config`; `astro.config.mjs` still holds the stand-in domain until Spec 2 lands `site.ts`.

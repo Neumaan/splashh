@@ -1,0 +1,9 @@
+{
+  "name": "@saas/docs-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "stub": true,
+  "exports": {
+    ".": "./index.ts"
+  }
+}

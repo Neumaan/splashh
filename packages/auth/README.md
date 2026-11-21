@@ -18,3 +18,9 @@ Scaffold plus one executable security rule: `isPreviewHost` decides whether a ho
 
 - Imported by `apps/api` only; it reads secrets and touches session tables.
 - No route handlers here: this package configures auth, the API mounts it.
+
+## Entry points
+
+| Export path  | File       |
+| ------------ | ---------- |
+| `@saas/auth` | `index.ts` |

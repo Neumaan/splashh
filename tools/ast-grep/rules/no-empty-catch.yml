@@ -13,3 +13,5 @@ files:
   - "apps/**/*.tsx"
   - "packages/**/*.ts"
   - "packages/**/*.tsx"
+ignores:
+  - "tests/guardrails/fixtures/**"

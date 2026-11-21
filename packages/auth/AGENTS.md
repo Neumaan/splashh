@@ -1,6 +1,10 @@
 # Working in `@saas/auth`
 
-## Rules
+## What this package owns
+
+Better Auth configuration, the session model and the preview-host bearer gate.
+
+## What it must never do
 
 - **No new providers without a decision.** Email+password and Google OAuth are the whole set.
 - **Never generate ids in TypeScript.** `generateId: false`; the column default owns them.

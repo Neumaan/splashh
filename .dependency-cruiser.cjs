@@ -26,6 +26,12 @@ const R = PACKAGES_ROOT;
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 
+/**
+ * The meta-test runs the same config from inside a fixture directory, so the
+ * TypeScript config path has to be overridable there.
+ */
+const TS_CONFIG = process.env["DEPCRUISE_TSCONFIG"] ?? "tsconfig.base.json";
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -127,8 +133,9 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
+    exclude: { path: "^tests/guardrails/fixtures/" },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: "tsconfig.base.json" },
+    tsConfig: { fileName: TS_CONFIG },
     enhancedResolveOptions: {
       extensions: [".ts", ".tsx", ".js", ".jsx", ".json"],
       exportsFields: ["exports"],

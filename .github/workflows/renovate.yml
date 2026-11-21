@@ -1,0 +1,32 @@
+name: Renovate
+
+# Self-hosted runner path from D71: installing the Mend app needs repository
+# admin this account does not have. If the owner installs the app instead,
+# delete this workflow — two schedulers would open duplicate pull requests.
+# The token is a fine-grained Renovate secret, never the default GITHUB_TOKEN.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: renovatebot/github-action@v43
+        with:
+          token: ${{ secrets.RENOVATE_TOKEN }}
+        env:
+          LOG_LEVEL: info
+          RENOVATE_REPOSITORIES: ${{ github.repository }}

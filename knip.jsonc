@@ -1,5 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip/schema.json",
+  // Guardrail fixtures are inputs to the meta-test, not production files.
+  "ignore": ["tests/guardrails/fixtures/**"],
+  // gitleaks is a binary installed on the machine, not a package dependency.
+  "ignoreBinaries": ["gitleaks"],
   "workspaces": {
     ".": {
       "entry": [],

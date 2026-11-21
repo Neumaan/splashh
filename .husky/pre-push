@@ -1,7 +1,0 @@
-#!/usr/bin/env sh
-
-# The two checks the pull-request job does not run: types and tests. Pushing is
-# the right moment for them — there are far fewer pushes than commits, and this
-# is the last chance before the branch is shared with the other developer.
-pnpm run typecheck
-pnpm run test

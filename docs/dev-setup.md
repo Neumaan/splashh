@@ -11,7 +11,7 @@ This is a private repository, so step 0 is access: an owner has to add you as a 
 | Node.js        | 26 (latest LTS, 26.13.1 at the time of writing) | `engines` and `.node-version` both say 26. Anything older fails the pin |
 | pnpm           | 12.8.1                                          | Pinned by `packageManager`; `corepack` activates it from the repo       |
 | Docker Desktop | any current release                             | `pnpm db:up` runs Postgres 18 locally; nothing else uses your machine   |
-| Git            | any current release                             | Hooks are installed by `prepare` on install                             |
+| Git            | any current release                             | Lefthook hooks are installed by `prepare` on install                    |
 
 ```bash
 node --version    # v26.x
@@ -36,7 +36,8 @@ pnpm verify           # the full gate, the same one CI runs weekly
 
 ## What "done" looks like
 
-- `node --version` prints v26.x and `pnpm --version` prints 12.8.1.
+- `node --version` prints v26.x and `pnpm --version` prints 12.8.1. `.npmrc` sets `engine-strict`, so an older Node is refused at install time.
+- `pnpm install` installs Lefthook hooks through `prepare`; `.husky/` and `lint-staged` are gone.
 - `pnpm db:up` leaves a healthy container (`docker compose ps`).
 - `pnpm verify` exits 0.
 - `git commit` triggers the pre-commit hook, and `git push` triggers the pre-push hook. If neither runs, the hooks are not installed: run `pnpm install` again.
@@ -47,4 +48,6 @@ pnpm verify           # the full gate, the same one CI runs weekly
 - **`pnpm db:up` cannot connect** — Docker Desktop is not running, or port 5432 is already taken by a local Postgres. Stop the other one; do not change the port, because the `.env.example` files assume 5432.
 - **`gitleaks not installed: skipping`** — expected on a machine without gitleaks. CI still scans; install it if you want the local check.
 - **Pre-push fails on types or tests** — that is the point of the hook. Fix it before pushing; CI does not re-run those two checks per pull request (see D58).
-- **Prettier rewrote files you did not touch** — you are on a branch older than the formatting baseline. Rebase onto `dev`.
+- **Prettier rewrote files you did not touch** — the pre-commit hook formats staged files. Those are yours; re-stage them.
+- **A hook did not run** — run `pnpm exec lefthook install` and check that `core.hooksPath` is not still set from the old Husky setup.
+- **`ERR_PNPM_UNSUPPORTED_ENGINE`** — `engine-strict` is on and the machine is below Node 26. Upgrade the machine; do not lower `engines`.

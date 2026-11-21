@@ -1,6 +1,10 @@
 # Working in `@saas/ui`
 
-## Rules
+## What this package owns
+
+The shared shadcn/ui primitives and Tailwind design tokens, exported as source.
+
+## What it must never do
 
 - **Components take props, not data.** No fetching, no route params, no hooks into app state.
 - **Tokens, not literals.** Colour, spacing and radius come from the Tailwind theme; a hex code in a component is a defect.

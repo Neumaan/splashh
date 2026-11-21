@@ -24,3 +24,9 @@ pnpm --filter @saas/web build
 ## Auth on preview hosts
 
 `*.workers.dev` is a separate public suffix, so a `.example.com` cookie cannot reach it. Preview builds use the API's bearer mode with the token in `sessionStorage` and `credentials: false`.
+
+## Entry points
+
+| Export path | File           |
+| ----------- | -------------- |
+| `@saas/web` | `src/main.tsx` |

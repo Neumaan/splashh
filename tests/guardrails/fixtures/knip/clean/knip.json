@@ -1,0 +1,7 @@
+{
+  "entry": ["index.ts"],
+  "project": ["**/*.ts"],
+  "rules": {
+    "unresolved": "error"
+  }
+}

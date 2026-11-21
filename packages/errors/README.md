@@ -20,3 +20,9 @@ Implemented (`lib/`), with example, property and type-level tests in `tests/`. T
 - Leaf package: imports nothing else from the workspace.
 - Imported by all three apps, so nothing Node-only may leak into the export surface.
 - `safeFetch` is built on `ky`; it is the outbound-call wrapper for trusted services. User-supplied URLs go through `fetchUserUrl` in `@saas/security` instead.
+
+## Entry points
+
+| Export path    | File       |
+| -------------- | ---------- |
+| `@saas/errors` | `index.ts` |

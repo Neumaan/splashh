@@ -1,6 +1,10 @@
 # Working in `@saas/db`
 
-## Rules
+## What this package owns
+
+The Drizzle schema, migrations and owner-scoped query helpers.
+
+## What it must never do
 
 - **Only `apps/api` may import this package.** A frontend import is a boundary violation, not a style issue.
 - **Query helpers scope by `userId`.** The `where` clause is the authorization check; there is no RLS.

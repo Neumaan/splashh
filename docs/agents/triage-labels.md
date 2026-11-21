@@ -6,13 +6,14 @@ This repo uses a local-markdown tracker, so "label" means a line in the issue fi
 
 ## State roles — `Status:` line
 
-| Role in mattpocock/skills | Label in our tracker | Meaning                                  |
-| ------------------------- | -------------------- | ---------------------------------------- |
-| `needs-triage`            | `needs-triage`       | Maintainer needs to evaluate this issue  |
-| `needs-info`              | `needs-info`         | Waiting on reporter for more information |
-| `ready-for-agent`         | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
-| `ready-for-human`         | `ready-for-human`    | Requires human implementation            |
-| `wontfix`                 | `wontfix`            | Will not be actioned                     |
+| Role in mattpocock/skills | Label in our tracker | Meaning                                    |
+| ------------------------- | -------------------- | ------------------------------------------ |
+| `needs-triage`            | `needs-triage`       | Maintainer needs to evaluate this issue    |
+| `needs-info`              | `needs-info`         | Waiting on reporter for more information   |
+| `ready-for-agent`         | `ready-for-agent`    | Fully specified, ready for an AFK agent    |
+| `ready-for-human`         | `ready-for-human`    | Requires human implementation              |
+| `wontfix`                 | `wontfix`            | Will not be actioned                       |
+| `closed`                  | `closed`             | Work complete; a closure record is written |
 
 ## Category roles — `Category:` line
 

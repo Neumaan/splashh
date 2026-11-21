@@ -10,3 +10,4 @@ playwright-report
 test-results
 *.sarif
 pnpm-lock.yaml
+tests/guardrails/fixtures

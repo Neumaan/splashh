@@ -6,12 +6,14 @@ name: Weekly verify
 # type-checking, a test that only passes against a warm workspace).
 on:
   schedule:
-    # Mondays at 04:00 UTC, an hour after the mutation audit starts.
-    - cron: "0 4 * * 1"
+    # Monday and Thursday at 04:00 UTC (D62). Monday starts an hour after
+    # the mutation audit.
+    - cron: "0 4 * * 1,4"
   workflow_dispatch:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -39,3 +41,13 @@ jobs:
       # order. This is the definition of green; the pull-request job runs a
       # strict subset of it.
       - run: pnpm verify
+
+      # One issue per red week, not one per failed run. Shared script so both
+      # scheduled workflows enforce D68 the same way. `DEVELOPERS` is an owner-
+      # set repository variable naming both handles.
+      - name: Open or update the red-run issue
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEVELOPERS: ${{ vars.DEVELOPERS }}
+        run: node scripts/github/red-run-issue.mjs "Scheduled verify failed"

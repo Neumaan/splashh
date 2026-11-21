@@ -1,0 +1,3 @@
+# Git hook scripts are shell scripts. A CRLF shebang line makes `sh` fail on
+# Windows, so every text file is stored and checked out with LF endings.
+* text=auto eol=lf

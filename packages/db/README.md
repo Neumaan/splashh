@@ -38,3 +38,9 @@ export const records = pgTable(
 ```
 
 The names are examples of the pattern, not a table definition — the columns arrive with the PRD.
+
+## Entry points
+
+| Export path | File       |
+| ----------- | ---------- |
+| `@saas/db`  | `index.ts` |
