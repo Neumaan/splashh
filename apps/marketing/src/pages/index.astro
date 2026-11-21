@@ -1,4 +1,9 @@
 ---
+import { loadMarketingEnv } from "../env";
+
+// Validate the Worker environment before the page is rendered.
+loadMarketingEnv();
+
 // Scaffold shell. The landing page arrives with the PRD; this exists so the
 // Astro build has a real page and the sitemap resolves.
 const title = "Example";

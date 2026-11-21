@@ -11,6 +11,7 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Webhook** | An inbound call from Dodo, verified with HMAC over the raw body before parsing.                         |
 | **Job**     | An Inngest function mounted at `/api/inngest`. Analytics flush every 6 hours; no cron under 30 minutes. |
 | **Purge**   | A Cloudflare cache invalidation by URL, issued after publish.                                           |
+| **Env**     | The validated environment object built once in `src/env.ts`; a missing required key names only itself.  |
 
 ## Boundaries
 

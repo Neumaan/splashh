@@ -6,7 +6,7 @@ It owns the Better Auth handler, the oRPC procedure implementations, the Inngest
 
 ## Status
 
-Scaffold. `src/index.ts` is a placeholder and `render.yaml` describes the service. No routes, plugins, services, schema or contract implementations yet.
+Scaffold plus boot-time environment validation. `src/env.ts` validates the whole environment on startup and exits with key names only on a missing required value. No routes, plugins, services, schema or contract implementations yet.
 
 ## Run
 
@@ -31,3 +31,9 @@ node apps/api/dist/index.js
 | Export path | File           |
 | ----------- | -------------- |
 | `@saas/api` | `src/index.ts` |
+
+## Config keys
+
+`DATABASE_URL`, `DIRECT_URL`, `TEST_DATABASE_URL`, `NODE_ENV`, `PORT`, `LOG_LEVEL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `RATE_LIMIT_SALT`, `SENSITIVE_DATA_KEY_ID`, `SENSITIVE_DATA_KEYS`, `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PRODUCT_ID_PRO_MONTHLY`, `DODO_PRODUCT_ID_PRO_YEARLY`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `SENTRY_DSN`.
+
+All are read only through `src/env.ts` and documented in `docs/secrets.md`. Required keys stop boot; provider keys are optional and turn their feature off.

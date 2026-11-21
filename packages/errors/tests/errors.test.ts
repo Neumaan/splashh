@@ -13,11 +13,11 @@ import {
 } from "../index";
 
 describe("AppError", () => {
-  it("keeps the status and the optional code", () => {
-    const error = new AppError("Nope", 418, "TEAPOT");
+  it("derives the status from the code registry", () => {
+    const error = new AppError("INTERNAL", "Nope");
     expect(error).toBeInstanceOf(Error);
-    expect(error.status).toBe(418);
-    expect(error.code).toBe("TEAPOT");
+    expect(error.status).toBe(500);
+    expect(error.code).toBe("INTERNAL");
     expect(error.name).toBe("AppError");
   });
 
@@ -33,6 +33,20 @@ describe("AppError", () => {
     expect(new NotFoundError().status).toBe(404);
     expect(new ConflictError().status).toBe(409);
     expect(new UpstreamError().status).toBe(503);
+  });
+
+  it("uses the registry meaning as the message and lets a caller override it", () => {
+    expect(new NotFoundError().message).toBe("Not found");
+    expect(new ConflictError().message).toBe("Already exists");
+    expect(new NotFoundError("That page does not exist").message).toBe(
+      "That page does not exist",
+    );
+  });
+
+  it("exposes retryability from the same registry", () => {
+    expect(new UpstreamError().retryable).toBe(true);
+    expect(new NotFoundError().retryable).toBe(false);
+    expect(new BadRequestError().retryable).toBe(false);
   });
 });
 
@@ -77,7 +91,34 @@ describe("safeTry", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error?.message).toBe("Non-Error thrown value");
   });
+
+  it("preserves a falsy resolved value instead of treating it as failure", async () => {
+    for (const resolved of [0, "", false, null, undefined]) {
+      await expect(safeTry(Promise.resolve(resolved))).resolves.toStrictEqual([
+        null,
+        resolved,
+      ]);
+    }
+  });
+
+  it("preserves the original Error object and its code", async () => {
+    const failure = new NotFoundError("gone");
+    const [error, value] = await safeTry(Promise.reject(failure));
+    expect(error).toBe(failure);
+    expect(error).toBeInstanceOf(NotFoundError);
+    expect(error).toMatchObject({ code: "NOT_FOUND", message: "gone" });
+    expect(value).toBeNull();
+  });
 });
+
+/** `links` is the number of cause hops from the outermost error to the code. */
+function chainWithCodeAt(links: number, code: string): Error {
+  let error: Error = new Error("leaf", { cause: { code } });
+  for (let added = 1; added < links; added += 1) {
+    error = new Error("wrapper", { cause: error });
+  }
+  return error;
+}
 
 describe("pgCode", () => {
   it("reads the code directly", () => {
@@ -103,6 +144,19 @@ describe("pgCode", () => {
     }
     expect(pgCode(error)).toBeUndefined();
   });
+
+  it("finds a code exactly at the depth limit and misses one just past it", () => {
+    // pgCode inspects the error plus four causes (MAX_CAUSE_DEPTH = 5).
+    expect(pgCode(chainWithCodeAt(4, "23505"))).toBe("23505");
+    expect(pgCode(chainWithCodeAt(5, "23505"))).toBeUndefined();
+  });
+
+  it("rejects non-object and lowercase codes", () => {
+    expect(pgCode(null)).toBeUndefined();
+    expect(pgCode("23505")).toBeUndefined();
+    expect(pgCode({ code: "23505x" })).toBeUndefined();
+    expect(pgCode({ code: "2350a" })).toBeUndefined();
+  });
 });
 
 describe("sanitizeDatabaseError", () => {
@@ -113,7 +167,7 @@ describe("sanitizeDatabaseError", () => {
     });
     expect(sanitizeDatabaseError({ code: "57P01" })).toEqual({
       status: 503,
-      message: "Service busy — try again",
+      message: "Service unavailable",
     });
   });
 

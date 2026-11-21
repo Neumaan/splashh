@@ -6,10 +6,23 @@
  * SQLSTATE is five alphanumerics; Node's `ERR_*` codes are longer, so this
  * cannot mistake an unrelated error for a database one.
  */
-import { HTTP_STATUS } from "./status";
+import { ERROR_CODES, isRetryable, type ErrorCode } from "./codes";
 
-const SQLSTATE = /^[0-9A-Z]{5}$/;
+const SQLSTATE = /^[0-9A-Z]{5}$/u;
 const MAX_CAUSE_DEPTH = 5;
+const DEFAULT_RETRIES = 2;
+const NEON_SUSPEND_RETRIES = 1;
+
+const SQLSTATE_TO_CODE: Readonly<Record<string, ErrorCode>> = {
+  "23505": "CONFLICT", // unique violation
+  "23503": "CONFLICT", // foreign key — a conflict, not a bad request
+  "23502": "VALIDATION_FAILED", // not-null
+  "23514": "VALIDATION_FAILED", // check
+  "23P01": "CONFLICT", // exclusion violation
+  "40001": "UPSTREAM_UNAVAILABLE", // serialization failure
+  "40P01": "UPSTREAM_UNAVAILABLE", // deadlock
+  "57P01": "UPSTREAM_UNAVAILABLE", // Neon suspend
+};
 
 export function pgCode(error: unknown): string | undefined {
   let current: unknown = error;
@@ -31,38 +44,45 @@ export function pgCode(error: unknown): string | undefined {
   return undefined;
 }
 
-const PG_ERRORS: Readonly<
-  Record<string, { readonly status: number; readonly message: string }>
-> = {
-  "23505": { status: HTTP_STATUS.conflict, message: "Already exists" }, // unique violation
-  "23503": { status: HTTP_STATUS.badRequest, message: "Invalid reference" }, // foreign key
-  "23502": {
-    status: HTTP_STATUS.badRequest,
-    message: "Missing required field",
-  }, // not-null
-  "23514": { status: HTTP_STATUS.badRequest, message: "Invalid value" }, // check
-  "57P01": {
-    status: HTTP_STATUS.serviceUnavailable,
-    message: "Service busy — try again",
-  }, // Neon suspend
-};
+export interface SqlstatePolicy {
+  readonly status: number;
+  readonly code: ErrorCode;
+  readonly retryable: boolean;
+  readonly retries: number;
+}
 
-/**
- * Never leak SQL, schema or table names. Only ever log the driver error.
- */
+export function sqlstatePolicy(sqlstate: string): SqlstatePolicy | undefined {
+  const code = SQLSTATE_TO_CODE[sqlstate];
+  if (code === undefined) {
+    return undefined;
+  }
+  return {
+    status: ERROR_CODES[code].status,
+    code,
+    retryable: isRetryable(code),
+    // A Neon suspend is retried exactly once; a second retry would hide a real
+    // outage. Other retryable failures use the outbound client's default.
+    retries: sqlstate === "57P01" ? NEON_SUSPEND_RETRIES : DEFAULT_RETRIES,
+  };
+}
+
+/** Never leak SQL, schema or table names. Only ever log the driver error. */
 export function sanitizeDatabaseError(error: unknown): {
   status: number;
   message: string;
 } {
   const code = pgCode(error);
   if (code !== undefined) {
-    const mapped = PG_ERRORS[code];
-    if (mapped !== undefined) {
-      return { status: mapped.status, message: mapped.message };
+    const policy = sqlstatePolicy(code);
+    if (policy !== undefined) {
+      return {
+        status: policy.status,
+        message: ERROR_CODES[policy.code].meaning,
+      };
     }
   }
   return {
-    status: HTTP_STATUS.internalServerError,
-    message: "Something went wrong",
+    status: ERROR_CODES.INTERNAL.status,
+    message: ERROR_CODES.INTERNAL.meaning,
   };
 }

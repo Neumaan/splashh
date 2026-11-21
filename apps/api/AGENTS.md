@@ -10,7 +10,7 @@ The Fastify server, its routes and plugins, and the only Postgres connection in 
 
 - **This is the only place a Postgres connection exists.** Never add one to a Worker or a frontend package.
 - **Scope every query by `userId`.** No RLS, no fallback: an omitted `where` is an IDOR. Add a per-resource test that proves the scope.
-- **Validate at the boundary.** Env vars, request input, webhook payloads and outbound responses all pass through Zod.
+- **Validate at the boundary.** Env vars, request input, webhook payloads and outbound responses all pass through Zod. `src/env.ts` validates the whole environment at boot; a missing required key exits with its name only, never its value. No source file reads a bare `process.env.KEY`.
 - **Webhooks read the raw body.** Register `fastify-raw-body` on the route and compare HMACs with `timingSafeEqual`; never parse first.
 - **Errors flow through `@saas/errors`.** Throw `AppError`; map SQLSTATE rather than leaking driver text.
 - **No polling.** No keep-warm database ping, no cron shorter than 30 minutes.

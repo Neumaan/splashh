@@ -3,13 +3,63 @@ export {
   SSRF_MAX_BYTES,
   SSRF_MAX_REDIRECTS,
   SSRF_TIMEOUT_MS,
+  SSRF_USER_AGENT,
   SsrfError,
   assertSafeUrl,
   fetchUserUrl,
 } from "./lib/ssrf";
 export { safeEqual, verifyWebhookSignature } from "./lib/hmac";
-export { SHORTCODE_LENGTH, newShortcode, newToken } from "./lib/tokens";
+export {
+  SHORTCODE_LENGTH,
+  newShortcode,
+  newToken,
+  randomBytes,
+  randomInt,
+} from "./lib/tokens";
 export { contentSecurityPolicy, securityHeaders } from "./lib/headers";
+export {
+  DecryptionError,
+  decrypt,
+  encrypt,
+  reencrypt,
+  type DecryptionReason,
+  type DecryptionResult,
+  type EncryptionContext,
+  type KeyRing,
+} from "./lib/encryption";
+export {
+  TokenError,
+  issueToken,
+  verifyToken,
+  type TokenClaims,
+  type TokenIssue,
+} from "./lib/signed-tokens";
+export { issueTimingToken, verifyTimingToken } from "./lib/timing";
+export {
+  buildRateLimitKey,
+  failOpen,
+  slidingWindow,
+  throttledWarning,
+  type LimiterCheck,
+  type LimiterDecision,
+  type RateLimitKeyInput,
+  type RateLimitResult,
+  type RateLimitTelemetry,
+} from "./lib/rate-limit";
+export { createUpstashCheck, type UpstashLimiterConfig } from "./lib/upstash";
+export {
+  honeypotIsClean,
+  verifyTurnstile,
+  type TurnstileFetcher,
+  type TurnstileInput,
+  type TurnstileOutcome,
+} from "./lib/bot";
+export {
+  reportSsrfBlock,
+  setSsrfBreadcrumb,
+  type SsrfBlockEvent,
+  type SsrfBlockSink,
+} from "./lib/telemetry";
 export type {
   GuardedResponse,
   HopResponse,

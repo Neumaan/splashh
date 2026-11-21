@@ -123,3 +123,149 @@ describe("withDbRetry", () => {
     expect(calls).toBe(2);
   });
 });
+
+/** A malformed driver error: the code exists but is not a five-char SQLSTATE. */
+function failureWithCode(code: unknown): Error {
+  return Object.assign(new Error("driver failure"), { code });
+}
+
+async function neverRetries(thrown: unknown): Promise<void> {
+  let calls = 0;
+  const failure = (): Promise<never> => {
+    calls += 1;
+    return Promise.reject(thrown);
+  };
+  await expect(withDbRetry(failure)).rejects.toBe(thrown);
+  expect(calls).toBe(1);
+}
+
+describe("withDbRetry input boundaries", () => {
+  it.each([
+    { name: "null", value: null },
+    { name: "a string", value: "57P01" },
+    { name: "a number", value: 57_001 },
+  ])("rejects a thrown $value ($name) without retrying", async ({ value }) => {
+    await neverRetries(value);
+  });
+
+  it.each([
+    { name: "a number", value: 57_001 },
+    { name: "an array", value: ["57P01"] },
+  ])(
+    "ignores a non-string code even when it looks like a SQLSTATE ($name)",
+    async ({ value }) => {
+      await neverRetries(failureWithCode(value));
+    },
+  );
+
+  it.each(["57P0", "57P011", "57p01", "xx57P01", "57P01xx", "57P0!"])(
+    "ignores the malformed code %s",
+    async (code) => {
+      await neverRetries(failureWithCode(code));
+    },
+  );
+
+  it("stops walking the cause chain at the depth limit", async () => {
+    const deep = { code: "57P01" };
+    let wrapped: unknown = deep;
+    for (let added = 0; added < 6; added += 1) {
+      wrapped = new Error("wrapper", { cause: wrapped });
+    }
+    await neverRetries(wrapped);
+  });
+
+  it("stops at the depth limit itself, not one cause later", async () => {
+    // The cause sits exactly at MAX_CAUSE_DEPTH: the reader must stop before
+    // inspecting it, so a one-off-by-one change loses the retry budget here.
+    const atLimit = { code: "57P01" };
+    let wrapped: unknown = atLimit;
+    for (let added = 0; added < 5; added += 1) {
+      wrapped = new Error("wrapper", { cause: wrapped });
+    }
+    await neverRetries(wrapped);
+  });
+
+  it("still finds a code just inside the depth limit", async () => {
+    const code = { code: "57P01" };
+    let wrapped: unknown = code;
+    for (let added = 0; added < 4; added += 1) {
+      wrapped = new Error("wrapper", { cause: wrapped });
+    }
+    let calls = 0;
+    const result = await withDbRetry(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(wrapped)
+        : Promise.resolve("retried-after-deep-wrap");
+    });
+    expect(result).toBe("retried-after-deep-wrap");
+    expect(calls).toBe(2);
+  });
+
+  it("honours a caller-supplied attempt count", async () => {
+    let calls = 0;
+    const result = await withDbRetry(
+      () => {
+        calls += 1;
+        return calls < 3
+          ? Promise.reject(pgFailure("57P01"))
+          : Promise.resolve("third-attempt");
+      },
+      { attempts: 3 },
+    );
+    expect(result).toBe("third-attempt");
+    expect(calls).toBe(3);
+  });
+
+  it("throws after the caller-supplied attempt count is exhausted", async () => {
+    let calls = 0;
+    const failure = pgFailure("57P01");
+    await expect(
+      withDbRetry(
+        () => {
+          calls += 1;
+          return Promise.reject(failure);
+        },
+        { attempts: 3 },
+      ),
+    ).rejects.toBe(failure);
+    expect(calls).toBe(3);
+  });
+
+  it("does not retry an array code that stringifies to the retry SQLSTATE", async () => {
+    // Deliberately invalid: a malformed driver payload may carry `code` as an
+    // array. String coercion could otherwise let it impersonate a SQLSTATE.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberately invalid driver payload, asserted to reach a typed API
+    const malformed = ["57P01"] as unknown as string;
+    let calls = 0;
+    const failure = failureWithCode(malformed);
+    await expect(
+      withDbRetry(
+        () => {
+          calls += 1;
+          return Promise.reject(failure);
+        },
+        { code: malformed },
+      ),
+    ).rejects.toBe(failure);
+    expect(calls).toBe(1);
+  });
+
+  it.each(["abc", "xx57P01", "57P01xx"])(
+    "does not retry a custom retry code %s that is not a SQLSTATE",
+    async (code) => {
+      let calls = 0;
+      const failure = failureWithCode(code);
+      await expect(
+        withDbRetry(
+          () => {
+            calls += 1;
+            return Promise.reject(failure);
+          },
+          { code },
+        ),
+      ).rejects.toBe(failure);
+      expect(calls).toBe(1);
+    },
+  );
+});

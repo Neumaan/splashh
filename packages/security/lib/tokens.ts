@@ -2,6 +2,9 @@ import { randomBytes } from "node:crypto";
 
 import { customAlphabet } from "nanoid";
 
+/** Randomness reaches the rest of the repo only through these wrappers. */
+export { randomBytes, randomInt } from "node:crypto";
+
 /** Length of a public short-link code, fixed by the URL design. */
 export const SHORTCODE_LENGTH = 8;
 

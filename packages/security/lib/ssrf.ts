@@ -4,7 +4,21 @@ import { isIP, type LookupFunction } from "node:net";
 import ky, { ResponseSizeError, TimeoutError } from "ky";
 import { Agent } from "undici";
 
+import { site } from "@saas/config/site";
+
 import { isPublicAddress } from "./ip";
+import {
+  reportSsrfBlock,
+  type SsrfBlockEvent,
+  type SsrfBlockSink,
+  type SsrfReason,
+} from "./telemetry";
+
+export type { SsrfReason } from "./telemetry";
+import { newToken } from "./tokens";
+
+/** A clear caller on every guarded fetch; no target URL is logged. */
+export const SSRF_USER_AGENT = `${site.name}/1.0`;
 
 export const SSRF_MAX_REDIRECTS = 3;
 const SSRF_MAX_MEBIBYTES = 2;
@@ -13,32 +27,33 @@ const MEBIBYTE = KIBIBYTE * KIBIBYTE;
 export const SSRF_MAX_BYTES = SSRF_MAX_MEBIBYTES * MEBIBYTE;
 export const SSRF_TIMEOUT_MS = 8_000;
 
+const REQUEST_ID_BYTES = 16;
 const IPV4_FAMILY = 4;
 const IPV6_FAMILY = 6;
 type IpFamily = typeof IPV4_FAMILY | typeof IPV6_FAMILY;
 const HTTP_REDIRECT_MIN = 300;
 const HTTP_REDIRECT_MAX = 400;
 
-export type SsrfReason =
-  | "invalid-url"
-  | "protocol-not-allowed"
-  | "credentials-not-allowed"
-  | "port-not-allowed"
-  | "blocked-address"
-  | "dns-failed"
-  | "redirect-without-location"
-  | "too-many-redirects"
-  | "response-too-large"
-  | "timeout"
-  | "request-failed";
+interface SsrfErrorOptions extends ErrorOptions {
+  readonly resolvedIp?: string;
+  readonly host?: string;
+}
 
 export class SsrfError extends Error {
   readonly reason: SsrfReason;
+  readonly resolvedIp: string | null;
+  readonly host: string | null;
 
-  constructor(reason: SsrfReason, message: string, options?: ErrorOptions) {
+  constructor(
+    reason: SsrfReason,
+    message: string,
+    options: SsrfErrorOptions = {},
+  ) {
     super(message, options);
     this.name = "SsrfError";
     this.reason = reason;
+    this.resolvedIp = options.resolvedIp ?? null;
+    this.host = options.host ?? null;
   }
 }
 
@@ -77,6 +92,11 @@ export interface SsrfGuardOptions {
   readonly maxRedirects?: number;
   readonly maxBytes?: number;
   readonly timeoutMs?: number;
+  /** Observability seam: the structured D91 block event, never a URL. */
+  readonly onBlock?: SsrfBlockSink;
+  readonly actorId?: string;
+  readonly linkId?: string;
+  readonly requestId?: string;
 }
 
 function bareHostname(url: URL): string {
@@ -124,6 +144,7 @@ export function assertSafeUrl(url: URL): void {
     throw new SsrfError(
       "blocked-address",
       `Refusing to connect to ${hostname}`,
+      { resolvedIp: hostname, host: hostname },
     );
   }
 }
@@ -191,7 +212,10 @@ const systemTransport: Transport = async (url, target, timeoutMs) => {
       timeout: timeoutMs,
       throwHttpErrors: false,
       credentials: "omit",
-      headers: { accept: "text/html,application/xhtml+xml" },
+      headers: {
+        accept: "text/html,application/xhtml+xml",
+        "user-agent": SSRF_USER_AGENT,
+      },
       // Enforced while the body is read, not from Content-Length.
       maxResponseSize: SSRF_MAX_BYTES,
     });
@@ -270,6 +294,7 @@ function selectAddress(
       throw new SsrfError(
         "blocked-address",
         `Refusing to connect to ${entry.address}`,
+        { resolvedIp: entry.address, host: hostname },
       );
     }
   }
@@ -312,9 +337,9 @@ function assertBodySize(body: Uint8Array, maxBytes: number): void {
   }
 }
 
-export async function fetchUserUrl(
+async function runGuard(
   input: string | URL,
-  options: SsrfGuardOptions = {},
+  options: SsrfGuardOptions,
 ): Promise<GuardedResponse> {
   const {
     resolve = systemResolver,
@@ -354,4 +379,39 @@ export async function fetchUserUrl(
     "too-many-redirects",
     `More than ${String(maxRedirects)} redirects`,
   );
+}
+
+function hostOf(input: string | URL): string {
+  try {
+    return bareHostname(parseInput(input));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The only way to fetch a user-supplied URL. Every rejection is logged once,
+ * here, with the closed D91 field set — the caller cannot forget to.
+ */
+export async function fetchUserUrl(
+  input: string | URL,
+  options: SsrfGuardOptions = {},
+): Promise<GuardedResponse> {
+  const requestId = options.requestId ?? newToken(REQUEST_ID_BYTES);
+  try {
+    return await runGuard(input, options);
+  } catch (error) {
+    if (error instanceof SsrfError) {
+      const event: SsrfBlockEvent = {
+        reason: error.reason,
+        host: error.host ?? hostOf(input),
+        resolvedIp: error.resolvedIp,
+        requestId,
+        ...(options.actorId === undefined ? {} : { actorId: options.actorId }),
+        ...(options.linkId === undefined ? {} : { linkId: options.linkId }),
+      };
+      reportSsrfBlock(event, options.onBlock);
+    }
+    throw error;
+  }
 }

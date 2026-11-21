@@ -1,0 +1,6 @@
+{
+  "paths": ["/", "/pricing", "/blog"],
+  "planIds": ["pro"],
+  "slugs": ["asha", "my-page"],
+  "limits": [5000, 20000]
+}

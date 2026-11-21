@@ -212,6 +212,7 @@ describe("guardrail fixtures", () => {
       ["hand-crypto.ts", "no-hand-written-crypto"],
       ["literal-route.tsx", "no-literal-route"],
       ["literal-route-call.ts", "no-literal-route-call"],
+      ["stryker-disable.ts", "no-stryker-disable"],
     ];
     for (const [file, rule] of cases) {
       expectRule(
@@ -300,6 +301,55 @@ describe("guardrail fixtures", () => {
       "# Fixture\n\n## What this package owns\n\nNothing.\n\n## What it must never do\n\nNothing.\n",
     );
     expect(missingDocs(cleanRoot)).toEqual([]);
+  }, 120_000);
+
+  it("fails config invariants on a broken fixture and passes on a clean one", () => {
+    const script = join(ROOT, "scripts", "check-config-invariants.mjs");
+    expectRule(
+      runNode(script, [posix(join(FIXTURES, "config-invariants", "bad.json"))]),
+      "duplicate route path",
+    );
+    expectClean(
+      runNode(script, [
+        posix(join(FIXTURES, "config-invariants", "clean.json")),
+      ]),
+    );
+  }, 120_000);
+
+  it("fails environment parity on a missing key and passes on a clean example", () => {
+    const script = join(ROOT, "scripts", "check-env-parity.mjs");
+    const dir = join(FIXTURES, "env-parity");
+    expectRule(
+      runNode(script, [
+        posix(join(dir, "keys.json")),
+        posix(join(dir, "bad.env")),
+      ]),
+      "schema key RATE_LIMIT_SALT missing",
+    );
+    expectClean(
+      runNode(script, [
+        posix(join(dir, "keys.json")),
+        posix(join(dir, "clean.env")),
+      ]),
+    );
+  }, 120_000);
+
+  it("fails the scoped-query rule on an unscoped fixture and passes on a scoped one", () => {
+    const script = join(ROOT, "scripts", "check-query-scope.mjs");
+    const dir = join(FIXTURES, "unscoped-query");
+    expectRule(runNode(script, [posix(join(dir, "bad.ts"))]), "unscoped-query");
+    expectClean(runNode(script, [posix(join(dir, "clean.ts"))]));
+  }, 120_000);
+
+  it("fails the import smoke on a missing subpath and passes on real entries", () => {
+    const dir = join(FIXTURES, "import-smoke");
+    expectRule(
+      invoke(["exec", "tsc", "-p", posix(join(dir, "tsconfig.json"))]),
+      "TS2307",
+    );
+    expectClean(
+      invoke(["exec", "tsc", "-p", posix(join(dir, "tsconfig.clean.json"))]),
+    );
   }, 120_000);
 
   it("keeps every fixture out of the repo-wide runs", () => {

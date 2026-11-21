@@ -21,7 +21,7 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 ## Status
 
-Scaffold. The Spec 2 decisions are recorded as D74–D118 and the Spec 3 round as D119–D144 in `.scratch/stack-reconciliation/decisions.md`; the implementation is still pending.
+Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, are encoded in the five root entries and pinned by the invariant, route-on-disk and product-name tests.
 
 ## Boundaries
 
