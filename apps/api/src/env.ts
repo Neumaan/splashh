@@ -1,0 +1,87 @@
+import { createEnv } from "@t3-oss/env-core";
+import { z } from "zod";
+
+/**
+ * The only place the API reads its environment. Callers inject the source so a
+ * test can supply a complete/partial/empty environment without touching the
+ * real `process.env` (D81). Validation failure names keys only — never values.
+ */
+export type EnvSource = Record<string, string | undefined>;
+
+const DEFAULT_PORT = 3000;
+const PRODUCTION = "production";
+
+const present = z.string().min(1);
+const absent = z.string().optional();
+
+const server = {
+  NODE_ENV: z.enum(["development", "test", PRODUCTION]).default("development"),
+  PORT: z.coerce.number().int().positive().default(DEFAULT_PORT),
+  LOG_LEVEL: z.string().default("info"),
+  DATABASE_URL: present,
+  DIRECT_URL: absent,
+  TEST_DATABASE_URL: absent,
+  BETTER_AUTH_SECRET: present,
+  BETTER_AUTH_URL: present,
+  GOOGLE_CLIENT_ID: absent,
+  GOOGLE_CLIENT_SECRET: absent,
+  UPSTASH_REDIS_REST_URL: present,
+  UPSTASH_REDIS_REST_TOKEN: present,
+  RATE_LIMIT_SALT: present,
+  SENSITIVE_DATA_KEY_ID: present,
+  SENSITIVE_DATA_KEYS: present,
+  DODO_PAYMENTS_API_KEY: absent,
+  DODO_PAYMENTS_WEBHOOK_KEY: present,
+  DODO_PRODUCT_ID_PRO_MONTHLY: absent,
+  DODO_PRODUCT_ID_PRO_YEARLY: absent,
+  RESEND_API_KEY: present,
+  RESEND_WEBHOOK_SECRET: present,
+  INNGEST_EVENT_KEY: present,
+  INNGEST_SIGNING_KEY: present,
+  R2_ACCOUNT_ID: absent,
+  R2_ACCESS_KEY_ID: absent,
+  R2_SECRET_ACCESS_KEY: absent,
+  R2_BUCKET: absent,
+  CLOUDFLARE_API_TOKEN: absent,
+  CLOUDFLARE_ZONE_ID: absent,
+  TURNSTILE_SITE_KEY: absent,
+  TURNSTILE_SECRET_KEY: absent,
+  SENTRY_DSN: absent,
+} satisfies Record<string, z.ZodType>;
+
+/** Every variable the schema knows, for the .env.example parity test. */
+export const apiEnvKeys = Object.keys(server).toSorted();
+
+function issueKey(issue: {
+  readonly path?: readonly unknown[] | undefined;
+}): string {
+  const segment = issue.path?.[0];
+  return typeof segment === "string" || typeof segment === "number"
+    ? String(segment)
+    : "unknown";
+}
+
+function missingKeyNames(
+  issues: readonly { readonly path?: readonly unknown[] | undefined }[],
+): string {
+  return issues.map(issueKey).toSorted().join(", ");
+}
+
+export function createApiEnv(source: EnvSource) {
+  const production = source["NODE_ENV"] === PRODUCTION;
+  return createEnv({
+    server: { ...server, SENTRY_DSN: production ? present : absent },
+    runtimeEnv: source,
+    emptyStringAsUndefined: true,
+    onValidationError: (issues) => {
+      throw new Error(
+        `Invalid environment variables: ${missingKeyNames(issues)}`,
+      );
+    },
+  });
+}
+
+/** Called once at boot. A missing required key exits non-zero with its name. */
+export function loadApiEnv(): ReturnType<typeof createApiEnv> {
+  return createApiEnv(process.env);
+}

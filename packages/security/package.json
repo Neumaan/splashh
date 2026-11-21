@@ -11,6 +11,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@saas/config": "workspace:*",
+    "@saas/errors": "workspace:*",
+    "@upstash/ratelimit": "^2.2.1",
+    "@upstash/redis": "^1.0.0",
     "ky": "^2.2.0",
     "nanoid": "^6.0.2",
     "undici": "^8.12.4"
@@ -19,5 +23,5 @@
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2"
   },
-  "stub": true
+  "stub": false
 }

@@ -1,0 +1,14 @@
+id: no-stryker-disable
+language: TypeScript
+severity: error
+message: Stryker disable comments are forbidden; fix the test or remove dead code instead of suppressing a survivor.
+rule:
+  kind: comment
+  regex: "Stryker disable"
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+  - "packages/**/*.ts"
+  - "packages/**/*.tsx"
+ignores:
+  - "tests/guardrails/fixtures/**"

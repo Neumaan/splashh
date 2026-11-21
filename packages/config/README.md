@@ -1,29 +1,47 @@
 # `@saas/config`
 
-The single source of truth for anything a product decision can change: site metadata, plans, routes, and limits.
+The single source of truth for anything a product decision can change: site metadata, plans, routes, limits and defaults.
 
 ## Status
 
-Scaffold. The Spec 2 decisions are recorded as D74–D94 in `.scratch/stack-reconciliation/decisions.md`; the implementation is pending. Nothing is invented ahead of those decisions.
+Live. The settled Spec 2 decisions are encoded as typed values with Vitest invariants (D76-D118, D156-D162). A change ships as a config pull request, `pnpm verify` and a deploy (D80).
 
-## Contents (planned)
+## Design
 
-Five public entry points at the package root, with implementation in `lib/` and subpath exports (`@saas/config/site`, `/plans`, `/routes`, `/limits`, `/defaults`). No aggregate barrel (D39, D43).
+Five independent root entry points, implementation in `lib/`, no aggregate barrel (D78, D39, D43). Marketing bundles the entries it needs, so importing `site` must not drag in plan quotas. Validation is `as const satisfies` plus the invariant suite — there is no runtime validator and no runtime dependency (D80).
 
-- `site.ts` — product name, registered domain, subdomain URLs, support address, social links
-- `plans.ts` — one plan, two billing intervals, Dodo product ids, quotas, `entitlementsFor`
-- `routes.ts` — one set of path builders for marketing, web, API and public pages, plus reserved slugs
-- `limits.ts` — rate limits per route and identity, plus the Upstash command budget
-- `defaults.ts` — product defaults such as double opt-in and the booking reminder time
+| Entry         | Owns                                                                                                                        | Decisions                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `site.ts`     | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages | D95, D108, D117, D156-D158                              |
+| `plans.ts`    | The `pro` plan, intervals, Dodo product-id env names, quotas, `entitlementsFor`                                             | D75, D76, D97, D98, D109, D115                          |
+| `routes.ts`   | Typed route builders by surface, slug rules, reserved slugs                                                                 | D79, D95, D96                                           |
+| `limits.ts`   | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits      | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162 |
+| `defaults.ts` | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                           | D77, D98, D99, D117, D135                               |
+
+Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`).
+
+Static product flags live in `defaults.flags`. Runtime operational switches (for example pausing sending) belong to the Spec 3 `settings` table; this package does not create it (D135).
 
 ## Boundary
 
-- Leaf package: imports nothing else from the workspace.
-- Read by every app and package, including the Workers build, so no Node-only API.
-- Exported as source. No build step (D8).
+- Leaf package: imports nothing from the workspace, no Node API, no secrets.
+- Read by every app and package, including the Workers build.
+- Exported as source; no build step (D8).
 
 ## Entry points
 
-| Export path    | File       |
-| -------------- | ---------- |
-| `@saas/config` | `index.ts` |
+| Export path             | File          |
+| ----------------------- | ------------- |
+| `@saas/config`          | `index.ts`    |
+| `@saas/config/site`     | `site.ts`     |
+| `@saas/config/plans`    | `plans.ts`    |
+| `@saas/config/routes`   | `routes.ts`   |
+| `@saas/config/limits`   | `limits.ts`   |
+| `@saas/config/defaults` | `defaults.ts` |
+
+## Tests
+
+- `tests/invariants.test.ts` — concrete decided values, unique and well-formed paths, positive integers, unique plan ids, lowercase URL-safe reserved slugs.
+- `tests/routes.test.ts` — every declared route has a file on disk.
+- `tests/product-name.test.ts` — builds a consumer with esbuild against a copied `site.ts`, changes only the product name and greps the built output.
+- `tests/types.test.ts` — `expect-type` pins for the public signatures.

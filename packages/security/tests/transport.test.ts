@@ -93,7 +93,9 @@ const dnsMock = vi.hoisted(() => ({
 }));
 
 vi.mock("ky", () => ({
-  default: { get: kyMock.get },
+  // security now also imports @saas/errors (Turnstile uses safeFetch), so the
+  // ky double must expose `create` as well as `get` for that module to load.
+  default: { get: kyMock.get, create: vi.fn() },
   ResponseSizeError: kyErrors.ResponseSizeError,
   TimeoutError: kyErrors.TimeoutError,
 }));

@@ -16,5 +16,5 @@
   "devDependencies": {
     "typescript": "^7.0.2"
   },
-  "stub": true
+  "stub": false
 }

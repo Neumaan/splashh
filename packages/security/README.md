@@ -4,7 +4,7 @@ Rate limiting, HMAC verification, crypto utilities and the SSRF guard. Imported 
 
 ## Status
 
-The SSRF guard is implemented (`lib/ip.ts`, `lib/ssrf.ts`, tests in `tests/`). The public signatures are pinned by `tests/types.test.ts`. Rate limiting, HMAC and shortcode generation land with the routes that need them.
+The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a unique `jti`, the form timing token, random helpers, rate-limit primitives and bot-protection helpers are implemented. The public signatures are pinned by `tests/types.test.ts`; the Fastify `preHandler` that consumes the limiters lands in Spec 4 (D131).
 
 `pnpm mutation:security` runs Stryker. `lib/ip.ts` is at 100%; `lib/ssrf.ts` is ~94% with only equivalent defensive branches surviving. The gate is 90%, not 100%: the valid-CIDR table throws at module load when mutated into an invalid network, which Stryker reports as a runtime error rather than a kill.
 
@@ -13,7 +13,11 @@ The SSRF guard is implemented (`lib/ip.ts`, `lib/ssrf.ts`, tests in `tests/`). T
 - `fetchUserUrl(input, options?)` — the only way to fetch a user-supplied URL. Returns the final URL, status, content type and body.
 - `assertSafeUrl(url)` — the URL-only checks, for callers that need validation without a request.
 - `isPublicAddress(address)` — the range check. `BlockList` maps IPv4-mapped IPv6, both dotted and hex, onto the IPv4 rules.
-- `SsrfError` with a machine-readable `reason`.
+- `SsrfError` with a machine-readable `reason`; every rejection emits one structured D91 block event with no URL or body.
+- `encrypt` / `decrypt` / `reencrypt` with the `sp1` envelope, HKDF purpose keys and lazy re-keying; `DecryptionError` is typed.
+- `issueToken` / `verifyToken` for booking, unsubscribe, confirmation and downloads; `issueTimingToken` / `verifyTimingToken` for public forms.
+- `buildRateLimitKey`, `slidingWindow`, `failOpen`, `createUpstashCheck` — functions only, no Fastify hook.
+- `honeypotIsClean`, `verifyTurnstile`, `setSsrfBreadcrumb` and random helpers.
 
 ## The guard's rules
 
@@ -34,3 +38,7 @@ The SSRF guard is implemented (`lib/ip.ts`, `lib/ssrf.ts`, tests in `tests/`). T
 | Export path      | File       |
 | ---------------- | ---------- |
 | `@saas/security` | `index.ts` |
+
+## Config keys
+
+`RATE_LIMIT_SALT`, `SENSITIVE_DATA_KEYS`, `SENSITIVE_DATA_KEY_ID`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`. They are never read here: the validated environment object is passed in by `apps/api`, and this package only consumes the policy values it holds (`@saas/config/limits`, `/defaults`, `/site`).

@@ -12,7 +12,7 @@ The public Astro site: landing page, blog, and the server-rendered creator profi
 - **No server-only imports.** `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` are forbidden here and the boundary check enforces it.
 - **No Node builtins.** `fs`, `net`, `pg` do not exist in the Workers runtime.
 - **One server-rendered route.** Only the profile sets `prerender = false`; everything else is static.
-- **No URLs from string literals.** Once `@saas/config` lands, site and route values come from there; today `astro.config.mjs` holds a single `example.com` placeholder.
+- **No URLs from string literals.** Site and route values come from `@saas/config`; `PUBLIC_*` variables are validated in `src/env.ts`. `astro.config.mjs` still holds a deployment-time `example.com` placeholder.
 - **No `.astro` extension in a URL**, and no way to request a source file over HTTP.
 - Blog content lives in `src/content/blog/` as MDX (D33), not in the database.
 

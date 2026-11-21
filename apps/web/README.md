@@ -30,3 +30,7 @@ pnpm --filter @saas/web build
 | Export path | File           |
 | ----------- | -------------- |
 | `@saas/web` | `src/main.tsx` |
+
+## Config keys
+
+`VITE_API_URL` — validated in `src/env.ts` before the app boots. Only `VITE_` variables reach the browser bundle.

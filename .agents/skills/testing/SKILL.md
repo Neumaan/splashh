@@ -1,3 +1,9 @@
+---
+name: Testing
+description: Rules for testing TypeScript code. Read this file before you write or change any test. T
+disable-model-invocation: false
+---
+
 # Testing rules for AI agents (TypeScript)
 
 Read this file before you write or change any test. These rules apply to every feature, including APIs, backend logic, auth, payment gateways, webhooks, background jobs, and database code.

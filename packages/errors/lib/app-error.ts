@@ -1,43 +1,98 @@
-import { HTTP_STATUS } from "./status";
+import { ERROR_CODES, errorStatus, type ErrorCode } from "./codes";
+import type {
+  ErrorDetails,
+  ErrorEnvelope,
+  QuotaDetails,
+  RateLimitDetails,
+  UpstreamDetails,
+  ValidationDetails,
+} from "./details";
 
 /**
- * One error shape for the whole repo. Route code, background jobs and the SPA
- * throw these; the API's error handler is the only place that turns them into
- * an HTTP status, and the contract's oRPC codes are the client-facing names.
+ * One error shape for the whole repo. The status, meaning and retryability are
+ * read from the one registry, never from a second switch (D103).
  */
 export class AppError extends Error {
+  readonly code: ErrorCode;
   readonly status: number;
-  readonly code: string | undefined;
+  readonly retryable: boolean;
+  readonly details?: ErrorDetails;
 
-  constructor(message: string, status: number, code?: string) {
-    super(message);
+  constructor(code: ErrorCode, message?: string, details?: ErrorDetails) {
+    super(message ?? ERROR_CODES[code].meaning);
     this.name = new.target.name;
-    this.status = status;
     this.code = code;
+    this.status = errorStatus(code);
+    this.retryable = ERROR_CODES[code].retryable;
+    if (details !== undefined) {
+      this.details = details;
+    }
   }
 }
 
 export class BadRequestError extends AppError {
-  constructor(message = "Invalid input") {
-    super(message, HTTP_STATUS.badRequest);
+  constructor(message?: string, details?: ValidationDetails) {
+    super("VALIDATION_FAILED", message, details);
+  }
+}
+
+export class UnauthenticatedError extends AppError {
+  constructor(message?: string) {
+    super("UNAUTHENTICATED", message);
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message?: string) {
+    super("FORBIDDEN", message);
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(message = "Not found") {
-    super(message, HTTP_STATUS.notFound);
+  constructor(message?: string) {
+    super("NOT_FOUND", message);
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message = "Already exists") {
-    super(message, HTTP_STATUS.conflict);
+  constructor(message?: string) {
+    super("CONFLICT", message);
+  }
+}
+
+export class RateLimitedError extends AppError {
+  constructor(details: RateLimitDetails, message?: string) {
+    super("RATE_LIMITED", message, details);
+  }
+}
+
+export class QuotaExceededError extends AppError {
+  constructor(details: QuotaDetails, message?: string) {
+    super("QUOTA_EXCEEDED", message, details);
   }
 }
 
 export class UpstreamError extends AppError {
-  constructor(message = "Service unavailable") {
-    super(message, HTTP_STATUS.serviceUnavailable);
+  constructor(details?: UpstreamDetails, message?: string) {
+    super("UPSTREAM_UNAVAILABLE", message, details);
+  }
+}
+
+export class PayloadTooLargeError extends AppError {
+  constructor(message?: string) {
+    super("PAYLOAD_TOO_LARGE", message);
+  }
+}
+
+export class UnsupportedMediaTypeError extends AppError {
+  constructor(message?: string) {
+    super("UNSUPPORTED_MEDIA_TYPE", message);
+  }
+}
+
+export class InternalError extends AppError {
+  constructor(message?: string) {
+    super("INTERNAL", message);
   }
 }
 
@@ -53,4 +108,22 @@ export function assertFound<T>(
     throw new NotFoundError(message);
   }
   return value;
+}
+
+/**
+ * Builds the wire envelope. Transport shaping itself stays in `apps/api`
+ * (D132, D147); this is the shared type-safe shape both channels carry.
+ */
+export function errorEnvelope(
+  error: AppError,
+  requestId: string,
+): ErrorEnvelope {
+  return {
+    error: {
+      code: error.code,
+      message: error.message,
+      requestId,
+      ...(error.details === undefined ? {} : { details: error.details }),
+    },
+  };
 }

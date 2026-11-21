@@ -2,12 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   SSRF_MAX_BYTES,
+  SSRF_MAX_REDIRECTS,
+  SSRF_TIMEOUT_MS,
+  SSRF_USER_AGENT,
   SsrfError,
   assertSafeUrl,
   fetchUserUrl,
   isPublicAddress,
   type HopResponse,
   type ResolvedAddress,
+  type SsrfBlockEvent,
   type SsrfGuardOptions,
   type SsrfReason,
 } from "../index";
@@ -443,5 +447,169 @@ describe("fetchUserUrl", () => {
 
   it("caps a response at two megabytes by default", () => {
     expect(SSRF_MAX_BYTES).toBe(2 * 1024 * 1024);
+  });
+
+  it("pins the redirect cap, the deadline and a clear user agent (D45)", () => {
+    expect(SSRF_MAX_REDIRECTS).toBe(3);
+    expect(SSRF_TIMEOUT_MS).toBe(8000);
+    // The product name comes from D108; the guard must identify its caller.
+    expect(SSRF_USER_AGENT).toBe("Splashh/1.0");
+  });
+});
+
+describe("every rejection is logged exactly once (D91)", () => {
+  const PUBLIC_ONLY = resolverFor(PUBLIC);
+
+  const cases: readonly {
+    readonly name: string;
+    readonly url: string;
+    readonly options: SsrfGuardOptions;
+    readonly reason: SsrfReason;
+  }[] = [
+    {
+      name: "a malformed url",
+      url: "not a url",
+      options: {},
+      reason: "invalid-url",
+    },
+    {
+      name: "an http protocol",
+      url: "http://example.com/",
+      options: {},
+      reason: "protocol-not-allowed",
+    },
+    {
+      name: "embedded credentials",
+      url: "https://user:pass@example.com/",
+      options: {},
+      reason: "credentials-not-allowed",
+    },
+    {
+      name: "a non-default port",
+      url: "https://example.com:8443/",
+      options: {},
+      reason: "port-not-allowed",
+    },
+    {
+      name: "a literal private address",
+      url: "https://127.0.0.1/",
+      options: {},
+      reason: "blocked-address",
+    },
+    {
+      name: "a dns failure",
+      url: "https://example.com/",
+      options: { resolve: resolverFor() },
+      reason: "dns-failed",
+    },
+    {
+      name: "a redirect without a location",
+      url: "https://example.com/",
+      options: {
+        resolve: PUBLIC_ONLY,
+        transport: () =>
+          Promise.resolve({ ...ok(), status: 301, location: null }),
+      },
+      reason: "redirect-without-location",
+    },
+    {
+      name: "too many redirects",
+      url: "https://example.com/",
+      options: {
+        resolve: PUBLIC_ONLY,
+        transport: () => Promise.resolve(redirect("/again")),
+      },
+      reason: "too-many-redirects",
+    },
+    {
+      name: "an oversized body",
+      url: "https://example.com/",
+      options: {
+        resolve: PUBLIC_ONLY,
+        transport: () => Promise.resolve(ok("12345")),
+        maxBytes: 4,
+      },
+      reason: "response-too-large",
+    },
+  ];
+
+  it.each(cases)("logs $name as $reason", async ({ url, options, reason }) => {
+    const events: SsrfBlockEvent[] = [];
+    const error = await rejection(
+      fetchUserUrl(url, { ...options, onBlock: (event) => events.push(event) }),
+    );
+    expect(error.reason).toBe(reason);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.reason).toBe(reason);
+    expect(events[0]?.requestId).toMatch(/^[A-Za-z0-9_-]+$/u);
+  });
+
+  it("uses the host of an invalid URL as an empty string", async () => {
+    const events: SsrfBlockEvent[] = [];
+    await rejection(
+      fetchUserUrl("not a url", { onBlock: (event) => events.push(event) }),
+    );
+    expect(events[0]?.host).toBe("");
+    expect(events[0]?.resolvedIp).toBeNull();
+  });
+
+  it("does not log an error that is not an SSRF rejection", async () => {
+    const events: SsrfBlockEvent[] = [];
+    const failure = new Error("transport exploded");
+    await expect(
+      fetchUserUrl("https://example.com/", {
+        resolve: resolverFor(PUBLIC),
+        transport: () => Promise.reject(failure),
+        onBlock: (event) => events.push(event),
+      }),
+    ).rejects.toBe(failure);
+    expect(events).toStrictEqual([]);
+  });
+
+  it("preserves empty optional ids on the block event", async () => {
+    const events: SsrfBlockEvent[] = [];
+    await rejection(
+      fetchUserUrl("https://127.0.0.1/", {
+        requestId: "req_empty",
+        actorId: "",
+        linkId: "",
+        onBlock: (event) => events.push(event),
+      }),
+    );
+    expect(events[0]).toStrictEqual({
+      reason: "blocked-address",
+      host: "127.0.0.1",
+      resolvedIp: "127.0.0.1",
+      requestId: "req_empty",
+      actorId: "",
+      linkId: "",
+    });
+  });
+});
+
+describe("DNS rebinding", () => {
+  it("rejects a host whose second answer is private on the next hop", async () => {
+    const seen: string[] = [];
+    const transport: NonNullable<SsrfGuardOptions["transport"]> = (url) => {
+      seen.push(url.hostname);
+      return Promise.resolve(redirect("https://next.example/"));
+    };
+
+    const error = await rejection(
+      fetchUserUrl("https://public.example/", {
+        resolve: (hostname) => {
+          if (hostname === "public.example") {
+            return Promise.resolve([PUBLIC]);
+          }
+          seen.push(hostname);
+          return Promise.resolve([{ address: "10.0.0.1", family: 4 }]);
+        },
+        transport,
+      }),
+    );
+
+    expect(error.reason).toBe("blocked-address");
+    expect(error.resolvedIp).toBe("10.0.0.1");
+    expect(seen).toStrictEqual(["public.example", "next.example"]);
   });
 });

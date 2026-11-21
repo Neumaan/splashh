@@ -341,7 +341,7 @@ All three remaining questions are closed: S2-11 by D116, S2-15 by D118, S2-17 by
 | S2-2 rate-limit values                                                                          | D86                                        | Closed                                                                                                                                 |
 | S2-3 reserved slugs                                                                             | D96                                        | Closed                                                                                                                                 |
 
-**Spec 2 frontier: 45 decisions recorded (D74–D118), 0 open.** Ready for the implementation plan.
+**Spec 2 frontier: 52 decisions recorded (D74–D118 plus D156–D162), 0 open.** Ready for the implementation plan.
 
 ## Round 7 — Spec 3: database, API and platform scaffold (2026-11-20)
 
@@ -441,6 +441,22 @@ The owner delegated the three remaining calls. They are recorded with the reason
 
 **Spec 3 frontier: 37 decisions recorded (D119–D155), 5 spec questions closed, 0 open.** Nothing is implemented. Blocked on Spec 2 (`packages/config/index.ts` is still `export {}`) and on Docker (`TEST_DATABASE_URL` has no server on this machine).
 
+## Round 11 — Spec 2 open items closed (2026-11-20)
+
+The eight open items on Spec 2 were put to the owner. Seven were product or naming decisions and are recorded below. The eighth — which Redis shim won the D106 spike — is a fact found during implementation, not a decision: D106 already fixes the method (`serverless-redis-http` first, `uprest` if the Lua scripts fail) and the image digest is pinned when the shim is chosen.
+
+| #    | Decision                                 | Answer                                                                                                                                                                                                              | Why                                                                                                                            |
+| ---- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| D156 | Site tagline                             | **`"Everything you are, in one place."`** in `site.ts`, a config value changeable by a config pull request.                                                                                                         | The owner accepted the recommendation and asked that it stay configurable.                                                     |
+| D157 | Email sender names                       | **`Splashh` for both transactional and marketing mail**; `support@splashh.me` remains the reply address from D108. Both names are config values.                                                                    | One brand voice; no second persona to maintain.                                                                                |
+| D158 | Site languages                           | **Default `en`; supported `["en"]` at launch.** Both are config values; Spec 5 extends the list by a data change.                                                                                                   | The owner confirmed English as default; starting with one language avoids inventing translations before the i18n layer exists. |
+| D159 | Turnstile env keys and absence policy    | **`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`**, optional like other provider keys (D81). When absent, Turnstile is off; D102's fail-closed rule applies only when Turnstile is enabled.                        | Consistent with "an unconfigured provider disables its feature"; fail-closed is about a bad token, not a missing account.      |
+| D160 | Media, block and text limits             | Images **5 MiB**, other uploads **10 MiB**, avatars **2 MiB**; **100 blocks per page**; text maxima — page title **60**, link title **80**, bio **160**, button label **40** characters. All values in `limits.ts`. | The owner asked for all of it to be config-driven so a later change is a config PR.                                            |
+| D161 | New-account sending and pause thresholds | New creators: **50 marketing emails/day for the first 7 days**. Pause sending at **≥10% bounce rate over at least 100 sends in a UTC calendar month**. Both in `limits.ts`.                                         | Bounds abuse before a new account has history; a bounce rate needs a minimum sample to be meaningful.                          |
+| D162 | Grace period and export time             | Creator deletion grace **14 days**; data export completes within **1 hour**. Both in `limits.ts`, changeable by config PR.                                                                                          | The owner accepted the values as recommendations he will change later; keeping them in config makes that a data change.        |
+
+**Spec 2 frontier: empty.** Every Spec 2 question is closed — D74–D118 plus D156–D162. The only open items left in the log are the Spec 1 carry-forwards below; the Redis shim outcome is an implementation fact under D106, not a decision.
+
 ## Open items from the Spec 1 implementation (2026-11-20)
 
 These are facts the implementing agent could not verify, not decisions. They are
@@ -451,3 +467,23 @@ recorded with the ticket they block rather than guessed.
 | O-S1-01 | Confirm the second developer machine prints Node v26 before relying on `engine-strict`. This machine prints v26.13.1; the other was not available to the agent. `engines` stays `>=26` per D60.                                                           | 01-spec-1-monorepo-quality-scaffold |
 | O-S1-02 | Provision `RENOVATE_TOKEN` for the self-hosted `renovate.yml`, or install the Mend app and delete that workflow. This account cannot grant repo admin, so the self-hosted path was recorded in the repository; the token itself is an owner action (D71). | 01-spec-1-monorepo-quality-scaffold |
 | O-S1-03 | Set the repository variable `DEVELOPERS` to both developer handles so D68's red-run issue names them; the script falls back to the owner and the run actor until it is set.                                                                               | 01-spec-1-monorepo-quality-scaffold |
+
+## Round 12 - test-quality guardrails (2026-11-21)
+
+The owner was asked two questions after the Spec 2 test audit: why only two
+packages run Stryker, and why nothing fails the build on a `// Stryker disable`
+comment. Both gaps were confirmed. The owner authorised fixing both in this
+session. These decisions amend D44 (the mutation-gate split) and D104 (the closed
+ast-grep set) explicitly rather than silently.
+
+| #    | Decision                                   | Answer                                                                                                                                                                                                                                                                                                                                                                                        | Why                                                                                                                                                                                                                                                                      |
+| ---- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D163 | Mutation gate covers config, errors and db | **Add `stryker.config.mjs` to `@saas/config`, `@saas/errors` and `@saas/db` and add `mutation:config`, `mutation:errors` and `mutation:db` to `pnpm mutation`. Gates: config 90 percent, errors 90 percent (matching security), db 100 percent (matching auth, because its only production file is one small pure retry helper). D44's existing gates are unchanged: auth 100, security 90.** | The stub flag was never the criterion: auth is gated while still a stub, and config/errors had already cleared theirs without a config. A decision that exists only in prose is a decision the next agent re-makes; putting the gate in `pnpm mutation` makes it real.   |
+| D164 | ast-grep blocks Stryker disable comments   | **Add `no-stryker-disable` to `tools/ast-grep/rules/`: an error-level rule matching any comment containing `Stryker disable` in app and package TypeScript, excluding `tests/guardrails/fixtures/**`. Add a broken fixture and wire it into the structural meta-test. This amends D104's closed rule set by exactly one rule and creates no second URL or quota rule.**                       | The testing skill forbids suppression comments, but prose alone does not survive a hurried agent. The rule makes the policy a gate. Fixtures stay excluded from repo-wide scans and the meta-test passes the broken path directly, matching every other structural rule. |
+
+**Open item from the Spec 2 test-quality pass (2026-11-21).** This is a fact the
+agent could not verify, not a decision; it is recorded with the ticket it blocks.
+
+| ID      | Open item                                                                                                                                                                                                                                                                                               | Blocked ticket          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| O-S2-01 | Run the Redis-shim integration tests for window boundaries, key isolation and absence of raw identity in Redis. Docker is not installed on this machine, so the digest-pinned shim in `docker-compose.yml` cannot be started and Seam 4 remains unmet here. Do not substitute an in-memory fake (D106). | 01-spec-2-core-packages |

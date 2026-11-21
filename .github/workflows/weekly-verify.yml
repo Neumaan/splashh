@@ -37,10 +37,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The digest-pinned Redis shim backs the real limiter integration tests.
+      # Dev/CI only (D106): it is never part of a production deployment.
+      - name: Start Redis test shim
+        run: docker compose up -d redis redis-http
+
       # The whole gate, including `typecheck` and `test`, in the documented
       # order. This is the definition of green; the pull-request job runs a
       # strict subset of it.
       - run: pnpm verify
+        env:
+          UPSTASH_REDIS_REST_URL: http://localhost:8079
+          UPSTASH_REDIS_REST_TOKEN: local-dev-token
 
       # One issue per red week, not one per failed run. Shared script so both
       # scheduled workflows enforce D68 the same way. `DEVELOPERS` is an owner-

@@ -33,4 +33,4 @@ pnpm --filter @saas/marketing build
 
 ## Config keys
 
-None read from the environment in source. Site and route values come from `@saas/config`; `astro.config.mjs` still holds the stand-in domain until Spec 2 lands `site.ts`.
+`PUBLIC_SITE_URL`, `PUBLIC_API_URL` — validated in `src/env.ts` before the Worker boots. Only `PUBLIC_` variables reach the bundle. Product URLs come from `@saas/config`, not from literals in components.

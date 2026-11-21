@@ -21,6 +21,9 @@ Scaffold plus one executable security rule: `isPreviewHost` decides whether a ho
 
 ## Entry points
 
-| Export path  | File       |
-| ------------ | ---------- |
-| `@saas/auth` | `index.ts` |
+| Export path        | File       |
+| ------------------ | ---------- |
+| `@saas/auth`       | `index.ts` |
+| `@saas/auth/roles` | `roles.ts` |
+
+`roles.ts` is a dependency-free entry point the SPA can import. It holds the closed `creator | admin` union, the D118 capability matrix, the banned-creator 404 rule and the `requireRole`/`requireOwner` contracts. The real helpers are wired in Spec 4.

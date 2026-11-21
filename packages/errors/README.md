@@ -8,11 +8,15 @@ Implemented (`lib/`), with example, property and type-level tests in `tests/`. T
 
 ## Public surface
 
-- `AppError`, `BadRequestError`, `NotFoundError`, `ConflictError`, `UpstreamError`
+- `ERROR_CODES` / `ErrorCode` — the one closed registry: code → status → meaning → retryability (D103)
+- `AppError` and one subclass per code, including `PayloadTooLargeError` (413) and `UnsupportedMediaTypeError` (415)
+- Typed `details`: validation, quota, rate limit and upstream shapes — no driver text or raw values
+- `errorEnvelope(error, requestId)` and `REQUEST_ID_HEADER` — the shared wire shape; transport mapping stays in `apps/api` (D132, D147)
 - `assertFound(value, message?)`
 - `safeTry(promise)`
 - `safeFetch` — one configured ky instance; 8 s timeout, retries `GET` only
 - `pgCode(error)` — walks the `cause` chain for a SQLSTATE
+- `sqlstatePolicy(sqlstate)` — corrected status/code/retry policy; `57P01` is retried exactly once
 - `sanitizeDatabaseError(error)` — `{ status, message }`, never SQL text
 
 ## Boundary

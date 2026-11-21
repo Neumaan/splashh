@@ -4,7 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./site": "./site.ts",
+    "./plans": "./plans.ts",
+    "./routes": "./routes.ts",
+    "./limits": "./limits.ts",
+    "./defaults": "./defaults.ts"
   },
   "types": "./index.ts",
   "scripts": {
@@ -13,5 +18,5 @@
   "devDependencies": {
     "typescript": "^7.0.2"
   },
-  "stub": true
+  "stub": false
 }

@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import {
   array,
   assert,
@@ -55,10 +57,14 @@ function reasonFor(run: () => void): string {
 }
 
 describe("SSRF properties", () => {
-  it("returns a boolean for arbitrary address strings", () => {
+  it("rejects every string that is not a valid IP literal", () => {
     assert(
       property(string(), (address) => {
-        expect(typeof isPublicAddress(address)).toBe("boolean");
+        if (isIP(address) !== 0) {
+          return true;
+        }
+        expect(isPublicAddress(address)).toBe(false);
+        return true;
       }),
       { numRuns: RUNS },
     );

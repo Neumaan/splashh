@@ -1,0 +1,255 @@
+/**
+ * Shapes for the five config entries. These are types only — config has no
+ * runtime validator (D80) and no runtime dependency at all.
+ */
+
+export type PlanId = "pro";
+
+export type SlugRejectionReason =
+  | "too-short"
+  | "too-long"
+  | "bad-characters"
+  | "leading-hyphen"
+  | "trailing-hyphen"
+  | "double-hyphen"
+  | "all-digits"
+  | "reserved";
+
+export type SlugValidation =
+  | { readonly valid: true }
+  | { readonly valid: false; readonly reason: SlugRejectionReason };
+
+export interface Site {
+  readonly name: string;
+  readonly urls: {
+    readonly marketing: string;
+    readonly app: string;
+    readonly api: string;
+    readonly www: string;
+  };
+  readonly wwwRedirect: {
+    readonly from: string;
+    readonly to: string;
+    readonly status: number;
+  };
+  readonly supportEmail: string;
+  readonly socialLinks: readonly {
+    readonly label: string;
+    readonly url: string;
+  }[];
+  readonly tagline: string;
+  readonly emailSenders: {
+    readonly transactional: string;
+    readonly marketing: string;
+  };
+  readonly languages: {
+    readonly default: string;
+    readonly supported: readonly string[];
+  };
+}
+
+interface PlanQuotas {
+  readonly subscribers: number;
+  readonly marketingEmailsPerMonth: number;
+  readonly quizzes: number;
+  readonly eventTypes: number;
+  readonly versionsPerPage: number;
+}
+
+interface PlanFeatures {
+  readonly customCss: boolean;
+  readonly customEmbeds: boolean;
+  readonly uploadedFonts: boolean;
+  readonly pages: "unlimited";
+  readonly teamSeats: number;
+}
+
+interface PlanQuotaPolicy {
+  readonly warnAtPercent: number;
+  readonly hardBlockAtPercent: number;
+  readonly resetsAt: "utc-calendar-month";
+  readonly countsSubscribers: "active-and-pending";
+  readonly countsEmail: "marketing-only";
+  readonly quizzesPer: "creator";
+  readonly eventTypesPer: "creator";
+  readonly versionsPer: "page";
+}
+
+export interface Plan {
+  readonly id: PlanId;
+  readonly name: string;
+  readonly currency: string;
+  readonly pricing: {
+    readonly monthly: {
+      readonly amountCents: number;
+      readonly interval: string;
+      readonly dodoProductIdEnv: string;
+    };
+    readonly yearly: {
+      readonly amountCents: number;
+      readonly interval: string;
+      readonly dodoProductIdEnv: string;
+    };
+  };
+  readonly trial: boolean;
+  readonly taxInclusive: boolean;
+  readonly adaptiveCurrencyInclusive: boolean;
+  readonly quotas: PlanQuotas;
+  readonly features: PlanFeatures;
+  readonly quotaPolicy: PlanQuotaPolicy;
+}
+
+export interface PlanEntitlements {
+  readonly quotas: PlanQuotas;
+  readonly features: PlanFeatures;
+  readonly quotaPolicy: PlanQuotaPolicy;
+}
+
+export interface Limits {
+  readonly rate: {
+    readonly auth: {
+      readonly signUp: {
+        readonly ip: number;
+        readonly email: number;
+        readonly window: string;
+      };
+      readonly signIn: {
+        readonly ip: number;
+        readonly email: number;
+        readonly window: string;
+      };
+      readonly reset: {
+        readonly ip: number;
+        readonly email: number;
+        readonly window: string;
+      };
+    };
+    readonly newsletter: {
+      readonly perEmailPerCreator: number;
+      readonly perIpBurst: number;
+      readonly window: string;
+    };
+    readonly contact: {
+      readonly perIpPerCreator: number;
+      readonly perIpBurst: number;
+      readonly perMinute: number;
+      readonly window: string;
+    };
+    readonly booking: {
+      readonly perEmail: number;
+      readonly perIpBurst: number;
+      readonly window: string;
+    };
+    readonly quiz: {
+      readonly perIpPerQuiz: number;
+      readonly perIpBurst: number;
+      readonly window: string;
+    };
+    readonly checkout: {
+      readonly perUser: number;
+      readonly perUserBurst: number;
+      readonly window: string;
+    };
+    readonly redirect: {
+      readonly perMinutePerIp: number;
+      readonly store: "memory" | "upstash";
+    };
+  };
+  readonly budget: {
+    readonly upstash: {
+      readonly rateLimitChecks: number;
+      readonly authLimiter: number;
+      readonly draftSync: number;
+      readonly clickBuffer: number;
+      readonly headroom: number;
+    };
+    readonly alerts: {
+      readonly warnAtPercent: number;
+      readonly criticalAtPercent: number;
+    };
+    readonly inngest: {
+      readonly executionsPerMonth: number;
+      readonly revisitAtExecutionsPerMonth: number;
+      readonly alerts: {
+        readonly warnAtPercent: number;
+        readonly criticalAtPercent: number;
+      };
+    };
+  };
+  readonly analytics: {
+    readonly clickBuffer: {
+      readonly flushToUpstashSeconds: number;
+      readonly flushToPostgresHours: number;
+    };
+  };
+  readonly ops: {
+    readonly retention: {
+      readonly webhookEventsDays: number;
+      readonly auditLogDays: number;
+      readonly renderLogsDays: number;
+      readonly sentryLookbackDays: number;
+      /** `null` means forever, never an arbitrary expiry (D98, D140). */
+      readonly settingsDays: number | null;
+      readonly eventsDays: number | null;
+      readonly billingRecordsDays: number | null;
+    };
+    readonly alerts: {
+      readonly warnAtPercent: number;
+      readonly criticalAtPercent: number;
+    };
+  };
+  readonly uploads: {
+    readonly imagesMib: number;
+    readonly otherMib: number;
+    readonly avatarsMib: number;
+  };
+  readonly blocksPerPage: number;
+  readonly text: {
+    readonly pageTitle: number;
+    readonly linkTitle: number;
+    readonly bio: number;
+    readonly buttonLabel: number;
+  };
+  readonly newAccount: {
+    readonly marketingEmailsPerDay: number;
+    readonly firstDays: number;
+  };
+  readonly pause: {
+    readonly bounceRatePercent: number;
+    readonly minSends: number;
+    readonly window: string;
+  };
+  readonly deletionGraceDays: number;
+  readonly exportHours: number;
+}
+
+export interface Defaults {
+  readonly doubleOptIn: boolean;
+  readonly reminder: {
+    readonly count: number;
+    readonly hoursBefore: number;
+  };
+  readonly confirmationTtlHours: number;
+  readonly timingToken: {
+    readonly minFillSeconds: number;
+    readonly maxAgeSeconds: number;
+  };
+  readonly unsubscribe: {
+    readonly immediate: boolean;
+    readonly creatorCanReverse: boolean;
+  };
+  readonly badge: {
+    readonly visible: boolean;
+    readonly removable: boolean;
+  };
+  readonly analyticsRetentionDays: number | null;
+  readonly turnstile: {
+    readonly verifyUrl: string;
+    readonly timeoutMs: number;
+  };
+  readonly flags: {
+    readonly customDomains: boolean;
+    readonly cloudflareEdgeRateLimit: boolean;
+    readonly botFightMode: boolean;
+  };
+}

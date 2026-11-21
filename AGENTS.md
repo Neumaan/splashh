@@ -4,19 +4,19 @@ Link-in-bio SaaS monorepo. Three apps and eight packages (plus `packages/example
 
 ## Repository map
 
-| Path                    | Owns                                                                      |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `apps/marketing`        | Astro site on Workers: landing, blog, public creator profile at `/{slug}` |
-| `apps/web`              | React SPA dashboard, static assets on Workers                             |
-| `apps/api`              | Fastify API on Render; the only process with a Postgres connection        |
-| `packages/config`       | Site, plans, routes, limits — leaf, read by everyone                      |
-| `packages/api-contract` | oRPC + Zod contract, the only channel across the API boundary             |
-| `packages/db`           | Drizzle schema and scoped query helpers                                   |
-| `packages/auth`         | Better Auth configuration and session model                               |
-| `packages/ui`           | shadcn/ui primitives and Tailwind tokens, source-only                     |
-| `packages/email`        | Resend client and React Email templates                                   |
-| `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                                   |
-| `packages/errors`       | `AppError`, `safeFetch`, SQLSTATE mapping — leaf                          |
+| Path                    | Owns                                                                       |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `apps/marketing`        | Astro site on Workers: landing, blog, public creator profile at `/@{slug}` |
+| `apps/web`              | React SPA dashboard, static assets on Workers                              |
+| `apps/api`              | Fastify API on Render; the only process with a Postgres connection         |
+| `packages/config`       | Site, plans, routes, limits — leaf, read by everyone                       |
+| `packages/api-contract` | oRPC + Zod contract, the only channel across the API boundary              |
+| `packages/db`           | Drizzle schema and scoped query helpers                                    |
+| `packages/auth`         | Better Auth configuration and session model                                |
+| `packages/ui`           | shadcn/ui primitives and Tailwind tokens, source-only                      |
+| `packages/email`        | Resend client and React Email templates                                    |
+| `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                                    |
+| `packages/errors`       | `AppError`, `safeFetch`, SQLSTATE mapping — leaf                           |
 
 Each app and package has its own `README.md`, `AGENTS.md` and `GLOSSARY.md`. Read the local `AGENTS.md` before changing that directory. Every one carries `## What this package owns` and `## What it must never do`.
 

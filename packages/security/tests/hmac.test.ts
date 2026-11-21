@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { assert, property, string } from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { safeEqual, verifyWebhookSignature } from "../index";
@@ -123,6 +124,15 @@ describe("verifyWebhookSignature", () => {
     ).toBe(false);
   });
 
+  it("rejects an odd-length hex suffix that would decode to the digest length", () => {
+    // 64 hex chars is the real digest; adding one more hex char is odd-length.
+    // Buffer.from would silently decode the first 64 chars into the exact
+    // expected bytes, so the length check must reject it before decoding.
+    expect(
+      verifyWebhookSignature(PAYLOAD, `${KNOWN_DIGEST}a`, WEBHOOK_SECRET),
+    ).toBe(false);
+  });
+
   it("rejects a same-length signature with different content", () => {
     const sameLength = "0".repeat(KNOWN_DIGEST.length);
 
@@ -148,6 +158,22 @@ describe("verifyWebhookSignature", () => {
       verifyWebhookSignature("", sign("", WEBHOOK_SECRET), WEBHOOK_SECRET),
     ).toBe(true);
   });
+
+  it("accepts an uppercase hex signature", () => {
+    expect(
+      verifyWebhookSignature(
+        PAYLOAD,
+        KNOWN_DIGEST.toUpperCase(),
+        WEBHOOK_SECRET,
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects a signature padded with whitespace", () => {
+    expect(
+      verifyWebhookSignature(PAYLOAD, ` ${KNOWN_DIGEST}`, WEBHOOK_SECRET),
+    ).toBe(false);
+  });
 });
 
 describe("safeEqual", () => {
@@ -170,5 +196,35 @@ describe("safeEqual", () => {
   it("compares UTF-8 bytes rather than characters", () => {
     // "é" is two bytes in UTF-8, "e" is one, so the byte lengths differ.
     expect(safeEqual("café", "cafe")).toBe(false);
+  });
+});
+
+describe("HMAC properties", () => {
+  it("accepts an out-of-band signature for arbitrary payloads and rejects a changed digit", () => {
+    assert(
+      property(
+        string({ maxLength: 80 }),
+        string({ minLength: 1, maxLength: 20 }),
+        (payload, secret) => {
+          const signature = sign(payload, secret);
+          const changed = `${signature[0] === "0" ? "1" : "0"}${signature.slice(1)}`;
+          expect(verifyWebhookSignature(payload, signature, secret)).toBe(true);
+          expect(verifyWebhookSignature(payload, changed, secret)).toBe(false);
+          return true;
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+
+  it("compares arbitrary strings by byte identity", () => {
+    assert(
+      property(string({ maxLength: 60 }), (value) => {
+        expect(safeEqual(value, value)).toBe(true);
+        expect(safeEqual(value, `${value}x`)).toBe(false);
+        return true;
+      }),
+      { numRuns: 200 },
+    );
   });
 });

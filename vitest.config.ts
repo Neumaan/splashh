@@ -18,6 +18,7 @@ export default defineConfig({
       "**/dist/**",
       "**/.astro/**",
       "**/.turbo/**",
+      "**/.stryker-tmp/**",
       "tests/guardrails/fixtures/**",
     ],
     environment: "node",
