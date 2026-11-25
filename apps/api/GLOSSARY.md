@@ -4,14 +4,20 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 
 ## Terms
 
-| Term        | Meaning here                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------- |
-| **Route**   | A oRPC procedure implementation mounted as a Fastify handler.                                           |
-| **Handler** | The request-scoped function that receives a validated input and a session.                              |
-| **Webhook** | An inbound call from Dodo, verified with HMAC over the raw body before parsing.                         |
-| **Job**     | An Inngest function mounted at `/api/inngest`. Analytics flush every 6 hours; no cron under 30 minutes. |
-| **Purge**   | A Cloudflare cache invalidation by URL, issued after publish.                                           |
-| **Env**     | The validated environment object built once in `src/env.ts`; a missing required key names only itself.  |
+| Term                 | Meaning here                                                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Route**            | An oRPC procedure implementation mounted as a Fastify handler.                                                    |
+| **Handler**          | The request-scoped function that receives a validated input and a session.                                        |
+| **Webhook**          | An inbound call from Dodo or Resend, verified over the raw body before parsing.                                   |
+| **Webhook event**    | One stored inbound event, unique per `(provider, provider_event_id)` and retained 30 days (D125).                 |
+| **Replay window**    | The five-minute signature tolerance; a stale timestamp is rejected before any insert (D141).                      |
+| **Handler registry** | The typed `registerWebhookHandler(provider, eventType, handler)` map; an unknown type is acknowledged and logged. |
+| **Job**              | An Inngest function mounted at `/api/inngest`; exactly `maintenance` and `processWebhookEvent` at M0.             |
+| **Job run**          | The `job_runs` ledger row keyed by the unique Inngest run id; the daily maintenance row is the heartbeat (D123).  |
+| **Readiness**        | `checkReadiness({ db, redis })`, a function used by provisioning and database tests; there is no route (D154).    |
+| **Error envelope**   | `{ error: { code, message, requestId, details? } }` for plain routes; oRPC carries the same code (D132).          |
+| **Purge**            | A Cloudflare cache invalidation by URL, issued after publish.                                                     |
+| **Env**              | The validated environment object built once in `src/env.ts`; a missing required key names only itself.            |
 
 ## Boundaries
 

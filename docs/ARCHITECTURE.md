@@ -228,7 +228,7 @@ Free gives 100 CU-hours per month, which is about 16.7 days at the 0.25 CU floor
 ### 5.7 Local development
 
 - `docker-compose.yml` runs `postgres:18` (the same major as Neon, because `uuidv7()` is a PG18 function) and `redis:7-alpine` with an Upstash-compatible HTTP shim (`serverless-redis-http`, falling back to `uprest` if the limiter's Lua scripts fail). The shim image digest is pinned and the shim is dev and CI only.
-- Compose adds `extra_hosts: ["host.docker.internal:host-gateway"]` so the Inngest dev server can reach the API on Linux.
+- Compose also runs the Inngest dev server (`inngest/inngest:v1.53.0`) with `INNGEST_DEV=1`, polling the host API at `host.docker.internal:3000/api/inngest`. Compose adds `extra_hosts: ["host.docker.internal:host-gateway"]` so that works on Linux too (D146).
 - No production dumps in development. `docs/dev-setup.md` documents a signed webhook replay script for testing subscriptions and payment failures.
 
 ---

@@ -122,15 +122,25 @@ describe("plans — D75, D76, D97, D98, D109, D115", () => {
 });
 
 describe("routes — D79, D95, D96", () => {
-  it("declares only routes whose files exist at M0", () => {
+  it("declares the marketing/app files and the Spec 3 API paths", () => {
     expect(declaredPaths).toStrictEqual({
       marketing: { home: "/" },
       app: { home: "/" },
-      api: {},
+      api: {
+        health: "/health",
+        rpc: "/api/rpc",
+        inngest: "/api/inngest",
+        dodoWebhook: "/api/webhooks/dodo",
+        resendWebhook: "/api/webhooks/resend",
+      },
     });
     expect(routes.marketing.home()).toBe("/");
     expect(routes.app.home()).toBe("/");
-    expect(routes.api).toStrictEqual({});
+    expect(routes.api.health()).toBe("/health");
+    expect(routes.api.rpc()).toBe("/api/rpc");
+    expect(routes.api.inngest()).toBe("/api/inngest");
+    expect(routes.api.dodoWebhook()).toBe("/api/webhooks/dodo");
+    expect(routes.api.resendWebhook()).toBe("/api/webhooks/resend");
   });
 
   it("builds the public namespace with the fixed @ and /l/ prefixes", () => {
@@ -156,11 +166,11 @@ describe("routes — D79, D95, D96", () => {
   });
 
   it("keeps reserved names disjoint from declared route segments", () => {
+    // API paths may use reserved words by design (`/api`, `/health`); the
+    // disjointness rule protects creator slugs, not the API surface (D96).
     const allPaths: readonly string[] = [
       ...Object.values(declaredPaths.marketing),
       ...Object.values(declaredPaths.app),
-      // The api surface is an empty object at M0; Object.values infers unknown.
-      ...(Object.values(declaredPaths.api) as readonly string[]),
     ];
     const segments = allPaths.flatMap((path) =>
       path.split("/").filter((part) => part !== ""),

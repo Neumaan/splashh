@@ -8,5 +8,5 @@ The Resend client and pure React Email templates.
 
 - **Templates are pure.** Props in, HTML out; no queries, no environment reads inside a template.
 - **No hardcoded sender or URL.** Both come from `@saas/config`.
-- **Transactional only.** Verification, receipt and notices; newsletters are out of scope.
+- **Templates for both kinds.** Render transactional and marketing templates; the Messaging service owns kind, consent, suppression and quiet hours. Newsletter content belongs to Spec 10.
 - **Fail loudly.** A send error is an `AppError`, never a swallowed promise.

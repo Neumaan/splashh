@@ -1,7 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip/schema.json",
   // Guardrail fixtures are inputs to the meta-test, not production files.
-  "ignore": ["tests/guardrails/fixtures/**"],
+  "ignore": [
+    "tests/guardrails/fixtures/**",
+    // drizzle-kit CLI config: knip loads it without a database URL (D128).
+    "packages/db/drizzle.config.ts",
+  ],
   // gitleaks is a binary installed on the machine, not a package dependency.
   "ignoreBinaries": ["gitleaks"],
   "workspaces": {

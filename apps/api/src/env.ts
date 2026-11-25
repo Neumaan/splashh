@@ -17,7 +17,9 @@ const absent = z.string().optional();
 const server = {
   NODE_ENV: z.enum(["development", "test", PRODUCTION]).default("development"),
   PORT: z.coerce.number().int().positive().default(DEFAULT_PORT),
-  LOG_LEVEL: z.string().default("info"),
+  LOG_LEVEL: z
+    .enum(["debug", "info", "warn", "error", "silent"])
+    .default("info"),
   DATABASE_URL: present,
   DIRECT_URL: absent,
   TEST_DATABASE_URL: absent,
@@ -38,6 +40,7 @@ const server = {
   RESEND_WEBHOOK_SECRET: present,
   INNGEST_EVENT_KEY: present,
   INNGEST_SIGNING_KEY: present,
+  INNGEST_DEV: absent,
   R2_ACCOUNT_ID: absent,
   R2_ACCESS_KEY_ID: absent,
   R2_SECRET_ACCESS_KEY: absent,
@@ -47,7 +50,19 @@ const server = {
   TURNSTILE_SITE_KEY: absent,
   TURNSTILE_SECRET_KEY: absent,
   SENTRY_DSN: absent,
+  GIT_COMMIT_SHA: absent,
+  RENDER_GIT_COMMIT: absent,
+  RESEND_API_BASE_URL: absent,
+  NEON_API_KEY: absent,
+  NEON_PROJECT_ID: absent,
+  NEON_API_BASE_URL: absent,
+  CLOUDFLARE_API_BASE_URL: absent,
+  CORS_DEV_ORIGINS: absent,
+  OPS_ALERT_EMAIL: absent,
 } satisfies Record<string, z.ZodType>;
+
+/** A development origin in production would widen CORS to an arbitrary host. */
+const CORS_DEV_ORIGINS = "CORS_DEV_ORIGINS";
 
 /** Every variable the schema knows, for the .env.example parity test. */
 export const apiEnvKeys = Object.keys(server).toSorted();
@@ -69,6 +84,9 @@ function missingKeyNames(
 
 export function createApiEnv(source: EnvSource) {
   const production = source["NODE_ENV"] === PRODUCTION;
+  if (production && (source[CORS_DEV_ORIGINS] ?? "").length > 0) {
+    throw new Error(`Invalid environment variables: ${CORS_DEV_ORIGINS}`);
+  }
   return createEnv({
     server: { ...server, SENTRY_DSN: production ? present : absent },
     runtimeEnv: source,

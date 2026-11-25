@@ -16,3 +16,5 @@ ignores:
   - "**/tests/**"
   - "**/*.test.ts"
   - "**/*.test.tsx"
+  # A shutdown watchdog is a deadline, not a race-hiding delay (D130).
+  - "apps/api/src/shutdown.ts"

@@ -209,6 +209,8 @@ describe("guardrail fixtures", () => {
       ["empty-catch.ts", "no-empty-catch"],
       ["fake-delay.ts", "no-fake-delays"],
       ["not-implemented.ts", "no-not-implemented"],
+      ["raw-drizzle.ts", "no-raw-drizzle"],
+      ["raw-drizzle-multiline.ts", "no-raw-drizzle"],
       ["hand-crypto.ts", "no-hand-written-crypto"],
       ["literal-route.tsx", "no-literal-route"],
       ["literal-route-call.ts", "no-literal-route-call"],

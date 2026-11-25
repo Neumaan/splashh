@@ -1,8 +1,17 @@
 import { strykerConfig } from "../../tools/stryker/base.mjs";
 
-/** One small pure helper at M0, so the retry contract gates at 100%. */
+/**
+ * The offline gate mutates logic, not declarative DDL. Table/enum/check
+ * definitions under `lib/schema/` are exercised by the real-Postgres Vitest
+ * project (`pnpm test:db`), which Stryker's offline runner cannot start (D138).
+ */
 export default strykerConfig({
-  mutate: ["lib/**/*.ts"],
+  mutate: [
+    "lib/retry.ts",
+    "lib/pool.ts",
+    "lib/owned-by.ts",
+    "lib/seed-guard.ts",
+  ],
   high: 100,
   low: 100,
   break: 100,

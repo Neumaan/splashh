@@ -9,14 +9,18 @@
  *   error and no second call.
  * - The SQLSTATE is found through Drizzle's wrapper, where it sits on `cause`.
  * - An unrelated error rejects at once, with no retry.
- * - A caller-supplied `code` replaces the default `57P01`.
+ * - A caller-supplied `code` replaces the default retry codes.
+ * - `ECONNRESET` is the second connection-loss signal and is retried once too.
+ * - A retry inside an open transaction throws before the first attempt, so a
+ *   retried statement cannot run against an aborted transaction.
+ * - In every rejected case the original error (and its SQLSTATE) is preserved.
  *
  * The fakes are plain promise-returning functions: this is pure retry logic, so
  * no database and no driver is involved.
  */
 import { describe, expect, it } from "vitest";
 
-import { withDbRetry } from "../index";
+import { DbRetryTransactionError, withDbRetry } from "../index";
 
 /** A pg error carries its SQLSTATE on `code`, which is what the reader looks for. */
 function pgFailure(code: string): Error {
@@ -106,7 +110,7 @@ describe("withDbRetry", () => {
     expect(calls).toBe(1);
   });
 
-  it("retries the code the caller supplies instead of 57P01", async () => {
+  it("retries the code the caller supplies instead of the defaults", async () => {
     let calls = 0;
 
     const result = await withDbRetry(
@@ -120,6 +124,166 @@ describe("withDbRetry", () => {
     );
 
     expect(result).toBe("retried-on-23505");
+    expect(calls).toBe(2);
+  });
+
+  it("retries ECONNRESET once and returns the second attempt's value", async () => {
+    let calls = 0;
+
+    const result = await withDbRetry(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(
+            Object.assign(new Error("socket reset by peer"), {
+              code: "ECONNRESET",
+            }),
+          )
+        : Promise.resolve("row-after-reset");
+    });
+
+    expect(result).toBe("row-after-reset");
+    expect(calls).toBe(2);
+  });
+
+  it("surfaces a second ECONNRESET after exactly two attempts", async () => {
+    let calls = 0;
+    const failure = Object.assign(new Error("socket reset by peer"), {
+      code: "ECONNRESET",
+    });
+
+    await expect(
+      withDbRetry(() => {
+        calls += 1;
+        return Promise.reject(failure);
+      }),
+    ).rejects.toBe(failure);
+    expect(calls).toBe(2);
+  });
+
+  it("retries ECONNRESET found through a drizzle-wrapped cause", async () => {
+    let calls = 0;
+    const wrapped = new Error("Failed query: select 1", {
+      cause: { code: "ECONNRESET" },
+    });
+
+    const result = await withDbRetry(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(wrapped)
+        : Promise.resolve("retried-wrapped-reset");
+    });
+
+    expect(result).toBe("retried-wrapped-reset");
+    expect(calls).toBe(2);
+  });
+
+  it("throws before the first attempt when called inside an open transaction", async () => {
+    let calls = 0;
+
+    await expect(
+      withDbRetry(
+        () => {
+          calls += 1;
+          return Promise.resolve("should-never-run");
+        },
+        { inTransaction: true },
+      ),
+    ).rejects.toThrow(DbRetryTransactionError);
+    expect(calls).toBe(0);
+  });
+
+  it("names the transaction rule in the guard error", async () => {
+    await expect(
+      withDbRetry(() => Promise.resolve("never"), { inTransaction: true }),
+    ).rejects.toMatchObject({
+      name: "DbRetryTransactionError",
+      code: "DB_RETRY_IN_TRANSACTION",
+    });
+  });
+
+  it("explains why a retry cannot run inside a transaction", async () => {
+    await expect(
+      withDbRetry(() => Promise.resolve("never"), { inTransaction: true }),
+    ).rejects.toThrow("withDbRetry cannot be used inside an open transaction");
+  });
+
+  it("retries every code in a caller-supplied list", async () => {
+    let calls = 0;
+
+    const result = await withDbRetry(
+      () => {
+        calls += 1;
+        return calls === 1
+          ? Promise.reject(pgFailure("23505"))
+          : Promise.resolve("retried-from-list");
+      },
+      { codes: ["23505"] },
+    );
+
+    expect(result).toBe("retried-from-list");
+    expect(calls).toBe(2);
+  });
+
+  it("treats an explicit empty list as 'never retry'", async () => {
+    let calls = 0;
+    const failure = pgFailure("57P01");
+
+    await expect(
+      withDbRetry(
+        () => {
+          calls += 1;
+          return Promise.reject(failure);
+        },
+        { codes: [] },
+      ),
+    ).rejects.toBe(failure);
+    expect(calls).toBe(1);
+  });
+
+  it("does not retry a code-less error even when an empty string is listed", async () => {
+    let calls = 0;
+    const failure = new Error("connection closed without a code");
+
+    await expect(
+      withDbRetry(
+        () => {
+          calls += 1;
+          return Promise.reject(failure);
+        },
+        { codes: [""] },
+      ),
+    ).rejects.toBe(failure);
+    expect(calls).toBe(1);
+  });
+
+  it("prefers an explicit list over the single-code option", async () => {
+    let calls = 0;
+    const failure = pgFailure("57P01");
+
+    await expect(
+      withDbRetry(
+        () => {
+          calls += 1;
+          return Promise.reject(failure);
+        },
+        { code: "57P01", codes: ["23505"] },
+      ),
+    ).rejects.toBe(failure);
+    expect(calls).toBe(1);
+  });
+
+  it("still runs a normal retry when the transaction guard is false", async () => {
+    let calls = 0;
+    const result = await withDbRetry(
+      () => {
+        calls += 1;
+        return calls === 1
+          ? Promise.reject(pgFailure("57P01"))
+          : Promise.resolve("outside-transaction");
+      },
+      { inTransaction: false },
+    );
+    expect(result).toBe("outside-transaction");
     expect(calls).toBe(2);
   });
 });

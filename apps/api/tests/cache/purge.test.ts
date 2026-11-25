@@ -1,0 +1,78 @@
+/**
+ * Behaviours under test — the deploy-versioned cache key and purge helper:
+ *
+ * - The key is built from config (apex host + `/@{slug}` + `?v=<deployId>`).
+ * - A missing token, zone or base URL disables the helper without a request.
+ * - A failed Cloudflare call maps to a typed failure, not a thrown error.
+ */
+import { describe, expect, it } from "vitest";
+
+import { cacheKey, purgeProfile } from "../../src/cache/purge";
+
+const full = {
+  CLOUDFLARE_API_BASE_URL: "https://cloudflare.test",
+  CLOUDFLARE_API_TOKEN: "token",
+  CLOUDFLARE_ZONE_ID: "zone",
+};
+
+describe("cache key", () => {
+  it("uses the configured apex, @ path and deploy id", () => {
+    expect(cacheKey("asha", "abc1234")).toBe(
+      "https://splashh.me/@asha?v=abc1234",
+    );
+  });
+});
+
+describe("purgeProfile", () => {
+  it.each([
+    { CLOUDFLARE_API_TOKEN: "t", CLOUDFLARE_ZONE_ID: "z" },
+    {
+      CLOUDFLARE_API_BASE_URL: "https://cloudflare.test",
+      CLOUDFLARE_ZONE_ID: "z",
+    },
+    {
+      CLOUDFLARE_API_BASE_URL: "https://cloudflare.test",
+      CLOUDFLARE_API_TOKEN: "t",
+    },
+  ])("returns disabled when a value is missing", async (env) => {
+    const result = await purgeProfile("asha", "abc1234", env);
+    expect(result).toStrictEqual({
+      status: "disabled",
+      reason: "cache.purge.skipped",
+    });
+  });
+
+  it("posts the exact URL, zone, method and auth header", async () => {
+    const calls: Array<{ url: string; options: unknown }> = [];
+    const fetcher = {
+      post: (
+        url: string,
+        options: { headers: Record<string, string>; json: { files: string[] } },
+      ) => {
+        calls.push({ url, options });
+        return Promise.resolve(undefined);
+      },
+    };
+    const result = await purgeProfile("asha", "abc1234", full, fetcher);
+    expect(result).toStrictEqual({ status: "sent" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(
+      "https://cloudflare.test/zones/zone/purge_cache",
+    );
+    expect(calls[0]?.options).toMatchObject({
+      headers: { authorization: "Bearer token" },
+      json: { files: ["https://splashh.me/@asha?v=abc1234"] },
+    });
+  });
+
+  it("maps an unreachable Cloudflare API to a typed failure", async () => {
+    const fetcher = {
+      post: () => Promise.reject(new Error("ECONNREFUSED")),
+    };
+    const result = await purgeProfile("asha", "abc1234", full, fetcher);
+    expect(result).toStrictEqual({
+      status: "failed",
+      code: "UPSTREAM_UNAVAILABLE",
+    });
+  });
+});

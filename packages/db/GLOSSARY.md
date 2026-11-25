@@ -13,8 +13,10 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Auth tables**   | Better Auth-owned tables. Application code never imports their schema module.                                                         |
 | **Settings**      | Runtime operational switches and small state, one row per key, each validated by a Zod schema map. Not a product config store (D124). |
 | **Webhook event** | An inbound provider event. Signature-verified before insert, unique per `(provider, provider_event_id)`, retained 30 days (D125).     |
-| **Job state**     | Deferred. Only durable cross-run cursors or watermarks belong here; Inngest owns per-run state and Upstash is ephemeral (D124).       |
 | **Scoped query**  | A helper that takes a `userId` and puts it in the `where`. The only sanctioned way to read a creator-owned row (D139).                |
+| **Job run**       | One row per Inngest run, keyed by a unique `run_id`; the durable heartbeat (D123).                                                    |
+| **Drift check**   | A fresh database plus `drizzle-kit generate` into a throwaway output; any written file fails the check (D127).                        |
+| **Append-only**   | A trigger that allows only status, processed_at, attempts and last_error to change; deletes remain allowed for retention (D125).      |
 
 ## Boundaries
 

@@ -15,6 +15,7 @@
     "@saas/errors": "workspace:*",
     "@upstash/ratelimit": "^2.2.1",
     "@upstash/redis": "^1.0.0",
+    "dodopayments": "^2.62.0",
     "ky": "^2.2.0",
     "nanoid": "^6.0.2",
     "undici": "^8.12.4"

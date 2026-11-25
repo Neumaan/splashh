@@ -1,0 +1,23 @@
+id: no-raw-drizzle
+language: TypeScript
+severity: error
+message: Raw Drizzle in application code bypasses the owner filter; use a scoped helper from @saas/db (D139).
+rule:
+  kind: member_expression
+  all:
+    # The receiver is matched structurally, so a line break between `db` and
+    # `.insert(` cannot evade the rule the way a text regex could.
+    - has:
+        field: object
+        kind: identifier
+        regex: "^(db|database|tx)$"
+    - has:
+        field: property
+        regex: "^(select|insert|update|delete)$"
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+ignores:
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

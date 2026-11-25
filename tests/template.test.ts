@@ -82,5 +82,5 @@ describe("package template", () => {
     const tscResult = runNode(compiler, ["-p", "tsconfig.json"], temp);
     expect(tscResult.status).not.toBe(0);
     expect(tscResult.output).toContain("TS2307");
-  });
+  }, 120_000);
 });

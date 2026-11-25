@@ -1,0 +1,168 @@
+/**
+ * Behaviours under test — the job registry (D119, D123, D146):
+ *
+ * - Exactly two functions are registered, with the configured cron and retry
+ *   count; adding a third without updating this test fails it.
+ * - Ids are derived from the site name, so the dev server and Cloud agree.
+ * - The maintenance steps are named and return JSON-safe counts.
+ */
+import { limits } from "@saas/config/limits";
+import { describe, expect, it, vi } from "vitest";
+
+import { APP_ID, createInngest } from "../../src/jobs/client";
+import { createFunctions } from "../../src/jobs/functions";
+
+function ports() {
+  return {
+    purgeExpiredWebhooks: vi.fn().mockResolvedValue(3),
+    checkNeonUsage: vi.fn().mockResolvedValue(undefined),
+    alertStuckWebhooks: vi.fn().mockResolvedValue(undefined),
+    processWebhookEvent: vi.fn().mockResolvedValue({ handled: true }),
+    markWebhookFailed: vi.fn().mockResolvedValue(undefined),
+    startRun: vi.fn().mockResolvedValue(undefined),
+    finishRun: vi.fn().mockResolvedValue(undefined),
+    alertFinalFailure: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+type FailureArgs = Parameters<
+  NonNullable<ReturnType<typeof createFunctions>[number]["opts"]["onFailure"]>
+>[0];
+
+function failureArgs(
+  overrides: {
+    provider?: string;
+    providerEventId?: string;
+    error?: Error;
+    runId?: string;
+    original?: unknown;
+  } = {},
+): FailureArgs {
+  const {
+    provider = "dodo",
+    providerEventId = "evt_final",
+    error = new Error("handler exploded"),
+    runId = "run-1",
+    original = { provider, providerEventId },
+  } = overrides;
+  // Only the fields the handler reads are supplied; Inngest fills the rest of
+  // the execution context in production. The cast keeps the test independent
+  // of the SDK's full context shape.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the SDK context is wider than the fields the handler reads; this is the test boundary
+  return {
+    event: {
+      name: "inngest/function.failed",
+      data: {
+        function_id: "splashh-process-webhook-event",
+        run_id: runId,
+        error: { name: error.name, message: error.message },
+        event: { name: "webhook/received", data: original },
+      },
+    },
+    error,
+    runId,
+  } as unknown as FailureArgs;
+}
+
+/**
+ * The SDK types each function's failure context with its own trigger union;
+ * the test supplies the shared fields and narrows the call at this boundary.
+ */
+function onFailureOf(
+  fn: ReturnType<typeof createFunctions>[number] | undefined,
+) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- each trigger has its own failure context; the shared fields are what the handler reads
+  return fn?.opts.onFailure as
+    ((args: FailureArgs) => Promise<unknown>) | undefined;
+}
+
+describe("job registry", () => {
+  it("uses a stable app id derived from the site name", () => {
+    expect(APP_ID).toBe("splashh");
+    expect(createInngest({ INNGEST_DEV: "1" }).id).toBe(APP_ID);
+  });
+
+  it("registers exactly maintenance and the webhook processor", () => {
+    const client = createInngest({ INNGEST_DEV: "1" });
+    const functions = createFunctions(client, ports());
+    expect(functions).toHaveLength(2);
+    expect(functions.map((fn) => fn.id()).toSorted()).toEqual([
+      "splashh-maintenance",
+      "splashh-process-webhook-event",
+    ]);
+  });
+
+  it("reads the cron and retry count from config", () => {
+    expect(limits.ops.jobs.maintenanceCron).toBe("0 5 * * *");
+    expect(limits.ops.jobs.retries).toBe(3);
+  });
+
+  it("marks the stored webhook failed, closes the run and alerts once", async () => {
+    const p = ports();
+    const functions = createFunctions(createInngest({ INNGEST_DEV: "1" }), p);
+    const webhook = functions.find((fn) =>
+      fn.id().endsWith("process-webhook-event"),
+    );
+    if (webhook === undefined) {
+      throw new Error("webhook function was not registered");
+    }
+
+    await onFailureOf(webhook)?.(failureArgs());
+
+    expect(p.markWebhookFailed).toHaveBeenCalledTimes(1);
+    expect(p.markWebhookFailed).toHaveBeenCalledWith(
+      "dodo",
+      "evt_final",
+      expect.any(Error),
+    );
+    expect(p.finishRun).toHaveBeenCalledWith(
+      "run-1",
+      "failed",
+      "Error: handler exploded",
+    );
+    expect(p.alertFinalFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("alerts on a malformed failure event but cannot mark an unknown row", async () => {
+    const p = ports();
+    const functions = createFunctions(createInngest({ INNGEST_DEV: "1" }), p);
+    const webhook = functions.find((fn) =>
+      fn.id().endsWith("process-webhook-event"),
+    );
+
+    await onFailureOf(webhook)?.(
+      failureArgs({
+        error: new Error("bad event"),
+        runId: "run-bad",
+        original: { provider: "x" },
+      }),
+    );
+
+    expect(p.markWebhookFailed).not.toHaveBeenCalled();
+    expect(p.alertFinalFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not touch webhook rows when the maintenance cron fails", async () => {
+    const p = ports();
+    const functions = createFunctions(createInngest({ INNGEST_DEV: "1" }), p);
+    const maintenance = functions.find((fn) =>
+      fn.id().endsWith("-maintenance"),
+    );
+
+    await onFailureOf(maintenance)?.(
+      failureArgs({
+        error: new Error("cron failed"),
+        runId: "run-2",
+        original: {},
+      }),
+    );
+
+    expect(p.markWebhookFailed).not.toHaveBeenCalled();
+    expect(p.finishRun).toHaveBeenCalledWith(
+      "run-2",
+      "failed",
+      "Error: cron failed",
+    );
+    expect(p.alertFinalFailure).toHaveBeenCalledTimes(1);
+  });
+});

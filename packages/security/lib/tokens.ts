@@ -1,9 +1,14 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { customAlphabet } from "nanoid";
 
 /** Randomness reaches the rest of the repo only through these wrappers. */
 export { randomBytes, randomInt } from "node:crypto";
+
+/** A globally unique request id; Fastify's default `req-1` counter is not. */
+export function newRequestId(): string {
+  return randomUUID();
+}
 
 /** Length of a public short-link code, fixed by the URL design. */
 export const SHORTCODE_LENGTH = 8;

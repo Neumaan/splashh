@@ -33,4 +33,4 @@ pnpm --filter @saas/marketing build
 
 ## Config keys
 
-`PUBLIC_SITE_URL`, `PUBLIC_API_URL` — validated in `src/env.ts` before the Worker boots. Only `PUBLIC_` variables reach the bundle. Product URLs come from `@saas/config`, not from literals in components.
+`PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_RELEASE` - validated in `src/env.ts` before the Worker boots. Only PUBLIC_ variables reach the bundle. Product URLs come from `@saas/config`, not from literals in components.

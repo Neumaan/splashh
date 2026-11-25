@@ -1,0 +1,413 @@
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import { contract } from "@saas/api-contract";
+import { limits } from "@saas/config/limits";
+import { routes } from "@saas/config/routes";
+import { site } from "@saas/config/site";
+import { AppError, type ErrorCode } from "@saas/errors";
+import {
+  newRequestId,
+  verifyDodoSignature,
+  verifyResendSignature,
+} from "@saas/security";
+import { implement } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fastify";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify";
+import fp from "fastify-plugin";
+import rawBody from "fastify-raw-body";
+import type { LoggerOptions } from "pino";
+import { z } from "zod";
+
+import { toErrorEnvelope } from "./errors";
+import { loggerOptions } from "./logger";
+import { captureUnexpected } from "./observability/sentry";
+import type { ReadinessDbPort, ReadinessRedisPort } from "./readiness";
+import {
+  receiveWebhook,
+  type WebhookQueue,
+  type WebhookStore,
+} from "./webhooks/pipeline";
+import type { WebhookProvider } from "./webhooks/registry";
+import { WEBHOOK_PROVIDERS } from "./webhooks/registry";
+
+/** fastify-raw-body types the field as string | Buffer; the verifier takes bytes. */
+function bytesOf(raw: string | Buffer | undefined): Buffer | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  return typeof raw === "string" ? Buffer.from(raw, "utf8") : raw;
+}
+
+const BAD_REQUEST = 400;
+const UNAUTHORIZED = 401;
+const INTERNAL = 500;
+const HSTS_MAX_AGE_SECONDS = 31_536_000;
+const PREFLIGHT_MAX_AGE_SECONDS = 600;
+const RPC_PREFIX = routes.api.rpc();
+const WEBHOOK_BODY_LIMIT_BYTES = limits.webhooks.bodyLimitBytes;
+
+const webhookEvent = z
+  .object({ type: z.string(), id: z.string().optional() })
+  .passthrough();
+
+interface Clock {
+  uptimeSeconds(): number;
+  nowMs(): number;
+}
+
+export interface AppDeps {
+  db: ReadinessDbPort;
+  redis: ReadinessRedisPort;
+  clock: Clock;
+  logger?: LoggerOptions;
+  version: string;
+  commit: string;
+  corsDevOrigins?: readonly string[];
+  production?: boolean;
+  webhookStore?: WebhookStore;
+  webhookQueue?: WebhookQueue;
+  webhookSecrets?: { dodo: string; resend: string };
+}
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (error !== null && typeof error === "object" && "code" in error) {
+    const code = error.code;
+    if (typeof code === "string") {
+      return code;
+    }
+  }
+  return undefined;
+}
+
+function statusCodeOf(error: unknown): number | undefined {
+  if (error !== null && typeof error === "object" && "statusCode" in error) {
+    const status = error.statusCode;
+    if (typeof status === "number") {
+      return status;
+    }
+  }
+  return undefined;
+}
+
+function signatureHeaders(request: FastifyRequest): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(request.headers).map(([name, value]) => [
+      name,
+      Array.isArray(value) ? value.join(",") : (value ?? ""),
+    ]),
+  );
+}
+
+/** One envelope for every plain-route failure, including the webhook paths. */
+function sendError(
+  reply: FastifyReply,
+  request: FastifyRequest,
+  code: ErrorCode,
+  message?: string,
+): FastifyReply {
+  const { status, body } = toErrorEnvelope(
+    new AppError(code, message),
+    request.id,
+  );
+  return reply.code(status).send(body);
+}
+
+function validSignature(
+  provider: WebhookProvider,
+  bytes: Buffer,
+  request: FastifyRequest,
+  secret: string,
+  nowMs: number,
+): boolean {
+  if (provider === "resend") {
+    const {
+      "svix-id": id,
+      "svix-timestamp": timestamp,
+      "svix-signature": signature,
+    } = request.headers;
+    if (
+      typeof id !== "string" ||
+      typeof timestamp !== "string" ||
+      typeof signature !== "string"
+    ) {
+      return false;
+    }
+    return verifyResendSignature({
+      id,
+      timestamp,
+      signature,
+      rawBody: bytes,
+      secret,
+      nowMs,
+      windowSeconds: limits.webhooks.replayWindowSeconds,
+    });
+  }
+  return verifyDodoSignature({
+    rawBody: bytes,
+    headers: signatureHeaders(request),
+    secret,
+  });
+}
+
+function configureLogging(app: FastifyInstance, deps: AppDeps): void {
+  const started = new WeakMap<FastifyRequest, number>();
+  app.addHook("onRequest", (request, _reply, done) => {
+    started.set(request, deps.clock.nowMs());
+    done();
+  });
+  // Four arguments make this a callback hook; a three-argument sync function
+  // would be read as async-style and Fastify would wait forever for `done`.
+  app.addHook("onSend", (request, reply, payload, done) => {
+    reply.header("x-request-id", request.id);
+    done(null, payload);
+  });
+  app.addHook("onResponse", (request, reply, done) => {
+    const begin = started.get(request);
+    const durationMs = begin === undefined ? 0 : deps.clock.nowMs() - begin;
+    request.log.info({
+      event: "request",
+      requestId: request.id,
+      method: request.method,
+      route: request.routeOptions.url,
+      status: reply.statusCode,
+      durationMs,
+    });
+    done();
+  });
+}
+
+function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
+  const origins = [
+    site.urls.app,
+    site.urls.marketing,
+    ...(deps.production === true ? [] : (deps.corsDevOrigins ?? [])),
+  ];
+  app.register(helmet, {
+    hsts:
+      deps.production === true
+        ? { maxAge: HSTS_MAX_AGE_SECONDS, includeSubDomains: true }
+        : false,
+    contentSecurityPolicy: false,
+  });
+  app.register(cors, {
+    origin: origins,
+    credentials: true,
+    methods: ["GET", "POST", "OPTIONS"],
+    allowedHeaders: ["content-type", "x-request-id"],
+    maxAge: PREFLIGHT_MAX_AGE_SECONDS,
+  });
+
+  // Unsafe cookie-bearing routes need an allowlisted Origin (D133). Webhooks
+  // and Inngest are exempt: they authenticate by signature.
+  app.addHook("onRequest", async (request, reply) => {
+    if (
+      request.method === "GET" ||
+      request.method === "HEAD" ||
+      request.method === "OPTIONS" ||
+      !request.url.startsWith(RPC_PREFIX)
+    ) {
+      return;
+    }
+    const origin = request.headers.origin;
+    if (typeof origin !== "string" || !origins.includes(origin)) {
+      const { status, body } = toErrorEnvelope(
+        new AppError("FORBIDDEN", "Origin required"),
+        request.id,
+      );
+      await reply.code(status).send(body);
+    }
+  });
+}
+
+function configureRpc(app: FastifyInstance, deps: AppDeps): void {
+  app.get(routes.api.health(), (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return { status: "ok", uptime: deps.clock.uptimeSeconds() };
+  });
+
+  const router = {
+    system: {
+      info: implement(contract).system.info.handler(() => ({
+        version: deps.version,
+        commit: deps.commit,
+      })),
+    },
+  };
+  const handler = new RPCHandler(router);
+  app.post(`${RPC_PREFIX}/*`, async (request, reply) => {
+    reply.header("cache-control", "no-store");
+    const result = await handler.handle(request, reply, { prefix: RPC_PREFIX });
+    if (!result.matched) {
+      const { status, body } = toErrorEnvelope(
+        new AppError("NOT_FOUND"),
+        request.id,
+      );
+      await reply.code(status).send(body);
+    }
+  });
+}
+
+function configureWebhooks(app: FastifyInstance, deps: AppDeps): void {
+  const store = deps.webhookStore;
+  const queue = deps.webhookQueue;
+  const secrets = deps.webhookSecrets;
+  if (store === undefined || queue === undefined || secrets === undefined) {
+    return;
+  }
+
+  app.register(fp(rawBody), {
+    field: "rawBody",
+    encoding: false,
+    global: false,
+  });
+  app.after(() => {
+    for (const provider of WEBHOOK_PROVIDERS) {
+      app.post(
+        provider === "dodo"
+          ? routes.api.dodoWebhook()
+          : routes.api.resendWebhook(),
+        { config: { rawBody: true }, bodyLimit: WEBHOOK_BODY_LIMIT_BYTES },
+        async (request, reply) => {
+          const bytes = bytesOf(request.rawBody);
+          if (bytes === undefined) {
+            sendError(reply, request, "VALIDATION_FAILED", "missing raw body");
+            return;
+          }
+          const secret = secrets[provider];
+          if (
+            !validSignature(
+              provider,
+              bytes,
+              request,
+              secret,
+              deps.clock.nowMs(),
+            )
+          ) {
+            request.log.warn({
+              event: "webhook.rejected",
+              provider,
+              requestId: request.id,
+            });
+            sendError(reply, request, "UNAUTHENTICATED", "invalid signature");
+            return;
+          }
+          await receive(bytes, provider, request, reply, store, queue);
+        },
+      );
+    }
+  });
+}
+
+async function receive(
+  bytes: Buffer,
+  provider: WebhookProvider,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  store: WebhookStore,
+  queue: WebhookQueue,
+): Promise<void> {
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    sendError(reply, request, "VALIDATION_FAILED", "invalid payload");
+    return;
+  }
+  const parsed = webhookEvent.safeParse(decoded);
+  if (!parsed.success) {
+    sendError(reply, request, "VALIDATION_FAILED", "invalid payload");
+    return;
+  }
+  // Resend's Svix id and Dodo's standard-webhooks id are the dedupe key; the
+  // payload body is never trusted for it (D141, §6.5.3).
+  const resendId = request.headers["svix-id"];
+  const dodoId = request.headers["webhook-id"];
+  const providerEventId =
+    provider === "resend"
+      ? ((typeof resendId === "string" ? resendId : parsed.data.id) ?? "")
+      : typeof dodoId === "string"
+        ? dodoId
+        : "";
+  const result = await receiveWebhook({
+    provider,
+    rawBody: bytes,
+    providerEventId,
+    eventType: parsed.data.type,
+    payload: parsed.data,
+    store,
+    queue,
+  });
+  if (result.status >= BAD_REQUEST) {
+    const code: ErrorCode =
+      result.status === INTERNAL
+        ? "INTERNAL"
+        : result.status === UNAUTHORIZED
+          ? "UNAUTHENTICATED"
+          : "VALIDATION_FAILED";
+    const message = "error" in result.body ? result.body.error : undefined;
+    sendError(reply, request, code, message);
+    return;
+  }
+  await reply.code(result.status).send(result.body);
+}
+
+function configureErrors(app: FastifyInstance, deps: AppDeps): void {
+  app.setNotFoundHandler((request, reply) => {
+    const { status, body } = toErrorEnvelope(
+      new AppError("NOT_FOUND"),
+      request.id,
+    );
+    reply.code(status).send(body);
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (deps.production === true) {
+      captureUnexpected(
+        error,
+        request.id,
+        request.routeOptions.url ?? request.url,
+      );
+    }
+    const code = errorCodeOf(error);
+    if (statusCodeOf(error) === BAD_REQUEST && code === undefined) {
+      sendError(reply, request, "VALIDATION_FAILED", "invalid body");
+      return;
+    }
+    if (code === "FST_ERR_CTP_BODY_TOO_LARGE") {
+      sendError(reply, request, "PAYLOAD_TOO_LARGE", "payload too large");
+      return;
+    }
+    if (
+      code === "FST_ERR_CTP_INVALID_JSON_BODY" ||
+      code === "FST_ERR_CTP_INVALID_MEDIA_TYPE"
+    ) {
+      sendError(reply, request, "VALIDATION_FAILED", "invalid body");
+      return;
+    }
+    const { status, body } = toErrorEnvelope(error, request.id);
+    reply.code(status).send(body);
+  });
+}
+
+/**
+ * The HTTP seam. Ports are injected: the health test passes a throwing db
+ * proxy, and the real process passes the singleton pool and Redis client.
+ * No port is opened here.
+ */
+export function buildApp(deps: AppDeps): FastifyInstance {
+  const app = Fastify({
+    logger: deps.logger ?? loggerOptions("silent"),
+    disableRequestLogging: true,
+    genReqId: () => newRequestId(),
+  });
+  configureLogging(app, deps);
+  configureSecurity(app, deps);
+  configureRpc(app, deps);
+  configureWebhooks(app, deps);
+  configureErrors(app, deps);
+  return app;
+}

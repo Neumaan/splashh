@@ -41,7 +41,13 @@ describe("declared routes have files on disk", () => {
     },
   );
 
-  it("declares no API route until Spec 3 creates its files", () => {
-    expect(Object.values(declaredPaths.api)).toEqual([]);
+  it("declares the five Spec 3 API routes", () => {
+    expect(Object.values(declaredPaths.api)).toEqual([
+      "/health",
+      "/api/rpc",
+      "/api/inngest",
+      "/api/webhooks/dodo",
+      "/api/webhooks/resend",
+    ]);
   });
 });

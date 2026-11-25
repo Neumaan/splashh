@@ -10,6 +10,10 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## Templates
+
+Start a new spec and its ticket from [`examples/spec.md`](./examples/spec.md) and [`examples/ticket.md`](./examples/ticket.md). The [examples README](./examples/README.md) lists the sections every spec and ticket must carry, which sections are optional, and the depth expected in each. Copy the template, replace every `<...>`, and delete the worked examples before committing.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).

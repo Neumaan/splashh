@@ -5,6 +5,8 @@
   "main": "@astrojs/cloudflare/entrypoints/server",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -12,10 +14,10 @@
   "observability": {
     "enabled": true,
   },
-  // Replace with the real domain. The zone must be on Cloudflare nameservers.
+  // Canonical apex from @saas/config/site; www is a Cloudflare 301 rule.
   "routes": [
     {
-      "pattern": "www.example.com",
+      "pattern": "splashh.me",
       "custom_domain": true,
     },
   ],

@@ -33,6 +33,9 @@ const window = z
 - Exported as source, no build step (D8).
 - The only channel types cross the API boundary through.
 
+The browser-safe contract: `system.info` returns `{ version, commit }`, the
+`AppClient` shape and the closed `ErrorCode` union. No Node or Fastify import.
+
 ## Entry points
 
 | Export path          | File       |

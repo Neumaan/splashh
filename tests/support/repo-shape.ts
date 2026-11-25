@@ -21,6 +21,7 @@ const SKIP_DIRS = new Set([
   "dist",
   ".astro",
   ".turbo",
+  ".stryker-tmp",
   "tests",
   "reports",
   "coverage",
@@ -143,13 +144,15 @@ function sourceFiles(dir: string): string[] {
 
 function keysInSource(dir: string): string[] {
   const keys = new Set<string>();
+  // Vite/Astro expose these themselves; they are not product config keys.
+  const builtIn = new Set(["BASE_URL", "DEV", "MODE", "PROD", "SSR"]);
   for (const file of sourceFiles(dir)) {
     const text = readFileSync(file, "utf8");
     for (const match of text.matchAll(
       /(?:process\.env|import\.meta\.env)\.(?:\["?([A-Z0-9_]+)"?\]|([A-Z0-9_]+))/gu,
     )) {
       const key = match[1] ?? match[2];
-      if (key !== undefined) {
+      if (key !== undefined && !builtIn.has(key)) {
         keys.add(key);
       }
     }
@@ -157,7 +160,7 @@ function keysInSource(dir: string): string[] {
       /(?:process\.env|import\.meta\.env)\[["']([A-Z0-9_]+)["']\]/gu,
     )) {
       const [key] = match.slice(1);
-      if (key !== undefined) {
+      if (key !== undefined && !builtIn.has(key)) {
         keys.add(key);
       }
     }

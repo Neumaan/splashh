@@ -4,10 +4,12 @@ import react from "@astrojs/react";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { sentryAstro } from "@sentry/astro/integration";
 
-// Stand-in until the real domain (D12) lands and `@saas/config` exports
-// `site.ts`. Everything that builds a URL must then read it from there.
-const site = "https://www.example.com";
+import { site as siteConfig } from "@saas/config/site";
+
+// The canonical host is the one config value (D95, D108); no literal domain.
+const site = siteConfig.urls.marketing;
 
 export default defineConfig({
   site,
@@ -23,12 +25,15 @@ export default defineConfig({
   session: false,
 
   integrations: [
+    // The integration reads PUBLIC_SENTRY_* from Vite's build env; no source
+    // file hardcodes a DSN or reads a raw process.env key.
+    sentryAstro(),
     react(),
     mdx(),
     sitemap({
       // Build-time index. The creator half is served by the API and purged on
       // publish, because it changes without a deploy.
-      customSitemaps: ["https://www.example.com/sitemap-creators.xml"],
+      customSitemaps: [`${siteConfig.urls.api}/sitemap-creators.xml`],
     }),
   ],
 

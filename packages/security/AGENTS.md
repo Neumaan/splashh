@@ -11,3 +11,6 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 - **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once".
 - **Check after resolution, not before.** A hostname that resolves to a private range is rejected; every redirect is re-checked.
 - **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles.
+- **Webhook signatures verify the raw bytes.** Never a re-serialized object, never a parsed body; a malformed or stale request is `false`, not a thrown error.
+- **The scrubber is shared.** Sentry events and breadcrumbs pass through `scrubSensitive`; the redaction list lives here so all three apps agree.
+- **No secret is logged.** Signature failures report a reason and ids, never the payload, key or header.

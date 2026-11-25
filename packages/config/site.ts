@@ -10,11 +10,14 @@ const MOVED_PERMANENTLY = 301;
 
 export const site = {
   name: PRODUCT_NAME,
+  /** Appears in `pg_stat_activity`, so a stray client is attributable (D128). */
+  appName: "splashh-api",
   urls: {
     marketing: "https://splashh.me",
     app: "https://app.splashh.me",
     api: "https://api.splashh.me",
     www: "https://www.splashh.me",
+    status: "https://status.splashh.me",
   },
   wwwRedirect: {
     from: "https://www.splashh.me",
