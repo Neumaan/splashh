@@ -33,4 +33,4 @@ pnpm --filter @saas/marketing build
 
 ## Config keys
 
-`PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_RELEASE` - validated in `src/env.ts` before the Worker boots. Only PUBLIC_ variables reach the bundle. Product URLs come from `@saas/config`, not from literals in components.
+`PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_RELEASE` - validated in `src/env.ts` before the Worker boots. Only PUBLIC_ variables reach the bundle. Product URLs come from `@saas/config`, not from literals in components. The browser refuses to start Sentry in production on the configured host without a DSN; a localhost preview of the same build stays optional. The Worker DSN is enforced by provisioning because that config also runs during prerender (D153).

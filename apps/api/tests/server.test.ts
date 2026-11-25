@@ -29,7 +29,7 @@ const MARKETING_ORIGIN = "https://splashh.me";
 function throwingDb(): ReadinessDbPort {
   // A port whose only method throws: /health must never call it.
   return {
-    execute: () => {
+    ping: () => {
       throw new Error("health must not touch the database");
     },
   };
@@ -193,9 +193,19 @@ describe("logger redaction", () => {
 });
 
 describe("checkReadiness", () => {
+  it("is exposed on the app through its injected ports, not a route", async () => {
+    const app = buildApp(deps());
+    expect(await app.readiness()).toStrictEqual({ db: false, redis: true });
+    expect(
+      await app.inject({ method: "GET", url: "/health/ready" }),
+    ).toMatchObject({
+      statusCode: 404,
+    });
+  });
+
   it("reports both ports healthy", async () => {
     const result = await checkReadiness({
-      db: { execute: () => Promise.resolve() },
+      db: { ping: () => Promise.resolve() },
       redis: { ping: () => Promise.resolve("PONG") },
     });
     expect(result).toStrictEqual({ db: true, redis: true });
@@ -203,7 +213,7 @@ describe("checkReadiness", () => {
 
   it("reports a failing database without throwing", async () => {
     const result = await checkReadiness({
-      db: { execute: () => Promise.reject(new Error("down")) },
+      db: { ping: () => Promise.reject(new Error("down")) },
       redis: { ping: () => Promise.resolve("PONG") },
     });
     expect(result).toStrictEqual({ db: false, redis: true });
@@ -211,7 +221,7 @@ describe("checkReadiness", () => {
 
   it("reports a failing redis without throwing", async () => {
     const result = await checkReadiness({
-      db: { execute: () => Promise.resolve() },
+      db: { ping: () => Promise.resolve() },
       redis: { ping: () => Promise.reject(new Error("down")) },
     });
     expect(result).toStrictEqual({ db: true, redis: false });

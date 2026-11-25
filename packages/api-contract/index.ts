@@ -32,11 +32,26 @@ export const systemInfoOutputSchema = z.strictObject({
 export type SystemInfoInput = z.infer<typeof systemInfoInputSchema>;
 export type SystemInfoOutput = z.infer<typeof systemInfoOutputSchema>;
 
+/** The one failure shape both transports carry (D132); status stays in the API. */
+export const errorEnvelopeSchema = z.strictObject({
+  error: z.strictObject({
+    code: errorCodeSchema,
+    message: z.string(),
+    requestId: z.string(),
+    details: z.unknown().optional(),
+  }),
+});
+
+const declaredErrors = Object.fromEntries(
+  errorCodeSchema.options.map((code) => [code, { data: errorEnvelopeSchema }]),
+);
+
 /** A deployment fact only: no database, no uptime, no library versions (D145). */
 export const systemInfo = oc
   .route({ method: "POST", path: "/system/info", summary: "Deployment facts" })
   .input(systemInfoInputSchema)
-  .output(systemInfoOutputSchema);
+  .output(systemInfoOutputSchema)
+  .errors(declaredErrors);
 
 export const contract = {
   system: { info: systemInfo },

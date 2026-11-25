@@ -190,6 +190,10 @@ export interface Limits {
     readonly idleTimeoutMs: number;
     readonly queryTimeoutMs: number;
   };
+  readonly security: {
+    readonly hstsMaxAgeSeconds: number;
+    readonly preflightMaxAgeSeconds: number;
+  };
   readonly ops: {
     readonly retention: {
       readonly webhookEventsDays: number;

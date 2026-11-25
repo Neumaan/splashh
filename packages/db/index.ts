@@ -25,6 +25,7 @@ export {
   listStuckWebhookEvents,
   markWebhookFailed,
   markWebhookProcessed,
+  pingDb,
   readSettingValue,
   upsertSettingValue,
   type JobRunStatus,

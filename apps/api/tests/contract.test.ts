@@ -8,7 +8,12 @@
  * - The error-code union matches the shared registry exactly, so the two
  *   transports cannot drift (D132).
  */
-import { contract, errorCodeSchema } from "@saas/api-contract";
+import {
+  contract,
+  errorCodeSchema,
+  errorEnvelopeSchema,
+  systemInfo,
+} from "@saas/api-contract";
 import { ERROR_CODES, type ErrorCode } from "@saas/errors";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { expectTypeOf } from "expect-type";
@@ -19,7 +24,7 @@ import { buildApp } from "../src/server";
 const generator = new OpenAPIGenerator({ schemaConverters: [] });
 
 const deps = {
-  db: { execute: () => Promise.resolve() },
+  db: { ping: () => Promise.resolve() },
   redis: { ping: () => Promise.resolve("PONG") },
   clock: { uptimeSeconds: () => 0, nowMs: () => 0 },
   version: "1.0.0",
@@ -39,6 +44,17 @@ describe("contract surface", () => {
     expect(operation).toBeDefined();
     expect(operation?.operationId).toBe("system.info");
     expect(operation?.responses).toHaveProperty("200");
+    expect(operation?.responses).toHaveProperty("500");
+  });
+
+  it("declares every error code with the shared envelope schema", () => {
+    const map = systemInfo["~orpc"].errorMap;
+    expect(Object.keys(map).toSorted()).toEqual(
+      [...errorCodeSchema.options].toSorted(),
+    );
+    for (const entry of Object.values(map)) {
+      expect(entry.data).toBe(errorEnvelopeSchema);
+    }
   });
 
   it("keeps the client error union identical to the registry", () => {

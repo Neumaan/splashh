@@ -46,7 +46,7 @@ afterAll(async () => {
 describe("checkReadiness on real services", () => {
   it("reports the real database and the Redis shim as ready", async () => {
     const result = await checkReadiness({
-      db: { execute: (query) => pool.query(query) },
+      db: { ping: () => pool.query("select 1") },
       redis: { ping: () => redis.ping() },
     });
     expect(result).toStrictEqual({ db: true, redis: true });
@@ -56,7 +56,7 @@ describe("checkReadiness on real services", () => {
     const closed = closedDatabase();
     try {
       const result = await checkReadiness({
-        db: { execute: (query) => closed.query(query) },
+        db: { ping: () => closed.query("select 1") },
         redis: { ping: () => redis.ping() },
       });
       expect(result).toStrictEqual({ db: false, redis: true });
@@ -72,7 +72,7 @@ describe("checkReadiness on real services", () => {
       retry: false,
     });
     const result = await checkReadiness({
-      db: { execute: (query) => pool.query(query) },
+      db: { ping: () => pool.query("select 1") },
       redis: { ping: () => closed.ping() },
     });
     expect(result).toStrictEqual({ db: true, redis: false });

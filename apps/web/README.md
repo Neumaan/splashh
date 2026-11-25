@@ -33,4 +33,4 @@ pnpm --filter @saas/web build
 
 ## Config keys
 
-`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE` - validated in `src/env.ts` before the app boots. Only VITE_ variables reach the browser bundle.
+`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE` - validated in `src/env.ts` before the app boots. Only VITE_ variables reach the browser bundle. Sentry refuses to start in production without a DSN (D153).

@@ -4,14 +4,15 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 
 ## Terms
 
-| Term              | Meaning here                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| **Profile page**  | A creator's public page at `/{slug}`. The only server-rendered route (`prerender = false`).        |
-| **Slug**          | The creator-chosen path segment in a profile URL. Reserved words are rejected (see `security.md`). |
-| **Short link**    | `/{slug}/l/{nanoid}` or the configured short host. Public pages never call it at build time.       |
-| **Blog post**     | MDX file under `src/content/blog/`, published from the repo, not from the database.                |
-| **Sitemap index** | Build-time `/sitemap-index.xml`; the creator half is served by the API.                            |
-| **Env**           | The `PUBLIC_` variables validated in `src/env.ts` before the Worker boots.                         |
+| Term              | Meaning here                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Profile page**  | A creator's public page at `/{slug}`. The only server-rendered route (`prerender = false`).                     |
+| **Slug**          | The creator-chosen path segment in a profile URL. Reserved words are rejected (see `security.md`).              |
+| **Short link**    | `/{slug}/l/{nanoid}` or the configured short host. Public pages never call it at build time.                    |
+| **Blog post**     | MDX file under `src/content/blog/`, published from the repo, not from the database.                             |
+| **Sitemap index** | Build-time `/sitemap-index.xml`; the creator half is served by the API.                                         |
+| **Env**           | The `PUBLIC_` variables validated in `src/env.ts` before the Worker boots.                                      |
+| **Sentry init**   | Optional locally, required in production; a missing `PUBLIC_SENTRY_DSN` throws before the Worker starts (D153). |
 
 ## Boundaries
 

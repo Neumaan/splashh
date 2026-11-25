@@ -14,6 +14,11 @@ type Db = NodePgDatabase<typeof schema>;
 /** The runtime client the API injects; never constructed in this package. */
 export type PlatformDb = Db;
 
+/** A zero-query liveness/readiness probe; no user data and no owner scope. */
+export async function pingDb(db: Db): Promise<void> {
+  await db.execute(sql`select 1`);
+}
+
 export type WebhookProvider =
   (typeof schema.webhookProvider.enumValues)[number];
 export type WebhookStatus = (typeof schema.webhookStatus.enumValues)[number];

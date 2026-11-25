@@ -12,14 +12,14 @@ use the provider-hosted URL and record O-S3-04.
 Budget register — each row has the free cap, the 70/90 thresholds and a named
 check method:
 
-| Watch               | Cap                          | Check method                  |
-| ------------------- | ---------------------------- | ----------------------------- |
-| Neon compute        | 100 CU-hours/month           | daily job through `safeFetch` |
-| Cloudflare requests | 100k/day                     | owner dashboard review        |
-| Upstash commands    | 500k/month (`limits.budget`) | owner dashboard review        |
-| Inngest executions  | 50k/month                    | owner dashboard review        |
-| Resend emails       | 100/day, 20k/month           | owner dashboard review        |
-| Dodo fees           | per transaction              | monthly manual review         |
+| Watch               | Cap                          | Thresholds | Check method                  |
+| ------------------- | ---------------------------- | ---------- | ----------------------------- |
+| Neon compute        | 100 CU-hours/month           | 70% / 90%  | daily job through `safeFetch` |
+| Cloudflare requests | 100k/day                     | 70% / 90%  | owner dashboard review        |
+| Upstash commands    | 500k/month (`limits.budget`) | 70% / 90%  | owner dashboard review        |
+| Inngest executions  | 50k/month                    | 70% / 90%  | owner dashboard review        |
+| Resend emails       | 100/day, 20k/month           | 70% / 90%  | owner dashboard review        |
+| Dodo fees           | per transaction              | none       | monthly manual review         |
 
 `pnpm exec tsx scripts/ops-alert-selftest.mjs` exercises the synthetic crossing. The
 99.9% target (D121) is a beta gate, not a promise of the Free plan.

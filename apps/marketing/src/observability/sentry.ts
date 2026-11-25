@@ -42,9 +42,15 @@ function scrubSensitive<T>(value: T): T {
   return scrubUnknown(value) as T;
 }
 
-export function initSentry(): void {
+export function initSentry(required = false): void {
   const env = loadMarketingEnv();
-  if (env.PUBLIC_SENTRY_DSN === undefined) {
+  if (
+    env.PUBLIC_SENTRY_DSN === undefined ||
+    env.PUBLIC_SENTRY_DSN.length === 0
+  ) {
+    if (required) {
+      throw new Error("PUBLIC_SENTRY_DSN is required in production");
+    }
     return;
   }
   Sentry.init({

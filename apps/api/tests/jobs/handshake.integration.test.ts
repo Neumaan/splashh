@@ -23,7 +23,7 @@ describe("Inngest handshake", () => {
       alertFinalFailure: () => Promise.resolve(),
     });
     const app = buildApp({
-      db: { execute: () => Promise.resolve() },
+      db: { ping: () => Promise.resolve() },
       redis: { ping: () => Promise.resolve("PONG") },
       clock: { uptimeSeconds: () => 0, nowMs: () => 0 },
       version: "0.0.0",

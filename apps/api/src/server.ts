@@ -25,7 +25,12 @@ import { z } from "zod";
 import { toErrorEnvelope } from "./errors";
 import { loggerOptions } from "./logger";
 import { captureUnexpected } from "./observability/sentry";
-import type { ReadinessDbPort, ReadinessRedisPort } from "./readiness";
+import {
+  checkReadiness,
+  type ReadinessDbPort,
+  type ReadinessRedisPort,
+  type ReadinessResult,
+} from "./readiness";
 import {
   receiveWebhook,
   type WebhookQueue,
@@ -45,10 +50,15 @@ function bytesOf(raw: string | Buffer | undefined): Buffer | undefined {
 const BAD_REQUEST = 400;
 const UNAUTHORIZED = 401;
 const INTERNAL = 500;
-const HSTS_MAX_AGE_SECONDS = 31_536_000;
-const PREFLIGHT_MAX_AGE_SECONDS = 600;
 const RPC_PREFIX = routes.api.rpc();
 const WEBHOOK_BODY_LIMIT_BYTES = limits.webhooks.bodyLimitBytes;
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Readiness on the same injected ports the real process uses (D154). */
+    readiness(): Promise<ReadinessResult>;
+  }
+}
 
 const webhookEvent = z
   .object({ type: z.string(), id: z.string().optional() })
@@ -189,7 +199,7 @@ function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
   app.register(helmet, {
     hsts:
       deps.production === true
-        ? { maxAge: HSTS_MAX_AGE_SECONDS, includeSubDomains: true }
+        ? { maxAge: limits.security.hstsMaxAgeSeconds, includeSubDomains: true }
         : false,
     contentSecurityPolicy: false,
   });
@@ -198,7 +208,7 @@ function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
     credentials: true,
     methods: ["GET", "POST", "OPTIONS"],
     allowedHeaders: ["content-type", "x-request-id"],
-    maxAge: PREFLIGHT_MAX_AGE_SECONDS,
+    maxAge: limits.security.preflightMaxAgeSeconds,
   });
 
   // Unsafe cookie-bearing routes need an allowlisted Origin (D133). Webhooks
@@ -396,7 +406,7 @@ function configureErrors(app: FastifyInstance, deps: AppDeps): void {
 /**
  * The HTTP seam. Ports are injected: the health test passes a throwing db
  * proxy, and the real process passes the singleton pool and Redis client.
- * No port is opened here.
+ * `readiness()` is a method, never a route (D154). No port is opened here.
  */
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
@@ -404,6 +414,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     disableRequestLogging: true,
     genReqId: () => newRequestId(),
   });
+  app.decorate("readiness", () =>
+    checkReadiness({ db: deps.db, redis: deps.redis }),
+  );
   configureLogging(app, deps);
   configureSecurity(app, deps);
   configureRpc(app, deps);

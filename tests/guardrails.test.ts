@@ -211,6 +211,7 @@ describe("guardrail fixtures", () => {
       ["not-implemented.ts", "no-not-implemented"],
       ["raw-drizzle.ts", "no-raw-drizzle"],
       ["raw-drizzle-multiline.ts", "no-raw-drizzle"],
+      ["raw-sql.ts", "no-raw-drizzle"],
       ["hand-crypto.ts", "no-hand-written-crypto"],
       ["literal-route.tsx", "no-literal-route"],
       ["literal-route-call.ts", "no-literal-route-call"],

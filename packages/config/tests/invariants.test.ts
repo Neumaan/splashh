@@ -16,6 +16,7 @@ import { site } from "../site";
 describe("site — D95, D108, D117, D156-D158", () => {
   it("holds the decided identity and URLs", () => {
     expect(site.name).toBe("Splashh");
+    expect(site.appName).toBe("splashh-api");
     expect(site.urls.marketing).toBe("https://splashh.me");
     expect(site.urls.app).toBe("https://app.splashh.me");
     expect(site.urls.api).toBe("https://api.splashh.me");
@@ -350,6 +351,31 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     expect(limits.ops.alerts).toStrictEqual({
       warnAtPercent: 70,
       criticalAtPercent: 90,
+    });
+  });
+
+  it("holds the platform pool, webhook, cache and transport-security values", () => {
+    expect(limits.db).toStrictEqual({
+      poolMax: 5,
+      connectTimeoutMs: 10_000,
+      idleTimeoutMs: 10_000,
+      queryTimeoutMs: 15_000,
+    });
+    expect(limits.security).toStrictEqual({
+      hstsMaxAgeSeconds: 31_536_000,
+      preflightMaxAgeSeconds: 600,
+    });
+    expect(limits.webhooks).toStrictEqual({
+      replayWindowSeconds: 300,
+      bodyLimitBytes: 262_144,
+      providerEventIdMaxLength: 255,
+      eventTypeMaxLength: 120,
+      stuckAfterHours: 24,
+    });
+    expect(limits.cache).toStrictEqual({
+      edgeTtlSeconds: 86_400,
+      browserTtlSeconds: 0,
+      purgeTimeoutMs: 8000,
     });
   });
 

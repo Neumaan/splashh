@@ -2,6 +2,11 @@ import { site } from "@saas/config/site";
 import { safeFetch } from "@saas/errors";
 import * as Sentry from "@sentry/node";
 
+/** The slice of a pino logger the alert path needs; no payload is logged. */
+export interface AlertLogger {
+  warn(value: unknown): void;
+}
+
 export interface OpsAlertEnv {
   RESEND_API_BASE_URL?: string | undefined;
   RESEND_API_KEY?: string | undefined;
@@ -18,6 +23,7 @@ export interface OpsAlertEnv {
 export async function sendOpsAlert(
   input: { subject: string; text: string; runId: string },
   env: OpsAlertEnv,
+  logger?: AlertLogger,
 ): Promise<void> {
   Sentry.captureMessage(input.subject, {
     level: "error",
@@ -28,6 +34,9 @@ export async function sendOpsAlert(
   const to = env.OPS_ALERT_EMAIL;
   const apiKey = env.RESEND_API_KEY;
   if (baseUrl === undefined || to === undefined || apiKey === undefined) {
+    // Never drop an alert silently: provisioning checks these names, and the
+    // log makes a runtime misconfiguration visible (D155).
+    logger?.warn({ event: "ops.alert.unconfigured" });
     return;
   }
 

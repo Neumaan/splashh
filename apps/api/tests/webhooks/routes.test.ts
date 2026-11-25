@@ -9,7 +9,7 @@
  */
 import { createHmac } from "node:crypto";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loggerOptions } from "../../src/logger";
 import { buildApp } from "../../src/server";
@@ -37,11 +37,7 @@ const DODO_BODY = JSON.stringify({
 
 function dodoHeaders(
   body: string,
-  {
-    id = DODO_ID,
-    timestamp = String(Math.floor(Date.now() / 1000)),
-    key = DODO_KEY,
-  } = {},
+  { id = DODO_ID, timestamp = TIMESTAMP, key = DODO_KEY } = {},
 ) {
   const signature = createHmac("sha256", key)
     .update(Buffer.from(`${id}.${timestamp}.${body}`, "utf8"))
@@ -82,7 +78,7 @@ function ports() {
 
 function appWith(p: ReturnType<typeof ports>) {
   return buildApp({
-    db: { execute: () => Promise.resolve() },
+    db: { ping: () => Promise.resolve() },
     redis: { ping: () => Promise.resolve("PONG") },
     clock: { uptimeSeconds: () => 0, nowMs: () => NOW_MS },
     logger: loggerOptions("silent"),
@@ -95,6 +91,16 @@ function appWith(p: ReturnType<typeof ports>) {
 }
 
 describe("webhook routes", () => {
+  // Dodo's SDK reads the real clock internally; freeze Date so the signed
+  // timestamp and the replay window agree on one deterministic now.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW_MS);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("accepts a valid Resend event exactly once", async () => {
     const p = ports();
     const body = JSON.stringify({ type: "email.sent", id: "em_1" });
@@ -217,7 +223,7 @@ describe("webhook routes", () => {
 
   it("rejects a Dodo event outside the five-minute replay window", async () => {
     const p = ports();
-    const stale = String(Math.floor(Date.now() / 1000) - 400);
+    const stale = String(NOW_MS / 1000 - 400);
     const res = await appWith(p).inject({
       method: "POST",
       url: "/api/webhooks/dodo",

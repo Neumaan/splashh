@@ -478,8 +478,9 @@ Write this at the end of your response and append it under a `## Comments` headi
 - **T03.06:** API Sentry init with scrubber and 5xx filter, ADR 0011, redaction samples; frontends no longer depend on PostHog.
 - **T03.07:** Render env additions, config-driven Astro/Wrangler hosts, `deploy.yml` with serialized jobs and full checkout, deploy-path/drift/provision/smoke scripts, nine runbooks.
 - **T03.08:** deploy-versioned cache key and Cloudflare purge helper, monitor/status/budget register, restore and incident runbooks, alert self-test, no-cron assertion.
-- **Cross-cutting:** ast-grep `no-raw-drizzle` fixture/meta-test, narrow build-tool ignores, touched README/AGENTS/GLOSSARY, stub flags cleared on the three packages, seven open items recorded in `decisions_H.md`.
-- **Review pass:** corrected the Resend verifier so it computes HMAC-SHA256 over `${id}.${timestamp}.${rawBody}` instead of comparing the decoded signature with the decoded secret; moved Dodo verification into `@saas/security`; routed every plain-route and webhook failure through the shared error envelope; restricted `/api/rpc` to `POST`; moved all raw Drizzle out of `apps/**` into `packages/db/lib/platform.ts` and made the ast-grep rule match multiline calls; moved pool limits, the stuck-row window and the app name into `@saas/config`; added the Inngest dev server to Compose with the Linux `extra_hosts` entry; added the `database-changes` path filter, deploy-job timeouts and the smoke job; and brought the touched README/AGENTS/GLOSSARY files, the duplicate contract glossary and the root `decisions_H.md` references up to date.
+- **Cross-cutting:** ast-grep `no-raw-drizzle` fixture/meta-test, narrow build-tool ignores, touched README/AGENTS/GLOSSARY, stub flags cleared on the three packages, eight open items recorded in `decisions_H.md`.
+- **Review pass:** corrected the Resend verifier so it computes HMAC-SHA256 over `${id}.${timestamp}.${rawBody}` instead of comparing the decoded signature with the decoded secret; moved Dodo verification into `@saas/security`; routed every plain-route and webhook failure through the shared error envelope; restricted `/api/rpc` to `POST`; moved every statement out of `apps/**` into `packages/db/lib/platform.ts` (the readiness probe is now `pingDb`) and made the ast-grep rule match multiline calls and `sql.raw`; moved pool limits, the stuck-row window and the app name into `@saas/config`; added the Inngest dev server to Compose with the Linux `extra_hosts` entry; added the `database-changes` path filter, deploy-job timeouts and the smoke job; and brought the touched README/AGENTS/GLOSSARY files, the duplicate contract glossary and the root `decisions_H.md` references up to date.
+- Second review pass: the contract now declares every error code with `errorEnvelopeSchema` and the OpenAPI test asserts an error response; `HSTS`/preflight durations moved to `limits.security`; `pingDb` replaced the last `sql.raw` in `apps/api` and the ast-grep rule now catches `sql.raw`; `buildApp(deps).readiness()` uses the injected ports; the purge count and an unconfigured alert channel are logged; marketing's browser config refuses a missing DSN when the production build is served from the configured host (localhost previews stay optional), while the Worker config (which also runs during prerender) is enforced by provisioning, which now checks both frontend DSNs; replay tests freeze `Date`; the budget register shows 70/90 thresholds; O-S3-08 is recorded. The "settings read once" requirement applies to the only M0 consumer — the daily job reads `ops.alerts.neon` once per run with no cross-request cache, so no HTTP route reads it.
 
 **Context read**
 
@@ -522,12 +523,14 @@ encoding, a zero timestamp that the replay window rejects next, base64
 characters that fail the later length/compare check, and the unused Dodo
 sentinel. No `// Stryker disable` comment was added; the only suppression is the
 single narrow `typescript/no-unsafe-type-assertion` oxlint comment on the
-generic scrubber boundary, which Stryker does not read.
+generic scrubber boundary, which Stryker does not read. Re-run after the second
+review pass: config 100%, security 90.36% (673 killed, 2 timeout, 55 survived),
+db 100% (104 killed, 9 timeout); both floors still hold.
 
 **Commands**
 
 - `pnpm verify` — passes all thirteen steps (format, syncpack, peers, typecheck, lint, urls, structural, boundaries, duplication, knip, unit tests, build, Playwright).
-- `pnpm test` — 706 unit tests, offline.
+- `pnpm test` — 714 unit tests, offline.
 - `pnpm test:e2e` — 2 Playwright smoke tests (desktop and mobile) against the built landing page.
 - `pnpm build` — esbuild for the API, Vite for web and Astro for marketing; all three succeed.
 - `pnpm test:db` / `pnpm test:integration` — written, fail loudly without their guarded services; not runnable on this machine. The CI `database` job runs the real-Postgres suite; the weekly job runs the integration project with Postgres and the Redis shim.
@@ -536,7 +539,7 @@ generic scrubber boundary, which Stryker does not read.
 **Code review**
 
 - Standards: `SystemInfoInput` now derives from the Zod schema; try/catch tests were replaced with `toThrow`; hardcoded lengths/levels moved to `@saas/config`; a real pino redaction output test was added; `@saas/security`, `@saas/config` and `apps/api` README/AGENTS/GLOSSARY now describe the webhook, job, readiness and error-envelope surfaces; the duplicate `## Terms` table in `packages/api-contract/GLOSSARY.md` is merged; future-spec glossary rows and the unused `provider cap` row are removed; root `AGENTS.md` points at `decisions_H.md`; `settings/schemas.ts` uses one switch instead of a speculative map.
-- Spec: the Resend verifier now actually computes the Svix HMAC (the previous version compared the decoded signature with the decoded secret, a real security bug caught in review); Dodo verification lives in `@saas/security`; every plain-route and webhook failure uses the shared envelope; `/api/rpc` is `POST` only; all raw Drizzle moved into `packages/db/lib/platform.ts`; the ast-grep rule matches multiline calls; pool limits, the stuck-row window and the app name are config; the Inngest dev server is in Compose with `extra_hosts`; CI has the `database-changes` filter, deploy-job timeouts and a smoke job; the weekly job keeps the integration project.
+- Spec: the Resend verifier now actually computes the Svix HMAC (the previous version compared the decoded signature with the decoded secret, a real security bug caught in review); Dodo verification lives in `@saas/security`; every plain-route and webhook failure uses the shared envelope; `/api/rpc` is `POST` only; every statement moved into `packages/db/lib/platform.ts` including readiness (`pingDb`); the ast-grep rule matches multiline calls and `sql.raw`; pool limits, the stuck-row window and the app name are config; the Inngest dev server is in Compose with `extra_hosts`; CI has the `database-changes` filter, deploy-job timeouts and a smoke job; the weekly job keeps the integration project.
 
 **Deviations**
 
@@ -549,10 +552,10 @@ generic scrubber boundary, which Stryker does not read.
 
 **Open items**
 
-O-S3-01 to O-S3-07 in `decisions_H.md`: cache TTL defaults, Dodo's SDK shape, Sentry's missing `sendDefaultPii`, unavailable real services, the missing restart harness, absent MSW/`@sentry/cli`, and the duplicated browser scrubber.
+O-S3-01 to O-S3-08 in `decisions_H.md`: cache TTL defaults, Dodo's SDK shape, Sentry's missing `sendDefaultPii`, unavailable real services, the missing restart harness, absent MSW/`@sentry/cli`, the duplicated browser scrubber, and the unrecorded deploy-path ruling.
 
 **Rebuttals**
 
 - The Inngest handshake is mounted next to `buildApp` in `src/index.ts` and in the integration test rather than injected into `buildApp`: `inngest/fastify`'s `serve()` has a more specific Fastify request generic than the injection port, and passing it through the port needs an unsafe cast that the lint gate forbids. The handshake is still asserted at the HTTP boundary with the real adapter.
 - `clearWebhookHandlers()` is a production export only to reset the module registry between isolated unit tests; production registers handlers once at boot and never clears.
-- The `db`/`redis` ports on `AppDeps` are documented seam-1 ports for `checkReadiness`, which the provisioning script and the database tests call with the same objects; keeping them on the app seam makes the real process and tests use one wiring shape.
+- The `db`/`redis` ports on `AppDeps` are seam-1 ports for `checkReadiness`: `buildApp(deps).readiness()` runs it on the same objects the provisioning script and database tests use, and it is a method rather than a route (D154).

@@ -9,7 +9,7 @@
  */
 import { createHmac } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   scrubSensitive,
@@ -233,6 +233,16 @@ describe("signSvixPayload", () => {
 });
 
 describe("verifyDodoSignature", () => {
+  // The SDK owns the replay clock; freeze Date so the signed timestamp and the
+  // verifier agree without consulting the real clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW_MS);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const key = Buffer.from("dodo-test-webhook-key");
   const secret = `whsec_${key.toString("base64")}`;
   const body = Buffer.from('{"type":"payment.succeeded"}', "utf8");
@@ -245,8 +255,7 @@ describe("verifyDodoSignature", () => {
     } = {},
   ): Record<string, string> {
     const id = options.id ?? "evt_dodo_test";
-    const timestamp =
-      options.timestamp ?? String(Math.floor(Date.now() / 1000));
+    const timestamp = options.timestamp ?? TIMESTAMP;
     const digest = createHmac("sha256", options.signingKey ?? key)
       .update(Buffer.from(`${id}.${timestamp}.`, "utf8"))
       .update(body)
@@ -286,7 +295,7 @@ describe("verifyDodoSignature", () => {
       verifyDodoSignature({
         rawBody: body,
         headers: dodoHeaders({
-          timestamp: String(Math.floor(Date.now() / 1000) - 400),
+          timestamp: String(NOW_MS / 1000 - 400),
         }),
         secret,
       }),

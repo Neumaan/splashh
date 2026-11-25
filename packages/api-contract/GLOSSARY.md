@@ -4,13 +4,14 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 ## Terms
 
-| Term           | Meaning here                                                                                  |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| **Contract**   | The single typed route surface; `@orpc/contract` procedures with strict Zod input and output. |
-| **AppClient**  | The structural client shape the browser imports; no transport dependency in this package.     |
-| **Error code** | One closed union shared with `@saas/errors`; each transport carries the same code (D132).     |
-| **Route**      | A contract entry: method, path, request schema, response schemas.                             |
-| **Schema**     | A Zod schema. It is the runtime check and the source of the TypeScript type.                  |
+| Term               | Meaning here                                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **Contract**       | The single typed route surface; `@orpc/contract` procedures with strict Zod input and output.                     |
+| **AppClient**      | The structural client shape the browser imports; no transport dependency in this package.                         |
+| **Error code**     | One closed union shared with `@saas/errors`; each transport carries the same code (D132).                         |
+| **Error envelope** | The declared failure shape `{ error: { code, message, requestId, details? } }` carried by both transports (D132). |
+| **Route**          | A contract entry: method, path, request schema, response schemas.                                                 |
+| **Schema**         | A Zod schema. It is the runtime check and the source of the TypeScript type.                                      |
 
 ## Boundaries
 

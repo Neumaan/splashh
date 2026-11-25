@@ -4,7 +4,8 @@
  * liveness probe. It reports both results and never throws.
  */
 export interface ReadinessDbPort {
-  execute(query: string): Promise<unknown>;
+  /** The API passes `@saas/db`'s `pingDb`, never a raw statement (D139). */
+  ping(): Promise<unknown>;
 }
 
 export interface ReadinessRedisPort {
@@ -34,7 +35,7 @@ export async function checkReadiness(
   ports: ReadinessPorts,
 ): Promise<ReadinessResult> {
   const [db, redis] = await Promise.all([
-    probe(() => ports.db.execute("select 1")),
+    probe(() => ports.db.ping()),
     probe(() => ports.redis.ping()),
   ]);
   return { db, redis };

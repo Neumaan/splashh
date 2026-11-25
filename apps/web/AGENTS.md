@@ -16,6 +16,7 @@ The authenticated React dashboard: routing, server-state wiring and the oRPC cli
 - **Drafts are local first.** Editor state goes to `localStorage`, mirrors to Upstash, and reaches Postgres only on publish.
 - **Multi-step flows are XState machines.** Onboarding, editor/publish and checkout get an explicit `xstate` machine; do not encode them as a pile of `isLoading`/`step` booleans. Install `xstate` + `@xstate/react` with the first real flow — do not add an unused dependency.
 - **`noindex` everywhere.** This app must never appear in a search result.
+- **Sentry is required in production.** `src/observability/sentry.ts` refuses a missing `VITE_SENTRY_DSN` when `import.meta.env.PROD`; the browser keeps the shared scrub rules locally because `@saas/security` is forbidden here (D153, O-S3-07).
 
 ## Before finishing
 

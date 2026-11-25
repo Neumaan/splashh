@@ -11,7 +11,8 @@ Fastify with injected ports: `/health` (no database), `/api/rpc` with
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
-and the database tests, not a mounted route (D154).
+and the database tests, not a mounted route (D154). `buildApp(deps).readiness()`
+runs it on the app's injected ports.
 
 ## Run
 

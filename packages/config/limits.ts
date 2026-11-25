@@ -74,6 +74,8 @@ export const limits = {
     // D149: a row still `received`/`processing` after this is alerted once.
     stuckAfterHours: 24,
   },
+  // D133 and D153: transport security durations live here, not in a route.
+  security: { hstsMaxAgeSeconds: 31_536_000, preflightMaxAgeSeconds: 600 },
   cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,

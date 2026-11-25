@@ -23,6 +23,7 @@ import { sendOpsAlert, type OpsAlertEnv } from "./ops-alert";
 /** The slice of a pino logger the job ports need; no payload is ever logged. */
 export interface JobLogger {
   info(value: unknown): void;
+  warn(value: unknown): void;
 }
 
 const HOURS_PER_DAY = 24;
@@ -132,6 +133,7 @@ async function checkNeon(
         runId: "neon",
       },
       env,
+      logger,
     );
     fired.push(threshold);
   }
@@ -142,6 +144,7 @@ async function alertStuck(
   db: PlatformDb,
   env: OpsAlertEnv,
   nowMs: () => number,
+  logger: JobLogger | undefined,
 ): Promise<void> {
   const cutoff = new Date(
     nowMs() - limits.webhooks.stuckAfterHours * HOURS_TO_MS,
@@ -158,6 +161,7 @@ async function alertStuck(
       runId: "stuck",
     },
     env,
+    logger,
   );
 }
 
@@ -221,13 +225,15 @@ export function createJobPorts(
       );
     },
     async purgeExpiredWebhooks() {
-      return purge(db, nowMs);
+      const deleted = await purge(db, nowMs);
+      logger?.info({ event: "job.purge", deleted });
+      return deleted;
     },
     async checkNeonUsage() {
       await checkNeon(db, alertEnv, nowMs, production, logger);
     },
     async alertStuckWebhooks() {
-      await alertStuck(db, alertEnv, nowMs);
+      await alertStuck(db, alertEnv, nowMs, logger);
     },
     async processWebhookEvent(provider, providerEventId) {
       return process(db, provider, providerEventId, nowMs, logger);
@@ -249,6 +255,7 @@ export function createJobPorts(
           runId,
         },
         alertEnv,
+        logger,
       );
     },
   };

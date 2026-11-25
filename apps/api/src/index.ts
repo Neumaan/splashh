@@ -1,5 +1,4 @@
 import { Redis } from "@upstash/redis";
-import { sql } from "drizzle-orm";
 import { serve } from "inngest/fastify";
 import { routes } from "@saas/config/routes";
 
@@ -9,6 +8,7 @@ import {
   findWebhookEventStatus,
   getDb,
   insertWebhookEvent,
+  pingDb,
 } from "@saas/db";
 import { loadApiEnv } from "./env";
 import { createInngest } from "./jobs/client";
@@ -56,7 +56,7 @@ const queue: WebhookQueue = {
 };
 
 const app = buildApp({
-  db: { execute: (query: string) => database.execute(sql.raw(query)) },
+  db: { ping: () => pingDb(database) },
   redis: { ping: () => redis.ping() },
   clock: {
     uptimeSeconds: () => Math.floor(process.uptime()),

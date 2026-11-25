@@ -12,5 +12,6 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 - **Check after resolution, not before.** A hostname that resolves to a private range is rejected; every redirect is re-checked.
 - **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles.
 - **Webhook signatures verify the raw bytes.** Never a re-serialized object, never a parsed body; a malformed or stale request is `false`, not a thrown error.
+- **Replay tests freeze `Date`.** The Dodo SDK owns the replay clock, so a test must use `vi.useFakeTimers()` rather than `Date.now()` for a signed window.
 - **The scrubber is shared.** Sentry events and breadcrumbs pass through `scrubSensitive`; the redaction list lives here so all three apps agree.
 - **No secret is logged.** Signature failures report a reason and ids, never the payload, key or header.

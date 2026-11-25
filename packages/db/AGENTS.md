@@ -29,4 +29,5 @@ schema and the committed SQL disagree.
 The pool is lazy, capped at five, and owns an `error` listener. `withDbRetry`
 retries `57P01` and `ECONNRESET` exactly once and refuses an open transaction.
 `ownedBy` is the only sanctioned owner filter; an ast-grep rule bans raw Drizzle
-calls under `apps/**`.
+calls under `apps/**`, including `sql.raw` passed to a port. `pingDb` owns the
+readiness statement so the API never writes SQL.

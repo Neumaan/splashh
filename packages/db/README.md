@@ -7,7 +7,8 @@ Neon Postgres schema, Drizzle models and query helpers. Imported by `apps/api` a
 The M0 platform is implemented: a lazy five-connection pool, the retry and
 `ownedBy` helpers, three tables with generated migrations and an append-only
 trigger, a local seed and a real-Postgres Vitest project. `pnpm test:db` requires
-`TEST_DATABASE_URL` and never skips.
+`TEST_DATABASE_URL` and never skips. `pingDb` is the ownerless readiness probe
+the API passes through its injected port.
 
 ## Facts
 
