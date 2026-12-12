@@ -13,12 +13,12 @@
   "dependencies": {
     "@saas/config": "workspace:*",
     "@saas/errors": "workspace:*",
-    "@upstash/ratelimit": "^2.2.3",
+    "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
     "dodopayments": "^2.63.1",
     "ky": "^2.2.0",
     "nanoid": "^6.0.2",
-    "undici": "^8.13.1"
+    "undici": "^8.14.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
