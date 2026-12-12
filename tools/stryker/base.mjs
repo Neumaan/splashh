@@ -1,6 +1,11 @@
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
+/** Mutation runs without the root setup file, which Stryker cannot copy. */
+const UNIT_CONFIG = fileURLToPath(
+  new URL("../../vitest.stryker.config.ts", import.meta.url),
+);
 
 /**
  * One place for the Stryker wiring every gated package shares. A package config
@@ -10,6 +15,7 @@ const require = createRequire(import.meta.url);
 export function strykerConfig({ mutate, high, low, break: breakScore }) {
   return {
     testRunner: "vitest",
+    vitest: { configFile: UNIT_CONFIG },
     // pnpm's isolated layout hides sibling @stryker-mutator packages from
     // core's default glob; resolve the runner explicitly.
     plugins: [require.resolve("@stryker-mutator/vitest-runner")],

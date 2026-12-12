@@ -94,3 +94,64 @@ jobs:
       # the gate has no local cache to rely on.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  # Seam 2 (D138): real Postgres 18, never a fake. Path-gated to the database,
+  # API and lockfile; the offline gate above stays usable without Docker.
+  database-changes:
+    name: database-changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Did the database, API or lockfile change?
+        id: filter
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/db/|apps/api/|pnpm-lock\.yaml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  database:
+    name: database
+    needs: database-changes
+    if: needs.database-changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: splashh_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app -d splashh_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The digest-pinned Redis shim backs readiness and the limiter tests.
+      # Dev/CI only (D106): it is never part of a production deployment.
+      - name: Start Redis test shim
+        run: docker compose up -d redis redis-http
+      - name: Real Postgres suite
+        env:
+          TEST_DATABASE_URL: postgres://app:app@localhost:5432/splashh_test
+          UPSTASH_REDIS_REST_URL: http://localhost:8079
+          UPSTASH_REDIS_REST_TOKEN: local-dev-token
+        run: pnpm test:db

@@ -4,20 +4,24 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 ## Terms
 
-| Term               | Meaning here                                                                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| **Site**           | Product identity: name, registered domain, subdomain URLs, support address and social links.                                       |
-| **Plan**           | The subscription a creator buys. Phase one has one plan, `pro`, with two billing intervals.                                        |
-| **Price**          | An amount, currency and interval attached to a plan. The interval is monthly or annual, not a plan.                                |
-| **Quota**          | A plan entitlement: subscribers, marketing emails per month, quizzes, event types, versions.                                       |
-| **Entitlement**    | The resolved set of quotas and feature switches for a plan.                                                                        |
-| **Rate limit**     | An abuse throttle per route and identity. Never a plan entitlement, never a product feature.                                       |
-| **Route**          | A path or URL builder shared by marketing, web and the API.                                                                        |
-| **Reserved slug**  | A brand, impersonation or system name a creator may not claim under `/@`. Product routes cannot collide because of the `@` prefix. |
-| **Default**        | A product default that every creator starts with, such as double opt-in or the reminder time.                                      |
-| **Badge**          | The "Made with Splashh" mark on a creator page. On by default; the creator can remove it.                                          |
-| **Ops limit**      | An operational threshold, not a plan entitlement: maintenance retention, Neon consumption alert percentages, job budgets (D123).   |
-| **Inngest budget** | The background-execution ceiling and its alert points (D119).                                                                      |
+| Term                   | Meaning here                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **Site**               | Product identity: name, registered domain, subdomain URLs, support address and social links.                                       |
+| **Plan**               | The subscription a creator buys. Phase one has one plan, `pro`, with two billing intervals.                                        |
+| **Price**              | An amount, currency and interval attached to a plan. The interval is monthly or annual, not a plan.                                |
+| **Quota**              | A plan entitlement: subscribers, marketing emails per month, quizzes, event types, versions.                                       |
+| **Entitlement**        | The resolved set of quotas and feature switches for a plan.                                                                        |
+| **Rate limit**         | An abuse throttle per route and identity. Never a plan entitlement, never a product feature.                                       |
+| **Route**              | A path or URL builder shared by marketing, web and the API.                                                                        |
+| **Reserved slug**      | A brand, impersonation or system name a creator may not claim under `/@`. Product routes cannot collide because of the `@` prefix. |
+| **Default**            | A product default that every creator starts with, such as double opt-in or the reminder time.                                      |
+| **Badge**              | The "Made with Splashh" mark on a creator page. On by default; the creator can remove it.                                          |
+| **Ops limit**          | An operational threshold, not a plan entitlement: maintenance retention, Neon consumption alert percentages, job budgets (D123).   |
+| **Inngest budget**     | The background-execution ceiling and its alert points (D119).                                                                      |
+| **App name**           | `site.appName`, sent to Postgres as `application_name` by the API pool (D128).                                                     |
+| **Pool limits**        | `limits.db`: connection count and connect, idle and query timeouts (D128).                                                         |
+| **Stuck window**       | `limits.webhooks.stuckAfterHours`: when an open webhook row is alerted (D149).                                                     |
+| **Transport security** | `limits.security`: HSTS max age and CORS preflight max age (D133, D153).                                                           |
 
 ## Status
 

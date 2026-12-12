@@ -32,7 +32,11 @@ Every value is read once through that app's `src/env.ts`, which validates at boo
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | operator   | 90 days                           | revoke the access key in Cloudflare, issue new                             |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`                             | operator   | 90 days                           | revoke the token, issue a scoped replacement                               |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`                             | operator   | 90 days                           | rotate in Cloudflare; absent means Turnstile is off (D159)                 |
+| `NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_API_BASE_URL`                   | operator   | 90 days                           | rotate the Neon API key; the base URL and project id are not secrets       |
+| `RESEND_API_BASE_URL`, `CLOUDFLARE_API_BASE_URL`, `OPS_ALERT_EMAIL`      | maintainer | on provider change                | not secrets; correct the values                                            |
 | `SENTRY_DSN`                                                             | maintainer | on project change                 | not a secret; correct the value                                            |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`                      | operator   | 90 days                           | build secret only; never read by runtime code                              |
+| `CORS_DEV_ORIGINS`                                                       | maintainer | on local setup change             | local only; rejected when `NODE_ENV=production`                            |
 | `NODE_ENV`, `PORT`, `LOG_LEVEL`, `DIRECT_URL`, `TEST_DATABASE_URL`       | maintainer | n/a                               | operational settings, not secrets                                          |
 
 ## Leak response

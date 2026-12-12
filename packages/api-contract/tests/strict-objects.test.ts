@@ -3,15 +3,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
+import {
+  errorCodeSchema,
+  systemInfoInputSchema,
+  systemInfoOutputSchema,
+} from "../index";
 
 /**
  * Zod strips unknown keys by default, which turns a malicious extra field
  * (`role: "admin"`, `isVerified: true`) into a silent no-op instead of a 400.
- * Every object schema must therefore be built with `z.strictObject`; this
- * tripwire fails the moment a `z.object(` appears in the contract.
- *
- * It scans source text, so it also catches a nested object that would
- * otherwise strip its own fields while the outer schema rejects.
+ * Every object schema must be `z.strictObject`. The source scan reaches nested
+ * modules too; the parse tests prove the declared schemas actually reject.
  */
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LOOSE_OBJECT = /\bz\.object\s*\(/;
@@ -21,10 +23,8 @@ function typescriptFiles(directory: string): string[] {
   try {
     entries = readdirSync(directory, { withFileTypes: true });
   } catch {
-    // `lib/` is empty in the scaffold; nothing to scan yet.
     return [];
   }
-
   return entries.flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -40,11 +40,39 @@ describe("contract schemas", () => {
       ...typescriptFiles(join(PACKAGE_ROOT, "lib")),
       join(PACKAGE_ROOT, "index.ts"),
     ];
-
     const offenders = files.filter((file) =>
       LOOSE_OBJECT.test(readFileSync(file, "utf8")),
     );
-
     expect(offenders).toEqual([]);
+  });
+
+  it("rejects an unknown field in the system.info input", () => {
+    expect(systemInfoInputSchema.safeParse({ unexpected: true }).success).toBe(
+      false,
+    );
+  });
+
+  it("rejects an unknown field in the system.info output", () => {
+    expect(
+      systemInfoOutputSchema.safeParse({
+        version: "1",
+        commit: "abc",
+        role: "admin",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts the exact system.info output shape", () => {
+    expect(
+      systemInfoOutputSchema.safeParse({ version: "1", commit: "abc" }),
+    ).toMatchObject({
+      success: true,
+      data: { version: "1", commit: "abc" },
+    });
+  });
+
+  it("declares a closed error code union", () => {
+    expect(errorCodeSchema.safeParse("VALIDATION_FAILED").success).toBe(true);
+    expect(errorCodeSchema.safeParse("NOT_A_CODE").success).toBe(false);
   });
 });

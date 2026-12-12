@@ -9,6 +9,8 @@ const client = {
   // The scaffold has no deployed SPA yet; the canonical API URL is a safe
   // development default, and a malformed value still fails validation at boot.
   VITE_API_URL: z.string().url().default(site.urls.api),
+  VITE_SENTRY_DSN: z.string().optional(),
+  VITE_SENTRY_RELEASE: z.string().optional(),
 } satisfies Record<string, z.ZodType>;
 
 export const webEnvKeys = Object.keys(client).toSorted();

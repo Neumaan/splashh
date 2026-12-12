@@ -23,6 +23,17 @@ jobs:
   full:
     name: full verify
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: splashh_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app -d splashh_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,6 +60,22 @@ jobs:
         env:
           UPSTASH_REDIS_REST_URL: http://localhost:8079
           UPSTASH_REDIS_REST_TOKEN: local-dev-token
+      - name: Real Postgres suite
+        env:
+          TEST_DATABASE_URL: postgres://app:app@localhost:5432/splashh_test
+          UPSTASH_REDIS_REST_URL: http://localhost:8079
+          UPSTASH_REDIS_REST_TOKEN: local-dev-token
+        run: pnpm test:db
+
+      # Seam 4: the same Postgres, the Redis shim and the real Inngest client.
+      # No job is triggered by the provisioning event the check sends.
+      - name: Integration suite
+        env:
+          TEST_DATABASE_URL: postgres://app:app@localhost:5432/splashh_test
+          UPSTASH_REDIS_REST_URL: http://localhost:8079
+          UPSTASH_REDIS_REST_TOKEN: local-dev-token
+          INNGEST_DEV: "1"
+        run: pnpm test:integration
 
       # One issue per red week, not one per failed run. Shared script so both
       # scheduled workflows enforce D68 the same way. `DEVELOPERS` is an owner-

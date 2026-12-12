@@ -1,0 +1,38 @@
+id: no-raw-drizzle
+language: TypeScript
+severity: error
+message: Raw Drizzle in application code bypasses the owner filter; use a scoped helper from @saas/db (D139).
+rule:
+  any:
+    # A query builder call on the runtime client. Structural matching means a
+    # line break between the receiver and the method cannot evade the rule.
+    - kind: member_expression
+      all:
+        - has:
+            field: object
+            kind: identifier
+            regex: "^(db|database|tx)$"
+        - has:
+            field: property
+            regex: "^(select|insert|update|delete|execute)$"
+    # `sql.raw` is the same escape hatch: it writes SQL text in the app even
+    # when it is passed to a port instead of called on the client directly.
+    - kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        all:
+          - has:
+              field: object
+              kind: identifier
+              regex: "^sql$"
+          - has:
+              field: property
+              regex: "^raw$"
+files:
+  - "apps/**/*.ts"
+  - "apps/**/*.tsx"
+ignores:
+  - "**/tests/**"
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

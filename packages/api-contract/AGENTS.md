@@ -12,4 +12,4 @@ The oRPC and Zod contract: route shape, request schemas and declared response sc
 - **One route, one entry.** Keep method, path, request and every response shape together.
 - **No server imports.** Nothing from `@saas/db`, `@saas/auth`, `@saas/email` or `@saas/security` — this bundle ships to the browser.
 - **No business logic.** Validation and shape only; behaviour lives in `apps/api`.
-- **Status codes are part of the contract.** Declare the error responses, do not leave them implicit.
+- **Status codes are part of the contract.** Declare the error responses, do not leave them implicit. Every code in the shared union is in the procedure's `.errors()` map with `errorEnvelopeSchema` as its data; the API owns the numeric status (D132).

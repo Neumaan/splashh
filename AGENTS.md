@@ -91,7 +91,7 @@ Decide first: a product value goes in `@saas/config`, a deployment value goes in
 
 ## Stop and ask
 
-When a decision is missing or a requirement is unclear, record it in `.scratch/stack-reconciliation/decisions.md` as an open item naming the ticket it blocks, and stop. Never hard-code a guess. When two documents disagree, the order is: decisions log, `docs/ARCHITECTURE.md`, `docs/saas/`, then the ticket.
+When a decision is missing or a requirement is unclear, record it in `.scratch/stack-reconciliation/decisions_H.md` as an open item naming the ticket it blocks, and stop. Never hard-code a guess. When two documents disagree, the order is: decisions log, `docs/ARCHITECTURE.md`, `docs/saas/`, then the ticket.
 
 ## Flaky tests
 
@@ -106,7 +106,7 @@ Every runtime dependency is justified in its pull request: (a) why neither the s
 - **Node 26**, pnpm 12.8.1. `engines`, `.node-version`, every workflow and `render.yaml` all say 26; do not lower a pin to make a machine work — upgrade the machine. `.npmrc` enables `engine-strict` only with that floor.
 - **Branches:** `fix/`, `chore/` and `feat/` branches open only when a ticket needs them. Every pull request targets `dev`; `dev` is where the build is proven; a release pull request takes `dev` to `main`; `main` deploys. No direct pushes or force-pushes.
 - **Gate split:** `typecheck` and `test` run in `lefthook.yml`'s `pre-push` and in the weekly full gate; every other check blocks the pull request. `pnpm verify` is still the full local gate.
-- **Decisions:** the working log is `.scratch/stack-reconciliation/decisions.md`; the hard-to-reverse ones are promoted to `docs/adr/`. GitHub Free on this private repo cannot enforce a required check: governance is by single-owner access, recorded in ADR 0009.
+- **Decisions:** the working log is `.scratch/stack-reconciliation/decisions_H.md`; the hard-to-reverse ones are promoted to `docs/adr/`. GitHub Free on this private repo cannot enforce a required check: governance is by single-owner access, recorded in ADR 0009.
 - **Finish with `pnpm verify`**: all thirteen checks, every time.
 
 ## Agent skills

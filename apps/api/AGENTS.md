@@ -16,6 +16,13 @@ The Fastify server, its routes and plugins, and the only Postgres connection in 
 - **No polling.** No keep-warm database ping, no cron shorter than 30 minutes.
 - **`/health` must not query.** It answers from memory so the 3-minute external check is nearly free.
 - **Outbound calls go through the SSRF guard** in `@saas/security`. Never call a user-supplied URL directly.
+- **Versioning:** internal routes are unversioned; a breaking change is expand-then-contract over at least one deploy. No `/v1`.
+- **Webhooks:** verify the raw bytes before parsing, store once by `(provider, provider_event_id)`, enqueue only a `received` row, never sweep. `webhook event`, `replay window` and `handler registry` are the package vocabulary.
+- **Jobs:** no in-memory state, safe to run twice, cron in `@saas/config`, step output is ISO strings only. Exactly two functions at M0.
+- **Observability:** 5xx only in Sentry, scrubbed, with `requestId`; the log list is shared with the scrubber in `@saas/security`.
+- **Readiness is a method.** `buildApp(deps).readiness()` runs `checkReadiness` on the injected ports; there is no `/health/ready` route (D154).
+- **Settings are read once per job request.** The Zod map in `src/settings/schemas.ts` validates `ops.alerts.neon`; the daily job reads it once and never caches across requests (D145).
+- **Failures are visible.** The purge logs `{ event: "job.purge", deleted }` and an unconfigured alert channel logs `ops.alert.unconfigured` (D155).
 
 ## Before finishing
 

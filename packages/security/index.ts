@@ -11,6 +11,7 @@ export {
 export { safeEqual, verifyWebhookSignature } from "./lib/hmac";
 export {
   SHORTCODE_LENGTH,
+  newRequestId,
   newShortcode,
   newToken,
   randomBytes,
@@ -60,6 +61,14 @@ export {
   type SsrfBlockEvent,
   type SsrfBlockSink,
 } from "./lib/telemetry";
+export {
+  scrubSensitive,
+  signSvixPayload,
+  verifyDodoSignature,
+  verifyResendSignature,
+  type DodoVerification,
+  type ReplayWindow,
+} from "./lib/webhooks";
 export type {
   GuardedResponse,
   HopResponse,

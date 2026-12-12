@@ -21,11 +21,13 @@ export type SlugValidation =
 
 export interface Site {
   readonly name: string;
+  readonly appName: string;
   readonly urls: {
     readonly marketing: string;
     readonly app: string;
     readonly api: string;
     readonly www: string;
+    readonly status: string;
   };
   readonly wwwRedirect: {
     readonly from: string;
@@ -182,6 +184,16 @@ export interface Limits {
       readonly flushToPostgresHours: number;
     };
   };
+  readonly db: {
+    readonly poolMax: number;
+    readonly connectTimeoutMs: number;
+    readonly idleTimeoutMs: number;
+    readonly queryTimeoutMs: number;
+  };
+  readonly security: {
+    readonly hstsMaxAgeSeconds: number;
+    readonly preflightMaxAgeSeconds: number;
+  };
   readonly ops: {
     readonly retention: {
       readonly webhookEventsDays: number;
@@ -197,6 +209,26 @@ export interface Limits {
       readonly warnAtPercent: number;
       readonly criticalAtPercent: number;
     };
+    readonly jobs: {
+      readonly maintenanceCron: string;
+      readonly retries: number;
+    };
+    readonly neon: {
+      readonly computeHoursPerMonth: number;
+    };
+    readonly errorMaxChars: number;
+  };
+  readonly webhooks: {
+    readonly replayWindowSeconds: number;
+    readonly bodyLimitBytes: number;
+    readonly providerEventIdMaxLength: number;
+    readonly eventTypeMaxLength: number;
+    readonly stuckAfterHours: number;
+  };
+  readonly cache: {
+    readonly edgeTtlSeconds: number;
+    readonly browserTtlSeconds: number;
+    readonly purgeTimeoutMs: number;
   };
   readonly uploads: {
     readonly imagesMib: number;

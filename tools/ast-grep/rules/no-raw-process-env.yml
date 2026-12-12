@@ -16,3 +16,6 @@ ignores:
   - "**/*.test.ts"
   - "**/*.test.tsx"
   - "**/env.ts"
+  # Build/dev tools only: drizzle-kit and the local seed are CLIs with no app env seam (D128).
+  - "packages/db/drizzle.config.ts"
+  - "packages/db/seed.ts"

@@ -10,6 +10,8 @@ const client = {
   // safe defaults and a malformed value still fails validation at boot.
   PUBLIC_SITE_URL: z.string().url().default(site.urls.marketing),
   PUBLIC_API_URL: z.string().url().default(site.urls.api),
+  PUBLIC_SENTRY_DSN: z.string().optional(),
+  PUBLIC_SENTRY_RELEASE: z.string().optional(),
 } satisfies Record<string, z.ZodType>;
 
 export const marketingEnvKeys = Object.keys(client).toSorted();

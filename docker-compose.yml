@@ -40,5 +40,17 @@ services:
       redis:
         condition: service_healthy
 
+  # Dev/CI only (D119, D146). The API runs on the host with `pnpm dev`, so the
+  # dev server polls it through host.docker.internal; Linux needs the
+  # host-gateway mapping because it has no host.docker.internal by default.
+  inngest:
+    image: inngest/inngest:v1.53.0
+    command: inngest dev -u http://host.docker.internal:3000/api/inngest
+    ports:
+      - "8288:8288"
+      - "8289:8289"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
 volumes:
   pgdata:

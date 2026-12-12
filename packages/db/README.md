@@ -4,7 +4,11 @@ Neon Postgres schema, Drizzle models and query helpers. Imported by `apps/api` a
 
 ## Status
 
-Scaffold. `index.ts` is an empty placeholder; no tables, no migrations, no `drizzle.config.ts` yet. The schema follows the PRD.
+The M0 platform is implemented: a lazy five-connection pool, the retry and
+`ownedBy` helpers, three tables with generated migrations and an append-only
+trigger, a local seed and a real-Postgres Vitest project. `pnpm test:db` requires
+`TEST_DATABASE_URL` and never skips. `pingDb` is the ownerless readiness probe
+the API passes through its injected port.
 
 ## Facts
 
@@ -44,3 +48,11 @@ The names are examples of the pattern, not a table definition — the columns ar
 | Export path | File       |
 | ----------- | ---------- |
 | `@saas/db`  | `index.ts` |
+
+## Config keys
+
+`DATABASE_URL`, `DIRECT_URL`, `NODE_ENV`.
+
+The runtime pool is handed its pooled URL by `apps/api`; `drizzle.config.ts` and
+`seed.ts` are CLI tools and read these three names directly (the ast-grep raw-env
+rule ignores exactly those two files). `DIRECT_URL` is for DDL only (D128).

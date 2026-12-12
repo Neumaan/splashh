@@ -44,6 +44,13 @@ export const limits = {
   analytics: {
     clickBuffer: { flushToUpstashSeconds: 60, flushToPostgresHours: 6 },
   },
+  db: {
+    // Neon Free: five connections fit the pooler and the CU budget (D128).
+    poolMax: 5,
+    connectTimeoutMs: 10_000,
+    idleTimeoutMs: 10_000,
+    queryTimeoutMs: 15_000,
+  },
   ops: {
     retention: {
       webhookEventsDays: 30,
@@ -55,7 +62,21 @@ export const limits = {
       billingRecordsDays: null,
     },
     alerts: { warnAtPercent: 70, criticalAtPercent: 90 },
+    jobs: { maintenanceCron: "0 5 * * *", retries: 3 },
+    neon: { computeHoursPerMonth: 100 },
+    errorMaxChars: 2000,
   },
+  webhooks: {
+    replayWindowSeconds: 300,
+    bodyLimitBytes: 262_144,
+    providerEventIdMaxLength: 255,
+    eventTypeMaxLength: 120,
+    // D149: a row still `received`/`processing` after this is alerted once.
+    stuckAfterHours: 24,
+  },
+  // D133 and D153: transport security durations live here, not in a route.
+  security: { hstsMaxAgeSeconds: 31_536_000, preflightMaxAgeSeconds: 600 },
+  cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,
   text: { pageTitle: 60, linkTitle: 80, bio: 160, buttonLabel: 40 },
