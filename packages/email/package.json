@@ -16,8 +16,8 @@
     "resend": "^6.39.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
-    "react-email": "^6.11.12",
+    "@types/react": "^19.3.3",
+    "react-email": "^6.11.18",
     "typescript": "^7.0.2"
   },
   "stub": true
