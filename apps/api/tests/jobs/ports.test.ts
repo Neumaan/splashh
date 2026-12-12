@@ -26,7 +26,7 @@ import { createJobPorts } from "../../src/jobs/ports";
 const NOW = 1_700_000_000_000;
 
 describe("job ports", () => {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the ports need only mocked helpers; the Drizzle client type is wider
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- the ports need only mocked helpers; the Drizzle client type is wider
   const db = {} as PlatformDb;
 
   it("logs the purge count", async () => {
