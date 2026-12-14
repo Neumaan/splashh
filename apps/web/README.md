@@ -31,7 +31,7 @@ Authenticated routes render inside `src/components/app-shell.tsx`. `src/lib/navi
 
 Route `handle.title` resolvers build the document title from `src/messages/en.json`; the root error boundary and `*` route set their own titles and never expose raw error text. Dirty work is guarded once by `useBlocker`, so every in-app link and history move shares the accessible leave dialog (D214).
 
-`vite.config.ts` injects the document language/direction, fallback title and synchronous theme prepaint script from `@saas/config/site` and `@saas/ui/theme`; `index.html` deliberately owns none of those values. The theme selector persists a System/Light/Dark selection in the shared parent-domain preference cookie and resyncs on focus, visibility and navigation without a first-paint flash (D206).
+`vite.config.ts` injects the document language/direction, fallback title and synchronous theme prepaint script from `@saas/config/site` and `@saas/ui/theme`; `index.html` deliberately owns none of those values. At runtime, `WebI18nProvider` keeps `document.documentElement.lang` and `dir` aligned with the active policy (`en`/`ltr`), and `AppShell` scopes `WebI18nProvider` to `session.timezone` so all authenticated date/time formatters reflect the user's saved IANA timezone without exposing a language switcher while only English ships (D207). The theme selector persists a System/Light/Dark selection in the shared parent-domain preference cookie and resyncs on focus, visibility and navigation without a first-paint flash (D206).
 
 ## Entry points
 

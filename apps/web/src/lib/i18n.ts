@@ -6,11 +6,16 @@ import {
   type Translator,
   type TranslatorOptions,
 } from "@saas/i18n";
-import { createSurfaceI18n, type I18nProviderProps } from "@saas/i18n/react";
+import {
+  createSurfaceI18n,
+  type I18nContextValue,
+  type I18nProviderProps,
+} from "@saas/i18n/react";
 import {
   createContext,
   createElement,
   useContext,
+  useEffect,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -26,17 +31,29 @@ const DEFAULT_WEB_TRANSLATOR: WebTranslator = createTranslator({
   englishCatalog: enCatalog,
 });
 const WebTranslatorContext = createContext<WebTranslator | null>(null);
+const WebI18nOptionalContext =
+  createContext<I18nContextValue<WebCatalog> | null>(null);
 
 function WebTranslatorBridge({
   children,
 }: {
   readonly children: ReactNode;
 }): ReactElement {
-  const { translator } = webSurface.useI18n();
+  const i18n = webSurface.useI18n();
+
+  useEffect(() => {
+    document.documentElement.lang = i18n.locale;
+    document.documentElement.dir = i18n.direction;
+  }, [i18n.locale, i18n.direction]);
+
   return createElement(
-    WebTranslatorContext.Provider,
-    { value: translator },
-    children,
+    WebI18nOptionalContext.Provider,
+    { value: i18n },
+    createElement(
+      WebTranslatorContext.Provider,
+      { value: i18n.translator },
+      children,
+    ),
   );
 }
 
@@ -64,6 +81,14 @@ export function WebI18nProvider({
 
 export const useWebI18n = webSurface.useI18n;
 export const WebRichText = webSurface.RichText;
+
+/**
+ * Reads the active `WebI18nProvider` context value, or returns `null` when
+ * rendered outside a provider.
+ */
+export function useOptionalWebI18n(): I18nContextValue<WebCatalog> | null {
+  return useContext(WebI18nOptionalContext);
+}
 
 /**
  * Reads the active `WebI18nProvider` translator, or falls back to a stateless

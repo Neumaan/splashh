@@ -36,7 +36,12 @@ import {
 
 import { authHttp } from "../lib/client";
 import { DirtyWorkProvider, useDirtyWork } from "../lib/dirty-work";
-import { useWebTranslator, type WebTranslator } from "../lib/i18n";
+import {
+  WebI18nProvider,
+  useOptionalWebI18n,
+  useWebTranslator,
+  type WebTranslator,
+} from "../lib/i18n";
 import {
   APP_ACCOUNT_ITEMS,
   canShowNavItem,
@@ -326,10 +331,23 @@ export function AppShell({
   readonly session: SessionView;
   readonly children: ReactNode;
 }): ReactElement {
+  const outerI18n = useOptionalWebI18n();
+
   return (
-    <DirtyWorkProvider>
-      <AuthenticatedShell session={session}>{children}</AuthenticatedShell>
-    </DirtyWorkProvider>
+    <WebI18nProvider
+      {...(outerI18n !== null
+        ? {
+            translator: outerI18n.translator,
+            formattingLocale: outerI18n.formattingLocale,
+            direction: outerI18n.direction,
+          }
+        : {})}
+      timeZone={session.timezone}
+    >
+      <DirtyWorkProvider>
+        <AuthenticatedShell session={session}>{children}</AuthenticatedShell>
+      </DirtyWorkProvider>
+    </WebI18nProvider>
   );
 }
 

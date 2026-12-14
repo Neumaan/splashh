@@ -50,6 +50,7 @@ export interface I18nProviderProps<
   readonly fallbackLocale?: string | undefined;
   readonly supportedLocales?: readonly string[] | undefined;
   readonly formattingLocale?: string | undefined;
+  readonly direction?: TextDirection | undefined;
   readonly timeZone?: string | undefined;
   readonly safeFallback?: string | undefined;
   readonly onDefect?: ((defect: TranslationDefect) => void) | undefined;
@@ -159,6 +160,7 @@ function createSurfaceProvider<Catalog extends MessageCatalog>(
         }),
       [props.formattingLocale, policy.formattingLocale, props.timeZone],
     );
+    const direction = props.direction ?? policy.direction;
     const value = useMemo<I18nContextValue<Catalog>>(
       () => ({
         translator,
@@ -166,9 +168,9 @@ function createSurfaceProvider<Catalog extends MessageCatalog>(
         locale: translator.locale,
         formattingLocale: formatters.locale,
         timeZone: formatters.timeZone,
-        direction: policy.direction,
+        direction,
       }),
-      [translator, formatters, policy.direction],
+      [translator, formatters, direction],
     );
     return createElement(Context.Provider, { value }, props.children);
   };

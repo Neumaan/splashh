@@ -6,6 +6,7 @@ import type {
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
+import { isValidTimeZone } from "@saas/i18n";
 import {
   Button,
   Card,
@@ -59,19 +60,6 @@ const EXPORT_STATUS_KEY: Record<ExportView["status"], WebMessageKey> = {
   ready: "settings.exportStatusReady",
   failed: "settings.exportStatusFailed",
 };
-
-function isValidIanaTimezone(value: string): boolean {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: trimmed });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function validatePasswordLength(
   password: string,
@@ -156,7 +144,7 @@ function useProfileForm(
       setNameError(action.translator.format("errors.fieldInvalid"));
       return;
     }
-    if (!isValidIanaTimezone(timezone)) {
+    if (!isValidTimeZone(timezone)) {
       setTimezoneError(action.translator.format("settings.timezoneInvalid"));
       return;
     }

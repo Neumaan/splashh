@@ -67,6 +67,12 @@ describe("createFormatters", () => {
       "Dec 15, 2026",
     );
     expect(ny.formatDate(instant)).toBe("Dec 14, 2026");
+
+    // Explicit UTC vs America/New_York vs Asia/Kolkata parity for date+time.
+    const utc = createFormatters({ locale: "en-US", timeZone: "UTC" });
+    expect(utc.formatDateTime(instant)).toBe("Dec 15, 2026, 1:30 AM");
+    expect(ny.formatDateTime(instant)).toBe("Dec 14, 2026, 8:30 PM");
+    expect(kolkata.formatDateTime(instant)).toBe("Dec 15, 2026, 7:00 AM");
   });
 
   it("throws I18nError on invalid dates without leaking raw input", () => {

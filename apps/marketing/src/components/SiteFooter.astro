@@ -2,16 +2,16 @@
 import { site } from "@saas/config/site";
 import { routes } from "@saas/config/routes";
 
-import { marketingTranslator } from "../lib/i18n";
+import { marketingFormatters, marketingTranslator } from "../lib/i18n";
 import {
   FOOTER_PRODUCT_ITEMS,
   FOOTER_SUPPORT_ITEMS,
 } from "../lib/navigation";
 
 const translator = marketingTranslator;
-const currentYear = new Intl.NumberFormat(site.languages.formattingLocale, {
+const currentYear = marketingFormatters.formatNumber(new Date().getFullYear(), {
   useGrouping: false,
-}).format(new Date().getFullYear());
+});
 const legalIdentity = site.legalIdentity.verified ? site.legalIdentity : null;
 ---
 

@@ -116,6 +116,24 @@ export function resolveLocaleFallbackChain(options?: {
 }
 
 /**
+ * Checks whether `timeZone` is a non-empty valid IANA timezone identifier.
+ */
+export function isValidTimeZone(timeZone: string): boolean {
+  const candidate = timeZone.trim();
+  if (candidate.length === 0) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat(site.languages.formattingLocale, {
+      timeZone: candidate,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Validates an IANA timezone string without throwing; falls back to `UTC` (or `fallbackTimeZone`).
  */
 export function normalizeTimeZone(
@@ -123,30 +141,13 @@ export function normalizeTimeZone(
   fallbackTimeZone = DEFAULT_FALLBACK_TIMEZONE,
 ): string {
   const candidate = timeZone?.trim();
-  if (candidate !== undefined && candidate.length > 0) {
-    try {
-      new Intl.DateTimeFormat(site.languages.formattingLocale, {
-        timeZone: candidate,
-      });
-      return candidate;
-    } catch {
-      return validateFallbackZone(fallbackTimeZone);
-    }
+  if (candidate !== undefined && isValidTimeZone(candidate)) {
+    return candidate;
   }
   return validateFallbackZone(fallbackTimeZone);
 }
 
 function validateFallbackZone(fallbackTimeZone: string): string {
   const trimmed = fallbackTimeZone.trim();
-  if (trimmed.length === 0) {
-    return DEFAULT_FALLBACK_TIMEZONE;
-  }
-  try {
-    new Intl.DateTimeFormat(site.languages.formattingLocale, {
-      timeZone: trimmed,
-    });
-    return trimmed;
-  } catch {
-    return DEFAULT_FALLBACK_TIMEZONE;
-  }
+  return isValidTimeZone(trimmed) ? trimmed : DEFAULT_FALLBACK_TIMEZONE;
 }

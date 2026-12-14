@@ -13,14 +13,19 @@
  *    format ICU messages and reject raw HTML interpolation.
  */
 import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { limits } from "@saas/config/limits";
+import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import { ERROR_CODES, type ErrorCode } from "@saas/errors";
-import { validateCatalog } from "@saas/i18n";
+import { createFormatters, validateCatalog } from "@saas/i18n";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { browserTimezone } from "../src/lib/client";
 import {
   WebI18nProvider,
   WebRichText,
@@ -32,6 +37,9 @@ import enCatalog from "../src/messages/en.json";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  document.documentElement.lang = site.languages.default;
+  document.documentElement.dir = site.languages.direction;
 });
 
 const REQUIRED_FEEDBACK_KEYS = [
@@ -129,11 +137,31 @@ describe("apps/web English JSON catalog", () => {
 });
 
 function Probe(): ReactElement {
-  const { translator, locale } = useWebI18n();
+  const { translator, formatters, locale, formattingLocale, direction, timeZone } =
+    useWebI18n();
+  const sampleInstant = "2026-12-15T01:30:00.000Z";
   return createElement(
     "div",
     null,
     createElement("span", { "data-testid": "locale" }, locale),
+    createElement("span", { "data-testid": "formatting-locale" }, formattingLocale),
+    createElement("span", { "data-testid": "direction" }, direction),
+    createElement("span", { "data-testid": "timezone" }, timeZone),
+    createElement(
+      "span",
+      { "data-testid": "formatted-datetime" },
+      formatters.formatDateTime(sampleInstant),
+    ),
+    createElement(
+      "span",
+      { "data-testid": "formatted-number" },
+      formatters.formatNumber(12480),
+    ),
+    createElement(
+      "span",
+      { "data-testid": "formatted-plural" },
+      formatters.formatPluralCategory(2),
+    ),
     createElement(
       "span",
       { "data-testid": "title" },
@@ -151,15 +179,105 @@ function Probe(): ReactElement {
 }
 
 describe("WebI18nProvider", () => {
-  it("provides translator context and escapes interpolated strings", () => {
+  it("provides translator context, sets document lang/dir, and escapes interpolated strings", () => {
+    document.documentElement.lang = "";
+    document.documentElement.dir = "";
+
     render(
       createElement(WebI18nProvider, null, createElement(Probe)),
     );
 
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
     expect(screen.getByTestId("locale")).toHaveTextContent("en");
+    expect(screen.getByTestId("formatting-locale")).toHaveTextContent("en-US");
+    expect(screen.getByTestId("direction")).toHaveTextContent("ltr");
+    expect(screen.getByTestId("timezone")).toHaveTextContent("UTC");
+    expect(screen.getByTestId("formatted-datetime")).toHaveTextContent(
+      "Dec 15, 2026, 1:30 AM",
+    );
+    expect(screen.getByTestId("formatted-number")).toHaveTextContent("12,480");
+    expect(screen.getByTestId("formatted-plural")).toHaveTextContent("other");
     expect(screen.getByTestId("title")).toHaveTextContent("Changes saved");
     expect(screen.getByTestId("rich")).toHaveTextContent(
       "Sign in to <script>alert(1)</script>",
     );
+  });
+
+  it("matches server Intl formatting across explicit IANA timezones in jsdom client", () => {
+    const instant = "2026-12-15T01:30:00.000Z";
+    const expectedKolkata = "Dec 15, 2026, 7:00 AM";
+    const expectedNewYork = "Dec 14, 2026, 8:30 PM";
+
+    expect(
+      createFormatters({ timeZone: "Asia/Kolkata" }).formatDateTime(instant),
+    ).toBe(expectedKolkata);
+    expect(
+      createFormatters({ timeZone: "America/New_York" }).formatDateTime(instant),
+    ).toBe(expectedNewYork);
+
+    const { rerender } = render(
+      createElement(WebI18nProvider, {
+        timeZone: "Asia/Kolkata",
+        children: createElement(Probe),
+      }),
+    );
+    expect(screen.getByTestId("timezone")).toHaveTextContent("Asia/Kolkata");
+    expect(screen.getByTestId("formatted-datetime")).toHaveTextContent(
+      expectedKolkata,
+    );
+
+    rerender(
+      createElement(WebI18nProvider, {
+        timeZone: "America/New_York",
+        children: createElement(Probe),
+      }),
+    );
+    expect(screen.getByTestId("timezone")).toHaveTextContent("America/New_York");
+    expect(screen.getByTestId("formatted-datetime")).toHaveTextContent(
+      expectedNewYork,
+    );
+  });
+});
+
+describe("T05.16 English-only config, document shell, and unprefixed routes parity", () => {
+  it("keeps site.languages configured as en / en-US / ltr and routes unprefixed", () => {
+    expect(site.languages).toStrictEqual({
+      default: "en",
+      supported: ["en"],
+      formattingLocale: "en-US",
+      direction: "ltr",
+    });
+
+    const appPaths = Object.values(routes.app).map((builder) => builder());
+    for (const path of appPaths) {
+      expect(path.startsWith("/")).toBe(true);
+      expect(path).not.toMatch(/^\/en(?:\/|$|-)/u);
+      expect(path).not.toMatch(/^\/[a-z]{2}-[A-Z]{2}(?:\/|$)/u);
+    }
+  });
+
+  it("injects site.languages.default and direction into apps/web/index.html via Vite shell", () => {
+    const viteConfigSource = readFileSync(
+      resolve(import.meta.dirname, "../vite.config.ts"),
+      "utf8",
+    );
+    const indexHtmlSource = readFileSync(
+      resolve(import.meta.dirname, "../index.html"),
+      "utf8",
+    );
+
+    expect(indexHtmlSource).toContain("<html>");
+    expect(viteConfigSource).toContain("site.languages.default");
+    expect(viteConfigSource).toContain("site.languages.direction");
+  });
+
+  it("normalizes browserTimezone() and falls back to UTC on Intl error", () => {
+    expect(browserTimezone().length).toBeGreaterThan(0);
+
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementationOnce(() => {
+      throw new RangeError("Unsupported timezone");
+    });
+    expect(browserTimezone()).toBe("UTC");
   });
 });

@@ -3,6 +3,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import type { AppClient, ContractClient } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
+import { normalizeTimeZone } from "@saas/i18n";
 import ky from "ky";
 
 import { loadWebEnv } from "../env";
@@ -102,7 +103,7 @@ async function redirectSocial(path: string, callbackURL: string): Promise<void> 
 
 export function browserTimezone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    return normalizeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
   } catch {
     return "UTC";
   }

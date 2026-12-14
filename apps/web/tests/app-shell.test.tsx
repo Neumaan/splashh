@@ -12,6 +12,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
+import { site } from "@saas/config/site";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,
@@ -31,7 +32,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AppShell } from "../src/components/app-shell";
 import { useDirtyWorkEntry } from "../src/lib/dirty-work";
-import { WebI18nProvider } from "../src/lib/i18n";
+import { WebI18nProvider, useWebI18n } from "../src/lib/i18n";
 import { ThemeProvider } from "../src/lib/theme";
 import enCatalog from "../src/messages/en.json";
 
@@ -61,7 +62,15 @@ function buildSession(overrides: Partial<SessionView> = {}): SessionView {
 }
 
 function HomeFixture(): React.ReactElement {
-  return <p>Home fixture</p>;
+  const { locale, formattingLocale, direction, timeZone } = useWebI18n();
+  return (
+    <div>
+      <p>Home fixture</p>
+      <span data-testid="shell-i18n">
+        {`${locale}|${formattingLocale}|${direction}|${timeZone}`}
+      </span>
+    </div>
+  );
 }
 
 function SettingsFixture(): React.ReactElement {
@@ -180,5 +189,19 @@ describe("dashboard shell", () => {
       expect(router.state.location.pathname).toBe(routes.app.home());
     });
     expect(screen.getByText("Home fixture")).toBeVisible();
+  });
+
+  it("applies en/en-US/ltr and session.timezone via AppShell with zero language switchers", () => {
+    expect(site.languages.supported).toHaveLength(1);
+    renderShell(routes.app.home(), buildSession({ timezone: "Asia/Kolkata" }));
+
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
+    expect(screen.getByTestId("shell-i18n")).toHaveTextContent(
+      "en|en-US|ltr|Asia/Kolkata",
+    );
+    expect(screen.queryByRole("combobox", { name: /language|locale/iu })).toBeNull();
+    expect(screen.queryByRole("button", { name: /language|locale/iu })).toBeNull();
+    expect(screen.queryByRole("link", { name: /language|locale/iu })).toBeNull();
   });
 });

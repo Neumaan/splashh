@@ -3,6 +3,7 @@ export { createFormatters } from "./lib/formatters.ts";
 export {
   getLanguagePolicy,
   isSupportedLocale,
+  isValidTimeZone,
   normalizeTimeZone,
   resolveLocaleFallbackChain,
 } from "./lib/locale.ts";

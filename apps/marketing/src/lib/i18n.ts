@@ -1,7 +1,9 @@
 import { site } from "@saas/config/site";
 import {
   assertValidCatalog,
+  createFormatters,
   createTranslator,
+  type Formatters,
   type MessageKey,
   type Translator,
 } from "@saas/i18n";
@@ -24,6 +26,11 @@ export const marketingTranslator: MarketingTranslator = createTranslator({
   locale: site.languages.default,
   defaultLocale: site.languages.default,
   supportedLocales: site.languages.supported,
+});
+
+/** Explicit `en-US` Intl formatters for the static marketing surface. */
+export const marketingFormatters: Formatters = createFormatters({
+  locale: site.languages.formattingLocale,
 });
 
 /** Formats a page title through the one catalog-owned title pattern. */

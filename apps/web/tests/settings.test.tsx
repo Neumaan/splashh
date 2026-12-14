@@ -921,4 +921,82 @@ describe("Data and privacy: freshness, export, and typed account deletion", () =
       expect(router.state.location.pathname).toBe(routes.app.reactivate());
     });
   });
+
+  it("formats session expiry and export timestamps using saved session.timezone and updates after timezone save", async () => {
+    const user = userEvent.setup();
+    const initial = buildSession({ timezone: "America/New_York" });
+    const updated = buildSession({ timezone: "Asia/Kolkata" });
+    // 2027-01-15T01:30:00Z is Jan 14 in New York (-05:00) and Jan 15 in Kolkata (+05:30).
+    const sessionExpiry = "2027-01-15T01:30:00.000Z";
+    // 2026-12-15T01:30:00Z is Dec 14 8:30 PM in New York and Dec 15 7:00 AM in Kolkata.
+    const exportTime = "2026-12-15T01:30:00.000Z";
+
+    renderSettings({
+      session: initial,
+      handlers: {
+        [`${routes.api.rpc()}/auth/listSessions`]: () =>
+          jsonRpcResponse({
+            sessions: [buildSessionRecord({ expiresAt: sessionExpiry })],
+          }),
+        [`${routes.api.rpc()}/account/getExportStatus`]: () =>
+          jsonRpcResponse(
+            buildExportView({
+              requestedAt: exportTime,
+              expiresAt: null,
+            }),
+          ),
+        [`${routes.api.rpc()}/account/updateProfile`]: () =>
+          jsonRpcResponse(updated),
+      },
+    });
+
+    await user.click(
+      screen.getByRole("tab", { name: enCatalog.settings.tabSecurity }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Expires Jan 14, 2027")).toBeVisible();
+    });
+
+    await user.click(
+      screen.getByRole("tab", { name: enCatalog.settings.tabData }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Requested Dec 14, 2026, 8:30 PM/u),
+      ).toBeVisible();
+    });
+
+    await user.click(
+      screen.getByRole("tab", { name: enCatalog.settings.tabAccount }),
+    );
+    const tzInput = screen.getByLabelText(
+      new RegExp(`^${enCatalog.settings.timezoneLabel}`),
+    );
+    await user.clear(tzInput);
+    await user.type(tzInput, "Asia/Kolkata");
+    await user.click(
+      screen.getByRole("button", { name: enCatalog.settings.saveProfile }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(enCatalog.settings.profileSaved),
+      ).toBeVisible();
+    });
+
+    await user.click(
+      screen.getByRole("tab", { name: enCatalog.settings.tabSecurity }),
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Expires Jan 15, 2027")).toBeVisible();
+    });
+
+    await user.click(
+      screen.getByRole("tab", { name: enCatalog.settings.tabData }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Requested Dec 15, 2026, 7:00 AM/u),
+      ).toBeVisible();
+    });
+  });
 });
