@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { utilityWebServer } from "./e2e/support/utility-server";
+import {
+  utilityProjects,
+  utilityWebServer,
+} from "./e2e/support/utility-server";
 
 /**
  * End-to-end runs against the production build, not a dev server: `pnpm build`
@@ -20,8 +23,17 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    {
+      name: "desktop",
+      testIgnore: "utility.spec.ts",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "mobile",
+      testIgnore: "utility.spec.ts",
+      use: { ...devices["Pixel 7"] },
+    },
+    ...utilityProjects,
   ],
   webServer: [
     {

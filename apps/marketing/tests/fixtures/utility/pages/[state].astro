@@ -39,6 +39,12 @@ const { state, withSlots } = Astro.props;
       withSlots ? { label: messages.action, href: "#details" } : undefined
     }
   >
-    {withSlots && <p id="details">{messages.details}</p>}
+    {withSlots && (
+      <>
+        <p id="details">{messages.details}</p>
+        <p id="legal">{messages.legalDestination}</p>
+        <p id="report">{messages.reportDestination}</p>
+      </>
+    )}
   </UtilityState>
 </UtilityLayout>

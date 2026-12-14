@@ -145,7 +145,9 @@ test("optional slots stay absent until supplied and the neutral shell is noindex
   );
   await expect(page.locator('meta[name="description"]')).toHaveCount(0);
   await expect(
-    page.locator("footer nav, footer a, main a, main #details, header"),
+    page.locator(
+      "footer nav, footer a, main a, main #details, main #legal, main #report, header",
+    ),
   ).toHaveCount(0);
   await expect(page.locator("footer")).toHaveText(`Made with ${site.name}`);
   await expect(page.locator("html")).not.toHaveAttribute("data-theme");
@@ -167,6 +169,30 @@ test("public card retains the approved shape, typography and action target", asy
     await action.evaluate((element) => element.getBoundingClientRect().height),
   ).toBeGreaterThanOrEqual(ACTION_TARGET);
   await expect(action).toHaveCSS("border-radius", "999px");
+  for (const name of ["Fixture legal information", "Report this page"]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCSS(
+      "text-decoration-line",
+      "underline",
+    );
+  }
+});
+
+test("action, legal and report destinations can be opened with Enter", async ({
+  page,
+}) => {
+  const destinations = [
+    ["View fixture details", "details", "Fixture slot content"],
+    ["Fixture legal information", "legal", "Fixture legal destination"],
+    ["Report this page", "report", "Fixture report destination"],
+  ] as const;
+  for (const [name, target, text] of destinations) {
+    await page.goto(`${FIXTURE_ORIGIN}/success/`);
+    await page.getByRole("link", { name, exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${FIXTURE_ORIGIN}/success/#${target}`);
+    await expect(page.locator(`#${target}`)).toHaveText(text);
+    await expect(page.locator(`#${target}`)).toBeVisible();
+  }
 });
 
 test("supplied action, legal and report links work with keyboard and visible focus", async ({

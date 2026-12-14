@@ -21,7 +21,7 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Error template**      | A prerendered 404/500 document. Astro/Cloudflare own the real runtime status and error fallback; viewing the static document alone does not prove that pipeline.                                                                                    |
 | **Cold resource graph** | The initially fetched scripts, modulepreloads, stylesheets and fonts recorded by the shell browser test, plus inline scripts. Fixed gzip level 9 sizes JS/CSS; font-file bytes count against config ceilings (D223).                                |
 | **Utility page**        | Neutral standalone shell + result states for transactional pages (`UtilityLayout.astro`, `UtilityState.astro`); zero client JS, no creator theme, explicit caller-owned indexing policy and only a small product attribution below the card (D218). |
-| **Utility fixture**     | Separate test-only Astro application in `tests/fixtures/utility`; compiles production utility components/integrations for browser checks without publishing sample product pages.                                                                   |
+| **Utility fixture**     | Separate test-only Astro application in `tests/fixtures/utility`; rebuilds production utility components/integrations for shared Chromium/Firefox/WebKit checks, with real fragment destinations, without publishing sample product pages.          |
 
 ## Boundaries
 
