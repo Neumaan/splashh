@@ -47,6 +47,19 @@ export interface Site {
   readonly languages: {
     readonly default: string;
     readonly supported: readonly string[];
+    readonly formattingLocale: string;
+    readonly direction: "ltr" | "rtl";
+  };
+  readonly theme: {
+    readonly modes: readonly ("system" | "light" | "dark")[];
+    readonly defaultMode: "system" | "light" | "dark";
+    readonly cookieName: string;
+    readonly cookieDomain: string;
+    readonly cookieMaxAgeDays: number;
+  };
+  readonly fonts: {
+    readonly heading: string;
+    readonly body: string;
   };
   readonly endpoints: {
     readonly r2Endpoint: (accountId: string) => string;
@@ -280,6 +293,13 @@ export interface Limits {
   };
   readonly deletionGraceDays: number;
   readonly exportHours: number;
+  readonly budgets: {
+    readonly kibBytes: number;
+    readonly initialDashboardJsKib: number;
+    readonly ordinaryMarketingJsKib: number;
+    readonly initialCssKib: number;
+    readonly initialFontsKib: number;
+  };
 }
 
 export interface Defaults {
@@ -314,5 +334,9 @@ export interface Defaults {
   readonly legal: {
     readonly minimumAge: number;
     readonly termsVersion: string;
+  };
+  readonly ui: {
+    readonly toastDurationMs: number;
+    readonly themeMode: "system" | "light" | "dark";
   };
 }

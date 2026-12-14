@@ -24,6 +24,9 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Slug cooldown**      | `limits.auth.slugCooldownDays`: 30-day period before a released slug becomes claimable again (`D191`).                          |
 | **Recent auth**        | `limits.auth.recentAuthMinutes`: 10-minute window for sensitive account actions (`D202c`).                                         |
 | **Legal consent**      | `defaults.legal`: minimum sign-up age (`18`) and current Terms/Privacy version (`D184`).                                           |
+| **Theme policy**       | `site.theme`: allowed color modes (`system`, `light`, `dark`), default mode, and parent-domain preference cookie (`D206`).         |
+| **Performance budget** | `limits.budgets`: initial cold-route transfer ceilings for dashboard JS, marketing JS, CSS, and fonts (`D223`).                    |
+| **UI defaults**        | `defaults.ui`: default color mode (`system`) and off-screen confirmation toast timeout (`8000` ms, `D212`).                        |
 
 ## Status
 

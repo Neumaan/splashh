@@ -34,6 +34,19 @@ export const site = {
   languages: {
     default: "en",
     supported: ["en"],
+    formattingLocale: "en-US",
+    direction: "ltr",
+  },
+  theme: {
+    modes: ["system", "light", "dark"],
+    defaultMode: "system",
+    cookieName: "splashh_theme",
+    cookieDomain: ".splashh.me",
+    cookieMaxAgeDays: 365,
+  },
+  fonts: {
+    heading: "Bricolage Grotesque",
+    body: "DM Sans",
   },
   endpoints: {
     r2Endpoint: (accountId: string) =>

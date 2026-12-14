@@ -19,6 +19,7 @@ Each file now exists as a scaffold: what the context owns, its boundary, and the
 - [db](./packages/db/GLOSSARY.md): Neon Postgres schema, Drizzle models, and query helpers
 - [auth](./packages/auth/GLOSSARY.md): Better Auth configuration and session model
 - [ui](./packages/ui/GLOSSARY.md): shared shadcn/ui + Tailwind component library
+- [i18n](./packages/i18n/GLOSSARY.md): shared ICU message resolution, fallback, and Intl formatting helpers
 - [email](./packages/email/GLOSSARY.md): Resend client and React Email templates
 - [security](./packages/security/GLOSSARY.md): rate limiting, HMAC verification, crypto utilities, SSRF guard
 - [errors](./packages/errors/GLOSSARY.md): AppError types, `assertFound`, outbound-call wrapper, SQLSTATE → HTTP mapping

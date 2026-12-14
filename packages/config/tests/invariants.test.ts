@@ -30,12 +30,27 @@ describe("site — D95, D108, D117, D156-D158", () => {
     expect(site.socialLinks).toEqual([]);
   });
 
-  it("holds the tagline, both sender names and the language set", () => {
+  it("holds the tagline, both sender names, theme policy, fonts and the language set", () => {
     expect(site.tagline).toBe("Everything you are, in one place.");
     expect(site.emailSenders.transactional).toBe("Splashh");
     expect(site.emailSenders.marketing).toBe("Splashh");
-    expect(site.languages.default).toBe("en");
-    expect(site.languages.supported).toEqual(["en"]);
+    expect(site.languages).toStrictEqual({
+      default: "en",
+      supported: ["en"],
+      formattingLocale: "en-US",
+      direction: "ltr",
+    });
+    expect(site.theme).toStrictEqual({
+      modes: ["system", "light", "dark"],
+      defaultMode: "system",
+      cookieName: "splashh_theme",
+      cookieDomain: ".splashh.me",
+      cookieMaxAgeDays: 365,
+    });
+    expect(site.fonts).toStrictEqual({
+      heading: "Bricolage Grotesque",
+      body: "DM Sans",
+    });
   });
 
   it("derives both sender names from the product name", () => {
@@ -457,6 +472,13 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
     expect(limits.deletionGraceDays).toBe(14);
     expect(limits.exportHours).toBe(1);
+    expect(limits.budgets).toStrictEqual({
+      kibBytes: 1024,
+      initialDashboardJsKib: 250,
+      ordinaryMarketingJsKib: 20,
+      initialCssKib: 50,
+      initialFontsKib: 200,
+    });
   });
 
   it("uses positive integers for every numeric ceiling", () => {
@@ -504,6 +526,10 @@ describe("defaults — D77, D98, D99, D117, D135", () => {
     expect(defaults.legal).toStrictEqual({
       minimumAge: 18,
       termsVersion: "2026-12-01",
+    });
+    expect(defaults.ui).toStrictEqual({
+      toastDurationMs: 8000,
+      themeMode: "system",
     });
   });
 

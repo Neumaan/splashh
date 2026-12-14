@@ -105,4 +105,12 @@ export const limits = {
   pause: { bounceRatePercent: 10, minSends: 100, window: "utc-calendar-month" },
   deletionGraceDays: 14,
   exportHours: 1,
+  // D223 / N7: initial cold-route transfer ceilings (1 KiB = 1024 bytes).
+  budgets: {
+    kibBytes: 1024,
+    initialDashboardJsKib: 250,
+    ordinaryMarketingJsKib: 20,
+    initialCssKib: 50,
+    initialFontsKib: 200,
+  },
 } as const satisfies Limits;
