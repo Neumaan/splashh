@@ -1,45 +1,89 @@
+import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
-import { useState, type FormEvent } from "react";
+import { Button, FormField, Input, PasswordInput } from "@saas/ui";
+import { useState, type FormEvent, type ReactElement } from "react";
 import { Link } from "react-router";
 
 import { useAuthFormSubmit } from "../components/auth-guard";
+import {
+  AUTH_TEXT_LINK_CLASSES,
+  AuthEmailDivider,
+  AuthLayout,
+} from "../components/auth-layout";
+import { FormRootError, FormSubmitButton } from "../components/forms";
 import { TurnstileField } from "../components/turnstile";
 import { authHttp } from "../lib/client";
-import { messages } from "../messages/en";
+import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 
-function TotpChallengeForm({
-  code,
-  error,
-  submitting,
-  onCodeChange,
-  onSubmit,
-}: {
+interface TotpChallengeFormProps {
   readonly code: string;
+  readonly useRecoveryCode: boolean;
   readonly error: string | null;
   readonly submitting: boolean;
   readonly onCodeChange: (value: string) => void;
+  readonly onToggleMode: () => void;
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
+}
+
+function TotpChallengeForm({
+  code,
+  useRecoveryCode,
+  error,
+  submitting,
+  onCodeChange,
+  onToggleMode,
+  onSubmit,
+}: TotpChallengeFormProps): ReactElement {
+  const translator = useWebTranslator();
+  const codeLabel = useRecoveryCode
+    ? translator.format("auth.recoveryCodeLabel")
+    : translator.format("auth.totpCodeLabel", {
+        digits: limits.auth.totpDigits,
+      });
+
   return (
-    <form onSubmit={onSubmit}>
-      <div>
-        <label htmlFor="totp-code">{messages.auth.totpCodeLabel}</label>
-        <input
-          id="totp-code"
+    <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+      <FormField id="totp-code" label={codeLabel} required>
+        <Input
           type="text"
           autoComplete="one-time-code"
           required
           value={code}
-          onChange={(e) => onCodeChange(e.target.value)}
+          onChange={(event) => onCodeChange(event.target.value)}
         />
-      </div>
-      {error !== null ? <p role="alert">{error}</p> : null}
-      <button type="submit" disabled={submitting}>
-        {messages.auth.totpVerifySubmit}
-      </button>
+      </FormField>
+      <FormRootError message={error} />
+      <FormSubmitButton
+        variant="brand"
+        className="w-full"
+        isSubmitting={submitting}
+      >
+        {translator.format("auth.totpVerifySubmit")}
+      </FormSubmitButton>
+      <Button
+        type="button"
+        variant="ghost"
+        className="w-full"
+        onClick={onToggleMode}
+      >
+        {useRecoveryCode
+          ? translator.format("auth.useAuthenticatorCode")
+          : translator.format("auth.useRecoveryCode")}
+      </Button>
     </form>
   );
+}
+
+interface CredentialsSignInFormProps {
+  readonly email: string;
+  readonly password: string;
+  readonly error: string | null;
+  readonly submitting: boolean;
+  readonly onEmailChange: (value: string) => void;
+  readonly onPasswordChange: (value: string) => void;
+  readonly onTurnstile: (token: string) => void;
+  readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
 
 function CredentialsSignInForm({
@@ -51,153 +95,185 @@ function CredentialsSignInForm({
   onPasswordChange,
   onTurnstile,
   onSubmit,
-}: {
-  readonly email: string;
-  readonly password: string;
-  readonly error: string | null;
-  readonly submitting: boolean;
-  readonly onEmailChange: (value: string) => void;
-  readonly onPasswordChange: (value: string) => void;
-  readonly onTurnstile: (token: string) => void;
-  readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
+}: CredentialsSignInFormProps): ReactElement {
+  const translator = useWebTranslator();
+
   return (
-    <form onSubmit={onSubmit}>
-      <div>
-        <label htmlFor="signin-email">{messages.auth.emailLabel}</label>
-        <input
+    <div className="flex flex-col gap-4">
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={submitting}
+        onClick={() =>
+          void authHttp.startGoogleSignIn(`${site.urls.app}${routes.app.home()}`)
+        }
+      >
+        {translator.format("auth.googleSignIn")}
+      </Button>
+      <AuthEmailDivider />
+      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+        <FormField
           id="signin-email"
-          type="email"
-          autoComplete="email"
+          label={translator.format("auth.emailLabel")}
           required
-          value={email}
-          onChange={(e) => onEmailChange(e.target.value)}
-        />
-      </div>
-      <div>
-        <label htmlFor="signin-password">{messages.auth.passwordLabel}</label>
-        <input
+        >
+          <Input
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
+          />
+        </FormField>
+        <FormField
           id="signin-password"
-          type="password"
-          autoComplete="current-password"
+          label={translator.format("auth.passwordLabel")}
           required
-          value={password}
-          onChange={(e) => onPasswordChange(e.target.value)}
-        />
-      </div>
-      <TurnstileField onToken={onTurnstile} />
-      {error !== null ? <p role="alert">{error}</p> : null}
-      <button type="submit" disabled={submitting}>
-        {messages.auth.signInSubmit}
-      </button>
-    </form>
+        >
+          <PasswordInput
+            autoComplete="current-password"
+            required
+            showLabel={translator.format("auth.showPassword")}
+            hideLabel={translator.format("auth.hidePassword")}
+            value={password}
+            onChange={(event) => onPasswordChange(event.target.value)}
+          />
+        </FormField>
+        <TurnstileField onToken={onTurnstile} />
+        <FormRootError message={error} />
+        <FormSubmitButton
+          variant="brand"
+          className="w-full"
+          isSubmitting={submitting}
+        >
+          {translator.format("auth.signInSubmit")}
+        </FormSubmitButton>
+      </form>
+    </div>
   );
 }
 
-function SignInCardBody({
-  needsTotp,
-  totpCode,
-  email,
-  password,
-  error,
-  submitting,
-  onTotpCodeChange,
-  onEmailChange,
-  onPasswordChange,
-  onTurnstile,
-  onSubmit,
+function SignInFooter({
+  translator,
 }: {
-  readonly needsTotp: boolean;
-  readonly totpCode: string;
-  readonly email: string;
-  readonly password: string;
-  readonly error: string | null;
-  readonly submitting: boolean;
-  readonly onTotpCodeChange: (v: string) => void;
-  readonly onEmailChange: (v: string) => void;
-  readonly onPasswordChange: (v: string) => void;
-  readonly onTurnstile: (v: string) => void;
-  readonly onSubmit: (e: FormEvent<HTMLFormElement>) => void;
-}) {
-  if (needsTotp) {
-    return (
-      <TotpChallengeForm
-        code={totpCode}
-        error={error}
-        submitting={submitting}
-        onCodeChange={onTotpCodeChange}
-        onSubmit={onSubmit}
-      />
-    );
-  }
+  readonly translator: WebTranslator;
+}): ReactElement {
   return (
-    <CredentialsSignInForm
-      email={email}
-      password={password}
-      error={error}
-      submitting={submitting}
-      onEmailChange={onEmailChange}
-      onPasswordChange={onPasswordChange}
-      onTurnstile={onTurnstile}
-      onSubmit={onSubmit}
-    />
+    <nav
+      aria-label={translator.format("auth.signInDocumentTitle")}
+      className="flex w-full flex-wrap items-center justify-between gap-2"
+    >
+      <Link
+        to={routes.app.forgotPassword()}
+        className={AUTH_TEXT_LINK_CLASSES}
+      >
+        {translator.format("auth.forgotPasswordLink")}
+      </Link>
+      <Link to={routes.app.signUp()} className={AUTH_TEXT_LINK_CLASSES}>
+        {translator.format("auth.needAccountLink")}
+      </Link>
+    </nav>
   );
 }
 
-export function SignInPage() {
+function resolveSignInHeader(
+  needsTotp: boolean,
+  useRecoveryCode: boolean,
+  translator: WebTranslator,
+): { readonly title: string; readonly subtitle: string | undefined } {
+  if (!needsTotp) {
+    return {
+      title: translator.format("auth.signInTitle", { productName: site.name }),
+      subtitle: translator.format("auth.signInSubtitle", {
+        productName: site.name,
+      }),
+    };
+  }
+  return {
+    title: useRecoveryCode
+      ? translator.format("auth.recoveryCodePromptTitle")
+      : translator.format("auth.totpPromptTitle"),
+    subtitle: undefined,
+  };
+}
+
+export function SignInPage(): ReactElement {
+  const translator = useWebTranslator();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [needsTotp, setNeedsTotp] = useState(false);
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const {
     turnstileToken,
     setTurnstileToken,
     error,
+    setError,
     submitting,
     submitAuthAction,
   } = useAuthFormSubmit(routes.app.home());
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    void submitAuthAction(
-      () =>
-        needsTotp
-          ? authHttp.verifyTotp(totpCode)
-          : authHttp.signInEmail({ email, password, turnstileToken }),
-      (res) => {
-        if (!needsTotp && res.twoFactorRedirect === true) {
-          setNeedsTotp(true);
-          return true;
-        }
-        return false;
-      },
-    );
+    const run = () => {
+      if (!needsTotp) {
+        return authHttp.signInEmail({ email, password, turnstileToken });
+      }
+      return useRecoveryCode
+        ? authHttp.verifyBackupCode(totpCode)
+        : authHttp.verifyTotp(totpCode);
+    };
+    void submitAuthAction(run, (res) => {
+      if (!needsTotp && res.twoFactorRedirect === true) {
+        setNeedsTotp(true);
+        return true;
+      }
+      return false;
+    }).catch(() => {
+      setError(translator.format("common.submitError"));
+    });
   }
 
+  function handleToggleMode(): void {
+    setUseRecoveryCode((prev) => !prev);
+    setTotpCode("");
+    setError(null);
+  }
+
+  const header = resolveSignInHeader(needsTotp, useRecoveryCode, translator);
+
   return (
-    <main>
-      <h1>{needsTotp ? messages.auth.totpPromptTitle : messages.auth.signInTitle}</h1>
-      <SignInCardBody
-        needsTotp={needsTotp}
-        totpCode={totpCode}
-        email={email}
-        password={password}
-        error={error}
-        submitting={submitting}
-        onTotpCodeChange={setTotpCode}
-        onEmailChange={setEmail}
-        onPasswordChange={setPassword}
-        onTurnstile={setTurnstileToken}
-        onSubmit={(e) => void handleSubmit(e)}
-      />
-      <button type="button" onClick={() => void authHttp.startGoogleSignIn(`${site.urls.app}${routes.app.home()}`)}>
-        {messages.auth.googleSignIn}
-      </button>
-      <nav aria-label={messages.auth.signInTitle}>
-        <Link to={routes.app.forgotPassword()}>{messages.auth.forgotPasswordLink}</Link>
-        <Link to={routes.app.signUp()}>{messages.auth.needAccountLink}</Link>
-      </nav>
-    </main>
+    <AuthLayout
+      title={header.title}
+      subtitle={header.subtitle}
+      showEmbeddedBrowserGuidance={!needsTotp}
+      footer={<SignInFooter translator={translator} />}
+    >
+      {needsTotp ? (
+        <TotpChallengeForm
+          code={totpCode}
+          useRecoveryCode={useRecoveryCode}
+          error={error}
+          submitting={submitting}
+          onCodeChange={setTotpCode}
+          onToggleMode={handleToggleMode}
+          onSubmit={handleSubmit}
+        />
+      ) : (
+        <CredentialsSignInForm
+          email={email}
+          password={password}
+          error={error}
+          submitting={submitting}
+          onEmailChange={setEmail}
+          onPasswordChange={setPassword}
+          onTurnstile={setTurnstileToken}
+          onSubmit={handleSubmit}
+        />
+      )}
+    </AuthLayout>
   );
 }
+
 export default SignInPage;

@@ -1,70 +1,149 @@
 import { defaults } from "@saas/config/defaults";
 import { routes } from "@saas/config/routes";
+import { site } from "@saas/config/site";
+import { Button, Checkbox } from "@saas/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 import { useNavigate } from "react-router";
 
 import { ProtectedRoute, SESSION_QUERY_KEY } from "../components/auth-guard";
+import { AuthLayout } from "../components/auth-layout";
+import { FormRootError, FormSubmitButton } from "../components/forms";
 import { apiClient, browserTimezone } from "../lib/client";
-import { messages } from "../messages/en";
+import { parseApiError } from "../lib/error-map";
+import { useWebTranslator } from "../lib/i18n";
 
-function ConsentGateForm() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [accepted, setAccepted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+interface ConsentFormViewProps {
+  readonly accepted: boolean;
+  readonly submitting: boolean;
+  readonly error: string | null;
+  readonly onAcceptedChange: (accepted: boolean) => void;
+  readonly onAccept: (event: FormEvent<HTMLFormElement>) => void;
+  readonly onDecline: () => void;
+}
 
-  async function handleAccept(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (!accepted) {
-      setError(messages.auth.termsRequiredError);
-      return;
-    }
-    const updated = await apiClient.auth.completeConsent({
-      ageConfirmed: true,
-      termsAccepted: true,
-      termsVersion: defaults.legal.termsVersion,
-      timezone: browserTimezone(),
-    });
-    queryClient.setQueryData(SESSION_QUERY_KEY, updated);
-    await navigate(routes.app.onboarding());
-  }
-
-  async function handleDecline(): Promise<void> {
-    await apiClient.auth.declineConsent({});
-    queryClient.setQueryData(SESSION_QUERY_KEY, null);
-    await navigate(routes.app.signIn());
-  }
+function ConsentFormView({
+  accepted,
+  submitting,
+  error,
+  onAcceptedChange,
+  onAccept,
+  onDecline,
+}: ConsentFormViewProps): ReactElement {
+  const translator = useWebTranslator();
 
   return (
-    <main>
-      <h1>{messages.consent.title}</h1>
-      <p>{messages.consent.description}</p>
-      <form onSubmit={(e) => void handleAccept(e)}>
-        <div>
-          <input
-            id="consent-checkbox"
-            type="checkbox"
-            checked={accepted}
-            onChange={(e) => setAccepted(e.target.checked)}
-          />
-          <label htmlFor="consent-checkbox">{messages.auth.termsLabel}</label>
-        </div>
-        {error !== null ? <p role="alert">{error}</p> : null}
-        <button type="submit">{messages.consent.acceptButton}</button>
-        <button type="button" onClick={() => void handleDecline()}>
-          {messages.consent.declineButton}
-        </button>
-      </form>
-    </main>
+    <form noValidate onSubmit={onAccept} className="flex flex-col gap-4">
+      <Checkbox
+        id="consent-checkbox"
+        checked={accepted}
+        onCheckedChange={(checked) => onAcceptedChange(checked === true)}
+        label={translator.format("auth.termsLabel", {
+          minAge: defaults.legal.minimumAge,
+        })}
+      />
+      <FormRootError message={error} />
+      <div className="flex flex-col gap-2">
+        <FormSubmitButton
+          variant="brand"
+          className="w-full"
+          isSubmitting={submitting}
+        >
+          {translator.format("consent.acceptButton")}
+        </FormSubmitButton>
+        <Button
+          type="button"
+          variant="destructive"
+          className="w-full"
+          disabled={submitting}
+          onClick={onDecline}
+        >
+          {translator.format("consent.declineButton")}
+        </Button>
+      </div>
+    </form>
   );
 }
 
-export function ConsentPage() {
+function ConsentGateForm(): ReactElement {
+  const translator = useWebTranslator();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [accepted, setAccepted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function runAction(action: () => Promise<void>): Promise<void> {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await action();
+    } catch (err) {
+      setError(parseApiError(err, translator).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleAccept(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (!accepted) {
+      setError(
+        translator.format("auth.termsRequiredError", {
+          minAge: defaults.legal.minimumAge,
+        }),
+      );
+      return;
+    }
+    void runAction(async () => {
+      const updated = await apiClient.auth.completeConsent({
+        ageConfirmed: true,
+        termsAccepted: true,
+        termsVersion: defaults.legal.termsVersion,
+        timezone: browserTimezone(),
+      });
+      queryClient.setQueryData(SESSION_QUERY_KEY, updated);
+      await navigate(routes.app.onboarding());
+    });
+  }
+
+  function handleDecline(): void {
+    void runAction(async () => {
+      await apiClient.auth.declineConsent({});
+      queryClient.setQueryData(SESSION_QUERY_KEY, null);
+      await navigate(routes.app.signIn());
+    });
+  }
+
+  return (
+    <AuthLayout
+      title={translator.format("consent.title")}
+      subtitle={translator.format("consent.description", {
+        productName: site.name,
+        minAge: defaults.legal.minimumAge,
+      })}
+    >
+      <ConsentFormView
+        accepted={accepted}
+        submitting={submitting}
+        error={error}
+        onAcceptedChange={(next) => {
+          setAccepted(next);
+          setError(null);
+        }}
+        onAccept={handleAccept}
+        onDecline={handleDecline}
+      />
+    </AuthLayout>
+  );
+}
+
+export function ConsentPage(): ReactElement {
   return (
     <ProtectedRoute allowConsentGate>
       {() => <ConsentGateForm />}
     </ProtectedRoute>
   );
 }
+
 export default ConsentPage;

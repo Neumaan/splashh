@@ -1,5 +1,8 @@
+import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
+import { AlertBanner, Button } from "@saas/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactElement } from "react";
 import { useNavigate } from "react-router";
 
 import {
@@ -7,54 +10,113 @@ import {
   ProtectedRoute,
   SESSION_QUERY_KEY,
 } from "../components/auth-guard";
+import { AuthLayout } from "../components/auth-layout";
+import { FormRootError } from "../components/forms";
 import { apiClient, authHttp } from "../lib/client";
-import { messages } from "../messages/en";
+import { parseApiError } from "../lib/error-map";
+import { useWebI18n } from "../lib/i18n";
 
-export function ReactivatePage() {
+function ReactivateActions({
+  submitting,
+  onReactivate,
+  onSignOut,
+}: {
+  readonly submitting: boolean;
+  readonly onReactivate: () => void;
+  readonly onSignOut: () => void;
+}): ReactElement {
+  const { translator } = useWebI18n();
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        type="button"
+        variant="brand"
+        className="w-full"
+        loading={submitting}
+        onClick={onReactivate}
+      >
+        {translator.format("reactivate.reactivateButton")}
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        className="w-full"
+        disabled={submitting}
+        onClick={onSignOut}
+      >
+        {translator.format("reactivate.signOutButton")}
+      </Button>
+    </div>
+  );
+}
+
+function ReactivateGateContent({
+  session,
+}: {
+  readonly session: SessionView;
+}): ReactElement {
+  const { translator, formatters } = useWebI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  async function handleReactivate(): Promise<void> {
-    const updated = await apiClient.account.reactivate({});
-    queryClient.setQueryData(SESSION_QUERY_KEY, updated);
-    await navigate(nextGateRoute(updated) ?? routes.app.home());
-  }
+  const scheduledDate =
+    session.deletionScheduledFor === null
+      ? ""
+      : formatters.formatDate(session.deletionScheduledFor, {
+          dateStyle: "long",
+          timeZone: session.timezone,
+        });
 
-  async function handleSignOut(): Promise<void> {
-    await authHttp.signOut();
-    queryClient.setQueryData(SESSION_QUERY_KEY, null);
-    await navigate(routes.app.signIn());
+  async function runAction(action: () => Promise<void>): Promise<void> {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await action();
+    } catch (err) {
+      setError(parseApiError(err, translator).message);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
+    <AuthLayout title={translator.format("reactivate.title")}>
+      <div className="flex flex-col gap-4">
+        <AlertBanner tone="warn" role="status">
+          {translator.format("reactivate.description", { scheduledDate })}
+        </AlertBanner>
+        <FormRootError message={error} />
+        <ReactivateActions
+          submitting={submitting}
+          onReactivate={() => {
+            void runAction(async () => {
+              const updated = await apiClient.account.reactivate({});
+              queryClient.setQueryData(SESSION_QUERY_KEY, updated);
+              await navigate(nextGateRoute(updated) ?? routes.app.home());
+            });
+          }}
+          onSignOut={() => {
+            void runAction(async () => {
+              await authHttp.signOut();
+              queryClient.setQueryData(SESSION_QUERY_KEY, null);
+              await navigate(routes.app.signIn());
+            });
+          }}
+        />
+      </div>
+    </AuthLayout>
+  );
+}
+
+export function ReactivatePage(): ReactElement {
+  return (
     <ProtectedRoute allowReactivateGate>
-      {(session) => {
-        const formatted =
-          session.deletionScheduledFor === null
-            ? ""
-            : new Intl.DateTimeFormat(undefined, {
-                dateStyle: "long",
-                timeZone: session.timezone,
-              }).format(new Date(session.deletionScheduledFor));
-        return (
-          <main>
-            <h1>{messages.reactivate.title}</h1>
-            <p>
-              {messages.reactivate.descriptionPrefix} {formatted}.{" "}
-              {messages.reactivate.descriptionSuffix}
-            </p>
-            <div>
-              <button type="button" onClick={() => void handleReactivate()}>
-                {messages.reactivate.reactivateButton}
-              </button>
-              <button type="button" onClick={() => void handleSignOut()}>
-                {messages.reactivate.signOutButton}
-              </button>
-            </div>
-          </main>
-        );
-      }}
+      {(session) => <ReactivateGateContent session={session} />}
     </ProtectedRoute>
   );
 }
+
 export default ReactivatePage;

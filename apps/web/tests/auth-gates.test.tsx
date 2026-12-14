@@ -10,14 +10,36 @@ import "@testing-library/jest-dom/vitest";
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { nextGateRoute } from "../src/components/auth-guard";
-import { messages } from "../src/messages/en";
+import { WebI18nProvider } from "../src/lib/i18n";
+import { ThemeProvider } from "../src/lib/theme";
+import enCatalog from "../src/messages/en.json";
 import { SignUpPage } from "../src/pages/sign-up";
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe(): void {
+        return undefined;
+      }
+      unobserve(): void {
+        return undefined;
+      }
+      disconnect(): void {
+        return undefined;
+      }
+    };
+  }
+});
+
+afterEach(() => {
+  cleanup();
+});
 
 function buildSession(overrides: Partial<SessionView> = {}): SessionView {
   return {
@@ -66,18 +88,22 @@ describe("SignUpPage legal consent validation", () => {
     const user = userEvent.setup();
     const client = new QueryClient();
     render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <SignUpPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
+      <WebI18nProvider>
+        <QueryClientProvider client={client}>
+          <ThemeProvider>
+            <MemoryRouter>
+              <SignUpPage />
+            </MemoryRouter>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </WebI18nProvider>,
     );
 
     await user.click(
-      screen.getByRole("button", { name: messages.auth.googleSignUp }),
+      screen.getByRole("button", { name: enCatalog.auth.googleSignUp }),
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      messages.auth.termsRequiredError,
+      "Confirm you are 18+ and accept the Terms and Privacy Policy before continuing.",
     );
   });
 });
