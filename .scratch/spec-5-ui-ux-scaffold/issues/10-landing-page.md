@@ -1,6 +1,6 @@
 # T05.10 — Landing page
 
-Status: ready-for-agent
+Status: needs-info
 Category: enhancement
 Blocked by: T05.09; T16.01; approved artwork/claims
 Milestone: M8
@@ -108,3 +108,15 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 ## Comments
 
 2026-12-14: Created from the owner-confirmed Spec 5 interview. No implementation is claimed complete.
+
+2026-12-14 (agent, T05.10 attempt): **Halted as blocked; no implementation written.** Status set to `needs-info` (waiting on owner-supplied approved content/claims/assets, not on a code question).
+
+Blocking evidence checked against the current tree:
+- **O-S5-05** (decisions log) blocks `T05.10–T05.14` publication until **T16.01** supplies content/claims. There is no Spec 16 ticket set or approved copy in the repo, and the public root is still the deliberate `noindex` M0 placeholder.
+- **O-S5-02** approved artwork/wordmark/og-image is unresolved; `site.assets` stay null, so no optimized/sized hero or gallery imagery can be rendered without a placeholder.
+- The acceptance requires claims for **Pages / Newsletter / Quizzes / Booking** that match shipped behavior. Those capabilities are not shipped: `apps/web` has only auth/onboarding/settings/Home, and there are no newsletter/quiz/booking API contracts. Publishing the sections now would be false claims.
+- **T05.09** (the shell this depends on) is itself still at `review`, not resolved.
+
+What was deliberately *not* done, per "no fake production content/API" and D225: no hero/claims/FAQ/pricing-teaser/gallery sections, no demo identities or metrics, no placeholder imagery, no invented `/pricing` or example links, and no change to `apps/marketing/src/pages/index.astro` (it remains the `noindex` shell).
+
+To unblock: (1) T16.01 supplies the approved English landing copy, claims and FAQ, and the operator approves artwork (O-S5-02); (2) the referenced product areas are either shipped or the claim set is explicitly limited to what ships; then implement the sections on `BaseLayout`, all copy from `en.json`, sized/optimized imagery with explicit dimensions, working CTAs, FAQ JSON-LD only if the FAQ is approved, plus link/metadata/axe/responsive/performance tests. No decision is missing beyond those owner inputs.
