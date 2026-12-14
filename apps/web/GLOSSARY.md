@@ -23,6 +23,8 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Account items**       | Registry entries pinned to the sidebar footer, currently account settings only (D213).                                                                                                          |
 | **Route title**         | A route `handle.title` resolver formatted through the catalog and the `shell.documentTitle` pattern; raw routes never become titles.                                                            |
 | **Theme preference**    | The shared System/Light/Dark cookie applied before paint and resynced on focus, visibility and navigation; `src/lib/theme.tsx` exposes it to React (D206).                                      |
+| **Dev gallery**         | The development-only `/dev-gallery` route (`src/pages/dev-gallery.tsx`) showcasing `@saas/ui` primitives, tokens, and states; statically eliminated from production builds (`import.meta.env.DEV`). |
+| **UI acceptance baseline** | The automated WCAG 2.2 AA, responsive reflow, zoom/text-scaling, forced-colors/reduced-motion, and `limits.budgets` transfer checks plus open manual gates (`docs/agents/ui-acceptance-checklist.md`, T05.18). |
 
 ## Boundaries
 

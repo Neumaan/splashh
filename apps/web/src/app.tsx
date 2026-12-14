@@ -150,6 +150,20 @@ const router = createBrowserRouter([
         lazy: lazyOnboardingPage,
         handle: ONBOARDING_HANDLE,
       },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: "/dev-gallery",
+              lazy: async () => ({
+                Component: (await import("./pages/dev-gallery"))
+                  .DevGalleryPage,
+              }),
+              handle: {
+                title: () => "Component & token gallery",
+              } satisfies AppRouteHandle,
+            },
+          ]
+        : []),
       {
         path: "*",
         Component: NotFoundPage,

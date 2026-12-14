@@ -33,6 +33,12 @@ describe("cn utility", () => {
     expect(cn("px-2 text-ink", false && "hidden", "px-4")).toBe(
       "text-ink px-4",
     );
+    expect(cn("bg-forest text-on-forest text-body")).toBe(
+      "bg-forest text-on-forest text-body",
+    );
+    expect(cn("text-h1 text-h2 rounded-sm rounded-pill")).toBe(
+      "text-h2 rounded-pill",
+    );
   });
 });
 

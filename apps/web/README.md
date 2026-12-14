@@ -33,6 +33,12 @@ Route `handle.title` resolvers build the document title from `src/messages/en.js
 
 `vite.config.ts` injects the document language/direction, fallback title and synchronous theme prepaint script from `@saas/config/site` and `@saas/ui/theme`; `index.html` deliberately owns none of those values. The theme selector persists a System/Light/Dark selection in the shared parent-domain preference cookie and resyncs on focus, visibility and navigation without a first-paint flash (D206).
 
+## Quality baseline & dev gallery (T05.18)
+
+- `src/pages/dev-gallery.tsx` and `src/lib/dev-gallery-copy.ts` render an interactive showcase of `@saas/ui` primitives, semantic tokens, light/warm-dark modes, form validation states, and overlays. `src/app.tsx` mounts `/dev-gallery` strictly behind `import.meta.env.DEV` so production `dist/` bundles contain zero gallery route strings or chunks.
+- Automated baseline checks live in `tests/dev-gallery.test.tsx`, `tests/bundle-budget.test.ts`, and `e2e/a11y.spec.ts` (WCAG 2.2 AA axe scans in light/dark, 320/360/768/1280 reflow, 400% zoom & 200% text scaling, `forced-colors`/`reduced-motion`, and `limits.budgets` cold-route transfer checks).
+- Shared release acceptance criteria and open human/device signoffs (`O-S5-01`, `O-S5-07`) are tracked in [ui-acceptance-checklist.md](file:///docs/agents/ui-acceptance-checklist.md).
+
 ## Entry points
 
 | Export path | File           |
