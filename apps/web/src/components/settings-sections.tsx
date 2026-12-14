@@ -6,73 +6,192 @@ import type {
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
-import { useState, type FormEvent } from "react";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+  CopyButton,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  FormField,
+  Input,
+  ListRow,
+  PasswordInput,
+  QuietPanel,
+  StatusChip,
+  type BadgeTone,
+} from "@saas/ui";
+import { useState, type FormEvent, type ReactElement } from "react";
 import { useNavigate } from "react-router";
 
 import { apiClient, authHttp } from "../lib/client";
-import { messages } from "../messages/en";
+import { useDirtyWorkEntry } from "../lib/dirty-work";
+import { parseApiError } from "../lib/error-map";
+import {
+  useWebI18n,
+  useWebTranslator,
+  type WebMessageKey,
+  type WebTranslator,
+} from "../lib/i18n";
+import { QueryStateView, StatusFlash, TypedConfirmDialog } from "./feedback";
+import { FormRootError } from "./forms";
 
-export function PasswordSection({
-  hasPassword,
-  onReload,
-}: {
-  readonly hasPassword: boolean;
-  readonly onReload: () => Promise<void>;
-}) {
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+const EXPORT_STATUS_TONE: Record<ExportView["status"], BadgeTone> = {
+  pending: "info",
+  processing: "info",
+  ready: "good",
+  failed: "warn",
+};
+
+const EXPORT_STATUS_KEY: Record<ExportView["status"], WebMessageKey> = {
+  pending: "settings.exportStatusPending",
+  processing: "settings.exportStatusProcessing",
+  ready: "settings.exportStatusReady",
+  failed: "settings.exportStatusFailed",
+};
+
+function isValidIanaTimezone(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validatePasswordLength(
+  password: string,
+  translator: WebTranslator,
+): string | null {
+  if (password.length < limits.auth.passwordMinLength) {
+    return translator.format("auth.passwordTooShort", {
+      minLength: limits.auth.passwordMinLength,
+    });
+  }
+  if (password.length > limits.auth.passwordMaxLength) {
+    return translator.format("auth.passwordTooLong", {
+      maxLength: limits.auth.passwordMaxLength,
+    });
+  }
+  return null;
+}
+
+function isFutureTimestamp(isoTimestamp: string | null | undefined): boolean {
+  if (isoTimestamp === null || isoTimestamp === undefined) {
+    return false;
+  }
+  const timestampMs = Date.parse(isoTimestamp);
+  return Number.isFinite(timestampMs) && timestampMs > Date.now();
+}
+
+function useAsyncActionState() {
+  const translator = useWebTranslator();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    setNotice(null);
+  async function run(
+    task: () => Promise<string | null>,
+    onFailure?: () => void,
+  ): Promise<boolean> {
     setError(null);
-    if (newPassword.length < limits.auth.passwordMinLength) {
-      setError(messages.auth.passwordTooShort);
-      return;
-    }
+    setNotice(null);
+    setPending(true);
     try {
-      if (hasPassword) {
-        const res = await authHttp.changePassword({ currentPassword, newPassword });
-        if (!res.ok) {
-          setError(res.message ?? messages.common.submitError);
-          return;
-        }
-      } else {
-        await apiClient.account.setPassword({ newPassword });
+      const nextNotice = await task();
+      if (nextNotice !== null) {
+        setNotice(nextNotice);
       }
-      setCurrentPassword("");
-      setNewPassword("");
-      setNotice(messages.settings.passwordUpdatedNotice);
-      await onReload();
-    } catch {
-      setError(messages.common.submitError);
+      return true;
+    } catch (err) {
+      onFailure?.();
+      setError(parseApiError(err, translator).message);
+      return false;
+    } finally {
+      setPending(false);
     }
   }
 
-  return (
-    <section>
-      <h2>{messages.settings.passwordHeading}</h2>
-      <form onSubmit={(e) => void handleSubmit(e)}>
-        {hasPassword ? (
-          <div>
-            <label htmlFor="settings-current-password">{messages.settings.currentPasswordLabel}</label>
-            <input id="settings-current-password" type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
-          </div>
-        ) : null}
-        <div>
-          <label htmlFor="settings-new-password">{messages.settings.newPasswordLabel}</label>
-          <input id="settings-new-password" type="password" required minLength={limits.auth.passwordMinLength} maxLength={limits.auth.passwordMaxLength} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-        </div>
-        {error !== null ? <p role="alert">{error}</p> : null}
-        {notice !== null ? <p role="status">{notice}</p> : null}
-        <button type="submit">
-          {hasPassword ? messages.settings.changePasswordButton : messages.settings.setPasswordButton}
-        </button>
-      </form>
-    </section>
-  );
+  return { error, setError, notice, setNotice, pending, run, translator };
+}
+
+function useProfileForm(
+  session: SessionView,
+  onUpdated: (next: SessionView) => void,
+) {
+  const action = useAsyncActionState();
+  const [name, setName] = useState(session.name);
+  const [timezone, setTimezone] = useState(session.timezone);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const isDirty = name !== session.name || timezone !== session.timezone;
+
+  useDirtyWorkEntry({
+    id: "settings-profile",
+    isDirty,
+    isPendingSave: action.pending,
+    hasSaveFailed: saveFailed,
+  });
+
+  async function handleSave(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    setNameError(null);
+    setTimezoneError(null);
+    if (name.trim().length === 0) {
+      setNameError(action.translator.format("errors.fieldInvalid"));
+      return;
+    }
+    if (!isValidIanaTimezone(timezone)) {
+      setTimezoneError(action.translator.format("settings.timezoneInvalid"));
+      return;
+    }
+    await action.run(
+      async () => {
+        const updated = await apiClient.account.updateProfile({
+          name: name.trim(),
+          timezone: timezone.trim(),
+        });
+        setName(updated.name);
+        setTimezone(updated.timezone);
+        setSaveFailed(false);
+        onUpdated(updated);
+        return action.translator.format("settings.profileSaved");
+      },
+      () => setSaveFailed(true),
+    );
+  }
+
+  return {
+    ...action,
+    name,
+    timezone,
+    nameError,
+    timezoneError,
+    setName: (next: string) => {
+      setName(next);
+      setSaveFailed(false);
+    },
+    setTimezone: (next: string) => {
+      setTimezone(next);
+      setSaveFailed(false);
+    },
+    handleSave,
+  };
 }
 
 export function ProfileSection({
@@ -81,95 +200,203 @@ export function ProfileSection({
 }: {
   readonly session: SessionView;
   readonly onUpdated: (next: SessionView) => void;
-}) {
-  const [name, setName] = useState(session.name);
-  const [timezone, setTimezone] = useState(session.timezone);
-  const [status, setStatus] = useState<string | null>(null);
+}): ReactElement {
+  const profile = useProfileForm(session, onUpdated);
 
-  async function handleSave(event: FormEvent<HTMLFormElement>): Promise<void> {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {profile.translator.format("settings.profileHeading")}
+        </CardTitle>
+        <CardDescription>
+          {profile.translator.format("settings.profileDescription")}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          onSubmit={(event) => void profile.handleSave(event)}
+          noValidate
+          className="flex flex-col gap-4"
+        >
+          <FormRootError message={profile.error} />
+          <StatusFlash message={profile.notice} />
+          <FormField
+            id="settings-name"
+            label={profile.translator.format("auth.nameLabel")}
+            error={profile.nameError}
+            required
+          >
+            <Input
+              type="text"
+              value={profile.name}
+              onChange={(event) => profile.setName(event.target.value)}
+            />
+          </FormField>
+          <FormField
+            id="settings-timezone"
+            label={profile.translator.format("settings.timezoneLabel")}
+            hint={profile.translator.format("settings.timezoneHint")}
+            error={profile.timezoneError}
+            required
+          >
+            <Input
+              type="text"
+              value={profile.timezone}
+              onChange={(event) => profile.setTimezone(event.target.value)}
+            />
+          </FormField>
+          <div>
+            <Button type="submit" variant="primary" loading={profile.pending}>
+              {profile.translator.format("settings.saveProfile")}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function EmailChangeCard({
+  session,
+  onUpdated,
+}: {
+  readonly session: SessionView;
+  readonly onUpdated: (next: SessionView) => void;
+}): ReactElement {
+  const action = useAsyncActionState();
+  const [newEmail, setNewEmail] = useState(session.email);
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  async function handleEmailChange(
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> {
     event.preventDefault();
-    setStatus(null);
-    const updated = await apiClient.account.updateProfile({ name, timezone });
-    onUpdated(updated);
-    setStatus(updated.timezone);
+    setEmailError(null);
+    const trimmed = newEmail.trim();
+    if (trimmed.length === 0) {
+      setEmailError(action.translator.format("errors.fieldInvalid"));
+      return;
+    }
+    await action.run(async () => {
+      const updated = await apiClient.account.changeEmail({ newEmail: trimmed });
+      setNewEmail(updated.email);
+      onUpdated(updated);
+      return action.translator.format("settings.emailSaved");
+    });
   }
 
   return (
-    <section>
-      <h2>{messages.settings.profileHeading}</h2>
-      <form onSubmit={(e) => void handleSave(e)}>
-        <label htmlFor="settings-name">{messages.auth.nameLabel}</label>
-        <input
-          id="settings-name"
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <label htmlFor="settings-timezone">{messages.settings.timezoneLabel}</label>
-        <input
-          id="settings-timezone"
-          type="text"
-          value={timezone}
-          onChange={(e) => setTimezone(e.target.value)}
-        />
-        <button type="submit">{messages.settings.saveProfile}</button>
-        {status !== null ? <span role="status">{status}</span> : null}
-      </form>
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {action.translator.format("settings.emailHeading")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form
+          onSubmit={(event) => void handleEmailChange(event)}
+          noValidate
+          className="flex flex-col gap-4"
+        >
+          <FormRootError message={action.error} />
+          <StatusFlash message={action.notice} />
+          <FormField
+            id="settings-email"
+            label={action.translator.format("settings.newEmailLabel")}
+            error={emailError}
+            required
+          >
+            <Input
+              type="email"
+              autoComplete="email"
+              value={newEmail}
+              onChange={(event) => setNewEmail(event.target.value)}
+            />
+          </FormField>
+          <div>
+            <Button type="submit" variant="secondary" loading={action.pending}>
+              {action.translator.format("settings.changeEmailButton")}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
 function GoogleProviderControls({
   session,
   onUpdated,
-  onError,
 }: {
   readonly session: SessionView;
   readonly onUpdated: (next: SessionView) => void;
-  readonly onError: (msg: string | null) => void;
-}) {
+}): ReactElement {
+  const action = useAsyncActionState();
   const hasGoogle = session.linkedProviders.includes("google");
 
-  async function handleUnlink(): Promise<void> {
-    onError(null);
-    try {
+  function handleUnlink(): void {
+    void action.run(async () => {
       await apiClient.account.unlinkGoogle({});
       const refreshed = await apiClient.auth.session({});
       if (refreshed !== null) {
         onUpdated(refreshed);
       }
-    } catch {
-      onError(messages.common.submitError);
-    }
+      return null;
+    });
+  }
+
+  function handleLink(): void {
+    void action.run(async () => {
+      await authHttp.linkGoogle(`${site.urls.app}${routes.app.settings()}`);
+      return null;
+    });
   }
 
   return (
-    <>
-      <h2>{messages.settings.googleHeading}</h2>
-      <p>
-        {hasGoogle
-          ? messages.settings.googleLinked
-          : messages.settings.googleNotLinked}
-      </p>
-      {hasGoogle ? (
-        <button
-          type="button"
-          disabled={!session.hasPassword}
-          onClick={() => void handleUnlink()}
-        >
-          {messages.settings.unlinkGoogleButton}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() =>
-            void authHttp.linkGoogle(`${site.urls.app}${routes.app.settings()}`)
-          }
-        >
-          {messages.settings.linkGoogleButton}
-        </button>
-      )}
-    </>
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>
+            {action.translator.format("settings.googleHeading")}
+          </CardTitle>
+          <StatusChip
+            tone={hasGoogle ? "good" : "neutral"}
+            label={action.translator.format(
+              hasGoogle ? "settings.googleLinked" : "settings.googleNotLinked",
+            )}
+          />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <FormRootError message={action.error} />
+        {hasGoogle && !session.hasPassword ? (
+          <p className="text-help text-muted">
+            {action.translator.format("settings.googleUnlinkNeedsPassword")}
+          </p>
+        ) : null}
+      </CardContent>
+      <CardFooter>
+        {hasGoogle ? (
+          <Button
+            variant="secondary"
+            disabled={!session.hasPassword || action.pending}
+            loading={action.pending}
+            onClick={handleUnlink}
+          >
+            {action.translator.format("settings.unlinkGoogleButton")}
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            loading={action.pending}
+            onClick={handleLink}
+          >
+            {action.translator.format("settings.linkGoogleButton")}
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
   );
 }
 
@@ -179,110 +406,184 @@ export function EmailAndGoogleSection({
 }: {
   readonly session: SessionView;
   readonly onUpdated: (next: SessionView) => void;
-}) {
-  const [newEmail, setNewEmail] = useState(session.email);
-  const [error, setError] = useState<string | null>(null);
+}): ReactElement {
+  return (
+    <div className="flex flex-col gap-6">
+      <EmailChangeCard session={session} onUpdated={onUpdated} />
+      <GoogleProviderControls session={session} onUpdated={onUpdated} />
+    </div>
+  );
+}
 
-  async function handleEmailChange(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    setError(null);
-    try {
-      onUpdated(await apiClient.account.changeEmail({ newEmail }));
-    } catch {
-      setError(messages.common.submitError);
+function usePasswordForm(
+  hasPassword: boolean,
+  onReload: () => Promise<void>,
+) {
+  const action = useAsyncActionState();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  const [newError, setNewError] = useState<string | null>(null);
+
+  async function submitUpdate(): Promise<string | null> {
+    if (hasPassword) {
+      const res = await authHttp.changePassword({
+        currentPassword,
+        newPassword,
+      });
+      if (!res.ok) {
+        action.setError(
+          parseApiError({ status: res.status }, action.translator).message,
+        );
+        return null;
+      }
+    } else {
+      await apiClient.account.setPassword({ newPassword });
     }
+    setCurrentPassword("");
+    setNewPassword("");
+    await onReload();
+    return action.translator.format("settings.passwordUpdatedNotice");
   }
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    setCurrentError(null);
+    setNewError(null);
+    if (hasPassword && currentPassword.length === 0) {
+      setCurrentError(action.translator.format("errors.fieldInvalid"));
+      return;
+    }
+    const lengthIssue = validatePasswordLength(newPassword, action.translator);
+    if (lengthIssue !== null) {
+      setNewError(lengthIssue);
+      return;
+    }
+    await action.run(submitUpdate);
+  }
+
+  return {
+    ...action,
+    currentPassword,
+    newPassword,
+    currentError,
+    newError,
+    setCurrentPassword,
+    setNewPassword,
+    handleSubmit,
+  };
+}
+
+export function PasswordSection({
+  hasPassword,
+  onReload,
+}: {
+  readonly hasPassword: boolean;
+  readonly onReload: () => Promise<void>;
+}): ReactElement {
+  const form = usePasswordForm(hasPassword, onReload);
+
   return (
-    <section>
-      <h2>{messages.settings.emailHeading}</h2>
-      <form onSubmit={(e) => void handleEmailChange(e)}>
-        <label htmlFor="settings-email">{messages.settings.newEmailLabel}</label>
-        <input
-          id="settings-email"
-          type="email"
-          value={newEmail}
-          onChange={(e) => setNewEmail(e.target.value)}
-        />
-        <button type="submit">{messages.settings.changeEmailButton}</button>
-      </form>
-      <GoogleProviderControls
-        session={session}
-        onUpdated={onUpdated}
-        onError={setError}
-      />
-      {error !== null ? <p role="alert">{error}</p> : null}
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {form.translator.format("settings.passwordHeading")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form
+          onSubmit={(event) => void form.handleSubmit(event)}
+          noValidate
+          className="flex flex-col gap-4"
+        >
+          <FormRootError message={form.error} />
+          <StatusFlash message={form.notice} />
+          {hasPassword ? (
+            <FormField
+              id="settings-current-password"
+              label={form.translator.format("settings.currentPasswordLabel")}
+              error={form.currentError}
+              required
+            >
+              <PasswordInput
+                autoComplete="current-password"
+                showLabel={form.translator.format("auth.showPassword")}
+                hideLabel={form.translator.format("auth.hidePassword")}
+                value={form.currentPassword}
+                onChange={(event) => form.setCurrentPassword(event.target.value)}
+              />
+            </FormField>
+          ) : null}
+          <FormField
+            id="settings-new-password"
+            label={form.translator.format("settings.newPasswordLabel")}
+            hint={form.translator.format("auth.passwordHint", {
+              minLength: limits.auth.passwordMinLength,
+              maxLength: limits.auth.passwordMaxLength,
+            })}
+            error={form.newError}
+            required
+          >
+            <PasswordInput
+              autoComplete="new-password"
+              minLength={limits.auth.passwordMinLength}
+              maxLength={limits.auth.passwordMaxLength}
+              showLabel={form.translator.format("auth.showPassword")}
+              hideLabel={form.translator.format("auth.hidePassword")}
+              value={form.newPassword}
+              onChange={(event) => form.setNewPassword(event.target.value)}
+            />
+          </FormField>
+          <div>
+            <Button type="submit" variant="secondary" loading={form.pending}>
+              {form.translator.format(
+                hasPassword
+                  ? "settings.changePasswordButton"
+                  : "settings.setPasswordButton",
+              )}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
 function TwoFactorEnrollControls({
   hasPassword,
   password,
+  pending,
   onPassword,
   onEnable,
 }: {
   readonly hasPassword: boolean;
   readonly password: string;
-  readonly onPassword: (v: string) => void;
+  readonly pending: boolean;
+  readonly onPassword: (value: string) => void;
   readonly onEnable: () => void;
-}) {
+}): ReactElement {
+  const translator = useWebTranslator();
   return (
-    <div>
+    <div className="flex flex-col gap-4">
       {hasPassword ? (
-        <input
-          aria-label={messages.auth.passwordLabel}
-          type="password"
-          value={password}
-          onChange={(e) => onPassword(e.target.value)}
-        />
+        <FormField
+          id="settings-2fa-enable-password"
+          label={translator.format("auth.passwordLabel")}
+        >
+          <PasswordInput
+            autoComplete="current-password"
+            showLabel={translator.format("auth.showPassword")}
+            hideLabel={translator.format("auth.hidePassword")}
+            value={password}
+            onChange={(event) => onPassword(event.target.value)}
+          />
+        </FormField>
       ) : null}
-      <button type="button" onClick={onEnable}>
-        {messages.settings.enableTwoFactorButton}
-      </button>
-    </div>
-  );
-}
-
-function TwoFactorActiveControls({
-  hasPassword,
-  password,
-  onPassword,
-  code,
-  onCode,
-  onDisable,
-  onRegen,
-}: {
-  readonly hasPassword: boolean;
-  readonly password: string;
-  readonly onPassword: (v: string) => void;
-  readonly code: string;
-  readonly onCode: (v: string) => void;
-  readonly onDisable: () => void;
-  readonly onRegen: () => void;
-}) {
-  return (
-    <div>
-      {hasPassword ? (
-        <input
-          aria-label={messages.settings.currentPasswordLabel}
-          type="password"
-          value={password}
-          onChange={(e) => onPassword(e.target.value)}
-        />
-      ) : null}
-      <input
-        aria-label={messages.auth.totpCodeLabel}
-        type="text"
-        value={code}
-        onChange={(e) => onCode(e.target.value)}
-      />
-      <button type="button" onClick={onDisable}>
-        {messages.settings.disableTwoFactorButton}
-      </button>
-      <button type="button" onClick={onRegen}>
-        {messages.settings.regenerateBackupCodesButton}
-      </button>
+      <div>
+        <Button variant="brand" loading={pending} onClick={onEnable}>
+          {translator.format("settings.enableTwoFactorButton")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -290,46 +591,241 @@ function TwoFactorActiveControls({
 function TwoFactorConfirmPanel({
   totpUri,
   code,
+  pending,
   onCode,
   onVerify,
 }: {
   readonly totpUri: string;
   readonly code: string;
-  readonly onCode: (v: string) => void;
+  readonly pending: boolean;
+  readonly onCode: (value: string) => void;
   readonly onVerify: () => void;
-}) {
+}): ReactElement {
+  const translator = useWebTranslator();
   return (
-    <div>
-      <code>{totpUri}</code>
-      <input
-        aria-label={messages.auth.totpCodeLabel}
-        type="text"
-        value={code}
-        onChange={(e) => onCode(e.target.value)}
-      />
-      <button type="button" onClick={onVerify}>
-        {messages.settings.confirmTwoFactorButton}
-      </button>
+    <div className="flex flex-col gap-4">
+      <QuietPanel className="flex flex-col gap-2">
+        <span className="text-control font-semibold text-ink">
+          {translator.format("settings.twoFactorUriLabel")}
+        </span>
+        <code className="break-all text-help text-ink">{totpUri}</code>
+        <div>
+          <CopyButton
+            value={totpUri}
+            label={translator.format("settings.twoFactorUriCopy")}
+            copiedLabel={translator.format("settings.twoFactorUriCopied")}
+            errorLabel={translator.format("common.copyFailed")}
+          />
+        </div>
+      </QuietPanel>
+      <FormField
+        id="settings-2fa-confirm-code"
+        label={translator.format("auth.totpCodeLabel", {
+          digits: limits.auth.totpDigits,
+        })}
+      >
+        <Input
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          value={code}
+          onChange={(event) => onCode(event.target.value)}
+        />
+      </FormField>
+      <div>
+        <Button variant="brand" loading={pending} onClick={onVerify}>
+          {translator.format("settings.confirmTwoFactorButton")}
+        </Button>
+      </div>
     </div>
   );
 }
 
-function BackupCodesPanel({ codes }: { readonly codes: readonly string[] }) {
+function TwoFactorActiveControls({
+  hasPassword,
+  password,
+  code,
+  pending,
+  onPassword,
+  onCode,
+  onDisable,
+  onRegen,
+}: {
+  readonly hasPassword: boolean;
+  readonly password: string;
+  readonly code: string;
+  readonly pending: boolean;
+  readonly onPassword: (value: string) => void;
+  readonly onCode: (value: string) => void;
+  readonly onDisable: () => void;
+  readonly onRegen: () => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <div className="flex flex-col gap-4">
+      {hasPassword ? (
+        <FormField
+          id="settings-2fa-active-password"
+          label={translator.format("settings.currentPasswordLabel")}
+        >
+          <PasswordInput
+            autoComplete="current-password"
+            showLabel={translator.format("auth.showPassword")}
+            hideLabel={translator.format("auth.hidePassword")}
+            value={password}
+            onChange={(event) => onPassword(event.target.value)}
+          />
+        </FormField>
+      ) : null}
+      <FormField
+        id="settings-2fa-active-code"
+        label={translator.format("auth.totpCodeLabel", {
+          digits: limits.auth.totpDigits,
+        })}
+      >
+        <Input
+          type="text"
+          autoComplete="one-time-code"
+          value={code}
+          onChange={(event) => onCode(event.target.value)}
+        />
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="destructive" loading={pending} onClick={onDisable}>
+          {translator.format("settings.disableTwoFactorButton")}
+        </Button>
+        <Button variant="secondary" loading={pending} onClick={onRegen}>
+          {translator.format("settings.regenerateBackupCodesButton")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function BackupCodesPanel({
+  codes,
+  onClear,
+}: {
+  readonly codes: readonly string[];
+  readonly onClear: () => void;
+}): ReactElement | null {
+  const translator = useWebTranslator();
   if (codes.length === 0) {
     return null;
   }
   return (
-    <div>
-      <h3>{messages.settings.backupCodesTitle}</h3>
-      <ul>
+    <QuietPanel className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 className="text-body font-bold text-ink">
+          {translator.format("settings.backupCodesTitle")}
+        </h3>
+        <p className="text-help text-muted">
+          {translator.format("settings.twoFactorBackupOneTimeHint")}
+        </p>
+      </div>
+      <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         {codes.map((entry) => (
           <li key={entry}>
-            <code>{entry}</code>
+            <code className="text-control font-semibold text-ink">{entry}</code>
           </li>
         ))}
       </ul>
-    </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <CopyButton
+          value={codes.join("\n")}
+          label={translator.format("settings.twoFactorBackupCopyAll")}
+          copiedLabel={translator.format("settings.twoFactorBackupCopied")}
+          errorLabel={translator.format("common.copyFailed")}
+        />
+        <Button variant="secondary" size="sm" onClick={onClear}>
+          {translator.format("common.close")}
+        </Button>
+      </div>
+    </QuietPanel>
   );
+}
+
+function useTwoFactorState(
+  session: SessionView,
+  onReload: () => Promise<void>,
+) {
+  const action = useAsyncActionState();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [totpUri, setTotpUri] = useState<string | null>(null);
+  const [backupCodes, setBackupCodes] = useState<readonly string[]>([]);
+
+  function handleEnable(): void {
+    void action.run(async () => {
+      const res = await authHttp.enableTwoFactor(
+        session.hasPassword ? password : undefined,
+      );
+      if (!res.ok) {
+        action.setError(
+          parseApiError({ status: res.status }, action.translator).message,
+        );
+        return null;
+      }
+      setTotpUri(res.totpUri ?? null);
+      setBackupCodes(res.backupCodes ?? []);
+      return null;
+    });
+  }
+
+  function handleVerify(): void {
+    void action.run(async () => {
+      const res = await authHttp.verifyTotp(code);
+      if (!res.ok) {
+        action.setError(
+          parseApiError({ status: res.status }, action.translator).message,
+        );
+        return null;
+      }
+      setTotpUri(null);
+      setCode("");
+      setPassword("");
+      await onReload();
+      return action.translator.format("settings.twoFactorEnabledNotice");
+    });
+  }
+
+  function handleDisable(): void {
+    void action.run(async () => {
+      await apiClient.auth.disableTwoFactor({ code });
+      setBackupCodes([]);
+      setCode("");
+      setPassword("");
+      await onReload();
+      return action.translator.format("settings.twoFactorDisabledNotice");
+    });
+  }
+
+  function handleRegenerate(): void {
+    void action.run(async () => {
+      const res = await apiClient.auth.regenerateBackupCodes(
+        session.hasPassword ? { password } : { code },
+      );
+      setBackupCodes(res.backupCodes);
+      setCode("");
+      setPassword("");
+      return null;
+    });
+  }
+
+  return {
+    ...action,
+    password,
+    code,
+    totpUri,
+    backupCodes,
+    setPassword,
+    setCode,
+    clearBackupCodes: () => setBackupCodes([]),
+    handleEnable,
+    handleVerify,
+    handleDisable,
+    handleRegenerate,
+  };
 }
 
 export function TwoFactorSection({
@@ -338,203 +834,516 @@ export function TwoFactorSection({
 }: {
   readonly session: SessionView;
   readonly onReload: () => Promise<void>;
-}) {
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [totpUri, setTotpUri] = useState<string | null>(null);
-  const [backupCodes, setBackupCodes] = useState<readonly string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleEnable(): Promise<void> {
-    setError(null);
-    const res = await authHttp.enableTwoFactor(session.hasPassword ? password : undefined);
-    if (!res.ok) {
-      setError(res.message ?? messages.common.submitError);
-      return;
-    }
-    setTotpUri(res.totpUri ?? null);
-    setBackupCodes(res.backupCodes ?? []);
-  }
-
-  async function handleVerify(): Promise<void> {
-    const res = await authHttp.verifyTotp(code);
-    if (!res.ok) {
-      setError(res.message ?? messages.common.submitError);
-      return;
-    }
-    setTotpUri(null);
-    setCode("");
-    await onReload();
-  }
+}): ReactElement {
+  const state = useTwoFactorState(session, onReload);
 
   return (
-    <section>
-      <h2>{messages.settings.twoFactorHeading}</h2>
-      <p>{session.twoFactorEnabled ? messages.settings.twoFactorEnabled : messages.settings.twoFactorDisabled}</p>
-      {!session.twoFactorEnabled && totpUri === null ? (
-        <TwoFactorEnrollControls hasPassword={session.hasPassword} password={password} onPassword={setPassword} onEnable={() => void handleEnable()} />
-      ) : null}
-      {totpUri !== null ? (
-        <TwoFactorConfirmPanel totpUri={totpUri} code={code} onCode={setCode} onVerify={() => void handleVerify()} />
-      ) : null}
-      {session.twoFactorEnabled ? (
-        <TwoFactorActiveControls
-          hasPassword={session.hasPassword}
-          password={password}
-          onPassword={setPassword}
-          code={code}
-          onCode={setCode}
-          onDisable={() => void apiClient.auth.disableTwoFactor({ code }).then(() => onReload())}
-          onRegen={() =>
-            void apiClient.auth
-              .regenerateBackupCodes(
-                session.hasPassword ? { password } : { code },
-              )
-              .then((res) => setBackupCodes(res.backupCodes))
-          }
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>
+            {state.translator.format("settings.twoFactorHeading")}
+          </CardTitle>
+          <StatusChip
+            tone={session.twoFactorEnabled ? "good" : "neutral"}
+            label={state.translator.format(
+              session.twoFactorEnabled
+                ? "settings.twoFactorEnabled"
+                : "settings.twoFactorDisabled",
+            )}
+          />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <FormRootError message={state.error} />
+        <StatusFlash message={state.notice} />
+        {!session.twoFactorEnabled && state.totpUri === null ? (
+          <TwoFactorEnrollControls
+            hasPassword={session.hasPassword}
+            password={state.password}
+            pending={state.pending}
+            onPassword={state.setPassword}
+            onEnable={state.handleEnable}
+          />
+        ) : null}
+        {state.totpUri !== null ? (
+          <TwoFactorConfirmPanel
+            totpUri={state.totpUri}
+            code={state.code}
+            pending={state.pending}
+            onCode={state.setCode}
+            onVerify={state.handleVerify}
+          />
+        ) : null}
+        {session.twoFactorEnabled ? (
+          <TwoFactorActiveControls
+            hasPassword={session.hasPassword}
+            password={state.password}
+            code={state.code}
+            pending={state.pending}
+            onPassword={state.setPassword}
+            onCode={state.setCode}
+            onDisable={state.handleDisable}
+            onRegen={state.handleRegenerate}
+          />
+        ) : null}
+        <BackupCodesPanel
+          codes={state.backupCodes}
+          onClear={state.clearBackupCodes}
         />
-      ) : null}
-      <BackupCodesPanel codes={backupCodes} />
-      {error !== null ? <p role="alert">{error}</p> : null}
-    </section>
+      </CardContent>
+    </Card>
   );
+}
+
+function useSessionRevocation(onReload: () => Promise<void>) {
+  const action = useAsyncActionState();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [revokingOthers, setRevokingOthers] = useState(false);
+
+  function revokeOne(sessionId: string): void {
+    setBusyId(sessionId);
+    void action
+      .run(async () => {
+        await apiClient.auth.revokeSession({ sessionId });
+        await onReload();
+        return action.translator.format("settings.sessionRevokedNotice");
+      })
+      .finally(() => setBusyId(null));
+  }
+
+  function revokeOthers(): void {
+    setRevokingOthers(true);
+    void action
+      .run(async () => {
+        await apiClient.auth.revokeOtherSessions({});
+        await onReload();
+        return action.translator.format("settings.sessionsRevokedNotice");
+      })
+      .finally(() => setRevokingOthers(false));
+  }
+
+  return { ...action, busyId, revokingOthers, revokeOne, revokeOthers };
 }
 
 export function SessionsSection({
   sessions,
   onReload,
+  isLoading = false,
+  error = null,
+  onRetry,
 }: {
   readonly sessions: readonly SessionRecord[];
   readonly onReload: () => Promise<void>;
-}) {
+  readonly isLoading?: boolean | undefined;
+  readonly error?: unknown;
+  readonly onRetry?: (() => void) | undefined;
+}): ReactElement {
+  const { formatters } = useWebI18n();
+  const revocation = useSessionRevocation(onReload);
+  const hasOtherSessions = sessions.some((item) => !item.current);
+
   return (
-    <section>
-      <h2>{messages.settings.sessionsHeading}</h2>
-      <button
-        type="button"
-        onClick={() =>
-          void apiClient.auth.revokeOtherSessions({}).then(() => onReload())
-        }
-      >
-        {messages.settings.revokeOthersButton}
-      </button>
-      <ul>
-        {sessions.map((item) => (
-          <li key={item.id}>
-            <span>{item.userAgent ?? item.id}</span>
-            {item.current ? (
-              <span>{messages.settings.currentBadge}</span>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  void apiClient.auth
-                    .revokeSession({ sessionId: item.id })
-                    .then(() => onReload())
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {revocation.translator.format("settings.sessionsHeading")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <FormRootError message={revocation.error} />
+        <StatusFlash message={revocation.notice} />
+        <QueryStateView
+          isLoading={isLoading}
+          error={error}
+          onRetry={onRetry}
+          isEmpty={sessions.length === 0}
+          emptyTitle={revocation.translator.format("settings.sessionsEmpty")}
+        >
+          <ul>
+            {sessions.map((item) => (
+              <ListRow
+                key={item.id}
+                title={item.userAgent ?? item.id}
+                note={revocation.translator.format(
+                  "settings.sessionExpiresLabel",
+                  { date: formatters.formatDate(item.expiresAt) },
+                )}
+                trailing={
+                  item.current ? (
+                    <StatusChip
+                      tone="good"
+                      label={revocation.translator.format(
+                        "settings.currentBadge",
+                      )}
+                    />
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={revocation.busyId === item.id}
+                      onClick={() => revocation.revokeOne(item.id)}
+                    >
+                      {revocation.translator.format(
+                        "settings.revokeSessionButton",
+                      )}
+                    </Button>
+                  )
                 }
-              >
-                {messages.settings.revokeSessionButton}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+              />
+            ))}
+          </ul>
+        </QueryStateView>
+      </CardContent>
+      {hasOtherSessions ? (
+        <CardFooter>
+          <Button
+            variant="secondary"
+            loading={revocation.revokingOthers}
+            onClick={revocation.revokeOthers}
+          >
+            {revocation.translator.format("settings.revokeOthersButton")}
+          </Button>
+        </CardFooter>
+      ) : null}
+    </Card>
   );
 }
 
-function FreshnessModal({ onReload }: { readonly onReload: () => Promise<void> }) {
+function useFreshnessDialog(onReload: () => Promise<void>) {
+  const action = useAsyncActionState();
   const [open, setOpen] = useState(false);
   const [freshCode, setFreshCode] = useState("");
+  const [verifiedNotice, setVerifiedNotice] = useState<string | null>(null);
+
+  function handleRequestOtp(): void {
+    void action.run(async () => {
+      await apiClient.auth.requestFreshnessChallenge({});
+      return action.translator.format("settings.freshnessCodeSentNotice");
+    });
+  }
+
+  function handleVerify(): void {
+    void action.run(async () => {
+      await apiClient.auth.verifyFreshnessChallenge({ code: freshCode });
+      setOpen(false);
+      setFreshCode("");
+      setVerifiedNotice(
+        action.translator.format("settings.freshnessVerifiedNotice"),
+      );
+      await onReload();
+      return null;
+    });
+  }
+
+  function handleOpenChange(nextOpen: boolean): void {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      action.setError(null);
+      action.setNotice(null);
+    }
+  }
+
+  return {
+    ...action,
+    open,
+    freshCode,
+    verifiedNotice,
+    setFreshCode,
+    handleRequestOtp,
+    handleVerify,
+    handleOpenChange,
+  };
+}
+
+function FreshnessModalDialog({
+  dialog,
+}: {
+  readonly dialog: ReturnType<typeof useFreshnessDialog>;
+}): ReactElement {
   return (
-    <section>
-      <button type="button" onClick={() => setOpen(true)}>
-        {messages.settings.freshnessOpenButton}
-      </button>
-      <dialog open={open} aria-modal={open ? "true" : undefined} aria-label={messages.settings.freshnessTitle}>
-        <h2>{messages.settings.freshnessTitle}</h2>
-        <button type="button" onClick={() => void apiClient.auth.requestFreshnessChallenge({})}>
-          {messages.settings.freshnessOtpButton}
-        </button>
-        <input aria-label={messages.settings.freshnessCodeLabel} type="text" value={freshCode} onChange={(e) => setFreshCode(e.target.value)} />
-        <button
-          type="button"
-          onClick={() =>
-            void apiClient.auth.verifyFreshnessChallenge({ code: freshCode }).then(async () => {
-              setOpen(false);
-              setFreshCode("");
-              await onReload();
-            })
-          }
+    <Dialog open={dialog.open} onOpenChange={dialog.handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="secondary">
+          {dialog.translator.format("settings.freshnessOpenButton")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        closeLabel={dialog.translator.format("settings.freshnessCloseButton")}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {dialog.translator.format("settings.freshnessTitle")}
+          </DialogTitle>
+          <DialogDescription>
+            {dialog.translator.format("settings.freshnessDescription", {
+              minutes: limits.auth.recentAuthMinutes,
+            })}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="mt-4 flex flex-col gap-4">
+          <FormRootError message={dialog.error} />
+          <StatusFlash message={dialog.notice} />
+          <div>
+            <Button
+              variant="secondary"
+              loading={dialog.pending}
+              onClick={dialog.handleRequestOtp}
+            >
+              {dialog.translator.format("settings.freshnessOtpButton")}
+            </Button>
+          </div>
+          <FormField
+            id="settings-freshness-code"
+            label={dialog.translator.format("settings.freshnessCodeLabel")}
+          >
+            <Input
+              type="text"
+              autoComplete="one-time-code"
+              value={dialog.freshCode}
+              onChange={(event) => dialog.setFreshCode(event.target.value)}
+            />
+          </FormField>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="secondary">
+              {dialog.translator.format("settings.freshnessCloseButton")}
+            </Button>
+          </DialogClose>
+          <Button
+            variant="primary"
+            loading={dialog.pending}
+            onClick={dialog.handleVerify}
+          >
+            {dialog.translator.format("settings.freshnessVerifyButton")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FreshnessModal({
+  freshUntil,
+  onReload,
+}: {
+  readonly freshUntil: string | null | undefined;
+  readonly onReload: () => Promise<void>;
+}): ReactElement {
+  const dialog = useFreshnessDialog(onReload);
+  const isFresh = isFutureTimestamp(freshUntil);
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>
+            {dialog.translator.format("settings.freshnessTitle")}
+          </CardTitle>
+          {isFresh ? (
+            <StatusChip
+              tone="good"
+              label={dialog.translator.format("settings.freshnessActiveBadge")}
+            />
+          ) : null}
+        </div>
+        <CardDescription>
+          {dialog.translator.format("settings.freshnessDescription", {
+            minutes: limits.auth.recentAuthMinutes,
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <StatusFlash message={dialog.verifiedNotice} />
+      </CardContent>
+      <CardFooter>
+        <FreshnessModalDialog dialog={dialog} />
+      </CardFooter>
+    </Card>
+  );
+}
+
+function ExportStatusPanel({
+  latestExport,
+}: {
+  readonly latestExport: ExportView | null;
+}): ReactElement | null {
+  const translator = useWebTranslator();
+  const { formatters } = useWebI18n();
+  if (latestExport === null) {
+    return null;
+  }
+  return (
+    <QuietPanel className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-control font-semibold text-ink">
+          {translator.format("settings.exportStatusLabel")}
+        </span>
+        <StatusChip
+          tone={EXPORT_STATUS_TONE[latestExport.status]}
+          label={translator.format(EXPORT_STATUS_KEY[latestExport.status])}
+        />
+      </div>
+      <p className="text-help text-muted">
+        {translator.format("settings.exportRequestedAt", {
+          date: formatters.formatDateTime(latestExport.requestedAt),
+        })}
+      </p>
+      {latestExport.expiresAt !== null ? (
+        <p className="text-help text-muted">
+          {translator.format("settings.exportExpiresAt", {
+            date: formatters.formatDateTime(latestExport.expiresAt),
+          })}
+        </p>
+      ) : null}
+    </QuietPanel>
+  );
+}
+
+function ExportCard({
+  latestExport,
+  onReload,
+  isLoading,
+  error,
+  onRetry,
+}: {
+  readonly latestExport: ExportView | null;
+  readonly onReload: () => Promise<void>;
+  readonly isLoading: boolean;
+  readonly error: unknown;
+  readonly onRetry: (() => void) | undefined;
+}): ReactElement {
+  const action = useAsyncActionState();
+
+  function handleRequestExport(): void {
+    void action.run(async () => {
+      await apiClient.account.requestExport({});
+      await onReload();
+      return action.translator.format("settings.exportRequestedNotice");
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {action.translator.format("settings.exportHeading")}
+        </CardTitle>
+        <CardDescription>
+          {action.translator.format("settings.exportThrottleNote", {
+            hours: limits.auth.exportThrottleHours,
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FormRootError message={action.error} />
+        <StatusFlash message={action.notice} />
+        <QueryStateView
+          isLoading={isLoading}
+          error={error}
+          onRetry={onRetry}
+          isEmpty={latestExport === null}
+          emptyTitle={action.translator.format("settings.exportEmptyNotice")}
+          emptyDescription=""
         >
-          {messages.settings.freshnessVerifyButton}
-        </button>
-        <button type="button" onClick={() => setOpen(false)}>
-          {messages.settings.freshnessCloseButton}
-        </button>
-      </dialog>
-    </section>
+          <ExportStatusPanel latestExport={latestExport} />
+        </QueryStateView>
+      </CardContent>
+      <CardFooter>
+        <Button
+          variant="secondary"
+          loading={action.pending}
+          onClick={handleRequestExport}
+        >
+          {action.translator.format("settings.requestExportButton")}
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
+function DeletionCard(): ReactElement {
+  const action = useAsyncActionState();
+  const navigate = useNavigate();
+
+  async function handleConfirmDeletion(): Promise<void> {
+    await action.run(async () => {
+      await apiClient.account.requestDeletion({ confirm: true });
+      await navigate(routes.app.reactivate());
+      return null;
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {action.translator.format("settings.deletionHeading")}
+        </CardTitle>
+        <CardDescription>
+          {action.translator.format("settings.deletionWarning", {
+            days: limits.deletionGraceDays,
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FormRootError message={action.error} />
+      </CardContent>
+      <CardFooter>
+        <TypedConfirmDialog
+          trigger={
+            <Button variant="destructive">
+              {action.translator.format("settings.requestDeletionButton")}
+            </Button>
+          }
+          title={action.translator.format("settings.deletionConfirmTitle", {
+            productName: site.name,
+          })}
+          description={action.translator.format(
+            "settings.deletionConfirmDescription",
+            { days: limits.deletionGraceDays },
+          )}
+          requiredPhrase={action.translator.format(
+            "feedback.typedConfirmPhrase",
+          )}
+          confirmLabel={action.translator.format(
+            "settings.deletionConfirmButton",
+          )}
+          pending={action.pending}
+          onConfirm={handleConfirmDeletion}
+        />
+      </CardFooter>
+    </Card>
   );
 }
 
 export function LifecycleSection({
   latestExport,
   onReload,
+  freshUntil = null,
+  exportLoading = false,
+  exportError = null,
+  onRetryExport,
 }: {
   readonly latestExport: ExportView | null;
   readonly onReload: () => Promise<void>;
-}) {
-  const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
-
-  async function runAction(action: () => Promise<void>): Promise<void> {
-    setError(null);
-    try {
-      await action();
-    } catch {
-      setError(messages.common.submitError);
-    }
-  }
-
+  readonly freshUntil?: string | null | undefined;
+  readonly exportLoading?: boolean | undefined;
+  readonly exportError?: unknown;
+  readonly onRetryExport?: (() => void) | undefined;
+}): ReactElement {
   return (
-    <>
-      <FreshnessModal onReload={onReload} />
-      <section>
-        <h2>{messages.settings.exportHeading}</h2>
-        <button
-          type="button"
-          onClick={() =>
-            void runAction(async () => {
-              await apiClient.account.requestExport({});
-              await onReload();
-            })
-          }
-        >
-          {messages.settings.requestExportButton}
-        </button>
-        {latestExport !== null ? (
-          <p>
-            {messages.settings.exportStatusLabel}{" "}
-            {messages.settings.exportStatuses[latestExport.status]}
-          </p>
-        ) : null}
-      </section>
-      <section>
-        <h2>{messages.settings.deletionHeading}</h2>
-        <p>{messages.settings.deletionWarning}</p>
-        <button
-          type="button"
-          onClick={() =>
-            void runAction(async () => {
-              await apiClient.account.requestDeletion({ confirm: true });
-              await navigate(routes.app.reactivate());
-            })
-          }
-        >
-          {messages.settings.requestDeletionButton}
-        </button>
-      </section>
-      {error !== null ? <p role="alert">{error}</p> : null}
-    </>
+    <div className="flex flex-col gap-6">
+      <FreshnessModal freshUntil={freshUntil} onReload={onReload} />
+      <ExportCard
+        latestExport={latestExport}
+        onReload={onReload}
+        isLoading={exportLoading}
+        error={exportError}
+        onRetry={onRetryExport}
+      />
+      <DeletionCard />
+    </div>
   );
 }
