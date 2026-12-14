@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./theme": "./theme.ts",
+    "./contrast": "./contrast.ts",
+    "./tokens.css": "./tokens.css",
+    "./fonts.css": "./fonts.css"
   },
   "types": "./index.ts",
   "scripts": {
@@ -26,6 +30,7 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@radix-ui/react-tabs": "^1.2.1",
     "@radix-ui/react-tooltip": "1.4.4",
+    "@saas/config": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",

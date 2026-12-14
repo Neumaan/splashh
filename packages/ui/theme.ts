@@ -1,0 +1,17 @@
+export {
+  applyThemePreference,
+  buildThemeCookieHeader,
+  getThemePrepaintScript,
+  parseThemePreference,
+  readThemePreferenceFromDocument,
+  resolveColorMode,
+  setThemePreference,
+  subscribeThemeSync,
+  type ResolvedColorMode,
+  type ThemeCookieOptions,
+  type ThemeDomOptions,
+  type ThemeMode,
+  type ThemeSetOptions,
+  type ThemeSyncOptions,
+  type ThemeSyncState,
+} from "./lib/theme";
