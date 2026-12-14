@@ -40,7 +40,8 @@ export interface SidebarNavGroup {
 export type SidebarLinkRenderer = (
   item: SidebarNavItem,
   className: string,
-  onSelect?: () => void,
+  onSelect: (() => void) | undefined,
+  content: ReactNode,
 ) => ReactNode;
 
 export interface SidebarNavProps {
@@ -84,7 +85,11 @@ function renderNavItem(
   );
 
   if (renderLink !== undefined) {
-    return <li key={item.id}>{renderLink(item, itemClasses, handleSelect)}</li>;
+    return (
+      <li key={item.id}>
+        {renderLink(item, itemClasses, handleSelect, content)}
+      </li>
+    );
   }
 
   return (
@@ -176,7 +181,10 @@ function MobileSidebarHeader({
   drawerTitle,
   closeDrawerLabel,
   renderLink,
-}: Omit<SidebarShellProps, "skipToContentLabel" | "bannerSlot" | "children">): ReactElement {
+}: Omit<
+  SidebarShellProps,
+  "skipToContentLabel" | "bannerSlot" | "children"
+>): ReactElement {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (

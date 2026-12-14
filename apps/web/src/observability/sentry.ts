@@ -1,4 +1,4 @@
-import * as Sentry from "@sentry/react";
+import { init as initSentrySdk } from "@sentry/react";
 
 /**
  * Browser Sentry is optional locally and required in production. No sampling,
@@ -17,7 +17,7 @@ export function initSentry(
     }
     return;
   }
-  Sentry.init({
+  initSentrySdk({
     dsn,
     release,
     tracesSampleRate: 0,

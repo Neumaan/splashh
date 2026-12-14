@@ -74,11 +74,19 @@
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "signOutLabel": "Sign out"
+    "signOutLabel": "Sign out",
+    "homeLabel": "{productName} home",
+    "documentTitle": "{pageTitle} · {productName}",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "This page could not be loaded. Try again, or return to your dashboard.",
+    "errorReload": "Try again",
+    "backToDashboard": "Back to dashboard"
   },
   "auth": {
     "signInTitle": "Sign in to {productName}",
     "signUpTitle": "Create your {productName} account",
+    "signInDocumentTitle": "Sign in",
+    "signUpDocumentTitle": "Create account",
     "forgotPasswordTitle": "Reset your password",
     "resetPasswordTitle": "Choose a new password",
     "emailLabel": "Email address",

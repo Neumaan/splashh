@@ -1,8 +1,8 @@
-import { routes } from "@saas/config/routes";
+import { PageHeader } from "@saas/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
 
-import { ProtectedRoute, SESSION_QUERY_KEY } from "../components/auth-guard";
+import { useSession } from "../components/app-shell";
+import { SESSION_QUERY_KEY } from "../components/auth-guard";
 import {
   EmailAndGoogleSection,
   LifecycleSection,
@@ -12,9 +12,11 @@ import {
   TwoFactorSection,
 } from "../components/settings-sections";
 import { apiClient } from "../lib/client";
-import { messages } from "../messages/en";
+import { useWebTranslator } from "../lib/i18n";
 
 function SettingsContent() {
+  const session = useSession();
+  const translator = useWebTranslator();
   const queryClient = useQueryClient();
   const sessionsQuery = useQuery({
     queryKey: ["auth", "sessions"],
@@ -32,37 +34,30 @@ function SettingsContent() {
   }
 
   return (
-    <ProtectedRoute>
-      {(session) => (
-        <main>
-          <nav aria-label={messages.nav.settings}>
-            <Link to={routes.app.home()}>{messages.common.backToDashboard}</Link>
-          </nav>
-          <h1>{messages.settings.title}</h1>
-          <ProfileSection
-            session={session}
-            onUpdated={(next) => queryClient.setQueryData(SESSION_QUERY_KEY, next)}
-          />
-          <EmailAndGoogleSection
-            session={session}
-            onUpdated={(next) => queryClient.setQueryData(SESSION_QUERY_KEY, next)}
-          />
-          <PasswordSection
-            hasPassword={session.hasPassword}
-            onReload={reloadAll}
-          />
-          <TwoFactorSection session={session} onReload={reloadAll} />
-          <SessionsSection
-            sessions={sessionsQuery.data?.sessions ?? []}
-            onReload={reloadAll}
-          />
-          <LifecycleSection
-            latestExport={exportQuery.data ?? null}
-            onReload={reloadAll}
-          />
-        </main>
-      )}
-    </ProtectedRoute>
+    <>
+      <PageHeader
+        title={translator.format("settings.title")}
+        subtitle={translator.format("settings.subtitle")}
+      />
+      <ProfileSection
+        session={session}
+        onUpdated={(next) => queryClient.setQueryData(SESSION_QUERY_KEY, next)}
+      />
+      <EmailAndGoogleSection
+        session={session}
+        onUpdated={(next) => queryClient.setQueryData(SESSION_QUERY_KEY, next)}
+      />
+      <PasswordSection hasPassword={session.hasPassword} onReload={reloadAll} />
+      <TwoFactorSection session={session} onReload={reloadAll} />
+      <SessionsSection
+        sessions={sessionsQuery.data?.sessions ?? []}
+        onReload={reloadAll}
+      />
+      <LifecycleSection
+        latestExport={exportQuery.data ?? null}
+        onReload={reloadAll}
+      />
+    </>
   );
 }
 

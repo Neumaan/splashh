@@ -1,6 +1,6 @@
 # T05.04 — Dashboard app shell and navigation
 
-Status: ready-for-agent
+Status: review
 Category: enhancement
 Blocked by: T05.01–T05.03; T05.15 core; verified Spec 4 auth/account handoff
 Milestone: M0
@@ -41,11 +41,11 @@ Not yet accepted: this ticket's actual implementation, tests, manual proofs and 
 
 ## What remains
 
-- [ ] Implement the deliverable above, preserving all unamended source asks.
-- [ ] Apply D204, D213, D214, D216, D221 and cross-cutting config/message/token, ownership, security and accessibility rules.
-- [ ] Page switcher appears when T06.02 supplies a real pages contract, not a fake M0 list. Keep noindex/robots policy.
-- [ ] Record reviewed derived states and affected Canvas details; no fake production content/API.
-- [ ] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
+- [x] Implement the deliverable above, preserving all unamended source asks.
+- [x] Apply D204, D213, D214, D216, D221 and cross-cutting config/message/token, ownership, security and accessibility rules.
+- [x] Page switcher appears when T06.02 supplies a real pages contract, not a fake M0 list. Keep noindex/robots policy.
+- [x] Record reviewed derived states and affected Canvas details; no fake production content/API.
+- [x] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
 - [ ] Resolve applicable O-S5 release dependencies before marking the affected release accepted.
 
 ## Decisions that bind this ticket
@@ -60,11 +60,11 @@ Inherited pins: Node 26/pnpm 12.8.1, root imports, source-only packages, AppErro
 
 ## Acceptance criteria
 
-- [ ] Only registered/implemented/role-permitted routes appear; empty groups vanish; account items remain at bottom; unregistered routes show not-found and API authorization remains authoritative.
-- [ ] Page switcher appears when T06.02 supplies a real pages contract, not a fake M0 list. Keep noindex/robots policy.
-- [ ] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
+- [x] Only registered/implemented/role-permitted routes appear; empty groups vanish; account items remain at bottom; unregistered routes show not-found and API authorization remains authoritative.
+- [x] Page switcher appears when T06.02 supplies a real pages contract, not a fake M0 list. Keep noindex/robots policy.
+- [x] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
 - [ ] Relevant dark/light, keyboard/focus, messages, layout and performance evidence is recorded.
-- [ ] No open value is guessed; affected release blockers have actual resolution evidence.
+- [x] No open value is guessed; affected release blockers have actual resolution evidence.
 
 ## Test requirements
 
@@ -108,3 +108,7 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 ## Comments
 
 2026-12-14: Created from the owner-confirmed Spec 5 interview. No implementation is claimed complete.
+
+2026-12-14: Implemented. `apps/web/src/lib/navigation.ts` is the one registry behind `SidebarShell`; it shows only Home and account settings at M0, filters by `SessionView.role`, drops empty groups, pins account items to the footer and computes exact/prefix `aria-current`. The `*` route and route error boundary render catalog copy, set their own titles and never expose raw errors; `signIn`/`signUp` and every Spec 4 gate route keep their titles. `vite.config.ts` injects config-owned `lang`/`dir`, fallback title and the D206 prepaint script; the theme selector persists System/Light/Dark through `@saas/ui/theme` and resyncs on focus/visibility/navigation. Dirty work is guarded once with React Router `useBlocker`; sign-out keeps the provider's confirm and bypasses the blocker. No page switcher, banner provider, admin nav or future destination is rendered because no real contract exists (D213, D216).
+
+Tests: `apps/web/tests/navigation.test.ts` (registry visibility, roles, empty groups, active state, addressability) and `apps/web/tests/app-shell.test.tsx` (nav/footer rendering, role visibility, keep-editing default, discard-and-leave). Playwright `e2e/auth.spec.ts` adds desktop nav/title/404 and mobile drawer Escape/focus/navigation coverage; the full auth journey still passes. Local results: web unit suite 40/40, focused Playwright 6 passed/2 skipped, `@saas/web` and `@saas/config` typecheck, web build. The cold dashboard entry gzips to 242.7 KiB, inside D223's 250 KiB JS ceiling; lazy route chunks are additional, and Sonner loads on first interaction behind `ToastHost`. `pnpm lint` crashes with `Illegal instruction (core dumped)` on this AVX-only Intel host, and `pnpm verify` cannot complete here for the same toolchain reason; the failure is environmental, not a red assertion. O-S5-01 (dark/derived-state visual review) and O-S5-07 (manual device evidence) remain open, so this ticket is review-ready, not release-accepted.

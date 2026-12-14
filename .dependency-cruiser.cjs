@@ -133,7 +133,11 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "^tests/guardrails/fixtures/" },
+    // Built bundles are ignored: they legitimately contain cycles between
+    // lazy chunks and must never be analysed as source modules.
+    exclude: {
+      path: "^(tests/guardrails/fixtures/|apps/[^/]+/dist/|packages/[^/]+/dist/)",
+    },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: TS_CONFIG },
     enhancedResolveOptions: {

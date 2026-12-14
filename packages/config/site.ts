@@ -1,4 +1,4 @@
-import type { Site } from "./lib/types";
+import type { Site, SiteAssets, SiteLegalIdentity } from "./lib/types";
 
 /**
  * Product identity and stable URLs (D95, D108, D117, D156-D158).
@@ -7,6 +7,13 @@ import type { Site } from "./lib/types";
  */
 const PRODUCT_NAME = "Splashh";
 const MOVED_PERMANENTLY = 301;
+
+// `site` is `as const` for literal key/route inference. These widen only the
+// reviewed-asset and verified-identity branches, which consumers must test for
+// null instead of narrowing to a placeholder value.
+const defineAssets = (assets: SiteAssets): SiteAssets => assets;
+const defineLegalIdentity = (identity: SiteLegalIdentity): SiteLegalIdentity =>
+  identity;
 
 export const site = {
   name: PRODUCT_NAME,
@@ -27,6 +34,22 @@ export const site = {
   supportEmail: "support@splashh.me",
   socialLinks: [],
   tagline: "Everything you are, in one place.",
+  // O-S5-02: no artwork may be invented to satisfy the shell. Each reference
+  // becomes real only when the reviewed asset lands.
+  assets: defineAssets({
+    wordmark: null,
+    symbol: null,
+    defaultOgImage: null,
+    favicon: null,
+    appleTouchIcon: null,
+  }),
+  // O-S5-03: the M8 footer and applicable email surfaces render these only
+  // after the operator verifies the real legal identity.
+  legalIdentity: defineLegalIdentity({
+    verified: false,
+    legalName: null,
+    postalAddress: null,
+  }),
   emailSenders: {
     transactional: PRODUCT_NAME,
     marketing: PRODUCT_NAME,

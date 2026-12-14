@@ -6,7 +6,7 @@ Routing is React Router's data router; server state is TanStack Query; every req
 
 ## Status
 
-Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented, alongside T05.03 shared feedback, form, error-localization, query-key, JSON i18n (`src/messages/en.json`), and dirty-work patterns (`stub: true` remains until Spec 5 completes the full dashboard shell).
+Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented, alongside T05.03 shared feedback, form, error-localization, query-key, JSON i18n (`src/messages/en.json`), and dirty-work patterns. T05.04 adds the shared app shell: grouped sidebar and mobile drawer from one navigation registry, catalog-owned route titles, route error/not-found boundaries, dirty-navigation blocking, and the D206 theme selector (`stub: true` remains until Spec 5 completes).
 
 ## Run
 
@@ -24,6 +24,14 @@ pnpm --filter @saas/web build
 ## Auth sessions
 
 Cookie-only Better Auth sessions in every supported environment (`D133`, `D185`); previews are disabled in `wrangler.jsonc` and bearer token mode is removed.
+
+## App shell
+
+Authenticated routes render inside `src/components/app-shell.tsx`. `src/lib/navigation.ts` is the single registry for the desktop sidebar and mobile drawer (D213): it lists only implemented screens, filters by session role, drops empty groups, keeps account items in the footer, and recomputes `aria-current` from the pathname. Home joins the group registry; settings stays an account item.
+
+Route `handle.title` resolvers build the document title from `src/messages/en.json`; the root error boundary and `*` route set their own titles and never expose raw error text. Dirty work is guarded once by `useBlocker`, so every in-app link and history move shares the accessible leave dialog (D214).
+
+`vite.config.ts` injects the document language/direction, fallback title and synchronous theme prepaint script from `@saas/config/site` and `@saas/ui/theme`; `index.html` deliberately owns none of those values. The theme selector persists a System/Light/Dark selection in the shared parent-domain preference cookie and resyncs on focus, visibility and navigation without a first-paint flash (D206).
 
 ## Entry points
 

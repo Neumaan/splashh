@@ -1,66 +1,173 @@
 import { routes } from "@saas/config/routes";
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { createBrowserRouter, Link, RouterProvider, useNavigate } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
 
-import { ProtectedRoute, SESSION_QUERY_KEY } from "./components/auth-guard";
-import { authHttp } from "./lib/client";
-import { messages } from "./messages/en";
-import { ConsentPage } from "./pages/consent";
-import { ForgotPasswordPage } from "./pages/forgot-password";
-import { OnboardingPage } from "./pages/onboarding";
-import { ReactivatePage } from "./pages/reactivate";
-import { ResetPasswordPage } from "./pages/reset-password";
-import { SettingsPage } from "./pages/settings";
-import { SignInPage } from "./pages/sign-in";
-import { SignUpPage } from "./pages/sign-up";
+import {
+  AppShell,
+  NotFoundPage,
+  RootRoute,
+  RouteErrorBoundary,
+  type AppRouteHandle,
+} from "./components/app-shell";
+import { ProtectedRoute } from "./components/auth-guard";
+import { ToastHost } from "./components/toast-host";
+import { WebI18nProvider } from "./lib/i18n";
+import { ThemeProvider } from "./lib/theme";
+import { HomePage } from "./pages/home";
 
 const queryClient = new QueryClient();
 
-function DashboardHome() {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
+/**
+ * Authenticated routes load on demand so the cold dashboard bundle stays under
+ * the D223 250 KiB JS ceiling. Home is the only eagerly imported screen.
+ */
+const lazyConsentPage = async () => ({
+  Component: (await import("./pages/consent")).ConsentPage,
+});
+const lazyForgotPasswordPage = async () => ({
+  Component: (await import("./pages/forgot-password")).ForgotPasswordPage,
+});
+const lazyOnboardingPage = async () => ({
+  Component: (await import("./pages/onboarding")).OnboardingPage,
+});
+const lazyReactivatePage = async () => ({
+  Component: (await import("./pages/reactivate")).ReactivatePage,
+});
+const lazyResetPasswordPage = async () => ({
+  Component: (await import("./pages/reset-password")).ResetPasswordPage,
+});
+const lazySettingsPage = async () => ({
+  Component: (await import("./pages/settings")).SettingsPage,
+});
+const lazySignInPage = async () => ({
+  Component: (await import("./pages/sign-in")).SignInPage,
+});
+const lazySignUpPage = async () => ({
+  Component: (await import("./pages/sign-up")).SignUpPage,
+});
 
-  async function handleSignOut(): Promise<void> {
-    await authHttp.signOut();
-    qc.setQueryData(SESSION_QUERY_KEY, null);
-    await navigate(routes.app.signIn());
-  }
+const HOME_HANDLE = {
+  title: (translator) => translator.format("nav.home"),
+} satisfies AppRouteHandle;
 
+const SETTINGS_HANDLE = {
+  title: (translator) => translator.format("settings.title"),
+} satisfies AppRouteHandle;
+
+const SIGN_IN_HANDLE = {
+  title: (translator) => translator.format("auth.signInDocumentTitle"),
+} satisfies AppRouteHandle;
+
+const SIGN_UP_HANDLE = {
+  title: (translator) => translator.format("auth.signUpDocumentTitle"),
+} satisfies AppRouteHandle;
+
+const FORGOT_PASSWORD_HANDLE = {
+  title: (translator) => translator.format("auth.forgotPasswordTitle"),
+} satisfies AppRouteHandle;
+
+const RESET_PASSWORD_HANDLE = {
+  title: (translator) => translator.format("auth.resetPasswordTitle"),
+} satisfies AppRouteHandle;
+
+const CONSENT_HANDLE = {
+  title: (translator) => translator.format("consent.title"),
+} satisfies AppRouteHandle;
+
+const REACTIVATE_HANDLE = {
+  title: (translator) => translator.format("reactivate.title"),
+} satisfies AppRouteHandle;
+
+const ONBOARDING_HANDLE = {
+  title: (translator) => translator.format("onboarding.title"),
+} satisfies AppRouteHandle;
+
+const NOT_FOUND_HANDLE = {
+  title: (translator) => translator.format("shell.pageNotFoundTitle"),
+} satisfies AppRouteHandle;
+
+function AuthenticatedLayout() {
   return (
     <ProtectedRoute>
       {(session) => (
-        <main>
-          <h1>{messages.nav.dashboard}</h1>
-          <p>{session.email}</p>
-          <nav aria-label={messages.nav.dashboard}>
-            <Link to={routes.app.onboarding()}>{messages.nav.onboarding}</Link>
-            <Link to={routes.app.settings()}>{messages.nav.settings}</Link>
-            <button type="button" onClick={() => void handleSignOut()}>
-              {messages.common.signOut}
-            </button>
-          </nav>
-        </main>
+        <AppShell session={session}>
+          <Outlet />
+        </AppShell>
       )}
     </ProtectedRoute>
   );
 }
 
 const router = createBrowserRouter([
-  { path: routes.app.home(), Component: DashboardHome },
-  { path: routes.app.signIn(), Component: SignInPage },
-  { path: routes.app.signUp(), Component: SignUpPage },
-  { path: routes.app.forgotPassword(), Component: ForgotPasswordPage },
-  { path: routes.app.resetPassword(), Component: ResetPasswordPage },
-  { path: routes.app.consent(), Component: ConsentPage },
-  { path: routes.app.reactivate(), Component: ReactivatePage },
-  { path: routes.app.onboarding(), Component: OnboardingPage },
-  { path: routes.app.settings(), Component: SettingsPage },
+  {
+    Component: RootRoute,
+    ErrorBoundary: RouteErrorBoundary,
+    children: [
+      {
+        path: routes.app.home(),
+        Component: AuthenticatedLayout,
+        children: [
+          { index: true, Component: HomePage, handle: HOME_HANDLE },
+          {
+            path: routes.app.settings(),
+            lazy: lazySettingsPage,
+            handle: SETTINGS_HANDLE,
+          },
+        ],
+      },
+      {
+        path: routes.app.signIn(),
+        lazy: lazySignInPage,
+        handle: SIGN_IN_HANDLE,
+      },
+      {
+        path: routes.app.signUp(),
+        lazy: lazySignUpPage,
+        handle: SIGN_UP_HANDLE,
+      },
+      {
+        path: routes.app.forgotPassword(),
+        lazy: lazyForgotPasswordPage,
+        handle: FORGOT_PASSWORD_HANDLE,
+      },
+      {
+        path: routes.app.resetPassword(),
+        lazy: lazyResetPasswordPage,
+        handle: RESET_PASSWORD_HANDLE,
+      },
+      {
+        path: routes.app.consent(),
+        lazy: lazyConsentPage,
+        handle: CONSENT_HANDLE,
+      },
+      {
+        path: routes.app.reactivate(),
+        lazy: lazyReactivatePage,
+        handle: REACTIVATE_HANDLE,
+      },
+      {
+        path: routes.app.onboarding(),
+        lazy: lazyOnboardingPage,
+        handle: ONBOARDING_HANDLE,
+      },
+      {
+        path: "*",
+        Component: NotFoundPage,
+        handle: NOT_FOUND_HANDLE,
+      },
+    ],
+  },
 ]);
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <WebI18nProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <RouterProvider router={router} />
+          <ToastHost />
+        </ThemeProvider>
+      </QueryClientProvider>
+    </WebI18nProvider>
   );
 }

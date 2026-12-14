@@ -14,4 +14,4 @@ export {
   type ThemeSetOptions,
   type ThemeSyncOptions,
   type ThemeSyncState,
-} from "./lib/theme";
+} from "./lib/theme.ts";

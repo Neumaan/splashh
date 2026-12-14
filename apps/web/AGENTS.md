@@ -4,7 +4,7 @@ Authenticated React SPA for creators. Vite build, static assets on Cloudflare Wo
 
 ## What this package owns
 
-The authenticated React dashboard: routing, server-state wiring (`src/lib/query-keys.ts`), surface-owned English JSON catalog & React i18n (`src/messages/en.json`, `src/lib/i18n.ts`), API error localization (`src/lib/error-map.ts`), dirty-work coordination (`src/lib/dirty-work.tsx`), shared form/feedback patterns (`src/components/forms.tsx`, `src/components/feedback.tsx`), and the oRPC client.
+The authenticated React dashboard: routing, server-state wiring (`src/lib/query-keys.ts`), surface-owned English JSON catalog & React i18n (`src/messages/en.json`, `src/lib/i18n.ts`), API error localization (`src/lib/error-map.ts`), dirty-work coordination (`src/lib/dirty-work.tsx`), shared form/feedback patterns (`src/components/forms.tsx`, `src/components/feedback.tsx`), the app shell/navigation registry (`src/components/app-shell.tsx`, `src/lib/navigation.ts`), theme preference wiring (`src/lib/theme.tsx`), and the oRPC client.
 
 ## What it must never do
 
@@ -14,6 +14,10 @@ The authenticated React dashboard: routing, server-state wiring (`src/lib/query-
 - **No server packages.** `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` are forbidden here.
 - **No secrets in the bundle.** Only `VITE_*` variables are exposed; nothing sensitive goes in them. `src/env.ts` validates them; tests inject the source instead of mutating `import.meta.env`.
 - **Drafts are local first.** Editor state goes to `localStorage`, mirrors to Upstash, and reaches Postgres only on publish.
+- **One navigation registry.** `src/lib/navigation.ts` drives desktop and drawer; never hardcode a link, and never list an unbuilt or role-forbidden screen.
+- **Titles and labels come from the catalog.** Route `handle` resolvers and shell labels read `src/messages/en.json`; no JSX copy and no raw route names.
+- **No nested `<main>`.** `SidebarShell` owns the skip-link target; pages render headers and sections only.
+- **Theme policy is shared.** Use `@saas/ui/theme` behind `src/lib/theme.tsx`; never write `data-theme` or the preference cookie directly.
 - **Multi-step flows are XState machines.** Onboarding (`/onboarding`), editor/publish and checkout use explicit `xstate` machines (`src/lib/onboarding-machine.ts`); do not encode them as a pile of `isLoading`/`step` booleans.
 - **Cookie-only sessions.** Use `credentials: "include"` via `apiHttp` in all environments (`D133`, `D185`); bearer preview mode is removed.
 - **`noindex` everywhere.** This app must never appear in a search result.

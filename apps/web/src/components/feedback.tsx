@@ -1,4 +1,3 @@
-import { defaults } from "@saas/config/defaults";
 import { plans } from "@saas/config/plans";
 import {
   AlertBanner,
@@ -16,7 +15,6 @@ import {
   FormField,
   Input,
   Skeleton,
-  Toaster,
   type AlertBannerTone,
 } from "@saas/ui";
 import { useState, type ReactElement, type ReactNode } from "react";
@@ -246,7 +244,8 @@ export function QueryStateView(props: QueryStateViewProps): ReactElement {
       <EmptyState
         title={props.emptyTitle ?? translator.format("feedback.emptyTitle")}
         description={
-          props.emptyDescription ?? translator.format("feedback.emptyDescription")
+          props.emptyDescription ??
+          translator.format("feedback.emptyDescription")
         }
         action={props.emptyAction}
         className={props.className}
@@ -346,10 +345,12 @@ function TypedConfirmPhraseInput({
     <div className="mt-4">
       <FormField
         label={
-          inputLabel ?? translator.format("feedback.typedConfirmLabel", { phrase })
+          inputLabel ??
+          translator.format("feedback.typedConfirmLabel", { phrase })
         }
         hint={
-          inputHint ?? translator.format("feedback.typedConfirmHint", { phrase })
+          inputHint ??
+          translator.format("feedback.typedConfirmHint", { phrase })
         }
       >
         <Input
@@ -488,20 +489,5 @@ export function DirtyLeaveDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/**
- * Surface-configured Sonner `Toaster` enforcing `defaults.ui.toastDurationMs`
- * (8000ms) and localized close/region labels.
- */
-export function AppToaster(): ReactElement {
-  const translator = useWebTranslator();
-  return (
-    <Toaster
-      duration={defaults.ui.toastDurationMs}
-      closeLabel={translator.format("feedback.dismissToast")}
-      ariaLabel={translator.format("feedback.notificationsLabel")}
-    />
   );
 }

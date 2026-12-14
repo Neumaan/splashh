@@ -53,8 +53,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { AppToaster } from "../src/components/app-toaster";
 import {
-  AppToaster,
   DestructiveConfirmDialog,
   QueryStateView,
   StatusFlash,
@@ -66,6 +66,7 @@ import {
   FormSubmitButton,
   useAppForm,
 } from "../src/components/forms";
+import { ToastHost } from "../src/components/toast-host";
 import { parseApiError } from "../src/lib/error-map";
 import { WebI18nProvider } from "../src/lib/i18n";
 import {
@@ -180,7 +181,10 @@ describe("Shared form wiring and server error localization", () => {
       </WebI18nProvider>,
     );
 
-    await user.type(screen.getByLabelText(/Email address/i), "meera@example.com");
+    await user.type(
+      screen.getByLabelText(/Email address/i),
+      "meera@example.com",
+    );
     await user.type(screen.getByLabelText(/Display name/i), "Meera");
 
     const submitBtn = screen.getByRole("button", { name: "Save profile" });
@@ -293,7 +297,9 @@ describe("TanStack Query keys, retry policy, and optimistic rollback", () => {
     ).toBe(false);
     expect(shouldRetryQuery(0, { status: 422 })).toBe(false);
 
-    expect(shouldRetryQuery(0, new AppError("UPSTREAM_UNAVAILABLE"))).toBe(true);
+    expect(shouldRetryQuery(0, new AppError("UPSTREAM_UNAVAILABLE"))).toBe(
+      true,
+    );
     expect(shouldRetryQuery(1, new Error("Network reset"))).toBe(true);
     expect(shouldRetryQuery(2, new Error("Network reset"))).toBe(false);
   });
@@ -482,10 +488,7 @@ describe("DestructiveConfirmDialog and TypedConfirmDialog", () => {
 
     await user.click(trigger);
     expect(screen.getByLabelText(/Type DELETE to confirm/i)).toHaveValue("");
-    await user.type(
-      screen.getByLabelText(/Type DELETE to confirm/i),
-      "DELETE",
-    );
+    await user.type(screen.getByLabelText(/Type DELETE to confirm/i), "DELETE");
     await user.click(
       screen.getByRole("button", { name: "Delete permanently" }),
     );
@@ -539,5 +542,33 @@ describe("Toaster 8s policy, hover/focus pause, and close button", () => {
     onDismiss.mockClear();
     fireEvent.click(closeBtn);
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ToastHost", () => {
+  it("loads the global toast host only after the first interaction", async () => {
+    render(
+      <WebI18nProvider>
+        <ToastHost />
+      </WebI18nProvider>,
+    );
+
+    expect(
+      screen.queryByLabelText(
+        new RegExp(enCatalog.feedback.notificationsLabel, "u"),
+      ),
+    ).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText(
+          new RegExp(enCatalog.feedback.notificationsLabel, "u"),
+        ),
+      ).toBeInTheDocument();
+    });
   });
 });

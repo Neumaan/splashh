@@ -19,6 +19,29 @@ export type SlugValidation =
   | { readonly valid: true }
   | { readonly valid: false; readonly reason: SlugRejectionReason };
 
+export interface SiteImageAsset {
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface SiteAssets {
+  /** Approved brand artwork; `null` until O-S5-02 is signed off. */
+  readonly wordmark: SiteImageAsset | null;
+  readonly symbol: SiteImageAsset | null;
+  /** Default social card; `null` keeps the meta tag absent, never a placeholder. */
+  readonly defaultOgImage: SiteImageAsset | null;
+  readonly favicon: string | null;
+  readonly appleTouchIcon: string | null;
+}
+
+export interface SiteLegalIdentity {
+  /** Operator verification (D220/O-S5-03); automated checks cannot prove it. */
+  readonly verified: boolean;
+  readonly legalName: string | null;
+  readonly postalAddress: string | null;
+}
+
 export interface Site {
   readonly name: string;
   readonly appName: string;
@@ -40,6 +63,8 @@ export interface Site {
     readonly url: string;
   }[];
   readonly tagline: string;
+  readonly assets: SiteAssets;
+  readonly legalIdentity: SiteLegalIdentity;
   readonly emailSenders: {
     readonly transactional: string;
     readonly marketing: string;
