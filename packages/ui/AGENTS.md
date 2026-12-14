@@ -2,13 +2,14 @@
 
 ## What this package owns
 
-The shared Tailwind v4 design tokens, self-hosted variable font entry (`Bricolage Grotesque` and `DM Sans`), WCAG 2.1 contrast helpers, platform theme preference cookie/prepaint/sync utilities (D206, ADR 0013), and shadcn/ui primitives, exported as source.
+The shared Tailwind v4 design tokens, self-hosted variable font entry (`Bricolage Grotesque` and `DM Sans`), WCAG 2.1 contrast helpers, platform theme preference cookie/prepaint/sync utilities (D206, ADR 0013), the single `@saas/ui/icons` Phosphor icon entry, and accessible shadcn/Radix UI primitives exported as source.
 
 ## What it must never do
 
-- **Components take props, not data.** No fetching, no route params, no hooks into app state.
-- **Tokens, not literals.** Colour, spacing and radius come from the Tailwind theme (`tokens.css`); a hex code in a component is a defect.
-- **Policy from config, not literals.** Theme cookie name, parent domain, lifetime, and modes come from `@saas/config/site`, never hardcoded strings.
-- **Accessibility is not optional.** Every interactive primitive keeps its focus states, labels, contrast (`>= 4.5:1` text, `>= 3.0:1` UI borders), reduced motion, forced colors, and keyboard behaviour.
-- **One icon family.** Phosphor only.
+- **Components take props, not data.** No fetching, no route params, no router dependencies, no hooks into app state.
+- **No hardcoded user-facing copy.** All labels, button text, aria-labels, close labels, empty/copied text, and theme option labels come from caller props.
+- **Tokens, not literals.** Colour, spacing, radius, shadow, and duration come from the Tailwind theme (`tokens.css`); a hex code in a component TSX file is a defect.
+- **Policy from config, not literals.** Theme cookie name, parent domain, lifetime, modes, and toast durations come from `@saas/config/site` and `@saas/config/defaults`, never hardcoded strings or numbers.
+- **Accessibility is not optional.** Every interactive primitive keeps its focus states (`focus-visible:outline-focus-ring`), 44px minimum targets (`min-h-target`), labels, contrast (`>= 4.5:1` text, `>= 3.0:1` UI borders), reduced motion, forced colors, and keyboard behaviour.
+- **One icon family through one entry.** Phosphor only, imported via `@saas/ui/icons` (`../icons` inside `lib/*`). Never import `@phosphor-icons/react` directly from consumers or component internals.
 - **No build step.** Consumers import source; keep it tree-shakeable and side-effect free (aside from explicit CSS imports).

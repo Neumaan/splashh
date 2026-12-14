@@ -1,32 +1,33 @@
 # `@saas/ui`
 
-Shared design system: Tailwind v4 tokens, self-hosted fonts, WCAG 2.1 contrast helpers, shared platform theme preference utilities, and shadcn/ui primitives, exported as source.
+Shared design system: Tailwind v4 tokens, self-hosted fonts, WCAG 2.1 contrast helpers, shared platform theme preference utilities, single Phosphor icon entry, and accessible shadcn/Radix UI primitives, exported as source.
 
 ## Status
 
-Partial (`T05.01` delivered: design tokens, fonts, theme cookie/prepaint/sync utilities, contrast gate). `"stub": true` remains until `T05.02` delivers the component primitives and `@saas/ui` root exports.
+Active (`"stub": false`). `T05.01` (tokens, fonts, contrast, theme preference) and `T05.02` (M0 primitives, shell/header, and `@saas/ui/icons`) are delivered. Per `D211`, specialized primitives (`Table`/`Pagination`, `TagInput`, `FileDropzone`, `CSSEditor`, `DatePicker`, `Chart`) arrive with their first consuming feature tickets (`T06.02`, `T06.03`, `T06.11`, `T08.07`, `T12.08`, `T14.06`).
 
 ## Boundary
 
 - Consumed by `apps/web` and `apps/marketing`; imports nothing app-specific.
-- No data fetching, no router, no session access.
+- No data fetching, no router imports, no session access, no hardcoded user-facing English strings.
 - Source-only export, no build step (D8).
-- Icons come from Phosphor (`@phosphor-icons/react`), not a second icon set.
-- Reads theme policy from `@saas/config/site` (`site.theme`), never hardcodes cookie names, domains, or lifetimes.
+- Single icon entry: all icons come from `@saas/ui/icons` (`@phosphor-icons/react`), never direct consumer imports from `@phosphor-icons/react`.
+- Reads theme policy from `@saas/config/site` (`site.theme`) and toast duration from `@saas/config/defaults` (`defaults.ui.toastDurationMs`).
 
 ## Entry points
 
-| Export path           | File         |
-| --------------------- | ------------ |
-| `@saas/ui`            | `index.ts`   |
-| `@saas/ui/theme`      | `theme.ts`   |
-| `@saas/ui/contrast`   | `contrast.ts`|
-| `@saas/ui/tokens.css` | `tokens.css` |
-| `@saas/ui/fonts.css`  | `fonts.css`  |
+| Export path           | File          |
+| --------------------- | ------------- |
+| `@saas/ui`            | `index.ts`    |
+| `@saas/ui/icons`      | `icons.ts`    |
+| `@saas/ui/theme`      | `theme.ts`    |
+| `@saas/ui/contrast`   | `contrast.ts` |
+| `@saas/ui/tokens.css` | `tokens.css`  |
+| `@saas/ui/fonts.css`  | `fonts.css`   |
 
 ## Config keys
 
-Reads `@saas/config/site` (`site.theme`: `modes`, `defaultMode`, `cookieName`, `cookieDomain`, `cookieMaxAgeDays`). Reads no `process.env` or `import.meta.env` variables.
+Reads `@saas/config/site` (`site.theme`: `modes`, `defaultMode`, `cookieName`, `cookieDomain`, `cookieMaxAgeDays`) and `@saas/config/defaults` (`defaults.ui.toastDurationMs`). Reads no `process.env` or `import.meta.env` variables.
 
 ## Light and dark palette notes
 

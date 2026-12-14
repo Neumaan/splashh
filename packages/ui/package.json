@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./icons": "./icons.ts",
     "./theme": "./theme.ts",
     "./contrast": "./contrast.ts",
     "./tokens.css": "./tokens.css",
@@ -52,5 +53,5 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
-  "stub": true
+  "stub": false
 }
