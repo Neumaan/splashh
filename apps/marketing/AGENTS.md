@@ -4,7 +4,7 @@ Astro site on Cloudflare Workers: landing, blog, and the public creator profile.
 
 ## What this package owns
 
-The public Astro site: landing page, blog, server-rendered creator profile, the shared document shell (`src/layouts/BaseLayout.astro`), SEO projection (`src/lib/seo.ts`), the marketing navigation registry (`src/lib/navigation.ts`), the English catalog (`src/messages/en.json`) and the storage-notice presentation hook.
+The public Astro site: landing page, blog, server-rendered creator profile, the shared document shell (`src/layouts/BaseLayout.astro`), SEO projection (`src/lib/seo.ts`), the marketing navigation registry (`src/lib/navigation.ts`), the English catalog (`src/messages/en.json`), the storage-notice presentation hook, and the neutral public utility template (`src/layouts/UtilityLayout.astro`, `src/components/UtilityState.astro`, `src/lib/utility.ts`).
 
 ## What it must never do
 
@@ -21,6 +21,7 @@ The public Astro site: landing page, blog, server-rendered creator profile, the 
 - **Copy comes from the catalog.** All shell text lives in `src/messages/en.json`; no JSX/Astro literal copy and no language switcher while English is the only language.
 - **Theme goes through `@saas/ui/theme`.** Do not write `data-theme` or the preference cookie directly; prepaint must stay synchronous in `<head>`.
 - **One page shell.** Every marketing page uses `BaseLayout`; 404 and 500 use the same header/footer, and the layout owns the only `<main>`.
+- **Utility pages stay neutral.** `UtilityLayout.astro` is the separate shell for standalone transactional pages: no creator theme/branding, no marketing header/nav, zero client JS, and legal/report links only from approved slots (D218).
 - **Storage notice is a hook, not a policy.** Render it only with Spec 15-approved copy and actions; do not invent consent categories or tracking.
 
 ## Before finishing

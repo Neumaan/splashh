@@ -27,5 +27,41 @@
     "notFoundDescription": "The page you requested does not exist or is no longer available.",
     "errorTitle": "Something went wrong",
     "errorDescription": "This page could not be loaded. Please try again later."
+  },
+  "utility": {
+    "states": {
+      "success": {
+        "label": "Success",
+        "title": "You're all set",
+        "description": "Your request was completed successfully."
+      },
+      "expired": {
+        "label": "Expired link",
+        "title": "This link has expired",
+        "description": "Request a new link from the sender and try again."
+      },
+      "used": {
+        "label": "Already used",
+        "title": "This link was already used",
+        "description": "This link works only once. Request a new one if you still need it."
+      },
+      "error": {
+        "label": "Error",
+        "title": "Something went wrong",
+        "description": "We couldn't complete that request. Please try again in a moment."
+      },
+      "rateLimited": {
+        "label": "Too many attempts",
+        "title": "Please wait a moment",
+        "description": "There have been too many attempts. Try again in a little while."
+      }
+    },
+    "actions": {
+      "returnHome": "Back to home"
+    },
+    "footer": {
+      "legalNavLabel": "Legal",
+      "reportLabel": "Report this page"
+    }
   }
 }

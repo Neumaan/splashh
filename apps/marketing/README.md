@@ -14,6 +14,10 @@ Shell implemented (`stub: true` remains until the content tickets land). `BaseLa
 
 `src/components/StorageNotice.astro` plus the layout's `storage-notice` slot are presentation hooks only. Spec 15 supplies the approved disclosure copy, categories and choices; nothing renders while that decision is open (D224).
 
+## Utility template
+
+`src/layouts/UtilityLayout.astro` and `src/components/UtilityState.astro` provide the phase-one neutral template for standalone transactional pages (signup, confirmation, quiz, booking, unsubscribe, download). It is deliberately separate from the marketing shell: no header/nav, no theme prepaint/sync script, no creator theme or branding, and **zero client JavaScript**. Light/dark follows the platform tokens' `prefers-color-scheme` rules, so it needs no prepaint script to avoid a flash. Result states are `success`, `expired`, `used`, `error` and `rateLimited`, each mapped to catalog copy and a token-backed tone in `src/lib/utility.ts`. Legal and report destinations are optional props until T05.14/T07.06 supply approved routes; they stay absent rather than pointing at a guessed URL (D218, D219, D220, D221). The consuming flows in Specs 9–12 add their page, action copy and real flow tests; the template alone does not close them.
+
 `404.astro` is served for an unknown path by the Worker's static fallback. `500.astro` is a static template: Cloudflare decides when an error response is produced, so a true 500 for an unhandled request needs the platform's error handling rather than only this file. Both pages stay `noindex` and never claim an error that did not happen.
 
 ## Run

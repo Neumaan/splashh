@@ -1,0 +1,117 @@
+---
+import { site } from "@saas/config/site";
+
+import "../styles/global.css";
+import { marketingTranslator } from "../lib/i18n";
+
+/**
+ * Standalone public utility shell for transactional pages (signup, confirm,
+ * quiz, booking, unsubscribe, download). It is deliberately *not* the marketing
+ * document shell: no marketing header/nav, no theme prepaint/sync script and
+ * no creator theme or branding import (D218). Light/dark follows the platform
+ * tokens' `prefers-color-scheme` rules, so the page ships zero client JS.
+ *
+ * Legal and report destinations are integration slots: a consuming flow passes
+ * them once T05.14/T07.06 supply approved routes; until then they stay absent
+ * rather than pointing at a guessed URL (D219, D220).
+ */
+
+interface UtilityLegalLink {
+  readonly label: string;
+  readonly href: string;
+}
+
+interface Props {
+  /** Full, already-localized document title supplied by the consuming page. */
+  readonly title: string;
+  /** Optional page description; omitted when the flow has none. */
+  readonly description?: string | undefined;
+  /** Approved legal destinations; renders nothing while empty. */
+  readonly legalLinks?: readonly UtilityLegalLink[] | undefined;
+  /** Approved "Report this page" destination; absent until T07.06. */
+  readonly reportHref?: string | undefined;
+  /** Transactional result pages should not be indexed; defaults to true. */
+  readonly noindex?: boolean | undefined;
+}
+
+const {
+  title,
+  description,
+  legalLinks = [],
+  reportHref,
+  noindex = true,
+} = Astro.props;
+
+const translator = marketingTranslator;
+const hasLegalLinks = legalLinks.length > 0;
+const hasFooter = hasLegalLinks || reportHref !== undefined;
+---
+
+<!doctype html>
+<html lang={site.languages.default} dir={site.languages.direction}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title}</title>
+    {description !== undefined && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+  </head>
+  <body class="bg-bg text-ink">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-toast focus:rounded-sm focus:bg-card focus:px-4 focus:py-2 focus:text-control focus:font-semibold focus:text-ink"
+    >
+      {translator.format("shell.skipToContent")}
+    </a>
+
+    <div class="flex min-h-screen flex-col">
+      <header class="px-4 pt-6">
+        <span class="font-heading text-body font-bold tracking-tight text-ink">
+          {site.name}
+        </span>
+      </header>
+
+      <main
+        id="main-content"
+        tabindex="-1"
+        class="flex flex-1 items-center justify-center px-4 py-12"
+      >
+        <slot />
+      </main>
+
+      {
+        hasFooter && (
+          <footer class="border-t border-line px-4 py-6">
+            <div class="mx-auto flex max-w-md flex-wrap items-center gap-x-4 gap-y-2">
+              {hasLegalLinks && (
+                <nav aria-label={translator.format("utility.footer.legalNavLabel")}>
+                  <ul class="flex flex-wrap gap-x-4 gap-y-2">
+                    {legalLinks.map((link) => (
+                      <li>
+                        <a
+                          href={link.href}
+                          class="inline-flex min-h-target items-center rounded-sm text-help font-medium text-muted hover:text-ink"
+                        >
+                          {link.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+              )}
+              {reportHref !== undefined && (
+                <a
+                  href={reportHref}
+                  class="inline-flex min-h-target items-center rounded-sm text-help font-medium text-muted hover:text-ink"
+                >
+                  {translator.format("utility.footer.reportLabel")}
+                </a>
+              )}
+            </div>
+          </footer>
+        )
+      }
+    </div>
+  </body>
+</html>

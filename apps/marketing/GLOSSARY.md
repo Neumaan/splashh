@@ -18,6 +18,7 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **SEO projection** | `buildMarketingSeo` in `src/lib/seo.ts`: canonical, Open Graph/Twitter tags, assets and JSON-LD derived from page input plus config, with absent approvals omitted rather than faked (D219, D220). |
 | **Navigation registry** | The single list in `src/lib/navigation.ts` that drives the header, responsive menu and footer; a destination exists only when its page does (D219). |
 | **Storage notice** | A presentation hook (`StorageNotice.astro` plus the `storage-notice` slot). Copy and choices wait on Spec 15 (D224). |
+| **Utility page**  | Neutral standalone shell + result states for transactional pages (`UtilityLayout.astro`, `UtilityState.astro`); zero client JS, no creator theme (D218). |
 
 ## Boundaries
 
