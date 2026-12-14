@@ -1,0 +1,22 @@
+---
+interface Props {
+  readonly href: string;
+  readonly variant?: "primary" | "secondary" | undefined;
+  readonly class?: string | undefined;
+}
+
+const { href, variant = "primary", class: className } = Astro.props;
+
+const base =
+  "inline-flex min-h-target items-center justify-center rounded-full px-5 text-body font-semibold transition-colors duration-fast";
+const variants = {
+  primary: "bg-ink text-on-ink hover:bg-forest",
+  secondary:
+    "border border-control-border bg-transparent text-ink hover:bg-nav-active",
+};
+const classes = [base, variants[variant], className]
+  .filter((value) => value !== undefined && value.length > 0)
+  .join(" ");
+---
+
+<a {href} class={classes}><slot /></a>

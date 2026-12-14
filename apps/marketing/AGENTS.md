@@ -4,7 +4,7 @@ Astro site on Cloudflare Workers: landing, blog, and the public creator profile.
 
 ## What this package owns
 
-The public Astro site: landing page, blog, and the server-rendered creator profile.
+The public Astro site: landing page, blog, server-rendered creator profile, the shared document shell (`src/layouts/BaseLayout.astro`), SEO projection (`src/lib/seo.ts`), the marketing navigation registry (`src/lib/navigation.ts`), the English catalog (`src/messages/en.json`) and the storage-notice presentation hook.
 
 ## What it must never do
 
@@ -15,7 +15,13 @@ The public Astro site: landing page, blog, and the server-rendered creator profi
 - **No URLs from string literals.** Site and route values come from `@saas/config`; `PUBLIC_*` variables are validated in `src/env.ts`. `astro.config.mjs` reads the same config, not an `example.com` placeholder.
 - **Sentry is required in production.** The browser config refuses a missing `PUBLIC_SENTRY_DSN` when the production build is served from the configured host; a localhost preview of that build is not a deployment. The Worker config also runs during prerender, so its DSN is enforced by `provision-check`. The Worker keeps the shared scrub rules locally because `@saas/security` is forbidden here (D153, O-S3-07).
 - **No `.astro` extension in a URL**, and no way to request a source file over HTTP.
-- Blog content lives in `src/content/blog/` as MDX (D33), not in the database.
+- **Blog content lives in `src/content/blog/` as MDX (D33)**, not in the database.
+- **One navigation registry.** `src/lib/navigation.ts` drives the header, responsive menu and footer; never add a link whose page or approved content does not exist.
+- **Metadata is config-gated.** `src/lib/seo.ts` omits asset tags and organization JSON-LD until O-S5-02/O-S5-03 resolve; never insert a placeholder image, legal name or address.
+- **Copy comes from the catalog.** All shell text lives in `src/messages/en.json`; no JSX/Astro literal copy and no language switcher while English is the only language.
+- **Theme goes through `@saas/ui/theme`.** Do not write `data-theme` or the preference cookie directly; prepaint must stay synchronous in `<head>`.
+- **One page shell.** Every marketing page uses `BaseLayout`; 404 and 500 use the same header/footer, and the layout owns the only `<main>`.
+- **Storage notice is a hook, not a policy.** Render it only with Spec 15-approved copy and actions; do not invent consent categories or tracking.
 
 ## Before finishing
 
@@ -23,5 +29,5 @@ The public Astro site: landing page, blog, and the server-rendered creator profi
 pnpm --filter @saas/marketing build
 pnpm typecheck
 pnpm lint
-pnpm boundaries
+pnpm lint:boundaries
 ```

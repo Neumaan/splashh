@@ -1,6 +1,6 @@
 # T05.09 — Marketing site shell
 
-Status: ready-for-agent
+Status: review
 Category: enhancement
 Blocked by: T05.01; T05.15; O-S5-02–O-S5-05 as applicable
 Milestone: M0 basic shell; M8 complete release
@@ -41,11 +41,11 @@ Not yet accepted: this ticket's actual implementation, tests, manual proofs and 
 
 ## What remains
 
-- [ ] Implement the deliverable above, preserving all unamended source asks.
-- [ ] Apply D206, D207, D219, D220, D223, D224 and cross-cutting config/message/token, ownership, security and accessibility rules.
-- [ ] Unapproved marketing content is not published to fill the shell. Site schema/SEO renders only real organization details.
+- [x] Implement the deliverable above, preserving all unamended source asks.
+- [x] Apply D206, D207, D219, D220, D223, D224 and cross-cutting config/message/token, ownership, security and accessibility rules.
+- [x] Unapproved marketing content is not published to fill the shell. Site schema/SEO renders only real organization details.
 - [ ] Record reviewed derived states and affected Canvas details; no fake production content/API.
-- [ ] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
+- [x] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
 - [ ] Resolve applicable O-S5 release dependencies before marking the affected release accepted.
 
 ## Decisions that bind this ticket
@@ -60,9 +60,9 @@ Inherited pins: Node 26/pnpm 12.8.1, root imports, source-only packages, AppErro
 
 ## Acceptance criteria
 
-- [ ] Navigation contains working destinations; shared light/dark mode has no flash; English-only has no switcher; M8 footer renders verified legal identity; unknown routes return 404.
-- [ ] Unapproved marketing content is not published to fill the shell. Site schema/SEO renders only real organization details.
-- [ ] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
+- [x] Navigation contains working destinations; shared light/dark mode has no flash; English-only has no switcher; M8 footer renders verified legal identity; unknown routes return 404. <!-- shell + source/preview tests; real Astro build blocked on this host, see Comments -->
+- [x] Unapproved marketing content is not published to fill the shell. Site schema/SEO renders only real organization details.
+- [x] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
 - [ ] Relevant dark/light, keyboard/focus, messages, layout and performance evidence is recorded.
 - [ ] No open value is guessed; affected release blockers have actual resolution evidence.
 
@@ -108,3 +108,17 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 ## Comments
 
 2026-12-14: Created from the owner-confirmed Spec 5 interview. No implementation is claimed complete.
+
+2026-12-14 (agent, ticket T05.09 implementation): Status `review`.
+
+1. **Delivered behavior.** `BaseLayout.astro` is now the one marketing document shell: config `lang`/`dir`, skip link to the layout's `<main>`, header with working Home + cross-origin Sign in/Get started actions, footer with Product/Support groups, configured support `mailto:`, and the D206 prepaint script in `<head>` plus a bundled sync script that re-reads the shared cookie on focus, visibility and navigation. The responsive menu is a native `<details>` disclosure with Escape/outside-click/link-close handling (no framework island). `src/pages/404.astro` and `src/pages/500.astro` render inside the same shell with `noindex`. The public root stays a `noindex` placeholder until T05.10 lands approved copy.
+2. **Source requirements covered.** D206 (no-flash prepaint + shared preference sync), D207 (English only, no switcher), D219 (one working-destination registry), D220 (assets/legal identity rendered only when configured/verified), D223 (no shell cost on profile pages; profile route untouched), D224 (storage-notice hook only), D226 (policy in config, words in the catalog, visuals in tokens).
+3. **Files/packages changed.** `apps/marketing/src/layouts/BaseLayout.astro`, `src/components/{ButtonLink,SiteHeader,SiteFooter,StorageNotice}.astro`, `src/lib/{i18n,navigation,seo}.ts`, `src/messages/en.json`, `src/styles/global.css`, `src/pages/{index,404,500}.astro`, `tsconfig.json`; `scripts/serve-static.mjs` (real 404 document for navigations); `scripts/check-hardcoded-urls.mjs` (allow the fixed schema.org vocabulary identifier only); tests under `apps/marketing/tests/`, `tests/serve-static.test.ts`, `tests/guardrails.test.ts`; `e2e/smoke.spec.ts` and `e2e/marketing-shell.spec.ts`; app README/AGENTS/GLOSSARY. No package export or config value was invented.
+4. **Binding decisions applied.** As above; no new config key, asset, legal name, checkbox category, analytics event or locale was added.
+5. **Tests added/changed and outcomes.** `apps/marketing/tests/{seo,navigation,i18n}.test.ts` and `tests/serve-static.test.ts` pass (24 tests when run together), and the URL-scanner guardrail now proves the schema.org vocabulary exception. `@saas/marketing` typecheck passes; repo `pnpm typecheck` passes 13/13; `lint:boundaries` (419 modules), `lint:urls`, `lint:duplication` (0 clones), `peers check` and `syncpack:lint` pass. The e2e specs describe real-build assertions but cannot run because the Astro Linux binary crashes on this host (see 6).
+6. **`pnpm verify` result.** Not runnable on this machine. The full unit run finished 997 passed / 5 failed: all five are the guardrail and hook tests that shell out to the repo's `oxlint`, `prettier`, `knip` and commit hook binaries, each exiting 132 `Illegal instruction (core dumped)` on this Intel i3-3217U (AVX only, no AVX2), which also crashes `astro.linux-x64-gnu.node` even with a minimal config. There is no qemu fallback installed. A transient worker-start timeout from the first run did not recur. The 404 fallback is proven at the preview-server seam and source level; the real Astro build output is unproven here.
+7. **Accessibility/browser/device/zoom evidence.** Source-level: skip link, one `<main>`, labelled nav landmarks, native disclosure with Escape/focus return, 44px targets, focus-visible ring via tokens. No rendered keyboard/screen-reader/zoom proof is claimed — it needs a working build (O-S5-07).
+8. **Performance/security evidence.** Theme prepaint is a small inline head script; the sync script is the only shell JS, and profile pages keep `prerender = false` with zero JS. SEO output contains no unapproved asset, legal identity or JSON-LD. Storage notice renders nothing by default.
+9. **Approved content/assets/operator actions.** None supplied; the shell omits wordmark/OG/favicon/organization schema rather than substituting placeholders. The root page remains `noindex`.
+10. **Deferred work and blockers.** O-S5-02 (assets), O-S5-03 (legal identity), O-S5-04 (storage-notice inventory/copy), O-S5-05 (approved marketing content), O-S5-07 (device evidence), plus the host toolchain failure. T05.10-T05.14 own landing, features, pricing, blog and legal pages.
+11. **Review result.** Awaiting review. Next owning ticket after the blockers: T05.10 landing page.

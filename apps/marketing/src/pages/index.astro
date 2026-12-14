@@ -1,27 +1,28 @@
 ---
-import { loadMarketingEnv } from "../env";
+import { site } from "@saas/config/site";
 
-// Validate the Worker environment before the page is rendered.
-loadMarketingEnv();
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { marketingTranslator } from "../lib/i18n";
 
-// Scaffold shell. The landing page arrives with the PRD; this exists so the
-// Astro build has a real page and the sitemap resolves.
-const title = "Example";
+/**
+ * M0 shell placeholder. The approved landing page and its claims arrive with
+ * T05.10; until then the public root is deliberately noindex and contains no
+ * invented copy, imagery or example identities.
+ */
+const translator = marketingTranslator;
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Stand-in content must not reach an index. Remove with the real page. -->
-    <meta name="robots" content="noindex" />
-    <title>{title}</title>
-  </head>
-  <body>
-    <main>
-      <h1>{title}</h1>
-      <p>Scaffold shell — the landing page arrives with the PRD.</p>
-    </main>
-  </body>
-</html>
+<BaseLayout
+  title={site.name}
+  description={translator.format("tagline")}
+  noindex
+>
+  <section class="mx-auto flex max-w-3xl flex-col gap-3 px-5 py-24">
+    <h1 class="font-heading text-h1 font-bold tracking-tight text-ink">
+      {site.name}
+    </h1>
+    <p class="max-w-xl text-body-lg text-muted">
+      {translator.format("tagline")}
+    </p>
+  </section>
+</BaseLayout>

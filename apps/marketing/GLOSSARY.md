@@ -13,6 +13,11 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Sitemap index** | Build-time `/sitemap-index.xml`; the creator half is served by the API.                                         |
 | **Env**           | The `PUBLIC_` variables validated in `src/env.ts` before the Worker boots.                                      |
 | **Sentry init**   | Optional locally, required in production; a missing `PUBLIC_SENTRY_DSN` throws before the Worker starts (D153). |
+| **Shell**         | The shared document chrome in `src/layouts/BaseLayout.astro`: skip link, `<main>` target, header, footer and theme scripts. |
+| **Marketing catalog** | The app-owned English JSON file `src/messages/en.json`; every shell and error-page string resolves from it (D207, D226). |
+| **SEO projection** | `buildMarketingSeo` in `src/lib/seo.ts`: canonical, Open Graph/Twitter tags, assets and JSON-LD derived from page input plus config, with absent approvals omitted rather than faked (D219, D220). |
+| **Navigation registry** | The single list in `src/lib/navigation.ts` that drives the header, responsive menu and footer; a destination exists only when its page does (D219). |
+| **Storage notice** | A presentation hook (`StorageNotice.astro` plus the `storage-notice` slot). Copy and choices wait on Spec 15 (D224). |
 
 ## Boundaries
 

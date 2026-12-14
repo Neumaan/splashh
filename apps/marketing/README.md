@@ -6,7 +6,15 @@ It serves the landing page, blog, feature pages, and the creator profile at `/{s
 
 ## Status
 
-Scaffold. `astro.config.mjs` and `wrangler.jsonc` exist; `src/` holds only `env.d.ts`. No pages, layouts, content collections or styles yet — those arrive with the PRD. `pnpm --filter @saas/marketing build` succeeds with zero pages today.
+Shell implemented (`stub: true` remains until the content tickets land). `BaseLayout.astro` owns the document shell: config language/direction, D206 prepaint and focus/visibility sync, SEO/canonical/social metadata, optional approved assets, optional verified legal identity, skip link, `<main>` target, header, footer and the 404/500 pages. The header and responsive native disclosure menu share one navigation registry (`src/lib/navigation.ts`), and the footer lists only working destinations plus the configured support address. The public root stays `noindex` with no invented landing copy until T05.10 supplies approved content; blog, feature, pricing and legal pages arrive with T05.11-T05.14.
+
+## Shell
+
+`src/layouts/BaseLayout.astro` wraps every page in the shared header, skip link and footer. It derives the canonical path, Open Graph/Twitter tags, favicons and JSON-LD from `src/lib/seo.ts`; a missing `site.assets` entry or unverified `site.legalIdentity` simply omits that tag (D219, D220). `src/pages/404.astro` and `src/pages/500.astro` use the same shell. The theme prepaint script runs synchronously before paint and a small bundled script keeps the shared preference cookie synchronized on focus, visibility and navigation (D206); the mobile menu is a native `<details>` disclosure with Escape/outside-click handling.
+
+`src/components/StorageNotice.astro` plus the layout's `storage-notice` slot are presentation hooks only. Spec 15 supplies the approved disclosure copy, categories and choices; nothing renders while that decision is open (D224).
+
+`404.astro` is served for an unknown path by the Worker's static fallback. `500.astro` is a static template: Cloudflare decides when an error response is produced, so a true 500 for an unhandled request needs the platform's error handling rather than only this file. Both pages stay `noindex` and never claim an error that did not happen.
 
 ## Run
 

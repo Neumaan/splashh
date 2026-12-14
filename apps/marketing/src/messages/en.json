@@ -1,0 +1,31 @@
+{
+  "seo": {
+    "titlePattern": "{pageTitle} · {productName}"
+  },
+  "shell": {
+    "skipToContent": "Skip to main content",
+    "homeLabel": "{productName} home",
+    "primaryNavLabel": "Primary navigation",
+    "mobileNavLabel": "Mobile navigation",
+    "footerNavLabel": "Footer navigation",
+    "menuLabel": "Menu"
+  },
+  "nav": {
+    "home": "Home",
+    "signIn": "Sign in",
+    "getStarted": "Get started",
+    "contact": "Contact support"
+  },
+  "footer": {
+    "productHeading": "Product",
+    "supportHeading": "Support",
+    "copyright": "© {year} {productName}. All rights reserved."
+  },
+  "tagline": "Everything you are, in one place.",
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The page you requested does not exist or is no longer available.",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "This page could not be loaded. Please try again later."
+  }
+}
