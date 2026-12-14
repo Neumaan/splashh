@@ -3,10 +3,7 @@ import { site } from "@saas/config/site";
 import { routes } from "@saas/config/routes";
 
 import { marketingFormatters, marketingTranslator } from "../lib/i18n";
-import {
-  FOOTER_PRODUCT_ITEMS,
-  FOOTER_SUPPORT_ITEMS,
-} from "../lib/navigation";
+import { FOOTER_PRODUCT_ITEMS, FOOTER_SUPPORT_ITEMS } from "../lib/navigation";
 
 const translator = marketingTranslator;
 const currentYear = marketingFormatters.formatNumber(new Date().getFullYear(), {
@@ -16,16 +13,14 @@ const legalIdentity = site.legalIdentity.verified ? site.legalIdentity : null;
 ---
 
 <footer class="border-t border-line bg-surface">
-  <div
-    class="mx-auto grid max-w-[var(--spacing-marketing)] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3"
-  >
+  <div class="mx-auto grid max-w-[var(--spacing-marketing)] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3">
     <div>
       <a
         href={routes.marketing.home()}
         aria-label={translator.format("shell.homeLabel", {
           productName: site.name,
         })}
-        class="inline-flex rounded-sm font-heading text-section font-bold tracking-tight text-ink"
+        class="inline-flex min-h-target min-w-target items-center rounded-sm font-heading text-section font-bold tracking-tight text-ink"
       >
         {site.name}
       </a>
@@ -35,68 +30,56 @@ const legalIdentity = site.legalIdentity.verified ? site.legalIdentity : null;
     </div>
 
     <nav aria-label={translator.format("shell.footerNavLabel")}>
-      <h2
-        class="text-overline font-semibold uppercase tracking-wider text-muted-2"
-      >
+      <h2 class="text-overline font-semibold uppercase tracking-wider text-muted-2">
         {translator.format("footer.productHeading")}
       </h2>
       <ul class="mt-3 flex flex-col gap-1">
-        {
-          FOOTER_PRODUCT_ITEMS.map((item) => (
-            <li>
-              <a
-                href={item.href}
-                class="inline-flex min-h-target items-center rounded-sm text-body font-medium text-ink-2 hover:text-ink"
-              >
-                {translator.format(item.labelKey)}
-              </a>
-            </li>
-          ))
-        }
+        {FOOTER_PRODUCT_ITEMS.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              class="inline-flex min-h-target min-w-target items-center rounded-sm text-body font-medium text-ink-2 hover:text-ink"
+            >
+              {translator.format(item.labelKey)}
+            </a>
+          </li>
+        ))}
       </ul>
     </nav>
 
     <div>
-      <h2
-        class="text-overline font-semibold uppercase tracking-wider text-muted-2"
-      >
+      <h2 class="text-overline font-semibold uppercase tracking-wider text-muted-2">
         {translator.format("footer.supportHeading")}
       </h2>
       <ul class="mt-3 flex flex-col gap-1">
-        {
-          FOOTER_SUPPORT_ITEMS.map((item) => (
-            <li>
-              <a
-                href={item.href}
-                class="inline-flex min-h-target items-center rounded-sm text-body font-medium text-ink-2 hover:text-ink"
-              >
-                {translator.format(item.labelKey)}
-              </a>
-            </li>
-          ))
-        }
+        {FOOTER_SUPPORT_ITEMS.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              class="inline-flex min-h-target min-w-target items-center rounded-sm text-body font-medium text-ink-2 hover:text-ink"
+            >
+              {translator.format(item.labelKey)}
+            </a>
+          </li>
+        ))}
       </ul>
 
-      {
-        legalIdentity === null ? null : (
-          <address class="mt-4 text-help not-italic text-muted">
-            <span class="block">{legalIdentity.legalName}</span>
-            <span class="block">{legalIdentity.postalAddress}</span>
-          </address>
-        )
-      }
+      {legalIdentity === null ? null : (
+        <address class="mt-4 text-help not-italic text-muted">
+          <span class="block">{legalIdentity.legalName}</span>
+          <span class="block">{legalIdentity.postalAddress}</span>
+        </address>
+      )}
     </div>
   </div>
 
   <div class="border-t border-line">
     <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-4">
       <p class="text-help text-muted">
-        {
-          translator.format("footer.copyright", {
-            year: currentYear,
-            productName: site.name,
-          })
-        }
+        {translator.format("footer.copyright", {
+          year: currentYear,
+          productName: site.name,
+        })}
       </p>
     </div>
   </div>

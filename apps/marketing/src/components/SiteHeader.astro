@@ -4,10 +4,7 @@ import { routes } from "@saas/config/routes";
 
 import ButtonLink from "./ButtonLink.astro";
 import { marketingTranslator } from "../lib/i18n";
-import {
-  HEADER_ACTION_ITEMS,
-  HEADER_NAV_ITEMS,
-} from "../lib/navigation";
+import { HEADER_ACTION_ITEMS, HEADER_NAV_ITEMS } from "../lib/navigation";
 
 const translator = marketingTranslator;
 const wordmark = site.assets.wordmark;
@@ -16,92 +13,76 @@ const menuItems = [...HEADER_NAV_ITEMS, ...HEADER_ACTION_ITEMS];
 ---
 
 <header class="border-b border-line bg-bg">
-  <div
-    class="mx-auto flex max-w-[var(--spacing-marketing)] items-center justify-between gap-4 px-5 py-3"
-  >
+  <div class="mx-auto flex max-w-[var(--spacing-marketing)] flex-wrap items-center justify-between gap-4 px-5 py-3">
     <a
       href={routes.marketing.home()}
       aria-label={translator.format("shell.homeLabel", {
         productName: site.name,
       })}
-      class="inline-flex items-center rounded-sm"
+      class="inline-flex min-h-target min-w-target items-center rounded-sm"
     >
-      {
-        wordmark === null ? (
-          <span class="font-heading text-section font-bold tracking-tight text-ink">
-            {site.name}
-          </span>
-        ) : (
-          <img
-            src={wordmark.src}
-            width={wordmark.width}
-            height={wordmark.height}
-            alt=""
-            class="h-8 w-auto"
-          />
-        )
-      }
+      {wordmark === null ? (
+        <span class="font-heading text-section font-bold tracking-tight text-ink">
+          {site.name}
+        </span>
+      ) : (
+        <img
+          src={wordmark.src}
+          width={wordmark.width}
+          height={wordmark.height}
+          alt=""
+          class="h-8 w-auto"
+        />
+      )}
     </a>
 
     <nav
       aria-label={translator.format("shell.primaryNavLabel")}
       class="hidden items-center gap-6 md:flex"
     >
-      {
-        HEADER_NAV_ITEMS.map((item) => (
-          <a
-            href={item.href}
-            class="text-body font-medium text-ink-2 hover:text-ink"
-          >
-            {translator.format(item.labelKey)}
-          </a>
-        ))
-      }
+      {HEADER_NAV_ITEMS.map((item) => (
+        <a
+          href={item.href}
+          class="inline-flex min-h-target min-w-target items-center rounded-sm text-body font-medium text-ink-2 hover:text-ink"
+        >
+          {translator.format(item.labelKey)}
+        </a>
+      ))}
     </nav>
 
     <div class="hidden items-center gap-3 md:flex">
-      {
-        signIn !== undefined ? (
-          <a
-            href={signIn.href}
-            class="text-body font-medium text-ink-2 hover:text-ink"
-          >
-            {translator.format(signIn.labelKey)}
-          </a>
-        ) : null
-      }
-      {
-        getStarted !== undefined ? (
-          <ButtonLink href={getStarted.href}>
-            {translator.format(getStarted.labelKey)}
-          </ButtonLink>
-        ) : null
-      }
+      {signIn !== undefined ? (
+        <a
+          href={signIn.href}
+          class="inline-flex min-h-target min-w-target items-center rounded-sm text-body font-medium text-ink-2 hover:text-ink"
+        >
+          {translator.format(signIn.labelKey)}
+        </a>
+      ) : null}
+      {getStarted !== undefined ? (
+        <ButtonLink href={getStarted.href}>
+          {translator.format(getStarted.labelKey)}
+        </ButtonLink>
+      ) : null}
     </div>
 
-    <details class="relative md:hidden" data-site-menu>
-      <summary
-        class="flex min-h-target cursor-pointer list-none items-center rounded-sm border border-control-border px-4 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden"
-      >
+    <details class="relative ml-auto md:hidden" data-site-menu>
+      <summary class="flex min-h-target cursor-pointer list-none items-center rounded-sm border border-control-border px-4 text-body font-semibold text-ink [&::-webkit-details-marker]:hidden">
         {translator.format("shell.menuLabel")}
       </summary>
-      <div
-        class="absolute right-0 z-20 mt-2 w-60 rounded-lg border border-line bg-surface p-3 shadow-frame"
-      >
+      <div class="absolute right-0 z-20 mt-2 w-60 rounded-lg border border-line bg-surface p-3 shadow-frame">
         <nav aria-label={translator.format("shell.mobileNavLabel")}>
           <ul class="flex flex-col gap-1">
-            {
-              menuItems.map((item) => (
-                <li>
-                  <a
-                    href={item.href}
-                    class="flex min-h-target items-center rounded-sm px-3 text-body font-medium text-ink-2 hover:bg-nav-active hover:text-ink"
-                  >
-                    {translator.format(item.labelKey)}
-                  </a>
-                </li>
-              ))
-            }
+            {menuItems.map((item) => (
+              <li>
+                <a
+                  href={item.href}
+                  class="flex min-h-target items-center rounded-sm px-3 text-body font-medium text-ink-2 hover:bg-nav-active hover:text-ink"
+                >
+                  {translator.format(item.labelKey)}
+                </a>
+              </li>
+            ))}
           </ul>
         </nav>
       </div>

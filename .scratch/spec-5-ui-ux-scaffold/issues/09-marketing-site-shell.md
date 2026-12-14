@@ -41,7 +41,7 @@ Not yet accepted: this ticket's actual implementation, tests, manual proofs and 
 
 ## What remains
 
-- [x] Implement the deliverable above, preserving all unamended source asks.
+- [ ] Implement the deliverable above, preserving all unamended source asks. <!-- Shell exists; real Worker error responses, built resource budgets and release prerequisites still need evidence. -->
 - [x] Apply D206, D207, D219, D220, D223, D224 and cross-cutting config/message/token, ownership, security and accessibility rules.
 - [x] Unapproved marketing content is not published to fill the shell. Site schema/SEO renders only real organization details.
 - [ ] Record reviewed derived states and affected Canvas details; no fake production content/API.
@@ -60,7 +60,7 @@ Inherited pins: Node 26/pnpm 12.8.1, root imports, source-only packages, AppErro
 
 ## Acceptance criteria
 
-- [x] Navigation contains working destinations; shared light/dark mode has no flash; English-only has no switcher; M8 footer renders verified legal identity; unknown routes return 404. <!-- shell + source/preview tests; real Astro build blocked on this host, see Comments -->
+- [ ] Navigation contains working destinations; shared light/dark mode has no flash; English-only has no switcher; M8 footer renders verified legal identity; unknown routes return 404. <!-- Source/preview checks do not establish first-paint, deployed status or verified operator details. -->
 - [x] Unapproved marketing content is not published to fill the shell. Site schema/SEO renders only real organization details.
 - [x] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
 - [ ] Relevant dark/light, keyboard/focus, messages, layout and performance evidence is recorded.
@@ -122,3 +122,12 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 9. **Approved content/assets/operator actions.** None supplied; the shell omits wordmark/OG/favicon/organization schema rather than substituting placeholders. The root page remains `noindex`.
 10. **Deferred work and blockers.** O-S5-02 (assets), O-S5-03 (legal identity), O-S5-04 (storage-notice inventory/copy), O-S5-05 (approved marketing content), O-S5-07 (device evidence), plus the host toolchain failure. T05.10-T05.14 own landing, features, pricing, blog and legal pages.
 11. **Review result.** Awaiting review. Next owning ticket after the blockers: T05.10 landing page.
+
+2026-12-15 (agent, T05.09 remaining shell gaps; supersedes earlier acceptance/evidence claims): Status remains `review`.
+
+1. **Delivered scope.** Header brand/Home/Sign in and footer links now use the shared 44px target in both dimensions; the focused skip link has the same minimum height. The header wraps when text grows, the native disclosure stays right-aligned when it wraps, and the shell allows long text to reflow. Utility components/fixtures were left to T05.08. Sentry monitoring and all config ceilings remain unchanged.
+2. **Canvas and decisions.** Re-read the mapped Marketing site export and design-system document. Only the light landing is visible; it adds header/footer hierarchy and the 44px target requirement, not reviewed dark/error/menu states. D206/D207/D219–D226 still govern the derived shell. No new asset, legal identity, consent category, route, product copy or threshold was invented. Existing asset/content/legal/storage/manual blockers remain open.
+3. **Tests.** Expanded the real-build Playwright seam for Home recovery after a 404, social metadata/noindex, keyboard menu operation, skip/focus and shell target sizes, first visible animation-frame theme observation against the opposite system preference, real second-tab cookie/focus synchronization, both-mode 320/360/768/1280 layouts including the open menu, doubled-computed-text simulation and axe. The initial-resource test attaches a resource graph and counts fetched JS (including modulepreloads), inline JS, CSS and compressed fonts with gzip level 9 for JS/CSS against config budgets. Test discovery passes (22 project cases, including the desktop-only menu skip). These are authored checks, not claimed browser passes.
+4. **Focused validation.** Shell SEO/navigation/i18n and real preview HTTP tests pass: 20/20 in four files. Marketing TypeScript passes. Browser-spec TypeScript passes with explicit DOM libraries and `allowImportingTsExtensions`; plain root `tsc -p tsconfig.json` has pre-existing missing-DOM and Vitest `.ts`-import configuration errors. The initial native formatter exited 132 on this CPU; the parent's QEMU path formats the same installed tooling successfully. Rendered red/green is blocked pending the parent's real build; the clear target-size fixes proceeded under the integration agent's explicit instruction rather than being reported as a completed TDD cycle.
+5. **Runtime error ownership.** Inspected the installed Astro 7.4.14 production error handler and Cloudflare 14.4.10 handler. A prerendered 500 template is supported: the adapter supplies its `ASSETS` fetch and Astro applies the original error status. No SSR exception or invented failure endpoint is needed. Direct static template/preview requests do not prove the deployed runtime-error path, which remains unverified. Unknown-route static-preview evidence also does not alone prove deployment behavior.
+6. **Acceptance and release evidence.** Reopened the combined acceptance checkbox and full-deliverable checkbox because source checks do not prove no-flash, actual built budgets, Worker statuses or operator-verified legal identity. The earlier statement that theme sync is the shell's only JS was incomplete: mandatory browser Sentry is explicitly imported and must be measured. No budget increase or monitoring exemption was made. Build/browser/performance measurements and `pnpm verify` are the integration parent's next checks; this sub-agent did not duplicate its environment/build investigation. Deployed compression, Lighthouse/field LCP, actual 400% zoom/browser text resizing, screen readers, real devices, approved assets/content and Spec 15 storage decisions remain unproven release prerequisites.
