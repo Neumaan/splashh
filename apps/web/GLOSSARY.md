@@ -15,6 +15,9 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Onboarding**      | Five-step XState flow (`account -> slug -> links -> theme -> subscribe`) persisted on `user` (`D199`).               |
 | **Env**         | The `VITE_` variables validated in `src/env.ts` before the bundle boots.                                            |
 | **Sentry init** | Optional locally, required in production; `VITE_SENTRY_DSN` absence throws before the app renders (D153).           |
+| **Dirty work**  | Local unsaved edits, pending saves, or failed saves tracked by `DirtyWorkProvider`; saved unpublished drafts stay safe to leave (D214). |
+| **Error map**   | Translation from oRPC/`AppError`/HTTP error payloads to localized `en.json` copy without exposing raw server prose (`src/lib/error-map.ts`). |
+| **Query keys**  | Typed TanStack Query key factory, 4xx non-retry policy, and optimistic rollback helper (`src/lib/query-keys.ts`).   |
 
 ## Boundaries
 

@@ -4,7 +4,7 @@ Authenticated React SPA for creators. Vite build, static assets on Cloudflare Wo
 
 ## What this package owns
 
-The authenticated React dashboard: routing, server-state wiring and the oRPC client.
+The authenticated React dashboard: routing, server-state wiring (`src/lib/query-keys.ts`), surface-owned English JSON catalog & React i18n (`src/messages/en.json`, `src/lib/i18n.ts`), API error localization (`src/lib/error-map.ts`), dirty-work coordination (`src/lib/dirty-work.tsx`), shared form/feedback patterns (`src/components/forms.tsx`, `src/components/feedback.tsx`), and the oRPC client.
 
 ## What it must never do
 

@@ -6,7 +6,7 @@ Routing is React Router's data router; server state is TanStack Query; every req
 
 ## Status
 
-Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented (`stub: true` remains until Spec 5 completes the full dashboard shell).
+Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented, alongside T05.03 shared feedback, form, error-localization, query-key, JSON i18n (`src/messages/en.json`), and dirty-work patterns (`stub: true` remains until Spec 5 completes the full dashboard shell).
 
 ## Run
 
