@@ -1,6 +1,6 @@
 # T05.07 — Dashboard home
 
-Status: ready-for-agent
+Status: resolved
 Category: enhancement
 Blocked by: T05.04; T04.05 existing onboarding state; T06.02/T08.09 page capabilities; T14.06 analytics/feed follow-up
 Milestone: M0 account/onboarding baseline; M1–M8 sections by capability
@@ -108,3 +108,17 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 ## Comments
 
 2026-12-14: Created from the owner-confirmed Spec 5 interview. No implementation is claimed complete.
+
+2026-12-14 (agent, T05.07 close-out): Status `resolved` for the M0 dashboard Home baseline. Later capability-driven sections stay with their owners; release acceptance of the visual surface still depends on O-S5-01/O-S5-07.
+
+1. **Delivered behavior and milestone.** M0 (account/onboarding baseline), with the XState onboarding UI refined alongside it. Home is built from real session/onboarding state: an incomplete creator sees a welcome header, an onboarding progress card whose checklist is derived from `session.onboardingStep`, and a working link to `/onboarding`; a completed creator sees the done status, an account summary (IANA timezone, 2FA `StatusChip` Active/Off, linked providers), a link to `/settings`, and an actionable `EmptyState` for page tools. Delivered at `f34d6ab` (merged at `a9c15c7`).
+2. **Source requirements covered.** Source T05.07: real onboarding/account Home first, progressively adding page status/actions/statistics/empty states. Spec 5 §5 acceptance: unavailable sections are absent, available empty features have actionable empty states, all links go to working routes, and selected-page context applies only to page-specific cards (none are built yet).
+3. **Files/packages changed.** `apps/web/src/pages/home.tsx`, `src/pages/onboarding.tsx`, `tests/home.test.tsx`, `tests/onboarding.test.tsx`; close-out doc refresh in `apps/web/README.md`, `apps/web/AGENTS.md` and a `Home baseline` term in `apps/web/GLOSSARY.md`.
+4. **Binding decisions applied.** D204 (Home renders only registered/permitted destinations and never substitutes for server authorization), D216 (show only available actions; no fabricated subscribers, page views, click rates, page status or activity items), D217 (public-page identity stays separate — no public fields invented here), D226 (copy from the catalog, routes from `@saas/config/routes`). No unscoped database read or internal telemetry mining was added.
+5. **Tests added/changed and outcomes (this session, pinned Node 26.13.1 / pnpm 12.8.1).** `apps/web/tests/home.test.tsx` + `onboarding.test.tsx` — **2 files / 9 tests pass**: incomplete-onboarding progress card derived from `onboardingStep` + working onboarding link; completed-onboarding status, timezone/2FA/linked-provider summary, settings link, and actionable `EmptyState`; assertion that **no** fabricated subscriber counts, page views, click rates, page-status cards, activity items or broken feature links render. `@saas/web` typecheck passes. Real production build, Chromium: the earlier light+dark `e2e/a11y.spec.ts` run renders and axe-checks the `home` and `onboarding` M0 scenarios.
+6. **`pnpm verify` result.** Not runnable on this host (environmental, not a red assertion): `prettier --check` and `oxlint` both exit **132 (`Illegal instruction`)** on this AVX-only Intel CPU. The steps above were run individually; no red assertion was retried.
+7. **Accessibility/browser/device/zoom evidence.** Automated: semantic headings/regions, `StatusChip` labels, keyboard-operable links, and the axe 2.2 AA M0 matrix covering Home and onboarding in light+dark. **Not claimed:** manual NVDA/VoiceOver and device sessions (O-S5-07); 400%/200% zoom reflow is T05.18.
+8. **Performance/storage/security evidence.** Home reads only the existing session view + onboarding state through `@saas/api-contract`; it adds no new query, no unscoped read and no secret. Links resolve from `@saas/config/routes`, so no destination is hardcoded. The onboarding state split (`ONBOARDING_STEPS` in `onboarding-steps.ts`, landed in `c51a9df`) keeps `xstate` out of the cold entry chunk.
+9. **Approved content/assets/operator actions.** None required; all copy is catalog-owned and no example users, metrics or imagery were published.
+10. **Deferred work, release blockers and deviations.** Later sections remain with owners: page status/actions and publishing (T06.02/T08.09), subscriber/booking summaries (Specs 10/12), and the activity feed plus its event set/ordering/access contract (T14.06 follow-up, recorded as O-S5-06). Residual release blockers are non-code: O-S5-01 (owner visual review of dark/derived states) and O-S5-07 (manual device/zoom/screen-reader evidence). The implementation commit's docs gap was corrected during close-out.
+11. **Review result and next owning ticket.** Verified green where this host allows plus a docs refresh; no behavior changed. Next owning tickets on the frontier: T05.08 (utility template, M3) and T05.17 (PWA, M3); Home's live data joins its feature owners as those contracts land.
