@@ -6,7 +6,7 @@ Routing is React Router's data router; server state is TanStack Query; every req
 
 ## Status
 
-Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented, alongside T05.03 shared feedback, form, error-localization, query-key, JSON i18n (`src/messages/en.json`), and dirty-work patterns. T05.04 adds the shared app shell: grouped sidebar and mobile drawer from one navigation registry, catalog-owned route titles, route error/not-found boundaries, dirty-navigation blocking, and the D206 theme selector (`stub: true` remains until Spec 5 completes).
+Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented, alongside T05.03 shared feedback, form, error-localization, query-key, JSON i18n (`src/messages/en.json`), and dirty-work patterns. T05.05 moves the sign-in, sign-up, forgot/reset-password, consent and reactivation screens onto the shared `AuthLayout`, `@saas/ui` primitives and catalog copy without changing backend auth rules. T05.04 adds the shared app shell: grouped sidebar and mobile drawer from one navigation registry, catalog-owned route titles, route error/not-found boundaries, dirty-navigation blocking, and the D206 theme selector (`stub: true` remains until Spec 5 completes).
 
 ## Run
 
