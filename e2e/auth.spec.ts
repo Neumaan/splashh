@@ -279,7 +279,7 @@ async function runSignUpAndOnboarding(page: Page): Promise<void> {
   await page.goto(`${webBaseUrl}/sign-up`);
   await page.getByLabel("Full name").fill("Asha");
   await page.getByLabel("Email address").fill("asha@example.com");
-  await page.getByLabel("Password").fill("my-unique-passphrase-2026");
+  await page.getByLabel("Password", { exact: true }).fill("my-unique-passphrase-2026");
   await page.getByLabel(/18 years old/u).check();
   await page.getByRole("button", { name: "Create account" }).click();
 
@@ -310,7 +310,7 @@ async function runSignUpAndOnboarding(page: Page): Promise<void> {
 
 test("sign-up, onboarding, sign-in, session management, export, soft-delete and reactivate", async ({
   page,
-}) => {
+}, testInfo) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => {
     pageErrors.push(error.message);
@@ -318,25 +318,38 @@ test("sign-up, onboarding, sign-in, session management, export, soft-delete and 
   await installApiRoutes(page, webBaseUrl);
   await runSignUpAndOnboarding(page);
 
+  if (testInfo.project.name === "mobile") {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  }
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/u);
   await page.getByLabel("Email address").fill("asha@example.com");
-  await page.getByLabel("Password").fill("my-unique-passphrase-2026");
+  await page.getByLabel("Password", { exact: true }).fill("my-unique-passphrase-2026");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/$/u);
 
+  if (testInfo.project.name === "mobile") {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+  }
   await page.getByRole("link", { name: "Account settings" }).click();
   await expect(page).toHaveURL(/\/settings$/u);
+
+  await page.getByRole("tab", { name: "Security" }).click();
   await expect(page.getByText("Phone Safari")).toBeVisible();
   await page
     .getByRole("button", { name: "Sign out all other devices" })
     .click();
   await expect(page.getByText("Phone Safari")).toBeHidden();
 
+  await page.getByRole("tab", { name: "Data and privacy" }).click();
   await page.getByRole("button", { name: "Request data export" }).click();
   await expect(page.getByText(/Queued/u)).toBeVisible();
 
   await page.getByRole("button", { name: "Delete my account" }).click();
+  await page.getByLabel(/Type DELETE to confirm/u).fill("DELETE");
+  await page
+    .getByRole("button", { name: "Schedule account deletion" })
+    .click();
   await expect(page).toHaveURL(/\/reactivate$/u);
   await page.getByRole("button", { name: "Reactivate account" }).click();
   await expect(page).toHaveURL(/\/$/u);

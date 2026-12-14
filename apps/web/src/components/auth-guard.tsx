@@ -1,17 +1,19 @@
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
+import { Spinner } from "@saas/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 
 import { apiClient, type AuthResponse } from "../lib/client";
-import { messages } from "../messages/en";
+import { useWebTranslator } from "../lib/i18n";
 
 export const SESSION_QUERY_KEY = ["auth", "session"] as const;
 
 export function useAuthFormSubmit(fallbackRoute: string) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const translator = useWebTranslator();
   const [turnstileToken, setTurnstileToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -25,7 +27,7 @@ export function useAuthFormSubmit(fallbackRoute: string) {
     try {
       const res = await run();
       if (!res.ok) {
-        setError(res.message ?? messages.common.submitError);
+        setError(res.message ?? translator.format("common.submitError"));
         return;
       }
       if (onExtra?.(res) === true) {
@@ -87,9 +89,18 @@ export function ProtectedRoute({
 }: ProtectedRouteProps) {
   const { data: session, isPending } = useSessionQuery();
   const location = useLocation();
+  const translator = useWebTranslator();
 
   if (isPending) {
-    return <p role="status">{messages.common.loading}</p>;
+    return (
+      <div
+        role="status"
+        className="flex min-h-screen items-center justify-center gap-3 bg-bg px-5 py-10 text-body text-muted"
+      >
+        <Spinner size="sm" label={translator.format("common.loading")} />
+        <span>{translator.format("common.loading")}</span>
+      </div>
+    );
   }
   if (session === undefined || session === null) {
     return <Navigate to={routes.app.signIn()} replace state={{ from: location.pathname }} />;

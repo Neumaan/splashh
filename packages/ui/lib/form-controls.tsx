@@ -281,14 +281,14 @@ export function FormField({
   return (
     <FormFieldContext.Provider value={contextValue}>
       <div className={cn("flex flex-col gap-1.5", className)}>
-        <Label htmlFor={fieldId}>
-          {label}
+        <div className="flex items-center gap-1">
+          <Label htmlFor={fieldId}>{label}</Label>
           {required ? (
-            <span aria-hidden="true" className="ml-1 text-danger">
+            <span aria-hidden="true" className="text-danger">
               *
             </span>
           ) : null}
-        </Label>
+        </div>
         {typeof children === "function" ? children(contextValue) : children}
         {hasHint ? (
           <p id={hintId} className="text-help text-muted">

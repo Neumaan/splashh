@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@saas/ui/fonts.css";
 @import "@saas/ui/tokens.css";
+@source "../../../../packages/ui";
 
 /*
  * Marketing shell only. Page content arrives with T05.10-T05.14; this file

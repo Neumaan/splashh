@@ -1,13 +1,7 @@
 import type { OnboardingStep } from "@saas/api-contract";
 import { assign, setup } from "xstate";
 
-export const ONBOARDING_STEPS = [
-  "account",
-  "slug",
-  "theme",
-  "links",
-  "publish",
-] as const;
+export { ONBOARDING_STEPS } from "./onboarding-steps";
 
 export interface OnboardingContext {
   readonly step: OnboardingStep;

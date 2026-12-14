@@ -27,7 +27,7 @@ import {
   type WebMessageKey,
   type WebTranslator,
 } from "../lib/i18n";
-import { ONBOARDING_STEPS } from "../lib/onboarding-machine";
+import { ONBOARDING_STEPS } from "../lib/onboarding-steps";
 
 type WizardStep = (typeof ONBOARDING_STEPS)[number];
 type ChecklistStepStatus = "done" | "current" | "upcoming";

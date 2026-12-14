@@ -1,4 +1,4 @@
 @import "tailwindcss";
 @import "@saas/ui/fonts.css";
 @import "@saas/ui/tokens.css";
-@source "../../../packages/ui";
+@source "../../../../packages/ui";
