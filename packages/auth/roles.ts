@@ -145,6 +145,8 @@ export function publicPageStatus(banned: boolean): number {
 export interface Actor {
   readonly id: string;
   readonly role: Role;
+  /** Admins must have TOTP 2FA enrolled before exercising admin actions (D196). */
+  readonly twoFactorEnabled?: boolean | undefined;
   /** An admin override must be audited by the caller before it is set. */
   readonly override?: boolean;
 }

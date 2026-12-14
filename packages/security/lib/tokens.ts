@@ -1,5 +1,6 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 
+import { limits } from "@saas/config/limits";
 import { customAlphabet } from "nanoid";
 
 /** Randomness reaches the rest of the repo only through these wrappers. */
@@ -37,6 +38,15 @@ export function newToken(bytes: number = DEFAULT_TOKEN_BYTES): string {
  * Uniqueness is the database's job — insert under a unique constraint and
  * retry on conflict. A generated code cannot be checked for collisions here.
  */
+const DECIMAL_BASE = 10;
+
+export function newNumericOtp(
+  digits: number = limits.auth.reauthOtpDigits,
+): string {
+  const max = DECIMAL_BASE ** digits;
+  return String(randomInt(0, max)).padStart(digits, "0");
+}
+
 export function newShortcode(): string {
   return shortcode();
 }

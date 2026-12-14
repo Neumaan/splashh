@@ -48,6 +48,10 @@ export interface Site {
     readonly default: string;
     readonly supported: readonly string[];
   };
+  readonly endpoints: {
+    readonly r2Endpoint: (accountId: string) => string;
+    readonly posthog: string;
+  };
 }
 
 interface PlanQuotas {
@@ -156,6 +160,29 @@ export interface Limits {
       readonly perMinutePerIp: number;
       readonly store: "memory" | "upstash";
     };
+    readonly slugCheck: {
+      readonly perMinutePerUser: number;
+    };
+  };
+  readonly auth: {
+    readonly passwordMinLength: number;
+    readonly passwordMaxLength: number;
+    readonly resetTokenTtlMinutes: number;
+    readonly sessionDays: number;
+    readonly sessionRefreshHours: number;
+    readonly cookieCacheMinutes: number;
+    readonly recentAuthMinutes: number;
+    readonly reauthOtpTtlMinutes: number;
+    readonly reauthOtpMaxAttempts: number;
+    readonly reauthOtpDigits: number;
+    readonly totpDigits: number;
+    readonly totpPeriodSeconds: number;
+    readonly backupCodesCount: number;
+    readonly backupCodeLength: number;
+    readonly signInWindowMinutes: number;
+    readonly slugCooldownDays: number;
+    readonly exportThrottleHours: number;
+    readonly exportDownloadLinkHours: number;
   };
   readonly budget: {
     readonly upstash: {
@@ -283,5 +310,9 @@ export interface Defaults {
     readonly customDomains: boolean;
     readonly cloudflareEdgeRateLimit: boolean;
     readonly botFightMode: boolean;
+  };
+  readonly legal: {
+    readonly minimumAge: number;
+    readonly termsVersion: string;
   };
 }

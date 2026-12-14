@@ -6,6 +6,7 @@ import { APP_ID } from "./client";
 import { WEBHOOK_PROVIDERS, type WebhookProvider } from "../webhooks/registry";
 
 export const WEBHOOK_EVENT_NAME = "webhook/received";
+export const EXPORT_EVENT_NAME = "account/export.requested";
 
 /** Whether a stored event had a registered handler; `false` is not an error. */
 export interface WebhookProcessResult {
@@ -14,6 +15,7 @@ export interface WebhookProcessResult {
 
 export interface JobPorts {
   purgeExpiredWebhooks(): Promise<number>;
+  purgeDeletedAccounts(): Promise<number>;
   checkNeonUsage(): Promise<void>;
   alertStuckWebhooks(): Promise<void>;
   processWebhookEvent(
@@ -24,6 +26,12 @@ export interface JobPorts {
   markWebhookFailed(
     provider: WebhookProvider,
     providerEventId: string,
+    error: unknown,
+  ): Promise<void>;
+  processAccountExport(exportId: string, userId: string): Promise<void>;
+  markExportFailed(
+    exportId: string,
+    userId: string,
     error: unknown,
   ): Promise<void>;
   startRun(runId: string, jobName: string): Promise<void>;
@@ -40,13 +48,13 @@ const webhookEventData = z.object({
   providerEventId: z.string(),
 });
 
-/**
- * Exactly two functions at M0 (D146): the daily maintenance heartbeat and the
- * webhook processor. Every step re-reads durable state; no module-level state
- * survives a restart, and step outputs are JSON-safe strings and numbers.
- */
-export function createFunctions(client: Inngest, ports: JobPorts) {
-  const maintenance = client.createFunction(
+const exportEventData = z.object({
+  exportId: z.string(),
+  userId: z.string(),
+});
+
+function createMaintenanceFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
     {
       id: `${APP_ID}-maintenance`,
       name: "Platform maintenance",
@@ -62,32 +70,50 @@ export function createFunctions(client: Inngest, ports: JobPorts) {
       const deleted = await step.run("purge-webhook-events", () =>
         ports.purgeExpiredWebhooks(),
       );
+      const purgedAccounts = await step.run("purge-deleted-accounts", () =>
+        ports.purgeDeletedAccounts(),
+      );
       await step.run("check-neon-usage", () => ports.checkNeonUsage());
       await step.run("alert-stuck-webhooks", () => ports.alertStuckWebhooks());
       await ports.finishRun(runId, "succeeded");
-      return { deleted };
+      return { deleted, purgedAccounts };
     },
   );
+}
 
-  const processWebhookEvent = client.createFunction(
+async function handleFinalFailure(
+  ports: JobPorts,
+  runId: string,
+  error: unknown,
+  onParsed?: () => Promise<void>,
+): Promise<void> {
+  await ports.finishRun(runId, "failed", String(error));
+  await onParsed?.();
+  await ports.alertFinalFailure(runId, error);
+}
+
+function createWebhookFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
     {
       id: `${APP_ID}-process-webhook-event`,
       name: "Process webhook event",
       triggers: [{ event: WEBHOOK_EVENT_NAME }],
       retries: limits.ops.jobs.retries,
-      onFailure: async ({ error, event, runId }) => {
-        await ports.finishRun(runId, "failed", String(error));
-        // The original event is nested in the failure payload; a row that
-        // cannot be identified still gets the ops alert below.
+      onFailure: ({ error, event, runId }) => {
         const original = webhookEventData.safeParse(event.data.event.data);
-        if (original.success) {
-          await ports.markWebhookFailed(
-            original.data.provider,
-            original.data.providerEventId,
-            error,
-          );
-        }
-        await ports.alertFinalFailure(runId, error);
+        return handleFinalFailure(
+          ports,
+          runId,
+          error,
+          original.success
+            ? () =>
+                ports.markWebhookFailed(
+                  original.data.provider,
+                  original.data.providerEventId,
+                  error,
+                )
+            : undefined,
+        );
       },
     },
     async ({ event, step, runId }) => {
@@ -100,6 +126,53 @@ export function createFunctions(client: Inngest, ports: JobPorts) {
       return { processed: true };
     },
   );
+}
 
-  return [maintenance, processWebhookEvent];
+function createExportFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
+    {
+      id: `${APP_ID}-export-account-data`,
+      name: "Export creator data",
+      triggers: [{ event: EXPORT_EVENT_NAME }],
+      retries: limits.ops.jobs.retries,
+      onFailure: ({ error, event, runId }) => {
+        const original = exportEventData.safeParse(event.data.event.data);
+        return handleFinalFailure(
+          ports,
+          runId,
+          error,
+          original.success
+            ? () =>
+                ports.markExportFailed(
+                  original.data.exportId,
+                  original.data.userId,
+                  error,
+                )
+            : undefined,
+        );
+      },
+    },
+    async ({ event, step, runId }) => {
+      await ports.startRun(runId, "exportAccountData");
+      const data = exportEventData.parse(event.data);
+      await step.run("build-and-upload-export", () =>
+        ports.processAccountExport(data.exportId, data.userId),
+      );
+      await ports.finishRun(runId, "succeeded");
+      return { exported: true };
+    },
+  );
+}
+
+/**
+ * Three registered functions (Specs 3–4): daily maintenance (webhooks,
+ * expired account hard-deletes, Neon watch), webhook processor, and async
+ * creator data export (D146, D193, D202b). Payloads carry IDs only.
+ */
+export function createFunctions(client: Inngest, ports: JobPorts) {
+  return [
+    createMaintenanceFunction(client, ports),
+    createWebhookFunction(client, ports),
+    createExportFunction(client, ports),
+  ];
 }

@@ -1,0 +1,150 @@
+import type { SessionView } from "@saas/api-contract";
+import { isSessionFresh, requireFreshAuth, type AuthInstance } from "@saas/auth";
+import { limits } from "@saas/config/limits";
+import {
+  findLiveSession,
+  findUserSessionState,
+  type LiveSessionInfo,
+  type PlatformDb,
+  type UserSessionState,
+} from "@saas/db";
+import { AppError } from "@saas/errors";
+import type { LimiterCheck } from "@saas/security";
+
+import type { AuthHookEnv } from "../auth/hooks";
+import type { AnalyticsTracker } from "../observability/posthog";
+import type { ExportStorage } from "../storage/r2-exports";
+
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1000;
+const FRESH_WINDOW_MS =
+  limits.auth.recentAuthMinutes * SECONDS_PER_MINUTE * MS_PER_SECOND;
+
+export interface RpcContext {
+  readonly headers: Record<string, string | string[] | undefined>;
+  readonly requestId?: string | undefined;
+  readonly onResponseHeaders?: ((headers: Headers) => void) | undefined;
+}
+
+export interface RpcDeps {
+  readonly version: string;
+  readonly commit: string;
+  readonly db?: PlatformDb | undefined;
+  readonly auth?: AuthInstance | undefined;
+  readonly env?: AuthHookEnv | undefined;
+  readonly nowMs: () => number;
+  readonly exportStorage?: ExportStorage | undefined;
+  readonly analytics?: AnalyticsTracker | undefined;
+  readonly exportQueue?: {
+    enqueue(exportId: string, userId: string): Promise<void>;
+  } | undefined;
+  readonly cachePurger?: { purgeSlug(slug: string): Promise<void> } | undefined;
+  readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
+  readonly slugLimiter?: LimiterCheck | undefined;
+  readonly logger?: { info(v: unknown): void; warn(v: unknown): void } | undefined;
+}
+
+export function toWebHeaders(
+  raw: Record<string, string | string[] | undefined>,
+): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "string") {
+      headers.set(key, value);
+    } else if (Array.isArray(value)) {
+      headers.set(key, value.join(", "));
+    }
+  }
+  return headers;
+}
+
+export function toSessionView(
+  state: UserSessionState,
+  live: LiveSessionInfo,
+  now: Date,
+): SessionView {
+  const fresh = isSessionFresh(live.lastVerifiedAt, now);
+  return {
+    id: state.id,
+    email: state.email,
+    name: state.name,
+    role: state.role,
+    timezone: state.timezone,
+    twoFactorEnabled: state.twoFactorEnabled,
+    hasPassword: state.hasPassword,
+    linkedProviders: [...state.linkedProviders],
+    onboardingStep: state.onboardingStep,
+    onboardingCompletedAt: state.onboardingCompletedAt?.toISOString() ?? null,
+    consentRequired:
+      state.termsAcceptedAt === null || state.ageConfirmedAt === null,
+    deletionScheduledFor: state.deletionScheduledFor?.toISOString() ?? null,
+    banned: state.banned,
+    banReason: state.banReason,
+    freshUntil: fresh
+      ? new Date(live.lastVerifiedAt.getTime() + FRESH_WINDOW_MS).toISOString()
+      : null,
+  };
+}
+
+export interface AuthenticatedSession {
+  readonly db: PlatformDb;
+  readonly auth: AuthInstance;
+  readonly headers: Headers;
+  readonly state: UserSessionState;
+  readonly live: LiveSessionInfo;
+  readonly now: Date;
+}
+
+export async function resolveOptionalSession(
+  deps: RpcDeps,
+  context: RpcContext,
+): Promise<AuthenticatedSession | undefined> {
+  if (deps.db === undefined || deps.auth === undefined) {
+    return undefined;
+  }
+  const headers = toWebHeaders(context.headers);
+  const raw = await deps.auth.api.getSession({
+    headers,
+    query: { disableCookieCache: true },
+  });
+  if (raw === null) {
+    return undefined;
+  }
+  const state = await findUserSessionState(deps.db, raw.user.id);
+  const live = await findLiveSession(deps.db, raw.session.id, raw.user.id);
+  if (state === undefined || live === undefined) {
+    return undefined;
+  }
+  if (state.banned) {
+    throw new AppError("FORBIDDEN", state.banReason ?? "Account banned");
+  }
+  return {
+    db: deps.db,
+    auth: deps.auth,
+    headers,
+    state,
+    live,
+    now: new Date(deps.nowMs()),
+  };
+}
+
+export async function requireActiveSession(
+  deps: RpcDeps,
+  context: RpcContext,
+  options?: { readonly allowPendingDeletion?: boolean; readonly requireFresh?: boolean },
+): Promise<AuthenticatedSession> {
+  const resolved = await resolveOptionalSession(deps, context);
+  if (resolved === undefined) {
+    throw new AppError("UNAUTHENTICATED", "Sign in required");
+  }
+  if (
+    options?.allowPendingDeletion !== true &&
+    resolved.state.deletionRequestedAt !== null
+  ) {
+    throw new AppError("FORBIDDEN", "Account scheduled for deletion");
+  }
+  if (options?.requireFresh === true) {
+    requireFreshAuth(resolved.live.lastVerifiedAt, resolved.now);
+  }
+  return resolved;
+}

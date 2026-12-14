@@ -1,6 +1,6 @@
 # Architecture and technology stack specification
 
-This document records the architecture, technology stack and engineering standards for this repository. It follows the decision log (D1 to D155). When the two disagree, the decision log is newer and wins, and this file gets corrected.
+This document records the architecture, technology stack and engineering standards for this repository. It follows the working decision log, `.scratch/stack-reconciliation/decisions_H.md` (through D227). When the two disagree, the decision log is newer and wins, and this file gets corrected.
 
 Product name is Splashh. The registered domain is `splashh.me`. Every hostname, route, plan and limit below is read from `@saas/config`, never typed into application code.
 
@@ -312,19 +312,31 @@ Routes are unversioned and internal. A breaking contract change is expand-then-c
 
 ## 8. Internationalization and formatting
 
-- Currency and numbers use native `Intl.NumberFormat`:
+The approved Spec 5 contract (D204–D227) is planned work, not a claim that the packages or interfaces below already exist. See [Spec 5](../.scratch/spec-5-ui-ux-scaffold/spec.md) and [ADR 0012](./adr/0012-shared-i18n-with-surface-owned-catalogs.md).
 
-  ```ts
-  export const formatCurrency = (amount: number, currency = "USD") =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
-      amount,
-    );
-  ```
+- Source-only `@saas/i18n` owns the shared TypeScript message/formatting API through package-root entry points. FormatJS `intl-messageformat` interprets ICU JSON catalogs; thin React, Astro and email integrations share the core without adding a package build step or global mutable request locale.
+- Each surface owns its words: dashboard and marketing catalogs stay with those apps; email subjects/body stay with `@saas/email`. UI primitives receive copy through props. Complete sentences and named rich-text slots replace concatenation and arbitrary HTML insertion.
+- Config owns default/supported language `en` / `["en"]`, formatting locale `en-US`, direction, and future language policy. English is the only production language; hide language controls and keep marketing URLs unprefixed. Pseudo-locales and second-language catalogs are test/development only. No multilingual creator variants or RTL commitment in phase one.
+- Number/currency/date/time/list/plural/country formatting uses native `Intl` behind the shared API; retain `date-fns` for relative dates. Preserve saved account IANA timezone separately from language/region; storage is UTC. Currency/interval/numeric plan values come from config, while displayed interval/tax/FX wording comes from catalogs. Dodo's Adaptive Currency remains the checkout owner; no frontend exchange-rate invention.
+- Missing keys, ICU errors and missing arguments fail validation; English catalogs must be complete. Production reports defects without interpolation data and uses known English fallback copy, never raw message keys. Localize errors by shared error code, never API English text.
 
-- Dates use `Intl.DateTimeFormat` with IANA zones, plus `date-fns` for relative dates (`formatDistanceToNow`). Storage is always UTC.
-- Country names use `Intl.DisplayNames`.
-- Displayed prices, intervals and tax or FX labels are config values. Dodo's Adaptive Currency shows the buyer's local currency and settles in USD. Pricing is tax-inclusive and the 4% FX fee is absorbed.
-- User-facing copy is localized by error code and message key, never by a server-side English string.
+### 8.1 Shared UI and release contract (Spec 5, planned)
+
+M0 delivers notebook tokens in light/dark modes, required shared primitives and feedback, dashboard shell, i18n and migration of working Spec 4 auth/account flows. Specialized components arrive with their first consuming feature. Each later M0–M8 release requires real data/actions and its own acceptance evidence; a template or gallery does not close a screen.
+
+`@saas/ui` owns source-only shadcn/Radix primitives, Phosphor icons and Tailwind v4 `@theme` tokens. Product defaults/policies/assets/thresholds stay in `@saas/config`; deployment values in typed env and operational switches in settings. The component/state gallery and pseudo-locale are excluded from production.
+
+Platform color modes are System/Light/Dark, default System. A small explicit preference cookie crosses the configured parent domain, lasts 365 days renewed by explicit changes, and is read before paint/on navigation/on tab focus. Invalid/expired/absent values use System. **D206 is a non-auth preference-cookie exception to D133; authentication cookies remain host-only, Secure and HttpOnly.** Public cache keys/HTML remain preference-independent, with no cookie-driven `Vary` or `Set-Cookie` on cached responses. See [ADR 0013](./adr/0013-shared-platform-theme-preference-cookie.md). Dark tokens/states require actual design review before acceptance; creator public pages retain their selected appearance.
+
+Phase-one standalone signup/confirmation/quiz/booking pages use a shared lightweight utility design, without creator theme or branding-preference inheritance (D218). Keep validated page associations for functional routing. Public-page identity belongs to the selected page (T06.13), account identity to the user (Spec 4), and creator sending business details to T09.07.
+
+Feedback is inline first: linked field errors, persistent failures/recovery and actionable account/page banners. Toasts are for off-screen confirmations, with configured eight-second dismissal, pause on hover/focus and a dismiss control; essential actions remain persistent. Accessible destructive dialogs replace canvas two-press deletion, with typed confirmation for account/page deletion. Dirty-work guards distinguish unsaved edits from saved unpublished drafts. User-approved PWA updates coordinate across tabs and wait for unresolved/pending/failed saves; cache only public shell assets/offline fallback, never private data/API responses. No offline editing or push.
+
+Hard cold-route ceilings in config: initial dashboard JavaScript 250 KiB, ordinary marketing JavaScript 20 KiB, initial CSS 50 KiB, initial fonts 200 KiB. Count shared/preloaded/automatically fetched pre-interaction and third-party resources. Fix gzip settings for JS/CSS, use compressed font sizes and 1024 bytes/KiB, exclude headers; deployed checks verify compression. Ordinary Astro pages still aim for zero client JavaScript. Keep D121's p75 LCP target separately.
+
+Release acceptance includes WCAG 2.2 AA, 320/360/768/1280 layouts, actual 400% zoom from 1280, 200% text resizing, forced colors/reduced motion, automated meaningful states and recorded manual screen-reader checks. Support latest two stable major mainstream browser versions; real iOS/Android Instagram/TikTok/YouTube checks cover visitor flows and provide external-browser/copy-link fallback for restricted auth. Record actual versions/tester/results; emulation alone is insufficient.
+
+Spec 15 owns storage classification, disclosures and consent decisions based on an observed inventory, before affected behavior ships. Spec 16 owns approved marketing/blog content; Spec 15 owns legal text. Operator-verified platform legal identity gates the M8 footer and applicable email releases, independently of creator sender details. Reviewed assets, dark states, real feature APIs and manual/device evidence remain explicit release prerequisites. See Spec 5 §11 and O-S5-01–07 in the working decision log.
 
 ---
 

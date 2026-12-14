@@ -46,6 +46,7 @@
   "devDependencies": {
     "@ast-grep/cli": "^0.51.3",
     "@saas/config": "workspace:*",
+    "@saas/db": "workspace:*",
     "@saas/errors": "workspace:*",
     "@saas/security": "workspace:*",
     "@upstash/redis": "^1.41.1",

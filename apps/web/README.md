@@ -6,7 +6,7 @@ Routing is React Router's data router; server state is TanStack Query; every req
 
 ## Status
 
-Scaffold. `vite.config.ts` and `wrangler.jsonc` exist; `src/` holds only `vite-env.d.ts`. No routes, components or auth wiring yet, and no `index.html` — so `vite build` fails with `UNRESOLVED_ENTRY` until the first entry lands.
+Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented (`stub: true` remains until Spec 5 completes the full dashboard shell).
 
 ## Run
 
@@ -17,13 +17,13 @@ pnpm --filter @saas/web build
 
 ## Boundaries
 
-- Browser code only. Never imports `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security`.
+- Browser code only. Never imports `@saas/db`, `@saas/auth` (except pure `@saas/auth/roles` if needed), `@saas/email`, `@saas/security`.
 - No database credential ever reaches this bundle.
 - Every route is `noindex`; this app is not a crawl target.
 
-## Auth on preview hosts
+## Auth sessions
 
-`*.workers.dev` is a separate public suffix, so a `.example.com` cookie cannot reach it. Preview builds use the API's bearer mode with the token in `sessionStorage` and `credentials: false`.
+Cookie-only Better Auth sessions in every supported environment (`D133`, `D185`); previews are disabled in `wrangler.jsonc` and bearer token mode is removed.
 
 ## Entry points
 
@@ -33,4 +33,4 @@ pnpm --filter @saas/web build
 
 ## Config keys
 
-`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE` - validated in `src/env.ts` before the app boots. Only VITE_ variables reach the browser bundle. Sentry refuses to start in production without a DSN (D153).
+`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE`, `VITE_TURNSTILE_SITE_KEY` - validated in `src/env.ts` before the app boots. Only VITE_ variables reach the browser bundle. Sentry refuses to start in production without a DSN (D153).

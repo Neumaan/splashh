@@ -14,9 +14,10 @@ The authenticated React dashboard: routing, server-state wiring and the oRPC cli
 - **No server packages.** `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` are forbidden here.
 - **No secrets in the bundle.** Only `VITE_*` variables are exposed; nothing sensitive goes in them. `src/env.ts` validates them; tests inject the source instead of mutating `import.meta.env`.
 - **Drafts are local first.** Editor state goes to `localStorage`, mirrors to Upstash, and reaches Postgres only on publish.
-- **Multi-step flows are XState machines.** Onboarding, editor/publish and checkout get an explicit `xstate` machine; do not encode them as a pile of `isLoading`/`step` booleans. Install `xstate` + `@xstate/react` with the first real flow — do not add an unused dependency.
+- **Multi-step flows are XState machines.** Onboarding (`/onboarding`), editor/publish and checkout use explicit `xstate` machines (`src/lib/onboarding-machine.ts`); do not encode them as a pile of `isLoading`/`step` booleans.
+- **Cookie-only sessions.** Use `credentials: "include"` via `apiHttp` in all environments (`D133`, `D185`); bearer preview mode is removed.
 - **`noindex` everywhere.** This app must never appear in a search result.
-- **Sentry is required in production.** `src/observability/sentry.ts` refuses a missing `VITE_SENTRY_DSN` when `import.meta.env.PROD`; the browser keeps the shared scrub rules locally because `@saas/security` is forbidden here (D153, O-S3-07).
+- **Sentry is required in production.** `src/observability/sentry.ts` refuses a missing `VITE_SENTRY_DSN` when `import.meta.env.PROD`; `src/main.tsx` exempts loopback (`localhost` / `127.0.0.1`) so offline `pnpm build && pnpm test:e2e` runs without secrets while deployed hosts still fail closed (D153, O-S3-07).
 
 ## Before finishing
 

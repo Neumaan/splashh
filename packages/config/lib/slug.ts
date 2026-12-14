@@ -1,8 +1,8 @@
 import type { SlugValidation } from "./types";
 
 /** D96: a slug is 3-30 characters of lowercase a-z0-9-. */
-const SLUG_MIN_LENGTH = 3;
-const SLUG_MAX_LENGTH = 30;
+export const SLUG_MIN_LENGTH = 3;
+export const SLUG_MAX_LENGTH = 30;
 
 /**
  * Only brand, impersonation and system names. Product routes such as `pricing`

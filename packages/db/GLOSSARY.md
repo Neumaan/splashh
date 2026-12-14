@@ -7,7 +7,10 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | Term              | Meaning here                                                                                                                          |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | **User**          | The account row. One user owns many pages (D7); there is no separate creator table.                                                   |
-| **Page**          | A creator profile: slug, theme, links, publish state.                                                                                 |
+| **Page**          | A creator profile row (`id`, `user_id`, `slug`, `published_at`); Spec 4 introduces the minimal table (`D7`, `D191`).                  |
+| **Slug claim**    | Active or cooling-down canonical slug reservation in `slug_claims` with 30-day `reusable_at` cooldown (`D191`, `D201`).              |
+| **Data export**   | Throttled (1 per 24h) async account ZIP export row in `data_exports` pointing at a private R2 object (`D193`).                       |
+| **Reauth challenge**| Hashed 6-digit single-use OTP in `reauth_challenges` for email-based freshness verification (`D202c`).                                |
 | **Link**          | A row inside a page, with its `nanoid` shortcode.                                                                                     |
 | **Click**         | A server-side count written when `/l/{nanoid}` resolves. No client beacons.                                                           |
 | **Auth tables**   | Better Auth-owned tables. Application code never imports their schema module.                                                         |

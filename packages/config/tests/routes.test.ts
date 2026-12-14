@@ -41,10 +41,11 @@ describe("declared routes have files on disk", () => {
     },
   );
 
-  it("declares the five Spec 3 API routes", () => {
+  it("declares the six Spec 3 + Spec 4 API routes", () => {
     expect(Object.values(declaredPaths.api)).toEqual([
       "/health",
       "/api/rpc",
+      "/api/auth",
       "/api/inngest",
       "/api/webhooks/dodo",
       "/api/webhooks/resend",

@@ -12,7 +12,9 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Webhook event**    | One stored inbound event, unique per `(provider, provider_event_id)` and retained 30 days (D125).                 |
 | **Replay window**    | The five-minute signature tolerance; a stale timestamp is rejected before any insert (D141).                      |
 | **Handler registry** | The typed `registerWebhookHandler(provider, eventType, handler)` map; an unknown type is acknowledged and logged. |
-| **Job**              | An Inngest function mounted at `/api/inngest`; exactly `maintenance` and `processWebhookEvent` at M0.             |
+| **Job**              | An Inngest function mounted at `/api/inngest`: `maintenance` (incl. `purge-deleted-accounts`), `processWebhookEvent`, and `exportAccountData`.|
+| **Fresh session**    | Live Postgres check (`disableCookieCache: true`) confirming `lastVerifiedAt` is within 10 minutes (`D202c`).                                      |
+| **Security notice**  | Plain Resend REST email sent on password change/reset, email change (old address), and 2FA changes (`D198`, `D202c`).                              |
 | **Job run**          | The `job_runs` ledger row keyed by the unique Inngest run id; the daily maintenance row is the heartbeat (D123).  |
 | **Readiness**        | `checkReadiness({ db, redis })`, a function used by provisioning and database tests; there is no route (D154).    |
 | **Error envelope**   | `{ error: { code, message, requestId, details? } }` for plain routes; oRPC carries the same code (D132).          |

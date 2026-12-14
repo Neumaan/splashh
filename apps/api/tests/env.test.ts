@@ -31,6 +31,7 @@ const SECRET_KEYS = [
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
   "GOOGLE_CLIENT_SECRET",
+  "POSTHOG_API_KEY",
 ];
 
 function validEnv(overrides: EnvSource = {}): EnvSource {

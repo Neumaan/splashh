@@ -4,6 +4,10 @@ import { describe, it } from "vitest";
 import type {
   AppClient,
   ErrorCode,
+  OnboardingStep,
+  Role,
+  SessionView,
+  SlugCheckOutput,
   SystemInfoInput,
   SystemInfoOutput,
 } from "../index";
@@ -12,8 +16,25 @@ import type {
 describe("contract types", () => {
   it("pins the typed client surface", () => {
     expectTypeOf<AppClient>().toHaveProperty("system");
-    expectTypeOf<AppClient["system"]["info"]>().returns.toEqualTypeOf<
-      Promise<SystemInfoOutput>
+    expectTypeOf<AppClient>().toHaveProperty("auth");
+    expectTypeOf<AppClient>().toHaveProperty("account");
+    expectTypeOf<AppClient>().toHaveProperty("slug");
+    expectTypeOf<AppClient>().toHaveProperty("onboarding");
+    expectTypeOf<Awaited<ReturnType<AppClient["system"]["info"]>>>().toEqualTypeOf<
+      SystemInfoOutput
+    >();
+    expectTypeOf<Awaited<ReturnType<AppClient["auth"]["session"]>>>().toEqualTypeOf<
+      SessionView | null
+    >();
+    expectTypeOf<
+      Awaited<ReturnType<AppClient["slug"]["checkAvailability"]>>
+    >().toEqualTypeOf<SlugCheckOutput>();
+  });
+
+  it("pins closed Role and OnboardingStep unions", () => {
+    expectTypeOf<Role>().toEqualTypeOf<"creator" | "admin">();
+    expectTypeOf<OnboardingStep>().toEqualTypeOf<
+      "account" | "slug" | "theme" | "links" | "publish" | "completed"
     >();
   });
 

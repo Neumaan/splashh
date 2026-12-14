@@ -35,4 +35,9 @@ export const site = {
     default: "en",
     supported: ["en"],
   },
+  endpoints: {
+    r2Endpoint: (accountId: string) =>
+      `https://${accountId}.r2.cloudflarestorage.com`,
+    posthog: "https://us.i.posthog.com",
+  },
 } as const satisfies Site;

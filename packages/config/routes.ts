@@ -1,16 +1,32 @@
-export { RESERVED_SLUGS, validateSlug } from "./lib/slug";
+export {
+  RESERVED_SLUGS,
+  SLUG_MAX_LENGTH,
+  SLUG_MIN_LENGTH,
+  validateSlug,
+} from "./lib/slug";
 export type { SlugRejectionReason, SlugValidation } from "./lib/types";
 
 /**
  * Only routes whose files exist are declared (D79, N3). The map grows with the
- * filesystem: the API routes below are mounted by `apps/api` (Spec 3).
+ * filesystem: the API routes below are mounted by `apps/api` (Specs 3–4).
  */
 export const declaredPaths = {
   marketing: { home: "/" },
-  app: { home: "/" },
+  app: {
+    home: "/",
+    signIn: "/sign-in",
+    signUp: "/sign-up",
+    forgotPassword: "/forgot-password",
+    resetPassword: "/reset-password",
+    consent: "/consent",
+    reactivate: "/reactivate",
+    onboarding: "/onboarding",
+    settings: "/settings",
+  },
   api: {
     health: "/health",
     rpc: "/api/rpc",
+    auth: "/api/auth",
     inngest: "/api/inngest",
     dodoWebhook: "/api/webhooks/dodo",
     resendWebhook: "/api/webhooks/resend",
@@ -24,10 +40,19 @@ export const routes = {
   },
   app: {
     home: () => declaredPaths.app.home,
+    signIn: () => declaredPaths.app.signIn,
+    signUp: () => declaredPaths.app.signUp,
+    forgotPassword: () => declaredPaths.app.forgotPassword,
+    resetPassword: () => declaredPaths.app.resetPassword,
+    consent: () => declaredPaths.app.consent,
+    reactivate: () => declaredPaths.app.reactivate,
+    onboarding: () => declaredPaths.app.onboarding,
+    settings: () => declaredPaths.app.settings,
   },
   api: {
     health: () => declaredPaths.api.health,
     rpc: () => declaredPaths.api.rpc,
+    auth: () => declaredPaths.api.auth,
     inngest: () => declaredPaths.api.inngest,
     dodoWebhook: () => declaredPaths.api.dodoWebhook,
     resendWebhook: () => declaredPaths.api.resendWebhook,

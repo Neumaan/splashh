@@ -1,16 +1,19 @@
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
-import { contract } from "@saas/api-contract";
+import type { AuthInstance } from "@saas/auth";
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
+import type { PlatformDb } from "@saas/db";
 import { AppError, type ErrorCode } from "@saas/errors";
 import {
   newRequestId,
   verifyDodoSignature,
   verifyResendSignature,
+  type LimiterCheck,
+  type TurnstileFetcher,
 } from "@saas/security";
-import { implement } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import Fastify, {
   type FastifyInstance,
@@ -22,8 +25,17 @@ import rawBody from "fastify-raw-body";
 import type { LoggerOptions } from "pino";
 import { z } from "zod";
 
+import {
+  authPathOnly,
+  emitPostAuthSecurityNotices,
+  recordEmailSignUpConsent,
+  runAuthPreHandler,
+  type AuthHookDeps,
+  type AuthHookEnv,
+} from "./auth/hooks";
 import { toErrorEnvelope } from "./errors";
 import { loggerOptions } from "./logger";
+import type { AnalyticsTracker } from "./observability/posthog";
 import { captureUnexpected } from "./observability/sentry";
 import {
   checkReadiness,
@@ -31,6 +43,9 @@ import {
   type ReadinessRedisPort,
   type ReadinessResult,
 } from "./readiness";
+import { toWebHeaders, type RpcDeps } from "./rpc/context";
+import { createRpcRouter } from "./rpc/router";
+import type { ExportStorage } from "./storage/r2-exports";
 import {
   receiveWebhook,
   type WebhookQueue,
@@ -51,6 +66,7 @@ const BAD_REQUEST = 400;
 const UNAUTHORIZED = 401;
 const INTERNAL = 500;
 const RPC_PREFIX = routes.api.rpc();
+const AUTH_PREFIX = routes.api.auth();
 const WEBHOOK_BODY_LIMIT_BYTES = limits.webhooks.bodyLimitBytes;
 
 declare module "fastify" {
@@ -81,6 +97,17 @@ export interface AppDeps {
   webhookStore?: WebhookStore;
   webhookQueue?: WebhookQueue;
   webhookSecrets?: { dodo: string; resend: string };
+  dbClient?: PlatformDb | undefined;
+  auth?: AuthInstance | undefined;
+  authEnv?: AuthHookEnv | undefined;
+  turnstileFetcher?: TurnstileFetcher | undefined;
+  emailLimiters?: AuthHookDeps["emailLimiters"] | undefined;
+  slugLimiter?: LimiterCheck | undefined;
+  exportStorage?: ExportStorage | undefined;
+  analytics?: AnalyticsTracker | undefined;
+  exportQueue?: RpcDeps["exportQueue"] | undefined;
+  cachePurger?: RpcDeps["cachePurger"] | undefined;
+  cancelBilling?: RpcDeps["cancelBilling"] | undefined;
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -190,6 +217,51 @@ function configureLogging(app: FastifyInstance, deps: AppDeps): void {
   });
 }
 
+function matchesPrefix(url: string, prefix: string): boolean {
+  return (
+    url === prefix ||
+    url.startsWith(`${prefix}/`) ||
+    url.startsWith(`${prefix}?`)
+  );
+}
+
+function toAuthWebRequest(request: FastifyRequest): Request {
+  const host = request.headers.host ?? "localhost";
+  const url = `${request.protocol}://${host}${request.url}`;
+  const headers = toWebHeaders(request.headers);
+  const init: RequestInit = { method: request.method, headers };
+  if (
+    request.method !== "GET" &&
+    request.method !== "HEAD" &&
+    request.body !== undefined
+  ) {
+    init.body =
+      typeof request.body === "string"
+        ? request.body
+        : JSON.stringify(request.body);
+  }
+  return new Request(url, init);
+}
+
+async function sendWebResponse(
+  reply: FastifyReply,
+  response: Response,
+): Promise<void> {
+  reply.status(response.status);
+  reply.header("cache-control", "no-store");
+  for (const [key, value] of response.headers.entries()) {
+    if (key.toLowerCase() !== "set-cookie") {
+      reply.header(key, value);
+    }
+  }
+  const cookies = response.headers.getSetCookie();
+  if (cookies.length > 0) {
+    reply.header("set-cookie", cookies);
+  }
+  const text = await response.text();
+  await reply.send(text.length > 0 ? text : null);
+}
+
 function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
   const origins = [
     site.urls.app,
@@ -207,18 +279,21 @@ function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
     origin: origins,
     credentials: true,
     methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["content-type", "x-request-id"],
+    allowedHeaders: ["content-type", "x-request-id", "cf-turnstile-response"],
     maxAge: limits.security.preflightMaxAgeSeconds,
   });
 
-  // Unsafe cookie-bearing routes need an allowlisted Origin (D133). Webhooks
-  // and Inngest are exempt: they authenticate by signature.
+  // Unsafe cookie-bearing routes need an allowlisted Origin (D133, D185).
+  // Webhooks and Inngest are exempt: they authenticate by signature.
   app.addHook("onRequest", async (request, reply) => {
+    const protectedPath =
+      matchesPrefix(request.url, RPC_PREFIX) ||
+      matchesPrefix(request.url, AUTH_PREFIX);
     if (
       request.method === "GET" ||
       request.method === "HEAD" ||
       request.method === "OPTIONS" ||
-      !request.url.startsWith(RPC_PREFIX)
+      !protectedPath
     ) {
       return;
     }
@@ -233,30 +308,118 @@ function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
   });
 }
 
+function configureAuth(app: FastifyInstance, deps: AppDeps): void {
+  const auth = deps.auth;
+  const db = deps.dbClient;
+  if (auth === undefined || db === undefined) {
+    return;
+  }
+  const hookDeps: AuthHookDeps = {
+    db,
+    env: deps.authEnv ?? {},
+    nowMs: () => deps.clock.nowMs(),
+    turnstileFetcher: deps.turnstileFetcher,
+    emailLimiters: deps.emailLimiters,
+  };
+  app.route({
+    method: ["GET", "POST"],
+    url: `${AUTH_PREFIX}/*`,
+    preHandler: (request, reply) => runAuthPreHandler(request, reply, hookDeps),
+    handler: async (request, reply) => {
+      const webReq = toAuthWebRequest(request);
+      const response = await auth.handler(webReq);
+      const path = authPathOnly(request.url);
+      if (request.method === "POST" && response.ok) {
+        if (path === `${AUTH_PREFIX}/sign-up/email`) {
+          await recordEmailSignUpConsent(
+            db,
+            request.body,
+            new Date(deps.clock.nowMs()),
+          );
+        }
+        await emitPostAuthSecurityNotices({
+          path,
+          env: deps.authEnv ?? {},
+          resolveUser: async () => {
+            const session = await auth.api.getSession({
+              headers: toWebHeaders(request.headers),
+              query: { disableCookieCache: true },
+            });
+            return session?.user;
+          },
+          logger: { warn: (v) => app.log.warn(v) },
+        });
+      }
+      await sendWebResponse(reply, response);
+    },
+  });
+}
+
+async function rpcErrorInterceptor<T>(
+  next: () => Promise<T>,
+  requestId: string | undefined,
+): Promise<T> {
+  try {
+    return await next();
+  } catch (error) {
+    if (error instanceof ORPCError) {
+      throw error;
+    }
+    const { status, body } = toErrorEnvelope(error, requestId ?? "");
+    throw new ORPCError(body.error.code, {
+      status,
+      message: body.error.message,
+      data: body,
+    });
+  }
+}
+
 function configureRpc(app: FastifyInstance, deps: AppDeps): void {
   app.get(routes.api.health(), (_request, reply) => {
     reply.header("cache-control", "no-store");
     return { status: "ok", uptime: deps.clock.uptimeSeconds() };
   });
 
-  const router = {
-    system: {
-      info: implement(contract).system.info.handler(() => ({
-        version: deps.version,
-        commit: deps.commit,
-      })),
+  const router = createRpcRouter({
+    version: deps.version,
+    commit: deps.commit,
+    db: deps.dbClient,
+    auth: deps.auth,
+    env: deps.authEnv,
+    nowMs: () => deps.clock.nowMs(),
+    exportStorage: deps.exportStorage,
+    analytics: deps.analytics,
+    exportQueue: deps.exportQueue,
+    cachePurger: deps.cachePurger,
+    cancelBilling: deps.cancelBilling,
+    slugLimiter: deps.slugLimiter,
+    logger: {
+      info: (v) => app.log.info(v),
+      warn: (v) => app.log.warn(v),
     },
-  };
-  const handler = new RPCHandler(router);
+  });
+  const handler = new RPCHandler(router, {
+    interceptors: [
+      ({ next, context }) => rpcErrorInterceptor(next, context.requestId),
+    ],
+  });
   app.post(`${RPC_PREFIX}/*`, async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const result = await handler.handle(request, reply, { prefix: RPC_PREFIX });
+    const result = await handler.handle(request, reply, {
+      prefix: RPC_PREFIX,
+      context: {
+        headers: request.headers,
+        requestId: request.id,
+        onResponseHeaders: (headers) => {
+          const cookies = headers.getSetCookie();
+          if (cookies.length > 0) {
+            reply.header("set-cookie", cookies);
+          }
+        },
+      },
+    });
     if (!result.matched) {
-      const { status, body } = toErrorEnvelope(
-        new AppError("NOT_FOUND"),
-        request.id,
-      );
-      await reply.code(status).send(body);
+      sendError(reply, request, "NOT_FOUND");
     }
   });
 }
@@ -419,6 +582,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   );
   configureLogging(app, deps);
   configureSecurity(app, deps);
+  configureAuth(app, deps);
   configureRpc(app, deps);
   configureWebhooks(app, deps);
   configureErrors(app, deps);

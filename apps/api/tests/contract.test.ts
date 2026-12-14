@@ -39,7 +39,33 @@ describe("contract surface", () => {
       info: { title: "Splashh API", version: "0.0.0" },
     });
 
-    expect(Object.keys(document.paths ?? {})).toContain("/system/info");
+    for (const expectedPath of [
+      "/system/info",
+      "/auth/session",
+      "/auth/consent/complete",
+      "/auth/consent/decline",
+      "/auth/sessions/list",
+      "/auth/sessions/revoke",
+      "/auth/sessions/revoke-others",
+      "/auth/freshness/request",
+      "/auth/freshness/verify",
+      "/auth/two-factor/disable",
+      "/auth/two-factor/backup-codes",
+      "/account/profile/update",
+      "/account/email/change",
+      "/account/google/unlink",
+      "/account/password/set",
+      "/account/export/request",
+      "/account/export/status",
+      "/account/delete/request",
+      "/account/reactivate",
+      "/slug/check",
+      "/onboarding/claim-slug",
+      "/onboarding/advance",
+      "/onboarding/skip",
+    ]) {
+      expect(Object.keys(document.paths ?? {})).toContain(expectedPath);
+    }
     const operation = document.paths?.["/system/info"]?.post;
     expect(operation).toBeDefined();
     expect(operation?.operationId).toBe("system.info");

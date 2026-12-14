@@ -128,7 +128,7 @@ module.exports = {
       name: "auth-tables-are-private",
       severity: "error",
       from: { path: "^apps/" },
-      to: { path: `^${R}/db/lib/schema/auth\\.ts$` },
+      to: { path: `^${R}/db/(?:lib/schema/auth|auth-schema)\\.ts$` },
     },
   ],
   options: {
