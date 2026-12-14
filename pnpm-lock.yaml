@@ -409,6 +409,9 @@ importers:
       '@saas/errors':
         specifier: workspace:*
         version: link:../../packages/errors
+      '@saas/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@saas/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -479,6 +482,9 @@ importers:
       '@saas/errors':
         specifier: workspace:*
         version: link:../../packages/errors
+      '@saas/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@saas/ui':
         specifier: workspace:*
         version: link:../../packages/ui
