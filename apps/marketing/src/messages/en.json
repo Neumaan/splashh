@@ -60,6 +60,7 @@
       "returnHome": "Back to home"
     },
     "footer": {
+      "attribution": "Made with {productName}",
       "legalNavLabel": "Legal",
       "reportLabel": "Report this page"
     }

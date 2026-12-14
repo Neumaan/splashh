@@ -1,0 +1,44 @@
+---
+import UtilityLayout from "../../../../src/layouts/UtilityLayout.astro";
+import UtilityState from "../../../../src/components/UtilityState.astro";
+import { UTILITY_STATES } from "../../../../src/lib/utility";
+import messages from "../messages.json";
+
+export function getStaticPaths() {
+  return [
+    ...UTILITY_STATES.map((state) => ({
+      params: { state },
+      props: { state, withSlots: true },
+    })),
+    {
+      params: { state: "bare" },
+      props: { state: "success", withSlots: false },
+    },
+    {
+      params: { state: "indexable" },
+      props: { state: "success", withSlots: false },
+    },
+  ];
+}
+
+const { state, withSlots } = Astro.props;
+---
+
+<UtilityLayout
+  title={messages.title}
+  noindex={Astro.params["state"] !== "indexable"}
+  description={withSlots ? messages.description : undefined}
+  legalLinks={
+    withSlots ? [{ label: messages.legal, href: "#legal" }] : undefined
+  }
+  reportHref={withSlots ? "#report" : undefined}
+>
+  <UtilityState
+    state={state}
+    action={
+      withSlots ? { label: messages.action, href: "#details" } : undefined
+    }
+  >
+    {withSlots && <p id="details">{messages.details}</p>}
+  </UtilityState>
+</UtilityLayout>

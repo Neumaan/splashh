@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "@saas/ui/fonts.css";
 @import "@saas/ui/tokens.css";
+/* Also scan the actual app when this stylesheet is built by an isolated
+ * utility fixture root. Production and fixture builds share the same CSS. */
+@source "..";
 @source "../../../../packages/ui";
 
 /*

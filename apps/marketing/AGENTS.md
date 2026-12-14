@@ -19,9 +19,10 @@ The public Astro site: landing page, blog, server-rendered creator profile, the 
 - **One navigation registry.** `src/lib/navigation.ts` drives the header, responsive menu and footer; never add a link whose page or approved content does not exist.
 - **Metadata is config-gated.** `src/lib/seo.ts` omits asset tags and organization JSON-LD until O-S5-02/O-S5-03 resolve; never insert a placeholder image, legal name or address.
 - **Copy comes from the catalog.** All shell text lives in `src/messages/en.json`; no JSX/Astro literal copy and no language switcher while English is the only language.
-- **Theme goes through `@saas/ui/theme`.** Do not write `data-theme` or the preference cookie directly; prepaint must stay synchronous in `<head>`.
+- **Theme goes through `@saas/ui/theme` in the marketing shell.** Do not write `data-theme` or the preference cookie directly; prepaint must stay synchronous in `<head>`.
 - **One page shell.** Every marketing page uses `BaseLayout`; 404 and 500 use the same header/footer, and the layout owns the only `<main>`.
-- **Utility pages stay neutral.** `UtilityLayout.astro` is the separate shell for standalone transactional pages: no creator theme/branding, no marketing header/nav, zero client JS, and legal/report links only from approved slots (D218).
+- **Utility pages stay neutral.** `UtilityLayout.astro` is the separate shell for standalone transactional pages: no creator theme/branding, no marketing header/nav, zero client JS, small catalog-backed footer attribution, and legal/report links only from approved slots (D218). The consuming flow must supply `noindex` explicitly. Keep Sentry client initialization in `BaseLayout` and global release/client injection disabled so utilities remain script-free; Worker monitoring stays enabled.
+- **Render the template in tests.** `tests/fixtures/utility` is a separate Astro application inheriting production integrations, not a product route. `e2e/utility.spec.ts` tests the compiled output. Never move these fixture pages into `src/pages` or claim fixture results prove a consuming flow, actual zoom, manual accessibility or device acceptance.
 - **Storage notice is a hook, not a policy.** Render it only with Spec 15-approved copy and actions; do not invent consent categories or tracking.
 
 ## Before finishing

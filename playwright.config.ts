@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { utilityWebServer } from "./e2e/support/utility-server";
+
 /**
  * End-to-end runs against the production build, not a dev server: `pnpm build`
  * is step 12 of `pnpm verify` and step 13 is this suite. The static server is
@@ -21,10 +23,13 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
-    command: "node scripts/serve-static.mjs apps/marketing/dist/client 4321",
-    url: "http://localhost:4321",
-    reuseExistingServer: process.env["CI"] === undefined,
-    timeout: 30_000,
-  },
+  webServer: [
+    {
+      command: "node scripts/serve-static.mjs apps/marketing/dist/client 4321",
+      url: "http://localhost:4321",
+      reuseExistingServer: process.env["CI"] === undefined,
+      timeout: 30_000,
+    },
+    utilityWebServer,
+  ],
 });
