@@ -1,0 +1,49 @@
+---
+import FeatureDetail from "../../../../../src/components/FeatureDetail.astro";
+import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
+import {
+  resolveRelatedFeatures,
+  type FeatureDetailEntry,
+} from "../../../../../src/lib/features";
+import { formatDocumentTitle } from "../../../../../src/lib/i18n";
+import {
+  FIXTURE_FEATURES,
+  FIXTURE_MINIMAL_ENTRY,
+  FIXTURE_OVERVIEW_HREF,
+} from "../../catalog";
+
+export function getStaticPaths() {
+  return [
+    ...FIXTURE_FEATURES.map((entry) => ({
+      params: { area: entry.id },
+      props: {
+        entry,
+        relatedFeatures: resolveRelatedFeatures(entry.id, FIXTURE_FEATURES),
+        noindex: false,
+      },
+    })),
+    {
+      params: { area: "minimal" },
+      props: {
+        entry: FIXTURE_MINIMAL_ENTRY,
+        relatedFeatures: [] as readonly FeatureDetailEntry[],
+        noindex: true,
+      },
+    },
+  ];
+}
+
+const { entry, relatedFeatures, noindex } = Astro.props;
+---
+
+<BaseLayout
+  title={formatDocumentTitle(entry.name)}
+  description={entry.description}
+  noindex={noindex}
+>
+  <FeatureDetail
+    feature={entry}
+    overviewHref={FIXTURE_OVERVIEW_HREF}
+    relatedFeatures={relatedFeatures}
+  />
+</BaseLayout>

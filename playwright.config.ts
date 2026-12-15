@@ -1,6 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import {
+  featuresProjects,
+  featuresWebServer,
+} from "./e2e/support/features-server";
+import {
+  pricingProjects,
+  pricingWebServer,
+} from "./e2e/support/pricing-server";
+import {
   utilityProjects,
   utilityWebServer,
 } from "./e2e/support/utility-server";
@@ -25,12 +33,12 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: "utility.spec.ts",
+      testIgnore: ["utility.spec.ts", "features.spec.ts", "pricing.spec.ts"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "mobile",
-      testIgnore: "utility.spec.ts",
+      testIgnore: ["utility.spec.ts", "features.spec.ts", "pricing.spec.ts"],
       use: { ...devices["Pixel 7"] },
     },
     {
@@ -44,6 +52,8 @@ export default defineConfig({
       use: { ...devices["Desktop Safari"] },
     },
     ...utilityProjects,
+    ...featuresProjects,
+    ...pricingProjects,
   ],
   webServer: [
     {
@@ -53,5 +63,7 @@ export default defineConfig({
       timeout: 30_000,
     },
     utilityWebServer,
+    featuresWebServer,
+    pricingWebServer,
   ],
 });

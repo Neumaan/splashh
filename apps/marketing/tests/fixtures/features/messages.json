@@ -1,0 +1,101 @@
+{
+  "overview": {
+    "title": "Features",
+    "description": "Fixture overview verifying the shared T05.11 features template.",
+    "eyebrow": "Fixture catalog",
+    "headline": "Feature templates for every creator workflow",
+    "summary": "Test-only overview exercising the shared card grid, links, and call-to-action layout.",
+    "ctaLabel": "Get started",
+    "secondaryCtaLabel": "Back home",
+    "closingHeadline": "Start building with the shared template",
+    "closingSummary": "Test-only closing call to action linking directly to the configured sign-up route."
+  },
+  "minimal": {
+    "title": "Minimal feature",
+    "description": "Fixture verifying null image omission and explicit noindex policy.",
+    "headline": "Minimal fixture without artwork",
+    "summary": "Verifies clean layout rendering when image assets are omitted."
+  },
+  "areas": {
+    "pages": {
+      "name": "Pages and customization",
+      "eyebrow": "Pages",
+      "headline": "Pages and customization template",
+      "summary": "Fixture detail page for pages and theme customization.",
+      "description": "Fixture detail page verifying pages and customization layout.",
+      "imageAlt": "Fixture preview diagram for pages and customization",
+      "benefitTitle": "Structured layout blocks",
+      "benefitDescription": "Fixture benefit entry verifying responsive benefit cards.",
+      "stepOneTitle": "Choose a layout",
+      "stepOneDescription": "Fixture step one verifying numbered instructions.",
+      "stepTwoTitle": "Arrange blocks",
+      "stepTwoDescription": "Fixture step two verifying ordered step semantics.",
+      "stepThreeTitle": "Publish page",
+      "stepThreeDescription": "Fixture step three verifying grid alignment."
+    },
+    "newsletter": {
+      "name": "Newsletter",
+      "eyebrow": "Newsletter",
+      "headline": "Newsletter template",
+      "summary": "Fixture detail page for newsletter publishing.",
+      "description": "Fixture detail page verifying newsletter layout.",
+      "imageAlt": "Fixture preview diagram for newsletter",
+      "benefitTitle": "Subscriber capture",
+      "benefitDescription": "Fixture benefit entry for newsletter templates.",
+      "stepOneTitle": "Collect subscribers",
+      "stepOneDescription": "Fixture step one for newsletter workflow.",
+      "stepTwoTitle": "Draft issue",
+      "stepTwoDescription": "Fixture step two for newsletter workflow.",
+      "stepThreeTitle": "Send issue",
+      "stepThreeDescription": "Fixture step three for newsletter workflow."
+    },
+    "quizzes": {
+      "name": "Quizzes",
+      "eyebrow": "Quizzes",
+      "headline": "Quizzes template",
+      "summary": "Fixture detail page for interactive quizzes.",
+      "description": "Fixture detail page verifying quizzes layout.",
+      "imageAlt": "Fixture preview diagram for quizzes",
+      "benefitTitle": "Outcome routing",
+      "benefitDescription": "Fixture benefit entry for quiz templates.",
+      "stepOneTitle": "Write questions",
+      "stepOneDescription": "Fixture step one for quiz workflow.",
+      "stepTwoTitle": "Map outcomes",
+      "stepTwoDescription": "Fixture step two for quiz workflow.",
+      "stepThreeTitle": "Share quiz",
+      "stepThreeDescription": "Fixture step three for quiz workflow."
+    },
+    "booking": {
+      "name": "Booking",
+      "eyebrow": "Booking",
+      "headline": "Booking template",
+      "summary": "Fixture detail page for session scheduling.",
+      "description": "Fixture detail page verifying booking layout.",
+      "imageAlt": "Fixture preview diagram for booking",
+      "benefitTitle": "Availability windows",
+      "benefitDescription": "Fixture benefit entry for booking templates.",
+      "stepOneTitle": "Set hours",
+      "stepOneDescription": "Fixture step one for booking workflow.",
+      "stepTwoTitle": "Define session",
+      "stepTwoDescription": "Fixture step two for booking workflow.",
+      "stepThreeTitle": "Confirm booking",
+      "stepThreeDescription": "Fixture step three for booking workflow."
+    },
+    "analytics": {
+      "name": "Analytics",
+      "eyebrow": "Analytics",
+      "headline": "Analytics template",
+      "summary": "Fixture detail page for creator metrics.",
+      "description": "Fixture detail page verifying analytics layout.",
+      "imageAlt": "Fixture preview diagram for analytics",
+      "benefitTitle": "Clear summaries",
+      "benefitDescription": "Fixture benefit entry for analytics templates.",
+      "stepOneTitle": "Track visits",
+      "stepOneDescription": "Fixture step one for analytics workflow.",
+      "stepTwoTitle": "Review links",
+      "stepTwoDescription": "Fixture step two for analytics workflow.",
+      "stepThreeTitle": "Adjust content",
+      "stepThreeDescription": "Fixture step three for analytics workflow."
+    }
+  }
+}

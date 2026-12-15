@@ -22,6 +22,54 @@
     "copyright": "© {year} {productName}. All rights reserved."
   },
   "tagline": "Everything you are, in one place.",
+  "features": {
+    "breadcrumbLabel": "Breadcrumb",
+    "overviewLabel": "All features",
+    "exploreAction": "Explore {featureName}",
+    "benefitsHeading": "Benefits",
+    "howItWorksHeading": "How it works",
+    "stepLabel": "Step {step}",
+    "relatedHeading": "Related features",
+    "relatedNavLabel": "Related features"
+  },
+  "pricing": {
+    "planHeading": "{planName} plan",
+    "billingOptionsLabel": "Billing intervals",
+    "monthlyLabel": "Monthly",
+    "yearlyLabel": "Yearly",
+    "perInterval": "per {interval}",
+    "pricePerInterval": "{price} / {interval}",
+    "yearlyEquivalent": "{price} / {interval} equivalent",
+    "intervals": {
+      "month": "month",
+      "year": "year"
+    },
+    "policiesLabel": "Pricing details",
+    "policies": {
+      "noTrial": "One paid plan — no free plan or trial",
+      "trialIncluded": "Includes a trial period",
+      "taxInclusive": "Taxes included in listed prices",
+      "taxExclusive": "Applicable taxes calculated at checkout",
+      "adaptiveCurrencyInclusive": "Base currency {currency}; local currency shown at checkout with no added conversion fee",
+      "billingCurrencyOnly": "Billed in {currency} at checkout"
+    },
+    "includedHeading": "What is included",
+    "included": {
+      "unlimitedPages": "Unlimited creator pages",
+      "limitedPages": "{pages} creator pages",
+      "versionsPerPage": "Up to {count} saved versions per page",
+      "subscribers": "Up to {count} newsletter subscribers",
+      "marketingEmailsPerMonth": "{count} marketing emails per month",
+      "quizzes": "Up to {count} quizzes",
+      "eventTypes": "Up to {count} booking event types",
+      "analytics": "Page, link, and funnel analytics",
+      "teamSeats": "{count, plural, one {# creator seat} other {# creator seats}}",
+      "customCss": "Custom CSS styling",
+      "customEmbeds": "Custom embeds",
+      "uploadedFonts": "Uploaded custom fonts"
+    },
+    "faqHeading": "Billing FAQ"
+  },
   "errors": {
     "notFoundTitle": "Page not found",
     "notFoundDescription": "The page you requested does not exist or is no longer available.",

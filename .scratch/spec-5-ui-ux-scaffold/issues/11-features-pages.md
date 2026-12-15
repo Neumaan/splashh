@@ -1,6 +1,6 @@
 # T05.11 — Features pages
 
-Status: ready-for-agent
+Status: review
 Category: enhancement
 Blocked by: T05.09; T16.01; implemented owning product capabilities
 Milestone: M8
@@ -43,9 +43,9 @@ Not yet accepted: this ticket's actual implementation, tests, manual proofs and 
 
 - [ ] Implement the deliverable above, preserving all unamended source asks.
 - [ ] Apply D219, D223, D225 and cross-cutting config/message/token, ownership, security and accessibility rules.
-- [ ] Spec 16 owns positioning and final publication inventory; the feature-detail template can pass separately from content release.
+- [x] Spec 16 owns positioning and final publication inventory; the feature-detail template can pass separately from content release.
 - [ ] Record reviewed derived states and affected Canvas details; no fake production content/API.
-- [ ] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
+- [x] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
 - [ ] Resolve applicable O-S5 release dependencies before marking the affected release accepted.
 
 ## Decisions that bind this ticket
@@ -61,8 +61,8 @@ Inherited pins: Node 26/pnpm 12.8.1, root imports, source-only packages, AppErro
 ## Acceptance criteria
 
 - [ ] Every published claim matches real phase-one behavior; pages are reachable/in sitemap; destinations work and approved content exists.
-- [ ] Spec 16 owns positioning and final publication inventory; the feature-detail template can pass separately from content release.
-- [ ] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
+- [x] Spec 16 owns positioning and final publication inventory; the feature-detail template can pass separately from content release.
+- [x] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
 - [ ] Relevant dark/light, keyboard/focus, messages, layout and performance evidence is recorded.
 - [ ] No open value is guessed; affected release blockers have actual resolution evidence.
 
@@ -108,3 +108,23 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 ## Comments
 
 2026-12-14: Created from the owner-confirmed Spec 5 interview. No implementation is claimed complete.
+
+2026-12-15 (agent, T05.11 template-only implementation slice): Status `review` (the independently testable features overview and shared feature-detail templates pass unit, build, sitemap, and Chromium/Firefox Playwright checks; M8 live publication of `/features` and `/features/{name}` remains blocked on `T16.01` / `O-S5-05`, `O-S5-02`, and implemented owning product capabilities).
+
+1. **Delivered behavior and milestone.** Independently testable T05.11 template slice inside `BaseLayout.astro`, separate from M8 content release (`decisions_H.md` O-S5-05, Spec 5 §5 T05.11). Added `src/lib/features.ts` defining the five phase-one areas (`pages`, `newsletter`, `quizzes`, `booking`, `analytics`), caller-supplied catalog validation (headline/summary/CTA, benefits, how-it-works steps, explicit positive integer image dimensions + non-empty `alt` when present, and cross-link validation rejecting self-links, duplicates, and unknown targets), and `resolveRelatedFeatures`. Added `FeaturesOverview.astro`, `FeatureDetail.astro`, and shared `FeatureCtaBand.astro` (zero additional client JS, `@theme` tokens only, 44px minimum target controls, breadcrumb back-link, sized visuals omitted cleanly when `null`, and explicit `noindex` forwarding). Production `src/pages/`, `packages/config/routes.ts`, `src/lib/navigation.ts`, and production `dist/` keep `/features` absent.
+2. **Source requirements covered.** Source T05.11 overview + shared detail-page template structure (headline, benefits, screenshots/illustrations, how it works, related features, call to action) across all five areas, sitemap integration, metadata/canonical projection, and working links; D219/D225/D226 keep product claims, artwork, and routes out of production until `T16.01` and `O-S5-02` resolve.
+3. **Files/packages changed.** `apps/marketing/src/lib/features.ts`, `apps/marketing/src/components/{FeaturesOverview,FeatureDetail,FeatureCtaBand}.astro`, `apps/marketing/src/messages/en.json` (`features.*` structural labels only), `apps/marketing/tests/features.test.ts`, `apps/marketing/tests/fixtures/features/{astro.config.mjs,catalog.ts,messages.json,public/fixture-preview.svg,pages/features/index.astro,pages/features/[area].astro}`, `apps/marketing/{README,AGENTS,GLOSSARY}.md`, `.dependency-cruiser.cjs` (ignore `apps/.+/dist/` and `packages/.+/dist/` for built fixture bundles), `e2e/features.spec.ts`, `e2e/support/features-server.ts`, `playwright.features.config.ts`, `playwright.config.ts`, and this issue report.
+4. **Binding decisions applied.** D207 (English-only catalog, no switcher), D219/D226 (config/catalog/token boundaries; zero invented claims, artwork, or routes), D221 (landmarks, keyboard focus, 44px targets, 320/360/768/1280 reflow in both modes, axe WCAG 2.2 AA), D223 (cold-route JS/CSS/font ceilings enforced), D225 (fixture results separated from M8 publication and manual/device acceptance).
+5. **Tests added/changed and outcomes (pinned Node `26.13.1` / pnpm `12.8.1`).**
+   - Vitest unit suite (`apps/marketing/tests` 9 files including 20 new tests in `features.test.ts`, plus `tests/{repo,deploy-artifacts,serve-static}.test.ts`): **12/12 files, 76/76 tests pass**.
+   - Separate fixture Astro static build (`astro build --root tests/fixtures/features`): **7 pages built** (`/features/` + 5 area detail pages + `/features/minimal/`, plus `sitemap-index.xml`).
+   - Production `@saas/marketing` Astro build (`pnpm --filter @saas/marketing build`): **3 static pages built** (`index.html`, `404.html`, `500.html`), confirming zero `/features` routes leak to production.
+   - Features Playwright suite (`pnpm exec playwright test --config playwright.features.config.ts --project=features-chromium --project=features-firefox`): **30/30 pass** (overview metadata/links, `sitemap-0.xml` inclusion & `minimal` exclusion, all 5 detail pages, cross-link navigation, sized image loading, null-image + explicit `noindex` route, keyboard breadcrumb + 44px targets under `forcedColors: "active"` / `reducedMotion: "reduce"`, light/dark 320–1280 reflow with doubled computed text scale, axe WCAG 2.2 AA, and cold-route JS/CSS/font budgets). `features-webkit` was not executed on this host (missing `libavif.so.16`).
+   - `pnpm typecheck`: **13/13 packages pass**.
+   - `oxlint --type-aware --deny-warnings` on all changed `.ts`/`.mjs` files, `prettier --check` on all changed files, `lint:urls`, `lint:structural`, `lint:boundaries` (459 modules, 0 violations), `lint:duplication` (0 clones across 187 files), `syncpack:lint`, `peers check`: **pass** (checked post-edit).
+6. **`pnpm verify` result and exact failure if any.** Full repo-wide `pnpm verify` was not run end-to-end as one invocation because `knip` exits `132` (`Illegal instruction (core dumped)`) on this non-AVX2 CPU, and `tests/guardrails.test.ts` had 2/15 host failures (`knip` SIGILL and the 120s timeout on `keeps every fixture out of the repo-wide runs`; 13/15 passed, plus `packages/ui/tests/guardrails.test.ts` 2/2 passed).
+7. **Accessibility/browser/device/zoom evidence.** Automated Chromium + Firefox checks cover keyboard breadcrumb navigation, visible `outline-style: solid` focus, `>=44px` link targets, light/dark 320/360/768/1280 reflow with doubled computed text simulation, and zero axe `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa` violations. Real WebKit execution, actual 400% browser zoom, real 200% browser text resizing, NVDA/Firefox, VoiceOver/Safari iOS, and physical mobile checks (`O-S5-07`) remain open.
+8. **Performance/storage/security evidence.** `FeaturesOverview.astro`, `FeatureDetail.astro`, and `FeatureCtaBand.astro` emit zero additional client JS and stay within `limits.budgets` (`ordinaryMarketingJsKib` 20 KiB, `initialCssKib` 50 KiB, `initialFontsKib` 200 KiB) in both Chromium and Firefox cold-load checks. Deployed Cloudflare compression and p75 field LCP remain unmeasured.
+9. **Approved content/assets/operator actions.** None supplied; fixture copy and `/fixture-preview.svg` remain isolated inside `apps/marketing/tests/fixtures/features/` and never enter `src/pages/` or production `dist/`.
+10. **Deferred work, release blockers and deviations.** M8 publication of `/features` and `/features/{name}` remains blocked on `T16.01` (`O-S5-05` approved claims/copy/inventory), `O-S5-02` (approved screenshots/artwork), implemented owning capabilities (Pages/customization Specs 6–8, Newsletter Specs 9–10, Quizzes Spec 11, Booking Spec 12, Analytics Spec 14), `O-S5-01` (dark/derived-state visual review), `O-S5-07` (WebKit + manual screen-reader/device/400%-zoom proofs), and full `pnpm verify` on CI/AVX2 host. Note: user request typed `T01.11 of spec 5`, resolved as `T05.11` (no `T01.11` exists).
+11. **Review result and next owning ticket.** Template slice ready for review at `Status: review`. Next owning work for M8 publication: `T16.01` (content/claims) + owning capability specs, or `T05.12` (Pricing page template slice).

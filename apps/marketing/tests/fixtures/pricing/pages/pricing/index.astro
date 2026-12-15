@@ -1,0 +1,34 @@
+---
+import { routes } from "@saas/config/routes";
+
+import PricingPage from "../../../../../src/components/PricingPage.astro";
+import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
+import { formatDocumentTitle } from "../../../../../src/lib/i18n";
+import { appHref } from "../../../../../src/lib/navigation";
+import messages from "../../messages.json";
+---
+
+<BaseLayout
+  title={formatDocumentTitle(messages.default.title)}
+  description={messages.default.description}
+>
+  <PricingPage
+    eyebrow={messages.default.eyebrow}
+    headline={messages.default.headline}
+    summary={messages.default.summary}
+    cta={{
+      label: messages.default.ctaLabel,
+      href: appHref(routes.app.signUp()),
+    }}
+    faqHeading={messages.default.faqHeading}
+    faqs={messages.default.faqs}
+    closingCta={{
+      headline: messages.default.closingHeadline,
+      summary: messages.default.closingSummary,
+      cta: {
+        label: messages.default.ctaLabel,
+        href: appHref(routes.app.signUp()),
+      },
+    }}
+  />
+</BaseLayout>

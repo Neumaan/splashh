@@ -1,0 +1,174 @@
+---
+import ButtonLink from "./ButtonLink.astro";
+import FeatureCtaBand from "./FeatureCtaBand.astro";
+import MarketingHero from "./MarketingHero.astro";
+import { marketingTranslator } from "../lib/i18n";
+import {
+  buildPricingViewModel,
+  type PricingClosingCta,
+  type PricingFaqItem,
+  type PricingPlanConfig,
+} from "../lib/pricing";
+
+/**
+ * Config-driven single-plan pricing template (T05.12, D97, D207, D219, D226).
+ *
+ * Renders one Pro plan card from `@saas/config/plans` (or a caller-supplied
+ * sample `Plan` config), monthly and yearly prices with `en-US` formatting,
+ * message-layer tax/FX/no-trial labels, configured limits, real signup CTA,
+ * and caller-supplied billing FAQ items. Emits zero client JavaScript and no
+ * comparison table or free tier.
+ */
+
+interface Props {
+  readonly plan?: PricingPlanConfig | undefined;
+  readonly eyebrow?: string | undefined;
+  readonly headline: string;
+  readonly summary: string;
+  readonly cta: {
+    readonly label: string;
+    readonly href: string;
+  };
+  readonly faqs: readonly PricingFaqItem[];
+  readonly faqHeading?: string | undefined;
+  readonly closingCta?: PricingClosingCta | undefined;
+}
+
+const { plan, eyebrow, headline, summary, cta, faqs, faqHeading, closingCta } =
+  Astro.props;
+
+const translator = marketingTranslator;
+const viewModel = buildPricingViewModel({
+  plan,
+  eyebrow,
+  headline,
+  summary,
+  cta,
+  faqs,
+  faqHeading,
+  closingCta,
+});
+---
+
+<MarketingHero
+  eyebrow={eyebrow}
+  headline={headline}
+  summary={summary}
+  cta={viewModel.cta}
+/>
+
+<section
+  aria-labelledby="pricing-plan-heading"
+  class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14"
+>
+  <article class="mx-auto max-w-3xl rounded-xl border border-line bg-card p-6 sm:p-10">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2
+          id="pricing-plan-heading"
+          class="font-heading text-h1 font-bold text-ink"
+        >
+          {translator.format("pricing.planHeading", {
+            planName: viewModel.planName,
+          })}
+        </h2>
+        <p class="mt-2 inline-flex rounded-pill bg-lime-soft px-3 py-1 text-help font-semibold text-forest-ink">
+          {viewModel.trialLabel}
+        </p>
+      </div>
+      <ButtonLink href={viewModel.cta.href}>{viewModel.cta.label}</ButtonLink>
+    </div>
+
+    <div
+      role="group"
+      aria-label={translator.format("pricing.billingOptionsLabel")}
+      class="mt-8 grid gap-4 sm:grid-cols-2"
+    >
+      <div class="rounded-md border border-line bg-card-quiet p-5">
+        <p class="text-overline font-semibold uppercase tracking-wider text-muted-2">
+          {viewModel.billingOptions.monthly.label}
+        </p>
+        <p class="mt-2 flex flex-wrap items-baseline gap-2">
+          <span class="font-heading text-h1 font-bold text-ink sm:text-display sm:leading-none">
+            {viewModel.billingOptions.monthly.price}
+          </span>
+          <span class="text-body text-muted">
+            {viewModel.billingOptions.monthly.perIntervalLabel}
+          </span>
+        </p>
+      </div>
+
+      <div class="rounded-md border-2 border-forest bg-lime-tint p-5">
+        <p class="text-overline font-semibold uppercase tracking-wider text-forest-ink">
+          {viewModel.billingOptions.yearly.label}
+        </p>
+        <p class="mt-2 flex flex-wrap items-baseline gap-2">
+          <span class="font-heading text-h1 font-bold text-ink sm:text-display sm:leading-none">
+            {viewModel.billingOptions.yearly.price}
+          </span>
+          <span class="text-body text-muted">
+            {viewModel.billingOptions.yearly.perIntervalLabel}
+          </span>
+        </p>
+        <p class="mt-2 text-help font-semibold text-forest-ink">
+          {viewModel.billingOptions.yearly.equivalentLabel}
+        </p>
+      </div>
+    </div>
+
+    <ul
+      aria-label={translator.format("pricing.policiesLabel")}
+      class="mt-6 flex flex-col gap-2 text-help text-muted"
+    >
+      {viewModel.policyNotes.map((note) => (
+        <li>{note}</li>
+      ))}
+    </ul>
+
+    <div class="mt-8 border-t border-divider pt-8">
+      <h3 class="font-heading text-h2 font-bold text-ink">
+        {translator.format("pricing.includedHeading")}
+      </h3>
+      <ul class="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        {viewModel.includedItems.map((item) => (
+          <li class="border-b border-divider pb-3 text-body text-ink-2">
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </article>
+</section>
+
+<section
+  aria-labelledby="pricing-faq-heading"
+  class="border-t border-line bg-surface"
+>
+  <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14">
+    <h2
+      id="pricing-faq-heading"
+      class="font-heading text-h2 font-bold text-ink sm:text-h1"
+    >
+      {viewModel.faqHeading}
+    </h2>
+    <dl class="mt-6 max-w-3xl divide-y divide-divider border-y border-divider">
+      {viewModel.faqs.map((item) => (
+        <div class="py-5">
+          <dt class="font-heading text-card font-semibold text-ink">
+            {item.question}
+          </dt>
+          <dd class="mt-2 text-body text-muted">{item.answer}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</section>
+
+{viewModel.closingCta !== undefined && (
+  <FeatureCtaBand
+    headline={viewModel.closingCta.headline}
+    summary={viewModel.closingCta.summary}
+    cta={viewModel.closingCta.cta}
+  />
+)}
+<slot />

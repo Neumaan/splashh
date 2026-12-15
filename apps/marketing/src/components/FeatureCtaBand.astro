@@ -1,0 +1,27 @@
+---
+interface Props {
+  readonly headline: string;
+  readonly summary: string;
+  readonly cta: {
+    readonly label: string;
+    readonly href: string;
+  };
+}
+
+const { headline, summary, cta } = Astro.props;
+---
+
+<section class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14">
+  <div class="flex flex-col justify-between gap-6 rounded-xl border border-ink-line bg-ink-surface px-6 py-10 text-ink-text sm:px-10 md:flex-row md:items-center">
+    <div class="max-w-xl">
+      <h2 class="font-heading text-h2 font-bold sm:text-h1">{headline}</h2>
+      <p class="mt-2 text-body text-ink-text-2">{summary}</p>
+    </div>
+    <a
+      href={cta.href}
+      class="inline-flex min-h-target shrink-0 items-center justify-center self-start rounded-pill bg-lime px-5 text-body font-semibold text-lime-ink transition-opacity duration-fast hover:opacity-90 md:self-center"
+    >
+      {cta.label}
+    </a>
+  </div>
+</section>

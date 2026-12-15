@@ -1,0 +1,38 @@
+{
+  "default": {
+    "title": "Pricing",
+    "description": "Fixture verifying the config-driven T05.12 single-plan pricing template.",
+    "eyebrow": "Fixture pricing",
+    "headline": "One simple Pro plan for creators",
+    "summary": "Test-only overview exercising single-plan config rendering, en-US formatting, and billing FAQ rows.",
+    "ctaLabel": "Get started",
+    "closingHeadline": "Start building with Pro",
+    "closingSummary": "Test-only closing call to action linking directly to the configured sign-up route.",
+    "faqHeading": "Billing FAQ",
+    "faqs": [
+      {
+        "question": "How does cancellation work?",
+        "answer": "Test-only fixture answer covering cancellation behavior."
+      },
+      {
+        "question": "How do refunds work?",
+        "answer": "Test-only fixture answer covering refund eligibility."
+      },
+      {
+        "question": "Are taxes included in the price?",
+        "answer": "Test-only fixture answer covering inclusive tax presentation."
+      },
+      {
+        "question": "Which payment methods are supported?",
+        "answer": "Test-only fixture answer covering checkout payment methods."
+      }
+    ]
+  },
+  "sampleConfig": {
+    "title": "Sample config pricing",
+    "description": "Fixture verifying config-driven price, currency, and quota changes.",
+    "headline": "Sample plan configuration",
+    "summary": "Test-only route proving that changing plan config updates prices, limits, and labels without code edits.",
+    "ctaLabel": "Start Studio"
+  }
+}
