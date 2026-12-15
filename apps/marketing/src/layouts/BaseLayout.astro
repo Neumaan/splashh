@@ -2,11 +2,13 @@
 import { site } from "@saas/config/site";
 import { getThemePrepaintScript } from "@saas/ui/theme";
 
+// oxlint-disable-next-line import/no-unassigned-import -- Astro bundles global CSS via side-effect import
 import "../styles/global.css";
 import DocumentHead from "../components/DocumentHead.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
-import { marketingTranslator } from "../lib/i18n";
+import SkipLink from "../components/SkipLink.astro";
+import { loadMarketingEnv } from "../env";
 import {
   buildMarketingSeo,
   type MarketingImageAsset,
@@ -40,8 +42,8 @@ const seo = buildMarketingSeo({
   noindex,
   type,
 });
+const marketingEnv = loadMarketingEnv();
 const themePrepaintScript = getThemePrepaintScript();
-const translator = marketingTranslator;
 ---
 
 <!doctype html>
@@ -86,16 +88,25 @@ const translator = marketingTranslator;
         <script type="application/ld+json" is:inline set:html={seo.jsonLd} />
       )}
 
+      {marketingEnv.PUBLIC_SENTRY_DSN !== undefined && (
+        <meta
+          name="public-sentry-dsn"
+          content={marketingEnv.PUBLIC_SENTRY_DSN}
+        />
+      )}
+      {marketingEnv.PUBLIC_SENTRY_DSN !== undefined &&
+        marketingEnv.PUBLIC_SENTRY_RELEASE !== undefined && (
+          <meta
+            name="public-sentry-release"
+            content={marketingEnv.PUBLIC_SENTRY_RELEASE}
+          />
+        )}
+
       <script is:inline set:html={themePrepaintScript} />
     </DocumentHead>
   </head>
   <body class="bg-bg text-ink [overflow-wrap:anywhere]">
-    <a
-      href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-toast focus:inline-flex focus:min-h-target focus:items-center focus:rounded-sm focus:bg-card focus:px-4 focus:py-2 focus:text-control focus:font-semibold focus:text-ink"
-    >
-      {translator.format("shell.skipToContent")}
-    </a>
+    <SkipLink />
 
     <div class="flex min-h-screen flex-col">
       <SiteHeader />
@@ -108,9 +119,10 @@ const translator = marketingTranslator;
     <slot name="storage-notice" />
 
     <script>
-      import "../../sentry.client.config";
+      import { startMarketingBrowserSentry } from "../../sentry.client.config";
       import { subscribeThemeSync } from "@saas/ui/theme";
 
+      startMarketingBrowserSentry();
       // D206: keep the shared preference cookie synchronized with system
       // changes and sibling-host updates on focus, visibility and navigation.
       subscribeThemeSync();

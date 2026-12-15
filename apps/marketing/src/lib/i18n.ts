@@ -10,7 +10,7 @@ import {
 
 import enCatalog from "../messages/en.json";
 
-export type MarketingCatalog = typeof enCatalog;
+type MarketingCatalog = typeof enCatalog;
 export type MarketingMessageKey = MessageKey<MarketingCatalog>;
 export type MarketingTranslator = Translator<MarketingCatalog>;
 

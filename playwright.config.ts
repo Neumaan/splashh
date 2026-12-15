@@ -33,6 +33,16 @@ export default defineConfig({
       testIgnore: "utility.spec.ts",
       use: { ...devices["Pixel 7"] },
     },
+    {
+      name: "marketing-firefox",
+      testMatch: "marketing-shell.spec.ts",
+      use: { ...devices["Desktop Firefox"] },
+    },
+    {
+      name: "marketing-webkit",
+      testMatch: "marketing-shell.spec.ts",
+      use: { ...devices["Desktop Safari"] },
+    },
     ...utilityProjects,
   ],
   webServer: [

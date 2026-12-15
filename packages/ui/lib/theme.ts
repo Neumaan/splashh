@@ -269,9 +269,50 @@ function bindWindowMatchMedia(
   return undefined;
 }
 
+interface CookieChangeEntryLike {
+  readonly name?: string | undefined;
+}
+
+interface CookieChangeEventLike {
+  readonly changed?: readonly CookieChangeEntryLike[] | undefined;
+  readonly deleted?: readonly CookieChangeEntryLike[] | undefined;
+}
+
+interface CookieStoreLike {
+  addEventListener(
+    type: "change",
+    listener: (event: CookieChangeEventLike) => void,
+  ): void;
+  removeEventListener(
+    type: "change",
+    listener: (event: CookieChangeEventLike) => void,
+  ): void;
+}
+
+function isCookieStoreLike(value: unknown): value is CookieStoreLike {
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  const add = Reflect.get(value, "addEventListener");
+  const remove = Reflect.get(value, "removeEventListener");
+  return typeof add === "function" && typeof remove === "function";
+}
+
+function cookieChangeTouchesTheme(event: CookieChangeEventLike): boolean {
+  const { changed, deleted } = event;
+  if (changed === undefined && deleted === undefined) {
+    return true;
+  }
+  return (
+    changed?.some((entry) => entry.name === site.theme.cookieName) === true ||
+    deleted?.some((entry) => entry.name === site.theme.cookieName) === true
+  );
+}
+
 /**
  * Keeps `data-theme` synchronized with system `prefers-color-scheme` changes
- * and sibling-host cookie updates across focus, visibility, and navigation.
+ * and sibling-host cookie updates across focus, visibility, cookie changes, and
+ * navigation.
  */
 export function subscribeThemeSync(options: ThemeSyncOptions = {}): () => void {
   const targetWin: BrowserGlobals["window"] =
@@ -296,19 +337,32 @@ export function subscribeThemeSync(options: ThemeSyncOptions = {}): () => void {
       sync();
     }
   };
+  const onCookieChange = (event: CookieChangeEventLike): void => {
+    if (cookieChangeTouchesTheme(event)) {
+      sync();
+    }
+  };
 
   const mediaQuery = matchMediaFn?.(DARK_MEDIA_QUERY);
+  const rawCookieStore: unknown = Reflect.get(targetWin, "cookieStore");
+  const cookieStore = isCookieStoreLike(rawCookieStore)
+    ? rawCookieStore
+    : undefined;
 
   sync();
   mediaQuery?.addEventListener("change", sync);
   targetDoc.addEventListener("visibilitychange", onVisibility);
   targetWin.addEventListener("focus", sync);
   targetWin.addEventListener("popstate", sync);
+  targetWin.addEventListener("pageshow", sync);
+  cookieStore?.addEventListener("change", onCookieChange);
 
   return () => {
     mediaQuery?.removeEventListener("change", sync);
     targetDoc.removeEventListener("visibilitychange", onVisibility);
     targetWin.removeEventListener("focus", sync);
     targetWin.removeEventListener("popstate", sync);
+    targetWin.removeEventListener("pageshow", sync);
+    cookieStore?.removeEventListener("change", onCookieChange);
   };
 }

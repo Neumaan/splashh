@@ -53,6 +53,7 @@ function createMockMatchMedia(initialDark: boolean): MockMediaController {
   const listeners = new Set<EventListener>();
 
   // Minimal MediaQueryList test double because jsdom lacks window.matchMedia.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- overloaded MediaQueryList event listener methods require a double in jsdom
   const mql = {
     get matches(): boolean {
       return matches;
@@ -219,7 +220,7 @@ describe("buildThemeCookieHeader", () => {
   });
 
   it("falls back to defaultMode when given an invalid runtime mode", () => {
-    // Deliberately pass invalid runtime mode to verify defensive validation.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- deliberate invalid runtime mode to verify defensive validation
     const invalidMode = "sepia" as unknown as ThemeMode;
     const header = buildThemeCookieHeader(invalidMode, {
       hostname: "localhost",
@@ -379,6 +380,56 @@ describe("browser theme state and synchronization", () => {
     window.dispatchEvent(new Event("popstate"));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
 
+    // Simulate bfcache restoration picking up updated cookie
+    document.cookie = `${site.theme.cookieName}=light; Path=/`;
+    window.dispatchEvent(new Event("pageshow"));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
     unsubscribe();
+  });
+
+  it("resyncs when CookieStore reports a change to the theme cookie", () => {
+    resetDocumentTheme();
+    const media = createMockMatchMedia(false);
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: media.matchMedia,
+    });
+
+    const cookieStore = new EventTarget();
+    Object.defineProperty(window, "cookieStore", {
+      configurable: true,
+      value: cookieStore,
+    });
+
+    const onChange = vi.fn();
+    const unsubscribe = subscribeThemeSync({ window, document, onChange });
+    const initialCalls = onChange.mock.calls.length;
+
+    // Unrelated cookie changes must not trigger extra theme resyncs.
+    document.cookie = `${site.theme.cookieName}=dark; Path=/`;
+    const unrelated = new Event("change");
+    Object.defineProperty(unrelated, "changed", {
+      value: [{ name: "other_cookie" }],
+    });
+    Object.defineProperty(unrelated, "deleted", { value: [] });
+    cookieStore.dispatchEvent(unrelated);
+    expect(onChange).toHaveBeenCalledTimes(initialCalls);
+
+    const themeChange = new Event("change");
+    Object.defineProperty(themeChange, "changed", {
+      value: [{ name: site.theme.cookieName }],
+    });
+    Object.defineProperty(themeChange, "deleted", { value: [] });
+    cookieStore.dispatchEvent(themeChange);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(onChange).toHaveBeenLastCalledWith({
+      preference: "dark",
+      resolved: "dark",
+    });
+
+    unsubscribe();
+    Reflect.deleteProperty(window, "cookieStore");
   });
 });

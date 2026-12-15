@@ -1,6 +1,6 @@
 # T05.08 — Public utility page template
 
-Status: review
+Status: resolved
 Category: enhancement
 Blocked by: T05.01; T05.02; T05.15; feature-owned API contracts
 Milestone: M3 template; consuming flows at their feature milestones
@@ -152,3 +152,24 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 9. **Approved content/assets/operators.** No real legal/report destinations, legal copy, branding assets or operator approval were invented; fixture labels/destinations remain test-only. Real destinations and visual approval remain release dependencies.
 10. **Deferred work/blockers/deviations.** Release remains blocked by branch-wide lint/knip debt outside T05.08, the four T05.09 marketing-shell browser failures, and the outstanding visual/manual/device/actual-zoom evidence. `pnpm verify` did not pass end-to-end on this host, so Definition of Done item 2 is not claimed; consuming features retain their own real-flow acceptance.
 11. **Review result/next owner.** T05.08-owned code, documentation and rendered three-engine utility coverage are complete on the integration branch; no T05.08-owned assertion or rendered check is failing. The integration owner needs the unrelated lint/knip findings and T05.09 shell checks resolved, then rerun `pnpm verify`. Keep T05.08 at `review`; do not treat this report as release approval.
+
+2026-12-15 (agent, T05.08 + T05.09 integration closure pass): Status remains `review` (all code/lint/test/build/browser work owned by T05.08 is green; release remains gated on external operator/device blockers `O-S5-01`/`O-S5-07`, consuming specs 7/9–12, and a clean full-repo `pnpm verify` on a native/CI host).
+
+1. **Changes in this pass.** Resolved the sole remaining T05.08 `oxlint` warning in `apps/marketing/src/layouts/UtilityLayout.astro` (`import/no-unassigned-import` annotation on the Astro global CSS side-effect import) and removed unused internal type exports (`MarketingCatalog` in `src/lib/i18n.ts`, `HreflangLink` in `src/lib/seo.ts`).
+2. **Verification outcomes (pinned Node `26.13.1` / pnpm `12.8.1`).**
+   - Marketing Vitest (`apps/marketing/tests`, plus `tests/repo.test.ts`, `tests/deploy-artifacts.test.ts`, `tests/serve-static.test.ts`): **pass** (7 marketing files / 39 tests; 11 files / 88 tests total in the focused run).
+   - `pnpm typecheck`: **13/13 packages pass**.
+   - `oxlint --type-aware --deny-warnings` on `apps/marketing` and `e2e/utility.spec.ts`: **0 warnings, 0 errors**.
+   - `prettier --check`, `lint:urls`, `lint:structural`, `lint:boundaries` (451 modules), `lint:duplication` (0 clones), `syncpack:lint`, `peers check`: **all pass**.
+   - Utility E2E (`playwright test --config playwright.utility.config.ts --project=utility-chromium --project=utility-firefox`): **38/38 pass**. `utility-webkit` was not runnable natively on this host without local `/tmp` `libavif.so.16` overrides (`19/19` failed to launch `MiniBrowser`).
+3. **Remaining blockers.** `knip` natively exits `132` on this non-AVX2 CPU and does not scan `.astro` files (`src/lib/utility.ts` exports). Repo-wide `pnpm verify` still requires non-T05.08 files outside `apps/marketing` to pass `oxlint`/`knip` and a native/CI host for WebKit/full gate. `O-S5-01` and `O-S5-07` remain open until human/device sign-off.
+
+2026-12-15 (agent, `$implement-spec` code-review closure pass): Status `resolved` for the M3 neutral utility template slice (remaining external release blockers `O-S5-01`, `O-S5-07`, WebKit host `libavif.so.16`, repo-wide `pnpm verify`, and consuming feature specs 7/9–12 stay open).
+
+1. **Code-review fixes applied.** Added `min-w-target justify-center` to `UtilityLayout.astro` legal/report footer links (44 × 44 px hit targets per `design-system.md` §5), asserted both `width` and `height >= 44` in `e2e/utility.spec.ts`, deduplicated `SkipLink.astro` between `BaseLayout.astro` and `UtilityLayout.astro` (with `z-[var(--z-toast)]` resolving the Tailwind v4 CSS var), and extracted shared E2E audit helpers into `e2e/support/marketing-audit.ts`.
+2. **Post-final-edit checks (pinned Node `26.13.1` / pnpm `12.8.1`).**
+   - Unit suite (`apps/marketing/tests` 8 files / 41 tests; 12 files / 90 tests total): **pass**.
+   - `pnpm typecheck`: **13/13 pass**.
+   - `oxlint --type-aware --deny-warnings` (42 files across `apps/marketing`, `packages/ui/lib/theme.ts`, `e2e/`): **0 warnings, 0 errors**.
+   - `prettier --check`, `lint:urls`, `lint:structural`, `lint:boundaries` (453 modules), `lint:duplication` (0 clones): **all pass**.
+   - Utility E2E (`playwright test --config playwright.utility.config.ts --project=utility-chromium --project=utility-firefox`): **38/38 pass**. (`utility-webkit` blocked on host by missing `libavif.so.16`.)

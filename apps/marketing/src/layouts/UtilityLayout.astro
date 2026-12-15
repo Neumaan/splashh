@@ -1,8 +1,10 @@
 ---
 import { site } from "@saas/config/site";
 
+// oxlint-disable-next-line import/no-unassigned-import -- Astro bundles global CSS via side-effect import
 import "../styles/global.css";
 import DocumentHead from "../components/DocumentHead.astro";
+import SkipLink from "../components/SkipLink.astro";
 import { marketingTranslator } from "../lib/i18n";
 
 /**
@@ -53,12 +55,7 @@ const hasLegalLinks = legalLinks.length > 0;
     <DocumentHead title={title} description={description} noindex={noindex} />
   </head>
   <body class="bg-bg text-ink [overflow-wrap:anywhere]">
-    <a
-      href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-toast focus:min-h-target focus:min-w-target focus:rounded-sm focus:bg-card focus:px-4 focus:py-2 focus:text-control focus:font-semibold focus:text-ink"
-    >
-      {translator.format("shell.skipToContent")}
-    </a>
+    <SkipLink />
 
     <div class="flex min-h-screen flex-col">
       <main
@@ -78,7 +75,7 @@ const hasLegalLinks = legalLinks.length > 0;
                   <li>
                     <a
                       href={link.href}
-                      class="inline-flex min-h-target items-center rounded-sm text-help font-medium text-muted underline hover:text-ink"
+                      class="inline-flex min-h-target min-w-target items-center justify-center rounded-sm text-help font-medium text-muted underline hover:text-ink"
                     >
                       {link.label}
                     </a>
@@ -90,7 +87,7 @@ const hasLegalLinks = legalLinks.length > 0;
           {reportHref !== undefined && (
             <a
               href={reportHref}
-              class="inline-flex min-h-target items-center rounded-sm text-help font-medium text-muted underline hover:text-ink"
+              class="inline-flex min-h-target min-w-target items-center justify-center rounded-sm text-help font-medium text-muted underline hover:text-ink"
             >
               {translator.format("utility.footer.reportLabel")}
             </a>

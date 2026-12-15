@@ -3,7 +3,7 @@ import { site } from "@saas/config/site";
 /**
  * Marketing metadata is a pure projection of page input plus config (D219,
  * D220, D226). Missing approved assets and unverified legal identity are
- * represented by absent tags, never placeholder values.
+ * represented by absent tags, never invented fallback values.
  */
 
 export type MarketingImageAsset = NonNullable<
@@ -43,7 +43,7 @@ export interface OrganizationSchema {
   readonly sameAs?: readonly string[];
 }
 
-export interface HreflangLink {
+interface HreflangLink {
   readonly hreflang: string;
   readonly href: string;
 }

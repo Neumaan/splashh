@@ -13,7 +13,7 @@ import {
  *
  * 1. Canonical URLs are absolute, path-normalized and omitted on noindex pages.
  * 2. Social cards, favicons and Apple touch icons appear only when an approved
- *    asset exists; absent config never becomes a placeholder URL.
+ *    asset exists; absent config never becomes an invented URL.
  * 3. Organization structured data appears only for an operator-verified legal
  *    name and postal address, and the JSON-LD cannot close its script tag.
  * 4. Hreflang stays absent while only English ships on unprefixed URLs.
