@@ -77,8 +77,9 @@ const AVATAR_SIZES: Record<AvatarSize, string> = {
   public: "h-20 w-20 text-h2",
 };
 
-export interface AvatarProps
-  extends ComponentPropsWithoutRef<typeof AvatarPrimitive.Root> {
+export interface AvatarProps extends ComponentPropsWithoutRef<
+  typeof AvatarPrimitive.Root
+> {
   readonly size?: AvatarSize | undefined;
   readonly decorative?: boolean | undefined;
 }
@@ -155,10 +156,7 @@ export function Card({
   ...props
 }: HTMLAttributes<HTMLDivElement>): ReactElement {
   return (
-    <div
-      className={cn(CARD_SURFACE_CLASSES, "p-6", className)}
-      {...props}
-    />
+    <div className={cn(CARD_SURFACE_CLASSES, "p-6", className)} {...props} />
   );
 }
 
@@ -185,16 +183,16 @@ export function CardDescription({
   className,
   ...props
 }: HTMLAttributes<HTMLParagraphElement>): ReactElement {
-  return (
-    <p className={cn("text-help text-muted", className)} {...props} />
-  );
+  return <p className={cn("text-help text-muted", className)} {...props} />;
 }
 
 export function CardContent({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>): ReactElement {
-  return <div className={cn("mt-4 flex flex-col gap-4", className)} {...props} />;
+  return (
+    <div className={cn("mt-4 flex flex-col gap-4", className)} {...props} />
+  );
 }
 
 export function CardFooter({
@@ -224,7 +222,10 @@ export function QuietPanel({
   );
 }
 
-export interface ListRowProps extends Omit<HTMLAttributes<HTMLLIElement>, "title"> {
+export interface ListRowProps extends Omit<
+  HTMLAttributes<HTMLLIElement>,
+  "title"
+> {
   readonly title: ReactNode;
   readonly note?: ReactNode | undefined;
   readonly trailing?: ReactNode | undefined;
@@ -263,8 +264,10 @@ export function ListRow({
   );
 }
 
-export interface SelectableRowProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
+export interface SelectableRowProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "title"
+> {
   readonly selected: boolean;
   readonly title: ReactNode;
   readonly description?: ReactNode | undefined;

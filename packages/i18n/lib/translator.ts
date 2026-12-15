@@ -1,7 +1,12 @@
 import { site } from "@saas/config/site";
 import { FormatError, type IntlMessageFormat } from "intl-messageformat";
 
-import { ICU_AST_TYPE, I18nError, indexCatalog, tryCompileMessage } from "./catalog.ts";
+import {
+  ICU_AST_TYPE,
+  I18nError,
+  indexCatalog,
+  tryCompileMessage,
+} from "./catalog.ts";
 import { resolveLocaleFallbackChain } from "./locale.ts";
 import type {
   FormatArgsFor,
@@ -36,7 +41,10 @@ function resolveCatalogEntries(
   englishCatalog: MessageCatalog,
   catalogs: Readonly<Record<string, MessageCatalog>> | undefined,
   defaultLocale: string,
-): readonly { readonly locale: string; readonly entries: ReadonlyMap<string, string> }[] {
+): readonly {
+  readonly locale: string;
+  readonly entries: ReadonlyMap<string, string>;
+}[] {
   const englishEntries = indexCatalog(englishCatalog).entries;
   const resolved: Array<{
     readonly locale: string;
@@ -71,7 +79,10 @@ function collectRequiredArgsFromAst(
       variables.add(node.value);
       continue;
     }
-    if (node.type === ICU_AST_TYPE.select || node.type === ICU_AST_TYPE.plural) {
+    if (
+      node.type === ICU_AST_TYPE.select ||
+      node.type === ICU_AST_TYPE.plural
+    ) {
       variables.add(node.value);
       for (const option of Object.values(node.options)) {
         collectRequiredArgsFromAst(option.value, variables, tags);
@@ -123,7 +134,9 @@ function tryFormatCompiled(
   key: string,
   locale: string,
   values: MessageValues | undefined,
-): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly defect: TranslationDefect } {
+):
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly defect: TranslationDefect } {
   const missingArg = findMissingArgument(compiled, values);
   if (missingArg !== undefined) {
     return {
@@ -187,7 +200,10 @@ function tryFormatRichCompiled<TNode>(
 function buildRichValueMap<TNode>(
   values: MessageValues | undefined,
   renderers: RichTextRenderers<TNode>,
-): Record<string, MessageValues[string] | ((parts: Array<string | TNode>) => TNode)> {
+): Record<
+  string,
+  MessageValues[string] | ((parts: Array<string | TNode>) => TNode)
+> {
   const merged: Record<
     string,
     MessageValues[string] | ((parts: Array<string | TNode>) => TNode)
@@ -205,7 +221,10 @@ function buildRichValueMap<TNode>(
 
 function findTemplatesInOrder(
   key: string,
-  resolvedCatalogs: readonly { readonly locale: string; readonly entries: ReadonlyMap<string, string> }[],
+  resolvedCatalogs: readonly {
+    readonly locale: string;
+    readonly entries: ReadonlyMap<string, string>;
+  }[],
 ): readonly CatalogResolution[] {
   const matches: CatalogResolution[] = [];
   for (const catalog of resolvedCatalogs) {
@@ -224,7 +243,10 @@ type FormatOutcome<TResult> =
 function resolveAndRender<TResult>(options: {
   readonly key: string;
   readonly primaryLocale: string;
-  readonly resolvedCatalogs: readonly { readonly locale: string; readonly entries: ReadonlyMap<string, string> }[];
+  readonly resolvedCatalogs: readonly {
+    readonly locale: string;
+    readonly entries: ReadonlyMap<string, string>;
+  }[];
   readonly compiledCache: Map<string, IntlMessageFormat | null>;
   readonly onDefect: (defect: TranslationDefect) => void;
   readonly fallbackValue: TResult;
@@ -233,7 +255,10 @@ function resolveAndRender<TResult>(options: {
     locale: string,
   ) => FormatOutcome<TResult>;
 }): TResult {
-  const candidates = findTemplatesInOrder(options.key, options.resolvedCatalogs);
+  const candidates = findTemplatesInOrder(
+    options.key,
+    options.resolvedCatalogs,
+  );
   if (candidates.length === 0) {
     options.onDefect({
       code: "MISSING_KEY",
@@ -285,7 +310,10 @@ function getOrCompile(
 function formatStrictSingle(options: {
   readonly key: string;
   readonly primaryLocale: string;
-  readonly resolvedCatalogs: readonly { readonly locale: string; readonly entries: ReadonlyMap<string, string> }[];
+  readonly resolvedCatalogs: readonly {
+    readonly locale: string;
+    readonly entries: ReadonlyMap<string, string>;
+  }[];
   readonly compiledCache: Map<string, IntlMessageFormat | null>;
   readonly values: MessageValues | undefined;
 }): string {
@@ -302,7 +330,12 @@ function formatStrictSingle(options: {
     });
   }
 
-  const compiled = getOrCompile(options.compiledCache, locale, options.key, template);
+  const compiled = getOrCompile(
+    options.compiledCache,
+    locale,
+    options.key,
+    template,
+  );
   if (compiled === null) {
     throw new I18nError({
       code: "INVALID_ICU",
@@ -312,7 +345,12 @@ function formatStrictSingle(options: {
     });
   }
 
-  const result = tryFormatCompiled(compiled, options.key, locale, options.values);
+  const result = tryFormatCompiled(
+    compiled,
+    options.key,
+    locale,
+    options.values,
+  );
   if (!result.ok) {
     throw new I18nError({
       code: result.defect.code,
@@ -330,7 +368,10 @@ function formatStrictSingle(options: {
 function formatWithFallback(options: {
   readonly key: string;
   readonly primaryLocale: string;
-  readonly resolvedCatalogs: readonly { readonly locale: string; readonly entries: ReadonlyMap<string, string> }[];
+  readonly resolvedCatalogs: readonly {
+    readonly locale: string;
+    readonly entries: ReadonlyMap<string, string>;
+  }[];
   readonly compiledCache: Map<string, IntlMessageFormat | null>;
   readonly values: MessageValues | undefined;
   readonly safeFallback: string;
@@ -344,7 +385,12 @@ function formatWithFallback(options: {
     onDefect: options.onDefect,
     fallbackValue: options.safeFallback,
     render(compiled, locale) {
-      const result = tryFormatCompiled(compiled, options.key, locale, options.values);
+      const result = tryFormatCompiled(
+        compiled,
+        options.key,
+        locale,
+        options.values,
+      );
       return result.ok
         ? { ok: true, value: result.text }
         : { ok: false, defect: result.defect };
@@ -355,7 +401,10 @@ function formatWithFallback(options: {
 function formatRichWithFallback<TNode>(options: {
   readonly key: string;
   readonly primaryLocale: string;
-  readonly resolvedCatalogs: readonly { readonly locale: string; readonly entries: ReadonlyMap<string, string> }[];
+  readonly resolvedCatalogs: readonly {
+    readonly locale: string;
+    readonly entries: ReadonlyMap<string, string>;
+  }[];
   readonly compiledCache: Map<string, IntlMessageFormat | null>;
   readonly values: MessageValues | undefined;
   readonly renderers: RichTextRenderers<TNode>;

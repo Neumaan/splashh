@@ -80,14 +80,18 @@ async function postAuth(
     ok: true,
     status: response.status,
     twoFactorRedirect: parsed["twoFactorRedirect"] === true,
-    totpUri: typeof parsed["totpURI"] === "string" ? parsed["totpURI"] : undefined,
+    totpUri:
+      typeof parsed["totpURI"] === "string" ? parsed["totpURI"] : undefined,
     backupCodes: Array.isArray(parsed["backupCodes"])
       ? parsed["backupCodes"].map(String)
       : undefined,
   };
 }
 
-async function redirectSocial(path: string, callbackURL: string): Promise<void> {
+async function redirectSocial(
+  path: string,
+  callbackURL: string,
+): Promise<void> {
   const baseUrl = resolveApiBaseUrl();
   const res = await apiHttp.post(`${baseUrl}${routes.api.auth()}${path}`, {
     json: { provider: "google", callbackURL },
@@ -157,7 +161,10 @@ export const authHttp = {
       input.turnstileToken,
     );
   },
-  resetPassword(input: { readonly newPassword: string; readonly token: string }) {
+  resetPassword(input: {
+    readonly newPassword: string;
+    readonly token: string;
+  }) {
     return postAuth("/reset-password", input);
   },
   changePassword(input: {

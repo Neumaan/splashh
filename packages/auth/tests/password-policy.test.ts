@@ -10,11 +10,17 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { assertValidPassword, validatePasswordPolicy } from "../password-policy";
+import {
+  assertValidPassword,
+  validatePasswordPolicy,
+} from "../password-policy";
 
 describe("validatePasswordPolicy", () => {
   it.each([
-    { password: "a".repeat(14), expected: { valid: false, reason: "too-short" } },
+    {
+      password: "a".repeat(14),
+      expected: { valid: false, reason: "too-short" },
+    },
     { password: "", expected: { valid: false, reason: "too-short" } },
     {
       password: "a".repeat(129),
@@ -96,9 +102,12 @@ describe("validatePasswordPolicy", () => {
       password: "aaaaaaaaaaaaaaa",
       expected: { valid: false, reason: "common-password" },
     },
-  ] as const)("evaluates password length and blocklist", ({ password, expected }) => {
-    expect(validatePasswordPolicy(password)).toStrictEqual(expected);
-  });
+  ] as const)(
+    "evaluates password length and blocklist",
+    ({ password, expected }) => {
+      expect(validatePasswordPolicy(password)).toStrictEqual(expected);
+    },
+  );
 
   it("throws AppError VALIDATION_FAILED from assertValidPassword on invalid input", () => {
     const short = (): void => assertValidPassword("short");

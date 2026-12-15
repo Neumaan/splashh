@@ -158,7 +158,10 @@ describe("auth routes boundary (unit)", () => {
         "content-type": "application/json",
         "cf-turnstile-response": "bad-token",
       },
-      payload: { email: "asha@example.com", password: "my-unique-passphrase-2026" },
+      payload: {
+        email: "asha@example.com",
+        password: "my-unique-passphrase-2026",
+      },
     });
     expect(rejected.statusCode).toBe(403);
     expect(rejected.json()).toMatchObject({
@@ -192,7 +195,10 @@ describe("auth routes boundary (unit)", () => {
         "content-type": "application/json",
         "cf-turnstile-response": "any-token",
       },
-      payload: { email: "asha@example.com", password: "my-unique-passphrase-2026" },
+      payload: {
+        email: "asha@example.com",
+        password: "my-unique-passphrase-2026",
+      },
     });
     expect(allowed.statusCode).toBe(200);
     expect(fakeAuth.handler).toHaveBeenCalledTimes(1);
@@ -202,16 +208,22 @@ describe("auth routes boundary (unit)", () => {
     const appLimited = buildTestApp({
       authEnv: { RATE_LIMIT_SALT: "salt-1234567890" },
       emailLimiters: {
-        signUp: () => Promise.resolve({ success: false, reset: 1_700_000_060_000 }),
-        signIn: () => Promise.resolve({ success: false, reset: 1_700_000_060_000 }),
-        reset: () => Promise.resolve({ success: false, reset: 1_700_000_060_000 }),
+        signUp: () =>
+          Promise.resolve({ success: false, reset: 1_700_000_060_000 }),
+        signIn: () =>
+          Promise.resolve({ success: false, reset: 1_700_000_060_000 }),
+        reset: () =>
+          Promise.resolve({ success: false, reset: 1_700_000_060_000 }),
       },
     });
     const blocked = await appLimited.inject({
       method: "POST",
       url: "/api/auth/sign-in/email",
       headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: { email: "asha@example.com", password: "my-unique-passphrase-2026" },
+      payload: {
+        email: "asha@example.com",
+        password: "my-unique-passphrase-2026",
+      },
     });
     expect(blocked.statusCode).toBe(429);
     expect(blocked.json()).toMatchObject({
@@ -243,7 +255,10 @@ describe("auth routes boundary (unit)", () => {
       method: "POST",
       url: "/api/auth/sign-in/email",
       headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: { email: "asha@example.com", password: "my-unique-passphrase-2026" },
+      payload: {
+        email: "asha@example.com",
+        password: "my-unique-passphrase-2026",
+      },
     });
     expect(res.statusCode).toBe(200);
     const setCookie = res.headers["set-cookie"];

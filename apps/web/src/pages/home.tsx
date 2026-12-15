@@ -1,4 +1,8 @@
-import type { AuthProvider, OnboardingStep, SessionView } from "@saas/api-contract";
+import type {
+  AuthProvider,
+  OnboardingStep,
+  SessionView,
+} from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {

@@ -63,8 +63,7 @@ export interface CreateAuthDeps {
   readonly production: boolean;
   readonly secondaryStorage?: SecondaryStorage | undefined;
   readonly google?:
-    | { readonly clientId: string; readonly clientSecret: string }
-    | undefined;
+    { readonly clientId: string; readonly clientSecret: string } | undefined;
   readonly sendResetPassword?: (input: {
     readonly email: string;
     readonly url: string;
@@ -253,7 +252,10 @@ function buildHooks(deps: CreateAuthDeps) {
       return Promise.resolve();
     }),
     after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/callback/:id" && !ctx.path.startsWith("/callback/google")) {
+      if (
+        ctx.path !== "/callback/:id" &&
+        !ctx.path.startsWith("/callback/google")
+      ) {
         return;
       }
       const created = ctx.context.newSession;

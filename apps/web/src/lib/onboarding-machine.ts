@@ -49,11 +49,31 @@ export const onboardingMachine = setup({
   },
   on: {
     HYDRATE: [
-      { target: ".account", guard: ({ event }) => event.step === "account", actions: "hydrateStep" },
-      { target: ".slug", guard: ({ event }) => event.step === "slug", actions: "hydrateStep" },
-      { target: ".theme", guard: ({ event }) => event.step === "theme", actions: "hydrateStep" },
-      { target: ".links", guard: ({ event }) => event.step === "links", actions: "hydrateStep" },
-      { target: ".publish", guard: ({ event }) => event.step === "publish", actions: "hydrateStep" },
+      {
+        target: ".account",
+        guard: ({ event }) => event.step === "account",
+        actions: "hydrateStep",
+      },
+      {
+        target: ".slug",
+        guard: ({ event }) => event.step === "slug",
+        actions: "hydrateStep",
+      },
+      {
+        target: ".theme",
+        guard: ({ event }) => event.step === "theme",
+        actions: "hydrateStep",
+      },
+      {
+        target: ".links",
+        guard: ({ event }) => event.step === "links",
+        actions: "hydrateStep",
+      },
+      {
+        target: ".publish",
+        guard: ({ event }) => event.step === "publish",
+        actions: "hydrateStep",
+      },
       { target: ".completed", actions: "hydrateStep" },
     ],
   },

@@ -17,8 +17,8 @@ describe("auth public types", () => {
     expectTypeOf(requireFreshAuth).toEqualTypeOf<
       (lastVerifiedAt: Date, now: Date) => void
     >();
-    expectTypeOf(validatePasswordPolicy("a".repeat(15))).toEqualTypeOf<
-      PasswordPolicyResult
-    >();
+    expectTypeOf(
+      validatePasswordPolicy("a".repeat(15)),
+    ).toEqualTypeOf<PasswordPolicyResult>();
   });
 });

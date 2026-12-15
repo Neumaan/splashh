@@ -1,5 +1,9 @@
 import type { SessionView } from "@saas/api-contract";
-import { isSessionFresh, requireFreshAuth, type AuthInstance } from "@saas/auth";
+import {
+  isSessionFresh,
+  requireFreshAuth,
+  type AuthInstance,
+} from "@saas/auth";
 import { limits } from "@saas/config/limits";
 import {
   findLiveSession,
@@ -35,13 +39,16 @@ export interface RpcDeps {
   readonly nowMs: () => number;
   readonly exportStorage?: ExportStorage | undefined;
   readonly analytics?: AnalyticsTracker | undefined;
-  readonly exportQueue?: {
-    enqueue(exportId: string, userId: string): Promise<void>;
-  } | undefined;
+  readonly exportQueue?:
+    | {
+        enqueue(exportId: string, userId: string): Promise<void>;
+      }
+    | undefined;
   readonly cachePurger?: { purgeSlug(slug: string): Promise<void> } | undefined;
   readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
   readonly slugLimiter?: LimiterCheck | undefined;
-  readonly logger?: { info(v: unknown): void; warn(v: unknown): void } | undefined;
+  readonly logger?:
+    { info(v: unknown): void; warn(v: unknown): void } | undefined;
 }
 
 export function toWebHeaders(
@@ -131,7 +138,10 @@ export async function resolveOptionalSession(
 export async function requireActiveSession(
   deps: RpcDeps,
   context: RpcContext,
-  options?: { readonly allowPendingDeletion?: boolean; readonly requireFresh?: boolean },
+  options?: {
+    readonly allowPendingDeletion?: boolean;
+    readonly requireFresh?: boolean;
+  },
 ): Promise<AuthenticatedSession> {
   const resolved = await resolveOptionalSession(deps, context);
   if (resolved === undefined) {

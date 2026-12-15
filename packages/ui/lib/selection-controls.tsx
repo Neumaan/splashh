@@ -30,11 +30,10 @@ import {
 const CHECK_ICON_SIZE = 16;
 const CARET_ICON_SIZE = 16;
 
-export interface CheckboxProps
-  extends Omit<
-    ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root>,
-    "children"
-  > {
+export interface CheckboxProps extends Omit<
+  ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root>,
+  "children"
+> {
   readonly label?: ReactNode | undefined;
   readonly description?: ReactNode | undefined;
 }
@@ -84,7 +83,10 @@ export function Checkbox({
     <div className="flex min-h-target items-start gap-3 py-2">
       <div className="flex h-6 items-center">{box}</div>
       <div className="flex flex-col gap-0.5">
-        <Label htmlFor={fieldId} className="cursor-pointer font-normal text-body">
+        <Label
+          htmlFor={fieldId}
+          className="cursor-pointer font-normal text-body"
+        >
           {label}
         </Label>
         {hasDescription ? (
@@ -97,11 +99,10 @@ export function Checkbox({
   );
 }
 
-export interface SwitchProps
-  extends Omit<
-    ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>,
-    "children"
-  > {
+export interface SwitchProps extends Omit<
+  ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>,
+  "children"
+> {
   readonly label?: ReactNode | undefined;
   readonly description?: ReactNode | undefined;
 }
@@ -212,7 +213,9 @@ export function RadioGroup({
     itemValue: string,
     el: HTMLButtonElement | null,
   ): void => {
-    const filtered = itemsRef.current.filter((entry) => entry.value !== itemValue);
+    const filtered = itemsRef.current.filter(
+      (entry) => entry.value !== itemValue,
+    );
     if (el !== null) {
       filtered.push({ value: itemValue, el });
     }
@@ -227,8 +230,7 @@ export function RadioGroup({
     if (currentIndex === -1 || enabled.length === 0) {
       return;
     }
-    const nextIndex =
-      (currentIndex + step + enabled.length) % enabled.length;
+    const nextIndex = (currentIndex + step + enabled.length) % enabled.length;
     const next = enabled[nextIndex];
     if (next !== undefined) {
       next.el.focus();

@@ -23,7 +23,10 @@ function buildSlugHandlers(deps: RpcDeps) {
     checkAvailability: base.slug.checkAvailability.handler(
       async ({ input, context }) => {
         const ctx = await requireActiveSession(deps, context);
-        if (deps.slugLimiter !== undefined && deps.env?.RATE_LIMIT_SALT !== undefined) {
+        if (
+          deps.slugLimiter !== undefined &&
+          deps.env?.RATE_LIMIT_SALT !== undefined
+        ) {
           await enforceRateLimit({
             checker: deps.slugLimiter,
             route: "slug.check",
@@ -55,7 +58,10 @@ function buildSlugHandlers(deps: RpcDeps) {
 function buildClaimSlugHandler(deps: RpcDeps) {
   return base.onboarding.claimSlug.handler(async ({ input, context }) => {
     const ctx = await requireActiveSession(deps, context);
-    if (ctx.state.termsAcceptedAt === null || ctx.state.ageConfirmedAt === null) {
+    if (
+      ctx.state.termsAcceptedAt === null ||
+      ctx.state.ageConfirmedAt === null
+    ) {
       throw new AppError("FORBIDDEN", "Legal consent required");
     }
     const slug = input.slug.trim().toLowerCase();

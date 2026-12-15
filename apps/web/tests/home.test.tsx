@@ -102,15 +102,21 @@ describe("HomePage M0 baseline", () => {
     ).toBeVisible();
     expect(screen.getByText("Signed in as meera@example.com")).toBeVisible();
 
-    const onboardingCard = getCardByHeading(enCatalog.home.onboardingPromptTitle);
+    const onboardingCard = getCardByHeading(
+      enCatalog.home.onboardingPromptTitle,
+    );
     const progress = within(onboardingCard).getByRole("progressbar", {
       name: "2 of 5 steps completed",
     });
     expect(progress).toHaveAttribute("aria-valuenow", "2");
     expect(progress).toHaveAttribute("aria-valuemax", "5");
-    expect(within(onboardingCard).getByText("2 of 5 steps completed")).toBeVisible();
     expect(
-      within(onboardingCard).getByText(enCatalog.home.onboardingStatusInProgress),
+      within(onboardingCard).getByText("2 of 5 steps completed"),
+    ).toBeVisible();
+    expect(
+      within(onboardingCard).getByText(
+        enCatalog.home.onboardingStatusInProgress,
+      ),
     ).toBeVisible();
 
     const stepList = within(onboardingCard).getByRole("list", {
@@ -119,11 +125,26 @@ describe("HomePage M0 baseline", () => {
     const rows = within(stepList).getAllByRole("listitem");
     expect(rows).toHaveLength(5);
     const expectedRows = [
-      { label: enCatalog.onboarding.stepAccount, status: enCatalog.home.onboardingStepCompleted },
-      { label: enCatalog.onboarding.stepSlug, status: enCatalog.home.onboardingStepCompleted },
-      { label: enCatalog.onboarding.stepTheme, status: enCatalog.home.onboardingStepCurrent },
-      { label: enCatalog.onboarding.stepLinks, status: enCatalog.home.onboardingStepUpcoming },
-      { label: enCatalog.onboarding.stepPublish, status: enCatalog.home.onboardingStepUpcoming },
+      {
+        label: enCatalog.onboarding.stepAccount,
+        status: enCatalog.home.onboardingStepCompleted,
+      },
+      {
+        label: enCatalog.onboarding.stepSlug,
+        status: enCatalog.home.onboardingStepCompleted,
+      },
+      {
+        label: enCatalog.onboarding.stepTheme,
+        status: enCatalog.home.onboardingStepCurrent,
+      },
+      {
+        label: enCatalog.onboarding.stepLinks,
+        status: enCatalog.home.onboardingStepUpcoming,
+      },
+      {
+        label: enCatalog.onboarding.stepPublish,
+        status: enCatalog.home.onboardingStepUpcoming,
+      },
     ];
     expectedRows.forEach((expected, index) => {
       const row = rows[index];
@@ -156,7 +177,9 @@ describe("HomePage M0 baseline", () => {
     expect(screen.getByText("5 of 5 steps completed")).toBeVisible();
     expect(screen.getByText(enCatalog.home.onboardingDoneNotice)).toBeVisible();
     expect(
-      screen.queryByRole("link", { name: enCatalog.home.onboardingPromptAction }),
+      screen.queryByRole("link", {
+        name: enCatalog.home.onboardingPromptAction,
+      }),
     ).toBeNull();
 
     const summaryCard = getCardByHeading(enCatalog.home.accountStatusCardTitle);
@@ -177,7 +200,9 @@ describe("HomePage M0 baseline", () => {
     expect(securityLink).toHaveAttribute("href", routes.app.settings());
 
     expect(screen.getByText(enCatalog.home.emptyModulesTitle)).toBeVisible();
-    expect(screen.getByText(enCatalog.home.emptyModulesDescription)).toBeVisible();
+    expect(
+      screen.getByText(enCatalog.home.emptyModulesDescription),
+    ).toBeVisible();
 
     expect(screen.queryByText(/page views/iu)).toBeNull();
     expect(screen.queryByText(/link clicks/iu)).toBeNull();

@@ -59,7 +59,18 @@ const ACCENT_MAP: Readonly<Record<string, string>> = {
   Z: "Ž",
 };
 
-const EXPANDED_VOWELS = new Set(["a", "e", "i", "o", "u", "A", "E", "I", "O", "U"]);
+const EXPANDED_VOWELS = new Set([
+  "a",
+  "e",
+  "i",
+  "o",
+  "u",
+  "A",
+  "E",
+  "I",
+  "O",
+  "U",
+]);
 
 interface LiteralSpan {
   readonly start: number;
@@ -82,7 +93,10 @@ function collectLiteralSpans(
       }
       continue;
     }
-    if (node.type === ICU_AST_TYPE.select || node.type === ICU_AST_TYPE.plural) {
+    if (
+      node.type === ICU_AST_TYPE.select ||
+      node.type === ICU_AST_TYPE.plural
+    ) {
       for (const option of Object.values(node.options)) {
         collectLiteralSpans(option.value, spans);
       }
@@ -125,9 +139,14 @@ function escapeIcuChar(char: string): string {
 export function toPseudoLocale(message: string): string {
   let compiled: IntlMessageFormat;
   try {
-    compiled = new IntlMessageFormat(message, site.languages.default, undefined, {
-      captureLocation: true,
-    });
+    compiled = new IntlMessageFormat(
+      message,
+      site.languages.default,
+      undefined,
+      {
+        captureLocation: true,
+      },
+    );
   } catch {
     throw new I18nError({
       code: "INVALID_ICU",

@@ -16,9 +16,9 @@ describe("auth policy properties", () => {
         } else if (candidate.length > 128) {
           expect(result).toStrictEqual({ valid: false, reason: "too-long" });
         } else {
-          expect(
-            result.valid || result.reason === "common-password",
-          ).toBe(true);
+          expect(result.valid || result.reason === "common-password").toBe(
+            true,
+          );
         }
       }),
       { numRuns: RUNS },

@@ -29,7 +29,11 @@ import {
 import type { Actor } from "../roles";
 
 const ASHA: Actor = { id: "user-asha", role: "creator" };
-const ADMIN_2FA: Actor = { id: "user-admin", role: "admin", twoFactorEnabled: true };
+const ADMIN_2FA: Actor = {
+  id: "user-admin",
+  role: "admin",
+  twoFactorEnabled: true,
+};
 const ADMIN_NO_2FA: Actor = {
   id: "user-admin-pending",
   role: "admin",
@@ -129,7 +133,8 @@ describe("Google pre-hijack protection (D197)", () => {
       expect(error).toMatchObject({
         code: "CONFLICT",
         status: 409,
-        message: "Sign in with your password to link Google in account settings",
+        message:
+          "Sign in with your password to link Google in account settings",
       });
     }
   });
@@ -179,20 +184,28 @@ function jwtWithPayload(payload: unknown): string {
 describe("extractGoogleAuthTime (D202c)", () => {
   it("parses numeric auth_time seconds and rejects malformed or missing claims", () => {
     const authSeconds = 1_765_707_000;
-    expect(extractGoogleAuthTime(jwtWithPayload({ auth_time: authSeconds }))).toStrictEqual(
-      new Date(authSeconds * 1000),
-    );
+    expect(
+      extractGoogleAuthTime(jwtWithPayload({ auth_time: authSeconds })),
+    ).toStrictEqual(new Date(authSeconds * 1000));
     expect(extractGoogleAuthTime("not-a-jwt")).toBeUndefined();
     expect(
-      extractGoogleAuthTime(`hdr.${Buffer.from(JSON.stringify({ auth_time: authSeconds })).toString("base64url")}.sig.extra`),
+      extractGoogleAuthTime(
+        `hdr.${Buffer.from(JSON.stringify({ auth_time: authSeconds })).toString("base64url")}.sig.extra`,
+      ),
     ).toBeUndefined();
     expect(extractGoogleAuthTime("a..c")).toBeUndefined();
     expect(extractGoogleAuthTime("a.!!!.c")).toBeUndefined();
     expect(extractGoogleAuthTime(jwtWithPayload(null))).toBeUndefined();
     expect(extractGoogleAuthTime(jwtWithPayload(123))).toBeUndefined();
-    expect(extractGoogleAuthTime(jwtWithPayload({ sub: "123" }))).toBeUndefined();
-    expect(extractGoogleAuthTime(jwtWithPayload({ auth_time: 0 }))).toBeUndefined();
-    expect(extractGoogleAuthTime(jwtWithPayload({ auth_time: -5 }))).toBeUndefined();
+    expect(
+      extractGoogleAuthTime(jwtWithPayload({ sub: "123" })),
+    ).toBeUndefined();
+    expect(
+      extractGoogleAuthTime(jwtWithPayload({ auth_time: 0 })),
+    ).toBeUndefined();
+    expect(
+      extractGoogleAuthTime(jwtWithPayload({ auth_time: -5 })),
+    ).toBeUndefined();
     expect(
       extractGoogleAuthTime(jwtWithPayload({ auth_time: "1765707000" })),
     ).toBeUndefined();

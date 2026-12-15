@@ -57,81 +57,148 @@ type TrimRight<S extends string> = S extends `${infer Rest} `
 
 type Trim<S extends string> = TrimLeft<TrimRight<S>>;
 
-type NextBrace<S extends string> = S extends `${infer BeforeOpen}{${infer AfterOpen}`
-  ? BeforeOpen extends `${infer BeforeClose}}${infer AfterClose}`
-    ? {
-        readonly kind: "close";
-        readonly before: BeforeClose;
-        readonly after: `${AfterClose}{${AfterOpen}`;
-      }
-    : { readonly kind: "open"; readonly before: BeforeOpen; readonly after: AfterOpen }
-  : S extends `${infer BeforeClose}}${infer AfterClose}`
-    ? { readonly kind: "close"; readonly before: BeforeClose; readonly after: AfterClose }
-    : { readonly kind: "end" };
+type NextBrace<S extends string> =
+  S extends `${infer BeforeOpen}{${infer AfterOpen}`
+    ? BeforeOpen extends `${infer BeforeClose}}${infer AfterClose}`
+      ? {
+          readonly kind: "close";
+          readonly before: BeforeClose;
+          readonly after: `${AfterClose}{${AfterOpen}`;
+        }
+      : {
+          readonly kind: "open";
+          readonly before: BeforeOpen;
+          readonly after: AfterOpen;
+        }
+    : S extends `${infer BeforeClose}}${infer AfterClose}`
+      ? {
+          readonly kind: "close";
+          readonly before: BeforeClose;
+          readonly after: AfterClose;
+        }
+      : { readonly kind: "end" };
 
-type SkipBalanced<
-  S extends string,
-  Depth extends readonly unknown[] = [],
-> = NextBrace<S> extends infer Token
-  ? Token extends { readonly kind: "open"; readonly after: infer After extends string }
-    ? SkipBalanced<After, [...Depth, unknown]>
-    : Token extends { readonly kind: "close"; readonly after: infer After extends string }
-      ? Depth extends [unknown, ...infer Rest]
-        ? SkipBalanced<After, Rest>
-        : After
-      : ""
-  : "";
+type SkipBalanced<S extends string, Depth extends readonly unknown[] = []> =
+  NextBrace<S> extends infer Token
+    ? Token extends {
+        readonly kind: "open";
+        readonly after: infer After extends string;
+      }
+      ? SkipBalanced<After, [...Depth, unknown]>
+      : Token extends {
+            readonly kind: "close";
+            readonly after: infer After extends string;
+          }
+        ? Depth extends [unknown, ...infer Rest]
+          ? SkipBalanced<After, Rest>
+          : After
+        : ""
+    : "";
 
 type ParseCommaArgument<
   RawName extends string,
   Rest extends string,
   Stack extends readonly ("text" | "options")[],
-> = Trim<Rest> extends `plural${infer AfterType}`
-  ? AfterType extends `,${infer OptionsBody}`
-    ? { readonly arg: Trim<RawName>; readonly rest: OptionsBody; readonly stack: ["options", ...Stack] }
-    : { readonly arg: Trim<RawName>; readonly rest: SkipBalanced<Rest>; readonly stack: Stack }
-  : Trim<Rest> extends `selectordinal${infer AfterType}`
+> =
+  Trim<Rest> extends `plural${infer AfterType}`
     ? AfterType extends `,${infer OptionsBody}`
-      ? { readonly arg: Trim<RawName>; readonly rest: OptionsBody; readonly stack: ["options", ...Stack] }
-      : { readonly arg: Trim<RawName>; readonly rest: SkipBalanced<Rest>; readonly stack: Stack }
-    : Trim<Rest> extends `select${infer AfterType}`
+      ? {
+          readonly arg: Trim<RawName>;
+          readonly rest: OptionsBody;
+          readonly stack: ["options", ...Stack];
+        }
+      : {
+          readonly arg: Trim<RawName>;
+          readonly rest: SkipBalanced<Rest>;
+          readonly stack: Stack;
+        }
+    : Trim<Rest> extends `selectordinal${infer AfterType}`
       ? AfterType extends `,${infer OptionsBody}`
-        ? { readonly arg: Trim<RawName>; readonly rest: OptionsBody; readonly stack: ["options", ...Stack] }
-        : { readonly arg: Trim<RawName>; readonly rest: SkipBalanced<Rest>; readonly stack: Stack }
-      : { readonly arg: Trim<RawName>; readonly rest: SkipBalanced<Rest>; readonly stack: Stack };
+        ? {
+            readonly arg: Trim<RawName>;
+            readonly rest: OptionsBody;
+            readonly stack: ["options", ...Stack];
+          }
+        : {
+            readonly arg: Trim<RawName>;
+            readonly rest: SkipBalanced<Rest>;
+            readonly stack: Stack;
+          }
+      : Trim<Rest> extends `select${infer AfterType}`
+        ? AfterType extends `,${infer OptionsBody}`
+          ? {
+              readonly arg: Trim<RawName>;
+              readonly rest: OptionsBody;
+              readonly stack: ["options", ...Stack];
+            }
+          : {
+              readonly arg: Trim<RawName>;
+              readonly rest: SkipBalanced<Rest>;
+              readonly stack: Stack;
+            }
+        : {
+            readonly arg: Trim<RawName>;
+            readonly rest: SkipBalanced<Rest>;
+            readonly stack: Stack;
+          };
 
 type ParseArgumentHeader<
   S extends string,
   Stack extends readonly ("text" | "options")[],
 > = S extends `${infer BeforeComma},${infer AfterComma}`
   ? BeforeComma extends `${infer Name}}${infer AfterClose}`
-    ? { readonly arg: Trim<Name>; readonly rest: `${AfterClose},${AfterComma}`; readonly stack: Stack }
+    ? {
+        readonly arg: Trim<Name>;
+        readonly rest: `${AfterClose},${AfterComma}`;
+        readonly stack: Stack;
+      }
     : ParseCommaArgument<BeforeComma, AfterComma, Stack>
   : S extends `${infer RawName}}${infer Rest}`
-    ? { readonly arg: Trim<RawName>; readonly rest: Rest; readonly stack: Stack }
+    ? {
+        readonly arg: Trim<RawName>;
+        readonly rest: Rest;
+        readonly stack: Stack;
+      }
     : { readonly arg: never; readonly rest: ""; readonly stack: Stack };
 
 type ScanIcuArgs<
   S extends string,
   Stack extends readonly ("text" | "options")[] = ["text"],
   Acc extends string = never,
-> = Stack extends [infer Mode, ...infer RestStack extends readonly ("text" | "options")[]]
+> = Stack extends [
+  infer Mode,
+  ...infer RestStack extends readonly ("text" | "options")[],
+]
   ? NextBrace<S> extends infer Token
     ? Mode extends "text"
-      ? Token extends { readonly kind: "open"; readonly after: infer After extends string }
+      ? Token extends {
+          readonly kind: "open";
+          readonly after: infer After extends string;
+        }
         ? ParseArgumentHeader<After, Stack> extends {
             readonly arg: infer Arg extends string;
             readonly rest: infer NextRest extends string;
-            readonly stack: infer NextStack extends readonly ("text" | "options")[];
+            readonly stack: infer NextStack extends readonly (
+              "text" | "options"
+            )[];
           }
           ? ScanIcuArgs<NextRest, NextStack, Acc | Arg>
           : Acc
-        : Token extends { readonly kind: "close"; readonly after: infer After extends string }
+        : Token extends {
+              readonly kind: "close";
+              readonly after: infer After extends string;
+            }
           ? ScanIcuArgs<After, RestStack, Acc>
           : Acc
-      : Token extends { readonly kind: "open"; readonly after: infer After extends string }
+      : Token extends {
+            readonly kind: "open";
+            readonly after: infer After extends string;
+          }
         ? ScanIcuArgs<After, ["text", ...Stack], Acc>
-        : Token extends { readonly kind: "close"; readonly after: infer After extends string }
+        : Token extends {
+              readonly kind: "close";
+              readonly after: infer After extends string;
+            }
           ? ScanIcuArgs<After, RestStack, Acc>
           : Acc
     : Acc
@@ -146,13 +213,18 @@ export type ExtractMessageArgs<S extends string> = string extends S
 export type FormatArgsFor<
   Catalog extends MessageCatalog,
   K extends MessageKey<Catalog>,
-> = MessageValueAt<Catalog, K> extends infer Msg extends string
-  ? string extends Msg
-    ? [values?: MessageValues]
-    : [ExtractMessageArgs<Msg>] extends [never]
-      ? [values?: Readonly<Record<string, never>>]
-      : [values: { readonly [Arg in ExtractMessageArgs<Msg>]: MessagePrimitive }]
-  : [values?: MessageValues];
+> =
+  MessageValueAt<Catalog, K> extends infer Msg extends string
+    ? string extends Msg
+      ? [values?: MessageValues]
+      : [ExtractMessageArgs<Msg>] extends [never]
+        ? [values?: Readonly<Record<string, never>>]
+        : [
+            values: {
+              readonly [Arg in ExtractMessageArgs<Msg>]: MessagePrimitive;
+            },
+          ]
+    : [values?: MessageValues];
 
 /** Writing direction supported by `@saas/config/site`. */
 export type TextDirection = "ltr" | "rtl";
@@ -167,10 +239,7 @@ export interface LanguagePolicy {
 
 /** Structured defect categories emitted when runtime message formatting hits a problem. */
 export type TranslationDefectCode =
-  | "MISSING_KEY"
-  | "INVALID_ICU"
-  | "MISSING_ARGUMENT"
-  | "FORMAT_ERROR";
+  "MISSING_KEY" | "INVALID_ICU" | "MISSING_ARGUMENT" | "FORMAT_ERROR";
 
 /** Metadata-only translation defect payload (never carries interpolated values or PII). */
 export interface TranslationDefect {
@@ -277,7 +346,10 @@ export type DateTimeFormatWithZoneOptions = Intl.DateTimeFormatOptions & {
 export interface Formatters {
   readonly locale: string;
   readonly timeZone: string;
-  formatNumber(value: number | bigint, options?: Intl.NumberFormatOptions): string;
+  formatNumber(
+    value: number | bigint,
+    options?: Intl.NumberFormatOptions,
+  ): string;
   formatCurrency(
     value: number | bigint,
     currency?: string,
@@ -299,7 +371,10 @@ export interface Formatters {
     value: Date | number | string,
     options?: RelativeTimeOptions,
   ): string;
-  formatList(items: readonly string[], options?: Intl.ListFormatOptions): string;
+  formatList(
+    items: readonly string[],
+    options?: Intl.ListFormatOptions,
+  ): string;
   formatPluralCategory(
     value: number,
     options?: Intl.PluralRulesOptions,

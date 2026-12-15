@@ -137,14 +137,24 @@ describe("apps/web English JSON catalog", () => {
 });
 
 function Probe(): ReactElement {
-  const { translator, formatters, locale, formattingLocale, direction, timeZone } =
-    useWebI18n();
+  const {
+    translator,
+    formatters,
+    locale,
+    formattingLocale,
+    direction,
+    timeZone,
+  } = useWebI18n();
   const sampleInstant = "2026-12-15T01:30:00.000Z";
   return createElement(
     "div",
     null,
     createElement("span", { "data-testid": "locale" }, locale),
-    createElement("span", { "data-testid": "formatting-locale" }, formattingLocale),
+    createElement(
+      "span",
+      { "data-testid": "formatting-locale" },
+      formattingLocale,
+    ),
     createElement("span", { "data-testid": "direction" }, direction),
     createElement("span", { "data-testid": "timezone" }, timeZone),
     createElement(
@@ -183,9 +193,7 @@ describe("WebI18nProvider", () => {
     document.documentElement.lang = "";
     document.documentElement.dir = "";
 
-    render(
-      createElement(WebI18nProvider, null, createElement(Probe)),
-    );
+    render(createElement(WebI18nProvider, null, createElement(Probe)));
 
     expect(document.documentElement.lang).toBe("en");
     expect(document.documentElement.dir).toBe("ltr");
@@ -213,7 +221,9 @@ describe("WebI18nProvider", () => {
       createFormatters({ timeZone: "Asia/Kolkata" }).formatDateTime(instant),
     ).toBe(expectedKolkata);
     expect(
-      createFormatters({ timeZone: "America/New_York" }).formatDateTime(instant),
+      createFormatters({ timeZone: "America/New_York" }).formatDateTime(
+        instant,
+      ),
     ).toBe(expectedNewYork);
 
     const { rerender } = render(
@@ -233,7 +243,9 @@ describe("WebI18nProvider", () => {
         children: createElement(Probe),
       }),
     );
-    expect(screen.getByTestId("timezone")).toHaveTextContent("America/New_York");
+    expect(screen.getByTestId("timezone")).toHaveTextContent(
+      "America/New_York",
+    );
     expect(screen.getByTestId("formatted-datetime")).toHaveTextContent(
       expectedNewYork,
     );

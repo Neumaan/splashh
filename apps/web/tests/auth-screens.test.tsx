@@ -122,7 +122,9 @@ function renderWithProviders(
         <QueryClientProvider client={client}>
           <ThemeProvider>
             <MemoryRouter
-              initialEntries={[...(options?.initialEntries ?? [routes.app.signIn()])]}
+              initialEntries={[
+                ...(options?.initialEntries ?? [routes.app.signIn()]),
+              ]}
             >
               {ui}
             </MemoryRouter>
@@ -214,9 +216,7 @@ describe("SignInPage", () => {
 
     renderWithProviders(<SignInPage />);
 
-    expect(
-      screen.getByText(enCatalog.auth.embeddedBrowserTitle),
-    ).toBeVisible();
+    expect(screen.getByText(enCatalog.auth.embeddedBrowserTitle)).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: enCatalog.auth.copyPageLink }),
     );
@@ -380,7 +380,9 @@ describe("SignUpPage", () => {
 describe("ForgotPasswordPage & ResetPasswordPage", () => {
   it("shows non-enumerating status flash when requesting a password reset", async () => {
     const user = userEvent.setup();
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({ status: true }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ status: true }),
+    );
 
     renderWithProviders(<ForgotPasswordPage />, {
       initialEntries: [routes.app.forgotPassword()],

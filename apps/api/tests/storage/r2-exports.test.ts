@@ -58,7 +58,9 @@ describe("r2-exports", () => {
           createdAt: "2026-12-14T00:01:00.000Z",
         },
       ],
-      accounts: [{ providerId: "credential", createdAt: "2026-12-14T00:00:00.000Z" }],
+      accounts: [
+        { providerId: "credential", createdAt: "2026-12-14T00:00:00.000Z" },
+      ],
     });
     const unpacked = unzipSync(zip);
     expect(Object.keys(unpacked).toSorted()).toStrictEqual([

@@ -64,14 +64,14 @@ Check every item applicable to the touched surface:
 
 Automated Playwright runs on Chromium do **not** satisfy cross-browser or assistive-technology release gates (`D221`, `D222`, `O-S5-01`, `O-S5-07`). Record actual tester, date, build SHA, OS/browser/app versions, and observed outcomes before release signoff.
 
-| Gate ID | Scope | Required Evidence | Status |
-| ------- | ----- | ----------------- | ------ |
-| `O-S5-01` | Warm-dark tokens, derived states & gallery visual review | Human design review of light/dark surfaces, focus, disabled, hover, error, and overlay states in `/dev-gallery` and live M0 screens | **OPEN** — awaiting human designer signoff |
-| `O-S5-07a` | Desktop screen reader & keyboard | Manual **NVDA + Firefox** (latest stable) walkthrough of Sign-in, Sign-up, Consent, Onboarding, Dashboard Home, Settings tabs, and Mobile/Narrow Drawer | **OPEN** — awaiting manual tester session |
-| `O-S5-07b` | Mobile screen reader & touch | Manual **VoiceOver + Safari on physical iOS** walkthrough (touch targets, drawer focus restoration, form validation, 200% text size) | **OPEN** — awaiting physical iOS device session |
-| `O-S5-07c` | Cross-browser matrix (`D222`) | Latest two major stable **Chrome, Edge, Firefox, Safari** (desktop & mobile) checks beyond Chromium CI | **OPEN** — awaiting non-Chromium browser runs |
-| `O-S5-07d` | Embedded in-app browsers (`D222`) | Physical **iOS & Android** stable **Instagram, TikTok, YouTube** in-app browser checks verifying open-in-browser guidance, copy-link fallback, and public flows as shipped | **OPEN** — awaiting physical device matrix |
-| Env (`AVX2`) | Full 13-step `pnpm verify` (`astro build`, `oxlint`, `prettier`, `knip`) | Full gate execution on CI / AVX2+ host (AVX-only local dev CPU exits 132 on native binaries) | **OPEN** — run in CI / AVX2+ environment |
+| Gate ID      | Scope                                                                    | Required Evidence                                                                                                                                                          | Status                                          |
+| ------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `O-S5-01`    | Warm-dark tokens, derived states & gallery visual review                 | Human design review of light/dark surfaces, focus, disabled, hover, error, and overlay states in `/dev-gallery` and live M0 screens                                        | **OPEN** — awaiting human designer signoff      |
+| `O-S5-07a`   | Desktop screen reader & keyboard                                         | Manual **NVDA + Firefox** (latest stable) walkthrough of Sign-in, Sign-up, Consent, Onboarding, Dashboard Home, Settings tabs, and Mobile/Narrow Drawer                    | **OPEN** — awaiting manual tester session       |
+| `O-S5-07b`   | Mobile screen reader & touch                                             | Manual **VoiceOver + Safari on physical iOS** walkthrough (touch targets, drawer focus restoration, form validation, 200% text size)                                       | **OPEN** — awaiting physical iOS device session |
+| `O-S5-07c`   | Cross-browser matrix (`D222`)                                            | Latest two major stable **Chrome, Edge, Firefox, Safari** (desktop & mobile) checks beyond Chromium CI                                                                     | **OPEN** — awaiting non-Chromium browser runs   |
+| `O-S5-07d`   | Embedded in-app browsers (`D222`)                                        | Physical **iOS & Android** stable **Instagram, TikTok, YouTube** in-app browser checks verifying open-in-browser guidance, copy-link fallback, and public flows as shipped | **OPEN** — awaiting physical device matrix      |
+| Env (`AVX2`) | Full 13-step `pnpm verify` (`astro build`, `oxlint`, `prettier`, `knip`) | Full gate execution on CI / AVX2+ host (AVX-only local dev CPU exits 132 on native binaries)                                                                               | **OPEN** — run in CI / AVX2+ environment        |
 
 ### Manual Session Record Template
 

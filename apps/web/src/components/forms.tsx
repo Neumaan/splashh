@@ -135,13 +135,15 @@ export type AppFormSchema<TFieldValues extends FieldValues> = z.ZodType<
   TFieldValues
 >;
 
-export interface UseAppFormOptions<TFieldValues extends FieldValues>
-  extends Omit<UseFormProps<TFieldValues>, "resolver"> {
+export interface UseAppFormOptions<
+  TFieldValues extends FieldValues,
+> extends Omit<UseFormProps<TFieldValues>, "resolver"> {
   readonly schema: AppFormSchema<TFieldValues>;
 }
 
-export interface UseAppFormReturn<TFieldValues extends FieldValues>
-  extends UseFormReturn<TFieldValues> {
+export interface UseAppFormReturn<
+  TFieldValues extends FieldValues,
+> extends UseFormReturn<TFieldValues> {
   readonly rootError: string | undefined;
   readonly applyServerError: (error: unknown) => string;
 }

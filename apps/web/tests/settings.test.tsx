@@ -190,7 +190,10 @@ function installApiHandlers(
 ) {
   const calls: RecordedRequest[] = [];
   const defaultSessions = [
-    buildSessionRecord({ id: "01950000-0000-7000-8000-000000000010", current: true }),
+    buildSessionRecord({
+      id: "01950000-0000-7000-8000-000000000010",
+      current: true,
+    }),
     buildSessionRecord({
       id: "01950000-0000-7000-8000-000000000011",
       userAgent: "Safari 18 on iOS",
@@ -224,10 +227,12 @@ function DirtyProbe(): React.ReactElement {
   return <span data-testid="dirty-probe">{JSON.stringify(snapshot)}</span>;
 }
 
-function renderSettings(options: {
-  readonly session?: SessionView;
-  readonly handlers?: Readonly<Record<string, EndpointHandler>>;
-} = {}): {
+function renderSettings(
+  options: {
+    readonly session?: SessionView;
+    readonly handlers?: Readonly<Record<string, EndpointHandler>>;
+  } = {},
+): {
   readonly router: DataRouter;
   readonly calls: RecordedRequest[];
 } {
@@ -405,14 +410,11 @@ describe("Profile & timezone", () => {
     await user.click(saveButton);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(enCatalog.settings.profileSaved),
-      ).toBeVisible();
+      expect(screen.getByText(enCatalog.settings.profileSaved)).toBeVisible();
     });
     expect(
-      calls.find(
-        (c) => c.path === `${routes.api.rpc()}/account/updateProfile`,
-      )?.body,
+      calls.find((c) => c.path === `${routes.api.rpc()}/account/updateProfile`)
+        ?.body,
     ).toStrictEqual({
       name: "Asha Rao",
       timezone: "America/New_York",
@@ -548,7 +550,10 @@ describe("Password management", () => {
   it("renders setPassword flow for passwordless accounts", async () => {
     const user = userEvent.setup();
     const { calls } = renderSettings({
-      session: buildSession({ hasPassword: false, linkedProviders: ["google"] }),
+      session: buildSession({
+        hasPassword: false,
+        linkedProviders: ["google"],
+      }),
       handlers: {
         [`${routes.api.rpc()}/account/setPassword`]: () =>
           jsonRpcResponse({ set: true }),
@@ -599,7 +604,8 @@ describe("Two-factor authentication and active sessions", () => {
       handlers: {
         [`${routes.api.auth()}/two-factor/enable`]: () =>
           jsonHttpResponse({
-            totpURI: "otpauth://totp/Splashh:asha@example.com?secret=JBSWY3DPEHPK3PXP",
+            totpURI:
+              "otpauth://totp/Splashh:asha@example.com?secret=JBSWY3DPEHPK3PXP",
             backupCodes: ["CODE-11111", "CODE-22222"],
           }),
         [`${routes.api.auth()}/two-factor/verify-totp`]: () =>
@@ -731,9 +737,8 @@ describe("Two-factor authentication and active sessions", () => {
     );
     await waitFor(() => {
       expect(
-        calls.find(
-          (c) => c.path === `${routes.api.rpc()}/auth/revokeSession`,
-        )?.body,
+        calls.find((c) => c.path === `${routes.api.rpc()}/auth/revokeSession`)
+          ?.body,
       ).toStrictEqual({ sessionId: "01950000-0000-7000-8000-000000000011" });
     });
 
@@ -978,9 +983,7 @@ describe("Data and privacy: freshness, export, and typed account deletion", () =
       screen.getByRole("button", { name: enCatalog.settings.saveProfile }),
     );
     await waitFor(() => {
-      expect(
-        screen.getByText(enCatalog.settings.profileSaved),
-      ).toBeVisible();
+      expect(screen.getByText(enCatalog.settings.profileSaved)).toBeVisible();
     });
 
     await user.click(

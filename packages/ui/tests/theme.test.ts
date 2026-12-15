@@ -126,12 +126,12 @@ describe("parseThemePreference", () => {
       input: `prefix_${site.theme.cookieName}=dark; other=1`,
       expected: site.theme.defaultMode,
     },
-  ])("parses valid preference from '$input' -> $expected", ({
-    input,
-    expected,
-  }) => {
-    expect(parseThemePreference(input)).toBe(expected);
-  });
+  ])(
+    "parses valid preference from '$input' -> $expected",
+    ({ input, expected }) => {
+      expect(parseThemePreference(input)).toBe(expected);
+    },
+  );
 
   it.each([
     undefined,

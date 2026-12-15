@@ -1,7 +1,12 @@
 import { site } from "@saas/config/site";
 import type { IntlMessageFormat } from "intl-messageformat";
 
-import { ICU_AST_TYPE, I18nError, indexCatalog, tryCompileMessage } from "./catalog.ts";
+import {
+  ICU_AST_TYPE,
+  I18nError,
+  indexCatalog,
+  tryCompileMessage,
+} from "./catalog.ts";
 import type {
   CatalogIssue,
   CatalogValidationResult,
@@ -50,7 +55,9 @@ function walkAstForArguments(
 }
 
 function walkOptionBranches(
-  options: readonly { readonly value: ReturnType<IntlMessageFormat["getAst"]> }[],
+  options: readonly {
+    readonly value: ReturnType<IntlMessageFormat["getAst"]>;
+  }[],
   sets: ExtractionSets,
 ): void {
   for (const option of options) {

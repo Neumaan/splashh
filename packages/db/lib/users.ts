@@ -47,7 +47,10 @@ export interface SessionListItem {
 }
 
 function toProviders(
-  rows: readonly { readonly providerId: string; readonly password: string | null }[],
+  rows: readonly {
+    readonly providerId: string;
+    readonly password: string | null;
+  }[],
 ): {
   hasPassword: boolean;
   linkedProviders: ("credential" | "google")[];
@@ -68,11 +71,14 @@ function toProviders(
 export async function findUserByEmail(
   db: Db,
   email: string,
-): Promise<{
-  readonly id: string;
-  readonly email: string;
-  readonly emailVerified: boolean;
-} | undefined> {
+): Promise<
+  | {
+      readonly id: string;
+      readonly email: string;
+      readonly emailVerified: boolean;
+    }
+  | undefined
+> {
   const rows = await db
     .select({
       id: schema.user.id,
@@ -138,7 +144,9 @@ export async function findLiveSession(
       lastVerifiedAt: schema.session.lastVerifiedAt,
     })
     .from(schema.session)
-    .where(and(eq(schema.session.id, sessionId), ownedBy(schema.session, userId)))
+    .where(
+      and(eq(schema.session.id, sessionId), ownedBy(schema.session, userId)),
+    )
     .limit(1);
   return rows[0];
 }
@@ -278,9 +286,17 @@ export async function updateUserProfile(
 
 export async function updateUserEmail(
   db: Db,
-  input: { readonly userId: string; readonly newEmail: string; readonly now: Date },
+  input: {
+    readonly userId: string;
+    readonly newEmail: string;
+    readonly now: Date;
+  },
 ): Promise<
-  | { readonly ok: true; readonly previousEmail: string; readonly session: UserSessionState }
+  | {
+      readonly ok: true;
+      readonly previousEmail: string;
+      readonly session: UserSessionState;
+    }
   | { readonly ok: false; readonly reason: "not-found" | "conflict" }
 > {
   const normalized = input.newEmail.trim().toLowerCase();
@@ -327,7 +343,10 @@ export async function findLatestGoogleIdToken(
 export async function unlinkUserProvider(
   db: Db,
   input: { readonly userId: string; readonly providerId: "google" },
-): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "no-password" | "not-linked" }> {
+): Promise<
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "no-password" | "not-linked" }
+> {
   const state = await findUserSessionState(db, input.userId);
   if (state === undefined || !state.hasPassword) {
     return { ok: false, reason: "no-password" };
@@ -341,7 +360,9 @@ export async function unlinkUserProvider(
       ),
     )
     .returning({ id: schema.account.id });
-  return deleted.length > 0 ? { ok: true } : { ok: false, reason: "not-linked" };
+  return deleted.length > 0
+    ? { ok: true }
+    : { ok: false, reason: "not-linked" };
 }
 
 export async function updateUserOnboardingStep(
@@ -391,7 +412,9 @@ export function operatorResetTwoFactor(
     if (target === undefined) {
       return false;
     }
-    await tx.delete(schema.twoFactor).where(ownedBy(schema.twoFactor, target.id));
+    await tx
+      .delete(schema.twoFactor)
+      .where(ownedBy(schema.twoFactor, target.id));
     await tx
       .update(schema.user)
       .set({ twoFactorEnabled: false, updatedAt: now })
@@ -417,7 +440,9 @@ export async function disableUserTwoFactor(
 export async function findTwoFactorRecord(
   db: Db,
   userId: string,
-): Promise<{ readonly secret: string; readonly backupCodes: string } | undefined> {
+): Promise<
+  { readonly secret: string; readonly backupCodes: string } | undefined
+> {
   const [row] = await db
     .select({
       secret: schema.twoFactor.secret,

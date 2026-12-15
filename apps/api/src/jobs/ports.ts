@@ -22,10 +22,7 @@ import { scrubSensitive } from "@saas/security";
 
 import { sendPlainEmail } from "../email/resend-rest";
 import { billingCycle, parseSetting, SETTINGS_KEYS } from "../settings/schemas";
-import {
-  buildExportZipBytes,
-  type ExportStorage,
-} from "../storage/r2-exports";
+import { buildExportZipBytes, type ExportStorage } from "../storage/r2-exports";
 import { findWebhookHandler } from "../webhooks/registry";
 import type { JobPorts, WebhookProcessResult } from "./functions";
 import { sendOpsAlert, type OpsAlertEnv } from "./ops-alert";
@@ -407,7 +404,14 @@ export function createJobPorts(
 ): JobPorts {
   const cleanup = options?.cleanup ?? DEFAULT_CLEANUP_PORTS;
   return {
-    ...buildMaintenanceJobPorts(db, alertEnv, nowMs, production, logger, cleanup),
+    ...buildMaintenanceJobPorts(
+      db,
+      alertEnv,
+      nowMs,
+      production,
+      logger,
+      cleanup,
+    ),
     ...buildWebhookAndExportJobPorts(
       db,
       alertEnv,

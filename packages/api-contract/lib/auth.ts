@@ -139,7 +139,11 @@ export type RegenerateBackupCodesOutput = z.infer<
 
 export const authContract = {
   session: oc
-    .route({ method: "POST", path: "/auth/session", summary: "Current session" })
+    .route({
+      method: "POST",
+      path: "/auth/session",
+      summary: "Current session",
+    })
     .input(emptyInputSchema)
     .output(sessionViewSchema.nullable())
     .errors(declaredErrors),

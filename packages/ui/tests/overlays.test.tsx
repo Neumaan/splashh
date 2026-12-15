@@ -106,7 +106,9 @@ describe("Dialog and AlertDialog", () => {
         <DialogContent hideCloseButton>
           <DialogHeader>
             <DialogTitle>Accept updated terms</DialogTitle>
-            <DialogDescription>Review and confirm to continue.</DialogDescription>
+            <DialogDescription>
+              Review and confirm to continue.
+            </DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>,

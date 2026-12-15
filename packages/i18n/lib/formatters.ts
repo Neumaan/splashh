@@ -22,10 +22,7 @@ const HOURS_PER_DAY = 24;
 const DAYS_PER_MONTH = 30;
 const MONTHS_PER_YEAR = 12;
 
-function toValidDate(
-  value: Date | number | string,
-  locale: string,
-): Date {
+function toValidDate(value: Date | number | string, locale: string): Date {
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     throw new I18nError({
@@ -117,7 +114,12 @@ function buildDateTimeFormatters(
       const needsDefaults =
         !hasDateFields(dateTimeOptions) && !hasTimeFields(dateTimeOptions);
       const opts: Intl.DateTimeFormatOptions = needsDefaults
-        ? { dateStyle: "medium", timeStyle: "short", ...dateTimeOptions, timeZone: zone }
+        ? {
+            dateStyle: "medium",
+            timeStyle: "short",
+            ...dateTimeOptions,
+            timeZone: zone,
+          }
         : { ...dateTimeOptions, timeZone: zone };
       return new Intl.DateTimeFormat(locale, opts).format(date);
     },

@@ -200,8 +200,14 @@ describe("dashboard shell", () => {
     expect(screen.getByTestId("shell-i18n")).toHaveTextContent(
       "en|en-US|ltr|Asia/Kolkata",
     );
-    expect(screen.queryByRole("combobox", { name: /language|locale/iu })).toBeNull();
-    expect(screen.queryByRole("button", { name: /language|locale/iu })).toBeNull();
-    expect(screen.queryByRole("link", { name: /language|locale/iu })).toBeNull();
+    expect(
+      screen.queryByRole("combobox", { name: /language|locale/iu }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /language|locale/iu }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /language|locale/iu }),
+    ).toBeNull();
   });
 });

@@ -1,10 +1,4 @@
-import {
-  PageHeader,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@saas/ui";
+import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@saas/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactElement } from "react";
 

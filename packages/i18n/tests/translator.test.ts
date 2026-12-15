@@ -186,9 +186,9 @@ describe("ICU catalog formatting and fallback resolution", () => {
       supportedLocales: ["en", "es", "fr"],
     });
 
-    expect(frenchWithFallback.format("common.greeting", { name: "Meera" })).toBe(
-      "Bonjour, Meera !",
-    );
+    expect(
+      frenchWithFallback.format("common.greeting", { name: "Meera" }),
+    ).toBe("Bonjour, Meera !");
     expect(
       frenchWithFallback.format("dashboard.roleLabel", { role: "admin" }),
     ).toBe("Administrador");
@@ -223,7 +223,9 @@ describe("ICU catalog formatting and fallback resolution", () => {
         locale: "es",
       },
     ]);
-    expect(JSON.stringify(defects)).not.toContain("secret-pii-meera@example.com");
+    expect(JSON.stringify(defects)).not.toContain(
+      "secret-pii-meera@example.com",
+    );
   });
 
   it("never returns raw keys or logs PII when key is missing or arguments are missing/invalid", () => {
@@ -232,7 +234,9 @@ describe("ICU catalog formatting and fallback resolution", () => {
         readonly console: { warn: (...args: readonly unknown[]) => void };
       }
     ).console;
-    const warnSpy = vi.spyOn(runtimeConsole, "warn").mockImplementation(() => {});
+    const warnSpy = vi
+      .spyOn(runtimeConsole, "warn")
+      .mockImplementation(() => {});
     const brokenEnglish = {
       broken: {
         syntax: "Broken {name",
@@ -282,9 +286,9 @@ describe("ICU catalog formatting and fallback resolution", () => {
       },
     });
 
-    expect(() =>
-      t.formatStrict("missing.key" as unknown as "valid"),
-    ).toThrow(I18nError);
+    expect(() => t.formatStrict("missing.key" as unknown as "valid")).toThrow(
+      I18nError,
+    );
     expect(() => t.formatStrict("invalid", { name: "Asha" })).toThrow(
       I18nError,
     );
@@ -316,8 +320,12 @@ describe("ICU catalog formatting and fallback resolution", () => {
     });
 
     const [enResult, esResult, enResultAfter] = await Promise.all([
-      Promise.resolve(enTranslator.format("common.greeting", { name: "Meera" })),
-      Promise.resolve(esTranslator.format("common.greeting", { name: "Meera" })),
+      Promise.resolve(
+        enTranslator.format("common.greeting", { name: "Meera" }),
+      ),
+      Promise.resolve(
+        esTranslator.format("common.greeting", { name: "Meera" }),
+      ),
       Promise.resolve(enTranslator.format("common.greeting", { name: "Asha" })),
     ]);
 

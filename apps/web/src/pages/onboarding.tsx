@@ -32,12 +32,7 @@ import {
 } from "@saas/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMachine } from "@xstate/react";
-import {
-  useDeferredValue,
-  useEffect,
-  useState,
-  type FormEvent,
-} from "react";
+import { useDeferredValue, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { ProtectedRoute, SESSION_QUERY_KEY } from "../components/auth-guard";

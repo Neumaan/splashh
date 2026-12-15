@@ -63,24 +63,30 @@ function buildConsentHandlers(deps: RpcDeps) {
         ? null
         : toSessionView(resolved.state, resolved.live, resolved.now);
     }),
-    completeConsent: base.auth.completeConsent.handler(async ({ input, context }) => {
-      const ctx = await requireActiveSession(deps, context);
-      if (input.termsVersion !== defaults.legal.termsVersion) {
-        throw new AppError("VALIDATION_FAILED", "Outdated terms version");
-      }
-      assertValidTimezone(input.timezone);
-      const updated = await completeUserConsent(ctx.db, {
-        userId: ctx.state.id,
-        termsVersion: input.termsVersion,
-        timezone: input.timezone,
-        now: ctx.now,
-      });
-      if (updated === undefined) {
-        throw new AppError("NOT_FOUND", "User not found");
-      }
-      deps.analytics?.trackOnboardingStepCompleted(ctx.state.id, "account", false);
-      return toSessionView(updated, ctx.live, ctx.now);
-    }),
+    completeConsent: base.auth.completeConsent.handler(
+      async ({ input, context }) => {
+        const ctx = await requireActiveSession(deps, context);
+        if (input.termsVersion !== defaults.legal.termsVersion) {
+          throw new AppError("VALIDATION_FAILED", "Outdated terms version");
+        }
+        assertValidTimezone(input.timezone);
+        const updated = await completeUserConsent(ctx.db, {
+          userId: ctx.state.id,
+          termsVersion: input.termsVersion,
+          timezone: input.timezone,
+          now: ctx.now,
+        });
+        if (updated === undefined) {
+          throw new AppError("NOT_FOUND", "User not found");
+        }
+        deps.analytics?.trackOnboardingStepCompleted(
+          ctx.state.id,
+          "account",
+          false,
+        );
+        return toSessionView(updated, ctx.live, ctx.now);
+      },
+    ),
     declineConsent: base.auth.declineConsent.handler(async ({ context }) => {
       const ctx = await requireActiveSession(deps, context);
       const out = await ctx.auth.api.signOut({
@@ -113,15 +119,17 @@ function buildDeviceSessionHandlers(deps: RpcDeps) {
         })),
       };
     }),
-    revokeSession: base.auth.revokeSession.handler(async ({ input, context }) => {
-      const ctx = await requireActiveSession(deps, context);
-      const revoked = await revokeUserSession(
-        ctx.db,
-        input.sessionId,
-        ctx.state.id,
-      );
-      return { revoked };
-    }),
+    revokeSession: base.auth.revokeSession.handler(
+      async ({ input, context }) => {
+        const ctx = await requireActiveSession(deps, context);
+        const revoked = await revokeUserSession(
+          ctx.db,
+          input.sessionId,
+          ctx.state.id,
+        );
+        return { revoked };
+      },
+    ),
     revokeOtherSessions: base.auth.revokeOtherSessions.handler(
       async ({ context }) => {
         const ctx = await requireActiveSession(deps, context);
@@ -181,7 +189,12 @@ function buildFreshnessHandlers(deps: RpcDeps) {
         if (!verified) {
           throw new AppError("UNAUTHENTICATED", "Invalid verification code");
         }
-        await touchSessionVerifiedAt(ctx.db, ctx.live.id, ctx.state.id, ctx.now);
+        await touchSessionVerifiedAt(
+          ctx.db,
+          ctx.live.id,
+          ctx.state.id,
+          ctx.now,
+        );
         const freshUntil = new Date(
           ctx.now.getTime() + limits.auth.recentAuthMinutes * MS_PER_MINUTE,
         );
@@ -227,7 +240,10 @@ function buildTwoFactorHandlers(deps: RpcDeps) {
         });
         if (ctx.state.hasPassword) {
           if (input.password === undefined || input.password.length === 0) {
-            throw new AppError("VALIDATION_FAILED", "Current password required");
+            throw new AppError(
+              "VALIDATION_FAILED",
+              "Current password required",
+            );
           }
           const result = await ctx.auth.api.generateBackupCodes({
             headers: ctx.headers,
@@ -235,7 +251,10 @@ function buildTwoFactorHandlers(deps: RpcDeps) {
           });
           return { backupCodes: result.backupCodes };
         }
-        if (input.code === undefined || !(await verifyEnrolledFactor(ctx, input.code))) {
+        if (
+          input.code === undefined ||
+          !(await verifyEnrolledFactor(ctx, input.code))
+        ) {
           throw new AppError("FORBIDDEN", "Invalid two-factor code");
         }
         const result = await ctx.auth.api.generateBackupCodes({

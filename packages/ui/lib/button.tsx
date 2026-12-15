@@ -19,8 +19,7 @@ export const buttonVariants = cva(
       variant: {
         primary: "bg-ink text-on-ink hover:opacity-90",
         brand: "bg-forest text-on-forest hover:opacity-90",
-        secondary:
-          "border border-control-border bg-card text-ink hover:bg-bg",
+        secondary: "border border-control-border bg-card text-ink hover:bg-bg",
         destructive:
           "border border-warn-border bg-warn-bg text-warn-fg hover:opacity-90",
         ghost:
@@ -50,7 +49,8 @@ export type ButtonSize = NonNullable<
 >;
 
 export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>,
+  extends
+    ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   readonly asChild?: boolean | undefined;
   readonly loading?: boolean | undefined;
@@ -101,8 +101,10 @@ export function Button({
   );
 }
 
-export interface IconButtonProps
-  extends Omit<ButtonProps, "asChild" | "children"> {
+export interface IconButtonProps extends Omit<
+  ButtonProps,
+  "asChild" | "children"
+> {
   readonly label: string;
   readonly icon: ReactNode;
 }

@@ -34,7 +34,10 @@ function collectIgnoredLines(source: string): ReadonlySet<number> {
 
 function preprocessSource(source: string): string {
   // Mask comments, <style>, <script>, and Astro frontmatter while preserving offsets/newlines.
-  let masked = source.replace(/^---\n[\s\S]*?\n---/u, maskWithSpacesPreservingLines);
+  let masked = source.replace(
+    /^---\n[\s\S]*?\n---/u,
+    maskWithSpacesPreservingLines,
+  );
   masked = masked.replaceAll(
     /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}|\/\/[^\n]*/gu,
     maskWithSpacesPreservingLines,
@@ -246,10 +249,25 @@ export function scanSourceForLiteralCopy(
       break;
     }
     const tagSlice = masked.slice(ltIndex, gtIndex + 1);
-    scanTagAttributes(source, tagSlice, ltIndex, ignoredLines, filePath, findings);
+    scanTagAttributes(
+      source,
+      tagSlice,
+      ltIndex,
+      ignoredLines,
+      filePath,
+      findings,
+    );
     const textStart = gtIndex + 1;
     const textEnd = readJsxTextEnd(masked, textStart);
-    recordTextFinding(source, masked, textStart, textEnd, ignoredLines, filePath, findings);
+    recordTextFinding(
+      source,
+      masked,
+      textStart,
+      textEnd,
+      ignoredLines,
+      filePath,
+      findings,
+    );
     cursor = textEnd;
   }
   return findings;

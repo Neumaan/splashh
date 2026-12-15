@@ -8,10 +8,7 @@ const HTTP_OK = 200;
 const LOOPBACK = "127.0.0.1";
 const FALLBACK_ORIGIN = "http://localhost";
 
-export const WEB_DIST_DIR = resolve(
-  import.meta.dirname,
-  "../../apps/web/dist",
-);
+export const WEB_DIST_DIR = resolve(import.meta.dirname, "../../apps/web/dist");
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -33,12 +30,7 @@ export interface TestSession {
   readonly hasPassword: boolean;
   readonly linkedProviders: readonly ("credential" | "google")[];
   readonly onboardingStep:
-    | "account"
-    | "slug"
-    | "theme"
-    | "links"
-    | "publish"
-    | "completed";
+    "account" | "slug" | "theme" | "links" | "publish" | "completed";
   readonly onboardingCompletedAt: string | null;
   readonly consentRequired: boolean;
   readonly deletionScheduledFor: string | null;

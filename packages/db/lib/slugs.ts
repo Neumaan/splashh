@@ -39,7 +39,10 @@ export type RenameSlugResult =
   | { readonly ok: true; readonly oldSlug: string; readonly newSlug: string }
   | { readonly ok: false; readonly reason: "taken" | "cooldown" | "not_found" };
 
-async function lockSlugsInOrder(tx: Db, slugs: readonly string[]): Promise<void> {
+async function lockSlugsInOrder(
+  tx: Db,
+  slugs: readonly string[],
+): Promise<void> {
   for (const slug of [...new Set(slugs)].toSorted()) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${slug}))`);
   }
@@ -116,7 +119,10 @@ export function claimInitialPageSlug(
     if (!claimed) {
       await tx.delete(schema.pages).where(eq(schema.pages.id, page.id));
       const status = await checkSlugStatus(tx, input.slug, input.now);
-      return { ok: false, reason: status === "cooldown" ? "cooldown" : "taken" };
+      return {
+        ok: false,
+        reason: status === "cooldown" ? "cooldown" : "taken",
+      };
     }
 
     await tx
@@ -189,7 +195,10 @@ export function renamePageSlug(
       .update(schema.pages)
       .set({ slug: input.newSlug, updatedAt: input.now })
       .where(
-        and(eq(schema.pages.id, existing.id), ownedBy(schema.pages, input.userId)),
+        and(
+          eq(schema.pages.id, existing.id),
+          ownedBy(schema.pages, input.userId),
+        ),
       );
     await moveSlugToCooldown(tx, existing.slug, reusableAt);
     const claimed = await upsertActiveClaim(tx, {

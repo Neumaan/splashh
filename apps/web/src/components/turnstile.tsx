@@ -41,7 +41,11 @@ export function TurnstileField({ onToken }: TurnstileFieldProps) {
 
   useEffect(() => {
     const container = containerRef.current;
-    if (siteKey === undefined || container === null || window.turnstile === undefined) {
+    if (
+      siteKey === undefined ||
+      container === null ||
+      window.turnstile === undefined
+    ) {
       return undefined;
     }
     const widgetId = window.turnstile.render(container, {

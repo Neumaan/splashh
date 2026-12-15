@@ -89,7 +89,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const sessionRes = await app.inject({
       method: "POST",
       url: "/api/rpc/auth/session",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: {}, meta: [] },
     });
     expect(sessionRes.statusCode).toBe(200);
@@ -105,7 +109,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const claimed = await app.inject({
       method: "POST",
       url: "/api/rpc/onboarding/claimSlug",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: { slug: "asha" }, meta: [] },
     });
     expect(claimed.statusCode).toBe(200);
@@ -138,7 +146,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const exportRes = await app.inject({
       method: "POST",
       url: "/api/rpc/account/requestExport",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: {}, meta: [] },
     });
     expect(exportRes.statusCode).toBe(503);
@@ -149,7 +161,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const delRes = await app.inject({
       method: "POST",
       url: "/api/rpc/account/requestDeletion",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: { confirm: true }, meta: [] },
     });
     expect(delRes.statusCode).toBe(200);
@@ -158,7 +174,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const blocked = await app.inject({
       method: "POST",
       url: "/api/rpc/account/updateProfile",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: { name: "Blocked", timezone: "UTC" }, meta: [] },
     });
     expect(blocked.statusCode).toBe(403);
@@ -169,7 +189,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const reactivated = await app.inject({
       method: "POST",
       url: "/api/rpc/account/reactivate",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: {}, meta: [] },
     });
     expect(reactivated.statusCode).toBe(200);
@@ -224,7 +248,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const staleEmailChange = await app.inject({
       method: "POST",
       url: "/api/rpc/account/changeEmail",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: { newEmail: "new@example.com" }, meta: [] },
     });
     expect(staleEmailChange.statusCode).toBe(401);
@@ -232,7 +260,11 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     const adminDisableAttempt = await app.inject({
       method: "POST",
       url: "/api/rpc/auth/disableTwoFactor",
-      headers: { origin: APP_ORIGIN, cookie, "content-type": "application/json" },
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
       payload: { json: { code: "123456" }, meta: [] },
     });
     expect(adminDisableAttempt.statusCode).toBe(401);

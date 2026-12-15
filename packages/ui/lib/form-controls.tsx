@@ -49,18 +49,12 @@ export function resolveFormFieldAria(
   readonly id: string | undefined;
   readonly "aria-describedby": string | undefined;
   readonly "aria-invalid":
-    | boolean
-    | "true"
-    | "false"
-    | "grammar"
-    | "spelling"
-    | undefined;
+    boolean | "true" | "false" | "grammar" | "spelling" | undefined;
 } {
   return {
     id: id ?? field?.id,
     "aria-describedby": ariaDescribedBy ?? field?.describedBy,
-    "aria-invalid":
-      ariaInvalid ?? (field?.invalid === true ? true : undefined),
+    "aria-invalid": ariaInvalid ?? (field?.invalid === true ? true : undefined),
   };
 }
 
@@ -69,10 +63,7 @@ export type LabelProps = ComponentPropsWithoutRef<typeof LabelPrimitive.Root>;
 /**
  * Accessible form label backed by Radix Label.
  */
-export function Label({
-  className,
-  ...props
-}: LabelProps): ReactElement {
+export function Label({ className, ...props }: LabelProps): ReactElement {
   return (
     <LabelPrimitive.Root
       className={cn(
@@ -169,11 +160,7 @@ export function PasswordInput({
 
   return (
     <div className="relative flex items-center">
-      <Input
-        type={inputType}
-        className={cn("pr-12", className)}
-        {...props}
-      />
+      <Input type={inputType} className={cn("pr-12", className)} {...props} />
       <button
         type="button"
         aria-label={visible ? hideLabel : showLabel}
@@ -232,9 +219,7 @@ export interface FormFieldProps {
   readonly error?: ReactNode | undefined;
   readonly required?: boolean | undefined;
   readonly className?: string | undefined;
-  readonly children:
-    | ReactNode
-    | ((field: FormFieldContextValue) => ReactNode);
+  readonly children: ReactNode | ((field: FormFieldContextValue) => ReactNode);
 }
 
 function buildDescribedBy(
@@ -296,7 +281,11 @@ export function FormField({
           </p>
         ) : null}
         {hasError ? (
-          <p id={errorId} role="alert" className="text-control font-semibold text-warn-fg">
+          <p
+            id={errorId}
+            role="alert"
+            className="text-control font-semibold text-warn-fg"
+          >
             {error}
           </p>
         ) : null}

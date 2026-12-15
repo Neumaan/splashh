@@ -74,12 +74,16 @@ describe("nextGateRoute", () => {
       ),
     ).toBe(routes.app.reactivate());
     expect(
-      nextGateRoute(buildSession({ consentRequired: true, onboardingStep: "slug" })),
+      nextGateRoute(
+        buildSession({ consentRequired: true, onboardingStep: "slug" }),
+      ),
     ).toBe(routes.app.consent());
     expect(nextGateRoute(buildSession({ onboardingStep: "slug" }))).toBe(
       routes.app.onboarding(),
     );
-    expect(nextGateRoute(buildSession({ onboardingStep: "theme" }))).toBeUndefined();
+    expect(
+      nextGateRoute(buildSession({ onboardingStep: "theme" })),
+    ).toBeUndefined();
   });
 });
 

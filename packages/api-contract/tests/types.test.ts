@@ -20,12 +20,12 @@ describe("contract types", () => {
     expectTypeOf<AppClient>().toHaveProperty("account");
     expectTypeOf<AppClient>().toHaveProperty("slug");
     expectTypeOf<AppClient>().toHaveProperty("onboarding");
-    expectTypeOf<Awaited<ReturnType<AppClient["system"]["info"]>>>().toEqualTypeOf<
-      SystemInfoOutput
-    >();
-    expectTypeOf<Awaited<ReturnType<AppClient["auth"]["session"]>>>().toEqualTypeOf<
-      SessionView | null
-    >();
+    expectTypeOf<
+      Awaited<ReturnType<AppClient["system"]["info"]>>
+    >().toEqualTypeOf<SystemInfoOutput>();
+    expectTypeOf<
+      Awaited<ReturnType<AppClient["auth"]["session"]>>
+    >().toEqualTypeOf<SessionView | null>();
     expectTypeOf<
       Awaited<ReturnType<AppClient["slug"]["checkAvailability"]>>
     >().toEqualTypeOf<SlugCheckOutput>();

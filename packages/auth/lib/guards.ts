@@ -69,7 +69,8 @@ export function assertAutoLinkAllowed(existingUser: {
 }
 
 export function assertPasswordSignUpEmailAvailable(
-  existingUser: { readonly id: string; readonly emailVerified: boolean } | undefined,
+  existingUser:
+    { readonly id: string; readonly emailVerified: boolean } | undefined,
 ): void {
   if (existingUser !== undefined) {
     throw new AppError(

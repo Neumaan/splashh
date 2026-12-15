@@ -155,8 +155,7 @@ const router = createBrowserRouter([
             {
               path: "/dev-gallery",
               lazy: async () => ({
-                Component: (await import("./pages/dev-gallery"))
-                  .DevGalleryPage,
+                Component: (await import("./pages/dev-gallery")).DevGalleryPage,
               }),
               handle: {
                 title: () => "Component & token gallery",

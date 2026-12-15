@@ -168,10 +168,7 @@ describe("WCAG 2.1 contrast calculator", () => {
 describe("tokens.css light & dark palette contrast gates", () => {
   const css = readFileSync(TOKENS_CSS_PATH, "utf8");
   const lightBlock = extractBlock(css, /@theme\s*\{/u);
-  const darkAttrBlock = extractBlock(
-    css,
-    /:root\[data-theme="dark"\]\s*\{/u,
-  );
+  const darkAttrBlock = extractBlock(css, /:root\[data-theme="dark"\]\s*\{/u);
   const darkMediaBlock = extractBlock(
     css,
     /@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{/u,
@@ -293,7 +290,9 @@ describe("tokens.css light & dark palette contrast gates", () => {
 
   it("includes global focus-visible, prefers-reduced-motion, and forced-colors rules", () => {
     expect(css).toMatch(/:focus-visible/u);
-    expect(css).toMatch(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/u);
+    expect(css).toMatch(
+      /@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/u,
+    );
     expect(css).toMatch(/transition-duration\s*:\s*0\.01ms\s*!important/u);
     expect(css).toMatch(/animation-duration\s*:\s*0\.01ms\s*!important/u);
     expect(css).toMatch(/@media\s*\(\s*forced-colors\s*:\s*active\s*\)/u);

@@ -76,11 +76,7 @@ describe("formatRichText and t.rich", () => {
       onDefect: (defect) => defects.push(defect),
     });
 
-    const segments = t.rich(
-      "legal.greeting",
-      { name: "secret-pii-name" },
-      {},
-    );
+    const segments = t.rich("legal.greeting", { name: "secret-pii-name" }, {});
 
     expect(segments).toStrictEqual(["Legal copy unavailable."]);
     expect(defects).toStrictEqual([

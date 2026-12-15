@@ -5,12 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  PageHeader,
-  SidebarNav,
-  SidebarShell,
-  ThemeSelector,
-} from "../index";
+import { PageHeader, SidebarNav, SidebarShell, ThemeSelector } from "../index";
 
 /**
  * Behaviors under test (Slice 7 — Shell, PageHeader, ThemeSelector):
@@ -50,9 +45,7 @@ describe("SidebarNav and SidebarShell", () => {
             items: [],
           },
         ]}
-        footerItems={[
-          { id: "settings", label: "Settings", href: "#settings" },
-        ]}
+        footerItems={[{ id: "settings", label: "Settings", href: "#settings" }]}
       />,
     );
 
@@ -61,9 +54,9 @@ describe("SidebarNav and SidebarShell", () => {
       "aria-current",
       "page",
     );
-    expect(
-      screen.getByRole("link", { name: "Analytics" }),
-    ).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Analytics" })).not.toHaveAttribute(
+      "aria-current",
+    );
     expect(screen.getByRole("link", { name: "Settings" })).toBeVisible();
   });
 
@@ -115,9 +108,10 @@ describe("SidebarNav and SidebarShell", () => {
     await user.click(trigger);
 
     const dialog = screen.getByRole("dialog", { name: "Navigation menu" });
-    expect(
-      within(dialog).getByRole("link", { name: "Home" }),
-    ).toHaveAttribute("aria-current", "page");
+    expect(within(dialog).getByRole("link", { name: "Home" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -206,7 +212,11 @@ describe("Display and feedback primitives", () => {
                 description="Warm default"
                 onClick={onSelect}
               />
-              <StatTile label="Page views" value="12,480" note="+12% this week" />
+              <StatTile
+                label="Page views"
+                value="12,480"
+                note="+12% this week"
+              />
             </QuietPanel>
             <Skeleton className="h-4 w-24" />
             <Separator />

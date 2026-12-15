@@ -41,10 +41,10 @@ The names are examples of the pattern, not a table definition — the columns ar
 
 ## Entry points
 
-| Export path           | File             |
-| --------------------- | ---------------- |
-| `@saas/db`            | `index.ts`       |
-| `@saas/db/auth-schema`| `auth-schema.ts` |
+| Export path            | File             |
+| ---------------------- | ---------------- |
+| `@saas/db`             | `index.ts`       |
+| `@saas/db/auth-schema` | `auth-schema.ts` |
 
 ## Config keys
 

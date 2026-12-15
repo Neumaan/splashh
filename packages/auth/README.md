@@ -19,12 +19,12 @@ This package reads limits and site metadata from `@saas/config` and takes all ru
 
 ## Entry points
 
-| Export path                  | File                    |
-| ---------------------------- | ----------------------- |
-| `@saas/auth`                 | `index.ts`              |
-| `@saas/auth/guards`          | `guards.ts`             |
-| `@saas/auth/password-policy` | `password-policy.ts`    |
+| Export path                     | File                    |
+| ------------------------------- | ----------------------- |
+| `@saas/auth`                    | `index.ts`              |
+| `@saas/auth/guards`             | `guards.ts`             |
+| `@saas/auth/password-policy`    | `password-policy.ts`    |
 | `@saas/auth/rate-limit-storage` | `rate-limit-storage.ts` |
-| `@saas/auth/roles`           | `roles.ts`              |
+| `@saas/auth/roles`              | `roles.ts`              |
 
 `roles.ts` is dependency-free so `apps/web` can import `Actor`, `UserRole`, `isPrivileged`, and `roleCapabilities`.

@@ -23,7 +23,8 @@ export type ResendPoster = (
   },
 ) => Promise<unknown>;
 
-const defaultPost: ResendPoster = (url, options) => safeFetch.post(url, options);
+const defaultPost: ResendPoster = (url, options) =>
+  safeFetch.post(url, options);
 
 /**
  * Shared plain-text Resend REST transport (D155, D193, D198, D202c). Templates
@@ -31,7 +32,11 @@ const defaultPost: ResendPoster = (url, options) => safeFetch.post(url, options)
  * passes through this single helper.
  */
 export async function sendPlainEmail(
-  input: { readonly to: string; readonly subject: string; readonly text: string },
+  input: {
+    readonly to: string;
+    readonly subject: string;
+    readonly text: string;
+  },
   env: ResendEnv,
   logger?: EmailLogger,
   post: ResendPoster = defaultPost,

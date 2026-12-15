@@ -267,7 +267,9 @@ function EmailChangeCard({
       return;
     }
     await action.run(async () => {
-      const updated = await apiClient.account.changeEmail({ newEmail: trimmed });
+      const updated = await apiClient.account.changeEmail({
+        newEmail: trimmed,
+      });
       setNewEmail(updated.email);
       onUpdated(updated);
       return action.translator.format("settings.emailSaved");
@@ -403,10 +405,7 @@ export function EmailAndGoogleSection({
   );
 }
 
-function usePasswordForm(
-  hasPassword: boolean,
-  onReload: () => Promise<void>,
-) {
+function usePasswordForm(hasPassword: boolean, onReload: () => Promise<void>) {
   const action = useAsyncActionState();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -434,7 +433,9 @@ function usePasswordForm(
     return action.translator.format("settings.passwordUpdatedNotice");
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> {
     event.preventDefault();
     setCurrentError(null);
     setNewError(null);
@@ -498,7 +499,9 @@ export function PasswordSection({
                 showLabel={form.translator.format("auth.showPassword")}
                 hideLabel={form.translator.format("auth.hidePassword")}
                 value={form.currentPassword}
-                onChange={(event) => form.setCurrentPassword(event.target.value)}
+                onChange={(event) =>
+                  form.setCurrentPassword(event.target.value)
+                }
               />
             </FormField>
           ) : null}

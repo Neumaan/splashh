@@ -79,7 +79,10 @@ describe("DevGalleryPage", () => {
     renderGallery();
 
     expect(
-      screen.getByRole("heading", { level: 1, name: DEV_GALLERY_COPY.pageTitle }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: DEV_GALLERY_COPY.pageTitle,
+      }),
     ).toBeVisible();
     for (const swatch of DEV_GALLERY_COPY.tokenSwatches) {
       expect(screen.getByText(swatch.tokenName)).toBeVisible();
@@ -118,7 +121,9 @@ describe("DevGalleryPage", () => {
     await user.click(
       screen.getByRole("tab", { name: DEV_GALLERY_COPY.surfaces.tabTwoLabel }),
     );
-    expect(screen.getByText(DEV_GALLERY_COPY.surfaces.tabTwoBody)).toBeVisible();
+    expect(
+      screen.getByText(DEV_GALLERY_COPY.surfaces.tabTwoBody),
+    ).toBeVisible();
 
     // Dialog opens and closes on Escape while restoring focus.
     const dialogTrigger = screen.getByRole("button", {
@@ -126,7 +131,9 @@ describe("DevGalleryPage", () => {
     });
     await user.click(dialogTrigger);
     expect(
-      screen.getByRole("dialog", { name: DEV_GALLERY_COPY.overlays.dialogTitle }),
+      screen.getByRole("dialog", {
+        name: DEV_GALLERY_COPY.overlays.dialogTitle,
+      }),
     ).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -138,7 +145,9 @@ describe("DevGalleryPage", () => {
     });
     await user.click(drawerTrigger);
     expect(
-      screen.getByRole("dialog", { name: DEV_GALLERY_COPY.overlays.drawerTitle }),
+      screen.getByRole("dialog", {
+        name: DEV_GALLERY_COPY.overlays.drawerTitle,
+      }),
     ).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -150,9 +159,9 @@ describe("DevGalleryPage", () => {
       join(WEB_ROOT, "src/pages/dev-gallery.tsx"),
       "utf8",
     );
-    const jsxBlocks = [...gallerySource.matchAll(/return \(\n([\s\S]*?)\n  \);/gu)].map(
-      (match) => match[1] ?? "",
-    );
+    const jsxBlocks = [
+      ...gallerySource.matchAll(/return \(\n([\s\S]*?)\n  \);/gu),
+    ].map((match) => match[1] ?? "");
     expect(jsxBlocks.length).toBeGreaterThan(0);
     for (const block of jsxBlocks) {
       expect(scanSourceForLiteralCopy(block, "dev-gallery.tsx")).toStrictEqual(

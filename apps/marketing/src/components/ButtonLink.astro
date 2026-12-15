@@ -19,4 +19,6 @@ const classes = [base, variants[variant], className]
   .join(" ");
 ---
 
-<a {href} class={classes}><slot /></a>
+<a {href} class={classes}>
+  <slot />
+</a>

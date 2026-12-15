@@ -142,12 +142,16 @@ describe("@saas/web production build gates", () => {
 
     const jsGzipBytes = scripts.reduce(
       (sum, rel) =>
-        sum + gzipSync(readFileSync(join(outDir, rel)), { level: GZIP_LEVEL }).byteLength,
+        sum +
+        gzipSync(readFileSync(join(outDir, rel)), { level: GZIP_LEVEL })
+          .byteLength,
       0,
     );
     const cssGzipBytes = styles.reduce(
       (sum, rel) =>
-        sum + gzipSync(readFileSync(join(outDir, rel)), { level: GZIP_LEVEL }).byteLength,
+        sum +
+        gzipSync(readFileSync(join(outDir, rel)), { level: GZIP_LEVEL })
+          .byteLength,
       0,
     );
     const fontBytes = allFiles

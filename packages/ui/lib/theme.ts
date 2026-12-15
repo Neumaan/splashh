@@ -181,9 +181,9 @@ interface MaybeWindow extends Window {
 
 interface BrowserGlobals {
   readonly document?: Document | undefined;
-  readonly window?: Partial<Pick<MaybeWindow, "matchMedia">> &
-    Omit<Window, "matchMedia"> |
-    undefined;
+  readonly window?:
+    | (Partial<Pick<MaybeWindow, "matchMedia">> & Omit<Window, "matchMedia">)
+    | undefined;
 }
 
 const BROWSER_GLOBALS: BrowserGlobals = globalThis;

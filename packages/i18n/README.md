@@ -4,10 +4,10 @@ Shared ICU message formatting, catalog validation, fallback resolution, and `Int
 
 ## Entry points
 
-| Export path         | File        |
-| ------------------- | ----------- |
-| `@saas/i18n`        | `index.ts`  |
-| `@saas/i18n/react`  | `react.tsx` |
+| Export path        | File        |
+| ------------------ | ----------- |
+| `@saas/i18n`       | `index.ts`  |
+| `@saas/i18n/react` | `react.tsx` |
 
 ### `@saas/i18n`
 

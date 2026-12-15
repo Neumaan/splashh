@@ -134,13 +134,29 @@ async function checkEmailRateLimit(
 ): Promise<void> {
   const email = stringProp(body, "email")?.trim().toLowerCase();
   const salt = deps.env.RATE_LIMIT_SALT;
-  if (email === undefined || salt === undefined || deps.emailLimiters === undefined) {
+  if (
+    email === undefined ||
+    salt === undefined ||
+    deps.emailLimiters === undefined
+  ) {
     return;
   }
-  const routeMap = new Map<string, { readonly route: string; readonly checker: LimiterCheck }>([
-    [`${AUTH_PREFIX}/sign-up/email`, { route: "auth.signUp", checker: deps.emailLimiters.signUp }],
-    [`${AUTH_PREFIX}/sign-in/email`, { route: "auth.signIn", checker: deps.emailLimiters.signIn }],
-    [`${AUTH_PREFIX}/request-password-reset`, { route: "auth.reset", checker: deps.emailLimiters.reset }],
+  const routeMap = new Map<
+    string,
+    { readonly route: string; readonly checker: LimiterCheck }
+  >([
+    [
+      `${AUTH_PREFIX}/sign-up/email`,
+      { route: "auth.signUp", checker: deps.emailLimiters.signUp },
+    ],
+    [
+      `${AUTH_PREFIX}/sign-in/email`,
+      { route: "auth.signIn", checker: deps.emailLimiters.signIn },
+    ],
+    [
+      `${AUTH_PREFIX}/request-password-reset`,
+      { route: "auth.reset", checker: deps.emailLimiters.reset },
+    ],
   ]);
   const target = routeMap.get(path);
   if (target === undefined) {
@@ -152,7 +168,8 @@ async function checkEmailRateLimit(
     identity: email,
     salt,
     nowMs: deps.nowMs,
-    onWarn: () => request.log.warn({ event: "ratelimit.fail_open", route: target.route }),
+    onWarn: () =>
+      request.log.warn({ event: "ratelimit.fail_open", route: target.route }),
     message: "Too many requests",
   });
 }
@@ -225,7 +242,8 @@ export async function recordEmailSignUpConsent(
   }
   await completeUserConsent(db, {
     userId: user.id,
-    termsVersion: stringProp(body, "termsVersion") ?? defaults.legal.termsVersion,
+    termsVersion:
+      stringProp(body, "termsVersion") ?? defaults.legal.termsVersion,
     timezone: stringProp(body, "timezone") ?? "UTC",
     now,
   });
@@ -267,7 +285,10 @@ const SECURITY_NOTICE_KIND_BY_PATH = new Map<
 export async function emitPostAuthSecurityNotices(input: {
   readonly path: string;
   readonly env: ResendEnv;
-  readonly resolveUser: () => Promise<{ readonly email: string; readonly twoFactorEnabled?: boolean | null } | undefined>;
+  readonly resolveUser: () => Promise<
+    | { readonly email: string; readonly twoFactorEnabled?: boolean | null }
+    | undefined
+  >;
   readonly logger?: { warn(v: unknown): void };
 }): Promise<void> {
   const kind = SECURITY_NOTICE_KIND_BY_PATH.get(input.path);

@@ -60,7 +60,8 @@ describe("validateCatalog and checkCatalogParity", () => {
     const spanish = {
       common: {
         title: "Bienvenido, {name}",
-        legal: "Lee los <terms>Términos</terms> y <privacy>Privacidad</privacy>",
+        legal:
+          "Lee los <terms>Términos</terms> y <privacy>Privacidad</privacy>",
       },
       count: "{total, plural, one {# página} other {# páginas}}",
     };
@@ -102,7 +103,9 @@ describe("validateCatalog and checkCatalogParity", () => {
     };
 
     const issues = checkCatalogParity(english, brokenSpanish, "es");
-    expect(issues.map((issue) => ({ code: issue.code, key: issue.key }))).toStrictEqual([
+    expect(
+      issues.map((issue) => ({ code: issue.code, key: issue.key })),
+    ).toStrictEqual([
       { code: "PLACEHOLDER_MISMATCH", key: "greeting" },
       { code: "TAG_MISMATCH", key: "legal" },
       { code: "MISSING_KEY", key: "footer" },

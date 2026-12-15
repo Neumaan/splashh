@@ -256,7 +256,9 @@ async function measurePageLoadBudgets(
   });
 
   await installWebApiRoutes(page, webBaseUrl, scenario.session);
-  await page.goto(`${webBaseUrl}${scenario.path}`, { waitUntil: "networkidle" });
+  await page.goto(`${webBaseUrl}${scenario.path}`, {
+    waitUntil: "networkidle",
+  });
   await expect(
     page.getByRole("heading", { level: 1, name: scenario.readyHeading }),
   ).toBeVisible();
@@ -284,7 +286,10 @@ async function exerciseSettingsTabsAndDialog(
   await deleteTrigger.click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
-  await assertNoBlockingAxeViolations(page, `settings:delete-dialog (${theme})`);
+  await assertNoBlockingAxeViolations(
+    page,
+    `settings:delete-dialog (${theme})`,
+  );
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(deleteTrigger).toBeFocused();
@@ -409,7 +414,8 @@ test("forced-colors and reduced-motion preserve focus visibility and suppress tr
 
   const mediaState = await page.evaluate(() => ({
     forcedColors: window.matchMedia("(forced-colors: active)").matches,
-    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches,
   }));
   expect(mediaState).toStrictEqual({
     forcedColors: true,
@@ -459,7 +465,8 @@ test("cold-route Chromium transfer sizes stay under D223 config budgets", async 
   const homeBudget = await measurePageLoadBudgets(browser, HOME_SCENARIO);
   const signInBudget = await measurePageLoadBudgets(browser, SIGN_IN_SCENARIO);
 
-  const jsLimit = limits.budgets.initialDashboardJsKib * limits.budgets.kibBytes;
+  const jsLimit =
+    limits.budgets.initialDashboardJsKib * limits.budgets.kibBytes;
   const cssLimit = limits.budgets.initialCssKib * limits.budgets.kibBytes;
   const fontLimit = limits.budgets.initialFontsKib * limits.budgets.kibBytes;
 

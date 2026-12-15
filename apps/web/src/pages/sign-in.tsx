@@ -106,7 +106,9 @@ function CredentialsSignInForm({
         className="w-full"
         disabled={submitting}
         onClick={() =>
-          void authHttp.startGoogleSignIn(`${site.urls.app}${routes.app.home()}`)
+          void authHttp.startGoogleSignIn(
+            `${site.urls.app}${routes.app.home()}`,
+          )
         }
       >
         {translator.format("auth.googleSignIn")}
@@ -164,10 +166,7 @@ function SignInFooter({
       aria-label={translator.format("auth.signInDocumentTitle")}
       className="flex w-full flex-wrap items-center justify-between gap-2"
     >
-      <Link
-        to={routes.app.forgotPassword()}
-        className={AUTH_TEXT_LINK_CLASSES}
-      >
+      <Link to={routes.app.forgotPassword()} className={AUTH_TEXT_LINK_CLASSES}>
         {translator.format("auth.forgotPasswordLink")}
       </Link>
       <Link to={routes.app.signUp()} className={AUTH_TEXT_LINK_CLASSES}>

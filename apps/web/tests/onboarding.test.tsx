@@ -15,7 +15,13 @@ import "@testing-library/jest-dom/vitest";
 import type { SessionView } from "@saas/api-contract";
 import { SLUG_MAX_LENGTH, SLUG_MIN_LENGTH, routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -110,9 +116,9 @@ describe("OnboardingPage UI", () => {
     const stepper = screen.getByRole("list", {
       name: enCatalog.onboarding.stepsLabel,
     });
-    const currentStepItem = within(stepper).getByText(
-      enCatalog.onboarding.stepSlug,
-    ).closest("li");
+    const currentStepItem = within(stepper)
+      .getByText(enCatalog.onboarding.stepSlug)
+      .closest("li");
     expect(currentStepItem).toHaveAttribute("aria-current", "step");
 
     const input = screen.getByLabelText(enCatalog.onboarding.slugLabel);
@@ -123,7 +129,9 @@ describe("OnboardingPage UI", () => {
       .replace("{maxLength}", String(SLUG_MAX_LENGTH));
     expect(screen.getByText(expectedInvalidMessage)).toBeVisible();
     expect(
-      screen.getByRole("button", { name: enCatalog.onboarding.slugClaimButton }),
+      screen.getByRole("button", {
+        name: enCatalog.onboarding.slugClaimButton,
+      }),
     ).toBeDisabled();
     expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -132,7 +140,9 @@ describe("OnboardingPage UI", () => {
     await user.paste("admin");
     expect(screen.getByText(expectedInvalidMessage)).toBeVisible();
     expect(
-      screen.getByRole("button", { name: enCatalog.onboarding.slugClaimButton }),
+      screen.getByRole("button", {
+        name: enCatalog.onboarding.slugClaimButton,
+      }),
     ).toBeDisabled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -140,7 +150,12 @@ describe("OnboardingPage UI", () => {
   it("checks slug availability and advances to theme on claim", async () => {
     const updatedSession = buildSession({ onboardingStep: "theme" });
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof Request
+            ? input.url
+            : input.toString();
       if (url.endsWith("/slug/checkAvailability")) {
         return new Response(JSON.stringify({ json: { available: true } }), {
           status: 200,
@@ -177,7 +192,9 @@ describe("OnboardingPage UI", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(enCatalog.onboarding.slugAvailable)).toBeVisible();
+      expect(
+        screen.getByText(enCatalog.onboarding.slugAvailable),
+      ).toBeVisible();
     });
     const claimButton = screen.getByRole("button", {
       name: enCatalog.onboarding.slugClaimButton,
@@ -188,7 +205,9 @@ describe("OnboardingPage UI", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: enCatalog.onboarding.themeHeading }),
+        screen.getByRole("heading", {
+          name: enCatalog.onboarding.themeHeading,
+        }),
       ).toBeVisible();
     });
   });

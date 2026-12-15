@@ -68,7 +68,10 @@ export function nextGateRoute(session: SessionView | null): string | undefined {
   if (session.consentRequired) {
     return routes.app.consent();
   }
-  if (session.onboardingStep === "account" || session.onboardingStep === "slug") {
+  if (
+    session.onboardingStep === "account" ||
+    session.onboardingStep === "slug"
+  ) {
     return routes.app.onboarding();
   }
   return undefined;
@@ -103,12 +106,22 @@ export function ProtectedRoute({
     );
   }
   if (session === undefined || session === null) {
-    return <Navigate to={routes.app.signIn()} replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate
+        to={routes.app.signIn()}
+        replace
+        state={{ from: location.pathname }}
+      />
+    );
   }
   if (session.deletionScheduledFor !== null && !allowReactivateGate) {
     return <Navigate to={routes.app.reactivate()} replace />;
   }
-  if (session.consentRequired && !allowConsentGate && session.deletionScheduledFor === null) {
+  if (
+    session.consentRequired &&
+    !allowConsentGate &&
+    session.deletionScheduledFor === null
+  ) {
     return <Navigate to={routes.app.consent()} replace />;
   }
   if (

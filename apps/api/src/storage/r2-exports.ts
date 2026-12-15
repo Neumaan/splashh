@@ -142,16 +142,26 @@ export function createR2ExportStorage(
   injectedPort?: R2ClientPort,
 ): ExportStorage {
   const resolved = resolveR2Config(env);
-  const port = resolved === undefined ? undefined : (injectedPort ?? buildS3Port(resolved));
+  const port =
+    resolved === undefined
+      ? undefined
+      : (injectedPort ?? buildS3Port(resolved));
 
   return {
     isConfigured: () => resolved !== undefined && port !== undefined,
     async uploadAndSign({ userId, exportId, zipBytes, expiresInSeconds }) {
       if (resolved === undefined || port === undefined) {
-        throw new AppError("UPSTREAM_UNAVAILABLE", "Export storage unconfigured");
+        throw new AppError(
+          "UPSTREAM_UNAVAILABLE",
+          "Export storage unconfigured",
+        );
       }
       const r2Key = `exports/${userId}/${exportId}.zip`;
-      await port.putObject({ bucket: resolved.bucket, key: r2Key, body: zipBytes });
+      await port.putObject({
+        bucket: resolved.bucket,
+        key: r2Key,
+        body: zipBytes,
+      });
       const downloadUrl = await port.signGetObject({
         bucket: resolved.bucket,
         key: r2Key,

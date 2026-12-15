@@ -93,19 +93,21 @@ describe("scanSourceForLiteralCopy", () => {
       "    <main>",
       "      <h1>Sign in to Splashh</h1>",
       '      <input placeholder="Email address" aria-label="Email" />',
-      "      <button type=\"submit\">Continue</button>",
+      '      <button type="submit">Continue</button>',
       "    </main>",
       "  );",
       "}",
     ].join("\n");
 
     const findings = scanSourceForLiteralCopy(dirtyTsx, "SignIn.tsx");
-    expect(findings.map((f) => ({ kind: f.kind, text: f.text }))).toStrictEqual([
-      { kind: "text", text: "Sign in to Splashh" },
-      { kind: "attribute", text: "Email address" },
-      { kind: "attribute", text: "Email" },
-      { kind: "text", text: "Continue" },
-    ]);
+    expect(findings.map((f) => ({ kind: f.kind, text: f.text }))).toStrictEqual(
+      [
+        { kind: "text", text: "Sign in to Splashh" },
+        { kind: "attribute", text: "Email address" },
+        { kind: "attribute", text: "Email" },
+        { kind: "text", text: "Continue" },
+      ],
+    );
   });
 
   it("allows localized JSX/Astro code, expressions, TS generics, and style/script tags", () => {

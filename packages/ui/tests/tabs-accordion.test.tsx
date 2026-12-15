@@ -53,9 +53,7 @@ describe("Tabs", () => {
 
     expect(accountTab).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Account settings panel")).toBeVisible();
-    expect(
-      screen.getByText("How you sign in, and your region."),
-    ).toBeVisible();
+    expect(screen.getByText("How you sign in, and your region.")).toBeVisible();
 
     accountTab.focus();
     await user.keyboard("{ArrowRight}");
@@ -75,11 +73,15 @@ describe("Accordion", () => {
       <Accordion type="single" collapsible defaultValue="q1">
         <AccordionItem value="q1">
           <AccordionTrigger>How billing works</AccordionTrigger>
-          <AccordionContent>One simple plan billed monthly or yearly.</AccordionContent>
+          <AccordionContent>
+            One simple plan billed monthly or yearly.
+          </AccordionContent>
         </AccordionItem>
         <AccordionItem value="q2">
           <AccordionTrigger>Can I cancel any time</AccordionTrigger>
-          <AccordionContent>Yes, access stays until period end.</AccordionContent>
+          <AccordionContent>
+            Yes, access stays until period end.
+          </AccordionContent>
         </AccordionItem>
       </Accordion>,
     );

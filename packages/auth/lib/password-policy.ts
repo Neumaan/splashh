@@ -3,9 +3,7 @@ import { site } from "@saas/config/site";
 import { AppError } from "@saas/errors";
 
 export type PasswordRejectionReason =
-  | "too-short"
-  | "too-long"
-  | "common-password";
+  "too-short" | "too-long" | "common-password";
 
 export type PasswordPolicyResult =
   | { readonly valid: true }
@@ -69,8 +67,5 @@ export function assertValidPassword(password: string): void {
       `Password must be at most ${String(limits.auth.passwordMaxLength)} characters`,
     );
   }
-  throw new AppError(
-    "VALIDATION_FAILED",
-    "Choose a less common password",
-  );
+  throw new AppError("VALIDATION_FAILED", "Choose a less common password");
 }

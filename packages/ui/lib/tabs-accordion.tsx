@@ -17,8 +17,9 @@ const ACCORDION_ICON_SIZE = 18;
 
 export const Tabs = TabsPrimitive.Root;
 
-export interface TabsListProps
-  extends ComponentPropsWithoutRef<typeof TabsPrimitive.List> {
+export interface TabsListProps extends ComponentPropsWithoutRef<
+  typeof TabsPrimitive.List
+> {
   readonly help?: ReactNode | undefined;
 }
 
@@ -115,8 +116,7 @@ export interface AccordionProps {
   readonly value?: string | readonly string[] | undefined;
   readonly defaultValue?: string | readonly string[] | undefined;
   readonly onValueChange?:
-    | ((value: string | readonly string[]) => void)
-    | undefined;
+    ((value: string | readonly string[]) => void) | undefined;
   readonly className?: string | undefined;
   readonly children: ReactNode;
 }
@@ -183,7 +183,12 @@ export function Accordion({
 
   return (
     <AccordionContext.Provider value={{ openValues, toggleValue }}>
-      <div className={cn("divide-y divide-divider border-y border-divider", className)}>
+      <div
+        className={cn(
+          "divide-y divide-divider border-y border-divider",
+          className,
+        )}
+      >
         {children}
       </div>
     </AccordionContext.Provider>

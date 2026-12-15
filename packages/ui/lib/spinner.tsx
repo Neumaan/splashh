@@ -18,7 +18,10 @@ const SPINNER_ICON_SIZES: Record<SpinnerSize, number> = {
   lg: ICON_SIZE_LG,
 };
 
-export interface SpinnerProps extends Omit<HTMLAttributes<HTMLSpanElement>, "children"> {
+export interface SpinnerProps extends Omit<
+  HTMLAttributes<HTMLSpanElement>,
+  "children"
+> {
   readonly size?: SpinnerSize | undefined;
   readonly label?: string | undefined;
 }

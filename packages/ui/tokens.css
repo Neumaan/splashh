@@ -8,53 +8,55 @@
 
 @theme {
   /* Neutrals — light mode */
-  --color-bg: #F4F2EE;
-  --color-surface: #FDFCFA;
-  --color-card: #FFFFFF;
-  --color-card-quiet: #FBFAF7;
-  --color-line: #ECE8E0;
-  --color-divider: #EFEBE4;
-  --color-control-border: #8A867C;
-  --color-line-strong: #C9C3B6;
-  --color-ink: #1B1B18;
-  --color-on-ink: #FFFFFF;
-  --color-ink-2: #34332E;
-  --color-muted: #55544D;
-  --color-muted-2: #6B6A63;
-  --color-off: #8A9487;
-  --color-nav-active: #E9E5DC;
-  --color-focus-ring: #0F5A3F;
+  --color-bg: #f4f2ee;
+  --color-surface: #fdfcfa;
+  --color-card: #ffffff;
+  --color-card-quiet: #fbfaf7;
+  --color-line: #ece8e0;
+  --color-divider: #efebe4;
+  --color-control-border: #8a867c;
+  --color-line-strong: #c9c3b6;
+  --color-ink: #1b1b18;
+  --color-on-ink: #ffffff;
+  --color-ink-2: #34332e;
+  --color-muted: #55544d;
+  --color-muted-2: #6b6a63;
+  --color-off: #8a9487;
+  --color-nav-active: #e9e5dc;
+  --color-focus-ring: #0f5a3f;
   --color-backdrop: rgba(27, 27, 24, 0.4);
-  --color-ink-surface: #1B1B18;
-  --color-ink-line: #5A6B61;
-  --color-ink-text: #FFFFFF;
-  --color-ink-text-2: #D9D4C9;
+  --color-ink-surface: #1b1b18;
+  --color-ink-line: #5a6b61;
+  --color-ink-text: #ffffff;
+  --color-ink-text-2: #d9d4c9;
 
   /* Brand — light mode */
-  --color-forest: #0F5A3F;
-  --color-on-forest: #FFFFFF;
-  --color-forest-ink: #123A22;
-  --color-lime: #C6F26B;
-  --color-lime-ink: #0E1A14;
-  --color-lime-soft: #E9F7D2;
-  --color-lime-tint: #F1F8E6;
+  --color-forest: #0f5a3f;
+  --color-on-forest: #ffffff;
+  --color-forest-ink: #123a22;
+  --color-lime: #c6f26b;
+  --color-lime-ink: #0e1a14;
+  --color-lime-soft: #e9f7d2;
+  --color-lime-tint: #f1f8e6;
 
   /* Status pairs — light mode */
-  --color-good-bg: #E9F7D2;
-  --color-good-fg: #123A22;
-  --color-warn-bg: #FFE8D9;
-  --color-warn-fg: #7A2E0A;
-  --color-warn-border: #F8C7A8;
-  --color-info-bg: #E4ECFA;
-  --color-info-fg: #1F3A73;
-  --color-neutral-bg: #EFEBE4;
-  --color-neutral-fg: #34332E;
-  --color-caution-bg: #FDF3D0;
-  --color-caution-fg: #6B4B00;
-  --color-danger: #B3340A;
+  --color-good-bg: #e9f7d2;
+  --color-good-fg: #123a22;
+  --color-warn-bg: #ffe8d9;
+  --color-warn-fg: #7a2e0a;
+  --color-warn-border: #f8c7a8;
+  --color-info-bg: #e4ecfa;
+  --color-info-fg: #1f3a73;
+  --color-neutral-bg: #efebe4;
+  --color-neutral-fg: #34332e;
+  --color-caution-bg: #fdf3d0;
+  --color-caution-fg: #6b4b00;
+  --color-danger: #b3340a;
 
   /* Typography */
-  --font-heading: "Bricolage Grotesque Variable", "Bricolage Grotesque", "DM Sans Variable", "DM Sans", system-ui, sans-serif;
+  --font-heading:
+    "Bricolage Grotesque Variable", "Bricolage Grotesque", "DM Sans Variable",
+    "DM Sans", system-ui, sans-serif;
   --font-sans: "DM Sans Variable", "DM Sans", system-ui, sans-serif;
   --text-tiny: 11px;
   --text-overline: 12px;
@@ -125,49 +127,49 @@
 
   /* Neutrals — warm dark notebook */
   --color-bg: #141512;
-  --color-surface: #1B1C18;
+  --color-surface: #1b1c18;
   --color-card: #232520;
-  --color-card-quiet: #1E201B;
-  --color-line: #34362E;
-  --color-divider: #2C2E27;
-  --color-control-border: #8F8D82;
-  --color-line-strong: #4E5147;
-  --color-ink: #F4F2EE;
+  --color-card-quiet: #1e201b;
+  --color-line: #34362e;
+  --color-divider: #2c2e27;
+  --color-control-border: #8f8d82;
+  --color-line-strong: #4e5147;
+  --color-ink: #f4f2ee;
   --color-on-ink: #141512;
-  --color-ink-2: #DDD9CF;
-  --color-muted: #B7B3A7;
-  --color-muted-2: #9E9A8E;
+  --color-ink-2: #ddd9cf;
+  --color-muted: #b7b3a7;
+  --color-muted-2: #9e9a8e;
   --color-off: #879184;
-  --color-nav-active: #2A2C25;
-  --color-focus-ring: #56C288;
+  --color-nav-active: #2a2c25;
+  --color-focus-ring: #56c288;
   --color-backdrop: rgba(10, 11, 9, 0.65);
   --color-ink-surface: #141512;
-  --color-ink-line: #5A6B61;
-  --color-ink-text: #F4F2EE;
-  --color-ink-text-2: #D9D4C9;
+  --color-ink-line: #5a6b61;
+  --color-ink-text: #f4f2ee;
+  --color-ink-text-2: #d9d4c9;
 
   /* Brand — dark mode */
-  --color-forest: #56C288;
-  --color-on-forest: #0E1A14;
-  --color-forest-ink: #C8F0AE;
-  --color-lime: #C6F26B;
-  --color-lime-ink: #0E1A14;
-  --color-lime-soft: #1D3322;
-  --color-lime-tint: #1A2B1D;
+  --color-forest: #56c288;
+  --color-on-forest: #0e1a14;
+  --color-forest-ink: #c8f0ae;
+  --color-lime: #c6f26b;
+  --color-lime-ink: #0e1a14;
+  --color-lime-soft: #1d3322;
+  --color-lime-tint: #1a2b1d;
 
   /* Status pairs — dark mode */
-  --color-good-bg: #1D3322;
-  --color-good-fg: #C8F0AE;
-  --color-warn-bg: #3D2116;
-  --color-warn-fg: #FFC7AE;
-  --color-warn-border: #C46944;
-  --color-info-bg: #1C2942;
-  --color-info-fg: #B9D2FF;
-  --color-neutral-bg: #2C2E27;
-  --color-neutral-fg: #DDD9CF;
-  --color-caution-bg: #352B12;
-  --color-caution-fg: #F9DE8B;
-  --color-danger: #FF855E;
+  --color-good-bg: #1d3322;
+  --color-good-fg: #c8f0ae;
+  --color-warn-bg: #3d2116;
+  --color-warn-fg: #ffc7ae;
+  --color-warn-border: #c46944;
+  --color-info-bg: #1c2942;
+  --color-info-fg: #b9d2ff;
+  --color-neutral-bg: #2c2e27;
+  --color-neutral-fg: #ddd9cf;
+  --color-caution-bg: #352b12;
+  --color-caution-fg: #f9de8b;
+  --color-danger: #ff855e;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-frame: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -178,47 +180,47 @@
     color-scheme: dark;
 
     --color-bg: #141512;
-    --color-surface: #1B1C18;
+    --color-surface: #1b1c18;
     --color-card: #232520;
-    --color-card-quiet: #1E201B;
-    --color-line: #34362E;
-    --color-divider: #2C2E27;
-    --color-control-border: #8F8D82;
-    --color-line-strong: #4E5147;
-    --color-ink: #F4F2EE;
+    --color-card-quiet: #1e201b;
+    --color-line: #34362e;
+    --color-divider: #2c2e27;
+    --color-control-border: #8f8d82;
+    --color-line-strong: #4e5147;
+    --color-ink: #f4f2ee;
     --color-on-ink: #141512;
-    --color-ink-2: #DDD9CF;
-    --color-muted: #B7B3A7;
-    --color-muted-2: #9E9A8E;
+    --color-ink-2: #ddd9cf;
+    --color-muted: #b7b3a7;
+    --color-muted-2: #9e9a8e;
     --color-off: #879184;
-    --color-nav-active: #2A2C25;
-    --color-focus-ring: #56C288;
+    --color-nav-active: #2a2c25;
+    --color-focus-ring: #56c288;
     --color-backdrop: rgba(10, 11, 9, 0.65);
     --color-ink-surface: #141512;
-    --color-ink-line: #5A6B61;
-    --color-ink-text: #F4F2EE;
-    --color-ink-text-2: #D9D4C9;
+    --color-ink-line: #5a6b61;
+    --color-ink-text: #f4f2ee;
+    --color-ink-text-2: #d9d4c9;
 
-    --color-forest: #56C288;
-    --color-on-forest: #0E1A14;
-    --color-forest-ink: #C8F0AE;
-    --color-lime: #C6F26B;
-    --color-lime-ink: #0E1A14;
-    --color-lime-soft: #1D3322;
-    --color-lime-tint: #1A2B1D;
+    --color-forest: #56c288;
+    --color-on-forest: #0e1a14;
+    --color-forest-ink: #c8f0ae;
+    --color-lime: #c6f26b;
+    --color-lime-ink: #0e1a14;
+    --color-lime-soft: #1d3322;
+    --color-lime-tint: #1a2b1d;
 
-    --color-good-bg: #1D3322;
-    --color-good-fg: #C8F0AE;
-    --color-warn-bg: #3D2116;
-    --color-warn-fg: #FFC7AE;
-    --color-warn-border: #C46944;
-    --color-info-bg: #1C2942;
-    --color-info-fg: #B9D2FF;
-    --color-neutral-bg: #2C2E27;
-    --color-neutral-fg: #DDD9CF;
-    --color-caution-bg: #352B12;
-    --color-caution-fg: #F9DE8B;
-    --color-danger: #FF855E;
+    --color-good-bg: #1d3322;
+    --color-good-fg: #c8f0ae;
+    --color-warn-bg: #3d2116;
+    --color-warn-fg: #ffc7ae;
+    --color-warn-border: #c46944;
+    --color-info-bg: #1c2942;
+    --color-info-fg: #b9d2ff;
+    --color-neutral-bg: #2c2e27;
+    --color-neutral-fg: #ddd9cf;
+    --color-caution-bg: #352b12;
+    --color-caution-fg: #f9de8b;
+    --color-danger: #ff855e;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-frame: 0 12px 40px rgba(0, 0, 0, 0.45);
@@ -243,12 +245,28 @@
 }
 
 @media (forced-colors: active) {
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
 
-  :where(button, input, select, textarea, [role="switch"], [role="checkbox"], [role="dialog"]) {
+  :where(
+    button,
+    input,
+    select,
+    textarea,
+    [role="switch"],
+    [role="checkbox"],
+    [role="dialog"]
+  ) {
     border: 1px solid CanvasText;
   }
 }

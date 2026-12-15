@@ -23,7 +23,11 @@ export interface DataExportRow {
 
 export function requestAccountDeletion(
   db: Db,
-  input: { readonly userId: string; readonly graceDays: number; readonly now: Date },
+  input: {
+    readonly userId: string;
+    readonly graceDays: number;
+    readonly now: Date;
+  },
 ): Promise<{
   readonly deletionScheduledFor: Date;
   readonly unpublishedSlugs: readonly string[];
@@ -114,7 +118,11 @@ export async function claimExpiredDeletions(
 
 export async function hardDeleteClaimedUser(
   db: Db,
-  input: { readonly userId: string; readonly cooldownDays: number; readonly now: Date },
+  input: {
+    readonly userId: string;
+    readonly cooldownDays: number;
+    readonly now: Date;
+  },
 ): Promise<void> {
   const reusableAt = addDays(input.now, input.cooldownDays);
   await db.transaction(async (tx) => {

@@ -4,22 +4,22 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 ## Terms
 
-| Term              | Meaning here                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **User**          | The account row. One user owns many pages (D7); there is no separate creator table.                                                   |
-| **Page**          | A creator profile row (`id`, `user_id`, `slug`, `published_at`); Spec 4 introduces the minimal table (`D7`, `D191`).                  |
-| **Slug claim**    | Active or cooling-down canonical slug reservation in `slug_claims` with 30-day `reusable_at` cooldown (`D191`, `D201`).              |
-| **Data export**   | Throttled (1 per 24h) async account ZIP export row in `data_exports` pointing at a private R2 object (`D193`).                       |
-| **Reauth challenge**| Hashed 6-digit single-use OTP in `reauth_challenges` for email-based freshness verification (`D202c`).                                |
-| **Link**          | A row inside a page, with its `nanoid` shortcode.                                                                                     |
-| **Click**         | A server-side count written when `/l/{nanoid}` resolves. No client beacons.                                                           |
-| **Auth tables**   | Better Auth-owned tables. Application code never imports their schema module.                                                         |
-| **Settings**      | Runtime operational switches and small state, one row per key, each validated by a Zod schema map. Not a product config store (D124). |
-| **Webhook event** | An inbound provider event. Signature-verified before insert, unique per `(provider, provider_event_id)`, retained 30 days (D125).     |
-| **Scoped query**  | A helper that takes a `userId` and puts it in the `where`. The only sanctioned way to read a creator-owned row (D139).                |
-| **Job run**       | One row per Inngest run, keyed by a unique `run_id`; the durable heartbeat (D123).                                                    |
-| **Drift check**   | A fresh database plus `drizzle-kit generate` into a throwaway output; any written file fails the check (D127).                        |
-| **Append-only**   | A trigger that allows only status, processed_at, attempts and last_error to change; deletes remain allowed for retention (D125).      |
+| Term                 | Meaning here                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **User**             | The account row. One user owns many pages (D7); there is no separate creator table.                                                   |
+| **Page**             | A creator profile row (`id`, `user_id`, `slug`, `published_at`); Spec 4 introduces the minimal table (`D7`, `D191`).                  |
+| **Slug claim**       | Active or cooling-down canonical slug reservation in `slug_claims` with 30-day `reusable_at` cooldown (`D191`, `D201`).               |
+| **Data export**      | Throttled (1 per 24h) async account ZIP export row in `data_exports` pointing at a private R2 object (`D193`).                        |
+| **Reauth challenge** | Hashed 6-digit single-use OTP in `reauth_challenges` for email-based freshness verification (`D202c`).                                |
+| **Link**             | A row inside a page, with its `nanoid` shortcode.                                                                                     |
+| **Click**            | A server-side count written when `/l/{nanoid}` resolves. No client beacons.                                                           |
+| **Auth tables**      | Better Auth-owned tables. Application code never imports their schema module.                                                         |
+| **Settings**         | Runtime operational switches and small state, one row per key, each validated by a Zod schema map. Not a product config store (D124). |
+| **Webhook event**    | An inbound provider event. Signature-verified before insert, unique per `(provider, provider_event_id)`, retained 30 days (D125).     |
+| **Scoped query**     | A helper that takes a `userId` and puts it in the `where`. The only sanctioned way to read a creator-owned row (D139).                |
+| **Job run**          | One row per Inngest run, keyed by a unique `run_id`; the durable heartbeat (D123).                                                    |
+| **Drift check**      | A fresh database plus `drizzle-kit generate` into a throwaway output; any written file fails the check (D127).                        |
+| **Append-only**      | A trigger that allows only status, processed_at, attempts and last_error to change; deletes remain allowed for retention (D125).      |
 
 ## Boundaries
 

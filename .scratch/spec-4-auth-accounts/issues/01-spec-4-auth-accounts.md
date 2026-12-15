@@ -55,14 +55,14 @@ Every feature spec after M0 (`Specs 6–15`) requires authenticated creators, `o
 
 ## What is already done (do not rebuild)
 
-| Area | Already in place |
-| --- | --- |
-| `@saas/config` | `site.ts`, `plans.ts`, `limits.ts` (`rate.auth`, `deletionGraceDays: 14`, `exportHours: 1`), `defaults.ts` (`turnstile`), `routes.ts`, `validateSlug` + `RESERVED_SLUGS`. |
-| `@saas/errors` | `AppError`, `ERROR_CODES`, `safeFetch`, SQLSTATE mapper. |
-| `@saas/security` | `verifyTurnstile`, `honeypotIsClean`, `newToken`, `safeEqual`, `createUpstashCheck`, `scrubSensitive`, encryption helpers. |
-| `@saas/db` | `pool`, `withDbRetry`, `ownedBy`, `seed-guard`, `0000_platform.sql` (`webhook_events`, `settings`, `job_runs`), `database` + `integration` Vitest projects. |
-| `apps/api` | Fastify `buildApp`, `env.ts` (includes optional `R2_*`, `GOOGLE_*`, `TURNSTILE_*`), Pino redaction, Sentry, oRPC `/api/rpc`, webhook pipeline, Inngest client + `maintenance` + `processWebhookEvent`, `purgeCache` helper. |
-| `apps/web` | Vite + React 19 shell, `index.html` (`noindex, nofollow`), `wrangler.jsonc` (`preview_urls: false`), `env.ts`, Sentry init, `react-router`, `@tanstack/react-query`, `@orpc/*`, `ky`, `react-hook-form`, `zod` installed. |
+| Area             | Already in place                                                                                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@saas/config`   | `site.ts`, `plans.ts`, `limits.ts` (`rate.auth`, `deletionGraceDays: 14`, `exportHours: 1`), `defaults.ts` (`turnstile`), `routes.ts`, `validateSlug` + `RESERVED_SLUGS`.                                                   |
+| `@saas/errors`   | `AppError`, `ERROR_CODES`, `safeFetch`, SQLSTATE mapper.                                                                                                                                                                    |
+| `@saas/security` | `verifyTurnstile`, `honeypotIsClean`, `newToken`, `safeEqual`, `createUpstashCheck`, `scrubSensitive`, encryption helpers.                                                                                                  |
+| `@saas/db`       | `pool`, `withDbRetry`, `ownedBy`, `seed-guard`, `0000_platform.sql` (`webhook_events`, `settings`, `job_runs`), `database` + `integration` Vitest projects.                                                                 |
+| `apps/api`       | Fastify `buildApp`, `env.ts` (includes optional `R2_*`, `GOOGLE_*`, `TURNSTILE_*`), Pino redaction, Sentry, oRPC `/api/rpc`, webhook pipeline, Inngest client + `maintenance` + `processWebhookEvent`, `purgeCache` helper. |
+| `apps/web`       | Vite + React 19 shell, `index.html` (`noindex, nofollow`), `wrangler.jsonc` (`preview_urls: false`), `env.ts`, Sentry init, `react-router`, `@tanstack/react-query`, `@orpc/*`, `ky`, `react-hook-form`, `zod` installed.   |
 
 ---
 
@@ -169,30 +169,30 @@ Work in the order listed in **Execution order**. Each item is a red → green �
 
 ## Decisions that bind this ticket
 
-| ID | Decision | Action |
-| --- | --- | --- |
-| D182 | Build/preview free; checkout gates publish (`S4-1`, `S4-2`) | Persist onboarding state across checkout; M0 Step 5 is ready for Spec 13 checkout. |
-| D183 | Ship TOTP + recovery codes in Spec 4 (`ACC-04`) | Enable Better Auth `twoFactor` plugin now. |
-| D184 | Global sign-up; 18+ & Terms/Privacy recorded (`S4-5`) | Store `ageConfirmedAt`, `termsAcceptedAt`, `termsVersion` on `user`. |
-| D185 | Cookie-only everywhere; drop `bearer()` & `isPreviewHost` | Remove `preview.ts`, its export & tests; share exact `origins` across CORS, `trustedOrigins`, and CSRF. |
-| D186 | Defer `ACC-06` Linktree import | Do not build Linktree import in Spec 4. |
-| D187 | No email verification gate | Set `requireEmailVerification: false`. |
-| D188 | Password 15–128 chars, local blocklist, 60m single-use reset | Apply blocklist at sign-up/change/reset; `revokeSessionsOnPasswordReset: true`; redirect to sign-in. |
-| D189 | Google linking/unlinking | Auto-link only on verified matching emails; block unlink without a password. |
-| D190 | 30d rolling, 5m signed `cookieCache`, active sessions | No "Remember me" toggle; expose list + sign out all other devices. |
-| D191 | Minimal `pages` + `slug_claims` (30d cooldown) | Atomic claim/rename; keep cooldown rows on delete; 404 during cooldown; no redirect. |
-| D192 | Account deletion (14d grace, creator-only) | Immediate unpublish + Dodo cancel port; hard delete after 14d; 404 on `/@{slug}` and `/l/{code}`. |
-| D193 | Data export (≤1h, 24h signed link, 1/24h) | Async Inngest job -> private R2 ZIP -> Resend link; recent-auth gate. |
-| D194 | PostHog server-side ID-only (`D135`) | Optional `POSTHOG_API_KEY` / `POSTHOG_HOST`; `account_created` & `onboarding_step_completed` with `userId` only. |
-| D195 | Defer welcome email; skip ops sign-up alerts | No welcome email and no per-signup `OPS_ALERT_EMAIL`. |
-| D196 | 2FA admin mandatory; no self-service lockout bypass | Block admin routes without 2FA; uniform 15–128 char passwords; CLI reset only for total lockout. |
-| D197 | Pre-hijack guard (`D187`, `D189`) | Refuse auto-linking Google onto unverified password accounts; reject password sign-up on Google-only email. |
-| D198 | Email change + security notices | Recent auth + uniqueness, immediate apply, notice to old email + password/2FA change notices via Resend REST. |
-| D199 | 5-step XState onboarding on `user` | Steps 1–2 required in M0; Steps 3–5 skippable/resumable; no forced password for Google users. |
-| D200 | First-time Google OAuth consent gate | Sign-Up checkbox required before OAuth; blocking `/consent` screen after Sign-In OAuth for new users. |
-| D201 | Live slug availability endpoint | Authenticated only, 30/min per user, `validateSlug` first, non-identifying reasons. |
+| ID   | Decision                                                           | Action                                                                                                                                                                         |
+| ---- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D182 | Build/preview free; checkout gates publish (`S4-1`, `S4-2`)        | Persist onboarding state across checkout; M0 Step 5 is ready for Spec 13 checkout.                                                                                             |
+| D183 | Ship TOTP + recovery codes in Spec 4 (`ACC-04`)                    | Enable Better Auth `twoFactor` plugin now.                                                                                                                                     |
+| D184 | Global sign-up; 18+ & Terms/Privacy recorded (`S4-5`)              | Store `ageConfirmedAt`, `termsAcceptedAt`, `termsVersion` on `user`.                                                                                                           |
+| D185 | Cookie-only everywhere; drop `bearer()` & `isPreviewHost`          | Remove `preview.ts`, its export & tests; share exact `origins` across CORS, `trustedOrigins`, and CSRF.                                                                        |
+| D186 | Defer `ACC-06` Linktree import                                     | Do not build Linktree import in Spec 4.                                                                                                                                        |
+| D187 | No email verification gate                                         | Set `requireEmailVerification: false`.                                                                                                                                         |
+| D188 | Password 15–128 chars, local blocklist, 60m single-use reset       | Apply blocklist at sign-up/change/reset; `revokeSessionsOnPasswordReset: true`; redirect to sign-in.                                                                           |
+| D189 | Google linking/unlinking                                           | Auto-link only on verified matching emails; block unlink without a password.                                                                                                   |
+| D190 | 30d rolling, 5m signed `cookieCache`, active sessions              | No "Remember me" toggle; expose list + sign out all other devices.                                                                                                             |
+| D191 | Minimal `pages` + `slug_claims` (30d cooldown)                     | Atomic claim/rename; keep cooldown rows on delete; 404 during cooldown; no redirect.                                                                                           |
+| D192 | Account deletion (14d grace, creator-only)                         | Immediate unpublish + Dodo cancel port; hard delete after 14d; 404 on `/@{slug}` and `/l/{code}`.                                                                              |
+| D193 | Data export (≤1h, 24h signed link, 1/24h)                          | Async Inngest job -> private R2 ZIP -> Resend link; recent-auth gate.                                                                                                          |
+| D194 | PostHog server-side ID-only (`D135`)                               | Optional `POSTHOG_API_KEY` / `POSTHOG_HOST`; `account_created` & `onboarding_step_completed` with `userId` only.                                                               |
+| D195 | Defer welcome email; skip ops sign-up alerts                       | No welcome email and no per-signup `OPS_ALERT_EMAIL`.                                                                                                                          |
+| D196 | 2FA admin mandatory; no self-service lockout bypass                | Block admin routes without 2FA; uniform 15–128 char passwords; CLI reset only for total lockout.                                                                               |
+| D197 | Pre-hijack guard (`D187`, `D189`)                                  | Refuse auto-linking Google onto unverified password accounts; reject password sign-up on Google-only email.                                                                    |
+| D198 | Email change + security notices                                    | Recent auth + uniqueness, immediate apply, notice to old email + password/2FA change notices via Resend REST.                                                                  |
+| D199 | 5-step XState onboarding on `user`                                 | Steps 1–2 required in M0; Steps 3–5 skippable/resumable; no forced password for Google users.                                                                                  |
+| D200 | First-time Google OAuth consent gate                               | Sign-Up checkbox required before OAuth; blocking `/consent` screen after Sign-In OAuth for new users.                                                                          |
+| D201 | Live slug availability endpoint                                    | Authenticated only, 30/min per user, `validateSlug` first, non-identifying reasons.                                                                                            |
 | D202 | Explicit reactivation, daily deletion job, real R2, live freshness | Blocking `/reactivate` + API guard; atomic `deletion_claimed_at`; private R2 adapter; 10m live `lastVerifiedAt` + Google `auth_time`/OTP/TOTP; enrolled factor to disable 2FA. |
-| D203 | `UPSTREAM_UNAVAILABLE` if R2 unconfigured; Done-when locked | Fail cleanly if R2 keys absent; satisfy full Done-when + gates. |
+| D203 | `UPSTREAM_UNAVAILABLE` if R2 unconfigured; Done-when locked        | Fail cleanly if R2 keys absent; satisfy full Done-when + gates.                                                                                                                |
 
 ---
 
@@ -230,6 +230,7 @@ Work in the order listed in **Execution order**. Each item is a red → green �
 ## Final report format
 
 Include:
+
 1. Summary of changes per package/app with file links.
 2. Exact test & verification output (`pnpm verify`, `pnpm test:db`, `pnpm test:integration`, `pnpm mutation`), noting any CI-only Postgres/Redis/Inngest checks if Docker is absent locally.
 3. Dependency intake justification for any newly added runtime packages.

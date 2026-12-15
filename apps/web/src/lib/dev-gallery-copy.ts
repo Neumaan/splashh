@@ -210,13 +210,15 @@ export const DEV_GALLERY_COPY = {
     listNote: "Meets >= 3.0:1 boundary contrast in both modes.",
     listBadgeLabel: "In progress",
     selectableTitle: "Selectable row",
-    selectableDescription: "Click or press Space/Enter to toggle pressed state.",
+    selectableDescription:
+      "Click or press Space/Enter to toggle pressed state.",
     selectableBadge: "Selected",
     selectableUnselected: "Idle",
     quietPanelTitle: "Quiet panel container",
     quietPanelBody: "Sits inside a card using the recessed background token.",
     emptyTitle: "Empty state preview",
-    emptyDescription: "Plain copy paired with a single primary follow-up action.",
+    emptyDescription:
+      "Plain copy paired with a single primary follow-up action.",
     emptyAction: "Reset selection",
     bannerGoodTitle: "Status confirmed",
     bannerGoodBody: "Inline polite status banner announcement.",

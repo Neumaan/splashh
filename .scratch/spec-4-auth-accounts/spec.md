@@ -61,29 +61,29 @@ When Spec 4 is done:
 
 ### 3.1 Inventory
 
-| Area | What exists today | Consequence for Spec 4 |
-| --- | --- | --- |
-| `@saas/auth` | `index.ts` exports `isPreviewHost`; `lib/preview.ts` + `tests/preview.test.ts`; `roles.ts` has pure types (`Role`, `CAPABILITIES`, `can`, `RequireRole`, `RequireOwner`); `stryker.config.mjs` (100% gate); `better-auth@^1.7.29`, `@upstash/redis@^1.41.1`; `stub: true` | Remove `isPreviewHost` + tests; implement Better Auth config, session/freshness helpers, runtime `requireRole`/`requireOwner`, and retarget Stryker to 100% over `lib/**/*.ts`. Keep `roles.ts` pure or move shared DTOs to `@saas/api-contract`. |
-| `@saas/db` | `0000_platform.sql` (`webhook_events`, `settings`, `job_runs`); `ownedBy`, `pool`, `retry`, `seed-guard`; `drizzle.config.ts` (`casing: "snake_case"`); `stub: false` | Add auth schema, `pages`, `slug_claims`, `data_exports`, `reauth_challenges`, scoped repositories, `0001_auth_accounts.sql`, and real-Postgres tests. |
-| `@saas/config` | `site`, `plans`, `routes` (`home` + Spec 3 API routes), `limits` (`rate.auth`, `deletionGraceDays: 14`, `exportHours: 1`), `defaults` (`turnstile`), `validateSlug` + `RESERVED_SLUGS` | Add auth/account routes, `limits.auth` (password bounds, reset TTL, freshness window, slug cooldown, export limits, slugCheck rate limit). |
-| `@saas/security` | `verifyTurnstile`, `honeypotIsClean`, `newToken`, `safeEqual`, `encrypt`/`decrypt`, `createUpstashCheck`, `scrubSensitive` | Reuse `verifyTurnstile`, `newToken`, `safeEqual`, `createUpstashCheck`, `scrubSensitive`. Add password-blocklist helper or keep pure blocklist check in `@saas/auth` (no raw `node:crypto` outside `@saas/security`). |
-| `@saas/api-contract` | `system.info` + `errorCodeSchema`; `strict-objects.test.ts` rejects `z.object`; `stub: false` | Add `auth`/`account`/`onboarding`/`slug` oRPC contracts and shared `Role`/`SessionState` schemas. |
-| `apps/api` | Fastify (`server.ts`), `env.ts`, `jobs/functions.ts` (`maintenance`, `processWebhookEvent`), `webhooks`, `observability/sentry.ts`, `cache/purge.ts`; `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` + `better-auth` already installed; `stub: false` | Mount `/api/auth/*`, wire Origin CSRF + Turnstile + security notices, add oRPC procedures, add R2 export adapter, add `exportAccountData` + `purgeDeletedAccounts` jobs, add optional PostHog env + client. |
-| `apps/web` | Minimal `main.tsx` + `app.tsx`; `env.ts` (`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE`); `index.html` (`noindex, nofollow`); `wrangler.jsonc` (`preview_urls: false`); `react-router`, `@tanstack/react-query`, `@orpc/client`, `@orpc/react-query`, `react-hook-form`, `zod`, `ky` installed; `stub: true` | Add `VITE_TURNSTILE_SITE_KEY` (optional), install `xstate` + `@xstate/react` (plus ZIP/PostHog deps in `apps/api`), add React Router routes, XState onboarding machine, auth/consent/reactivation/settings views, and `src/messages/en.ts`. |
-| `.dependency-cruiser.cjs` | Enforces `no-server-packages-in-web` (`apps/web` cannot import `packages/(db|auth|email|security)`) and `auth-tables-are-private` (`apps/` cannot import `packages/db/lib/schema/auth.ts`) | Keep both boundaries intact! Expose auth schema to `@saas/auth` via `@saas/db` root entry (and guard that entry from `apps/`), and place shared role/session types for `apps/web` in `@saas/api-contract`. |
+| Area                      | What exists today                                                                                                                                                                                                                                                                                                       | Consequence for Spec 4                                                                                                                                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@saas/auth`              | `index.ts` exports `isPreviewHost`; `lib/preview.ts` + `tests/preview.test.ts`; `roles.ts` has pure types (`Role`, `CAPABILITIES`, `can`, `RequireRole`, `RequireOwner`); `stryker.config.mjs` (100% gate); `better-auth@^1.7.29`, `@upstash/redis@^1.41.1`; `stub: true`                                               | Remove `isPreviewHost` + tests; implement Better Auth config, session/freshness helpers, runtime `requireRole`/`requireOwner`, and retarget Stryker to 100% over `lib/**/*.ts`. Keep `roles.ts` pure or move shared DTOs to `@saas/api-contract`. |
+| `@saas/db`                | `0000_platform.sql` (`webhook_events`, `settings`, `job_runs`); `ownedBy`, `pool`, `retry`, `seed-guard`; `drizzle.config.ts` (`casing: "snake_case"`); `stub: false`                                                                                                                                                   | Add auth schema, `pages`, `slug_claims`, `data_exports`, `reauth_challenges`, scoped repositories, `0001_auth_accounts.sql`, and real-Postgres tests.                                                                                             |
+| `@saas/config`            | `site`, `plans`, `routes` (`home` + Spec 3 API routes), `limits` (`rate.auth`, `deletionGraceDays: 14`, `exportHours: 1`), `defaults` (`turnstile`), `validateSlug` + `RESERVED_SLUGS`                                                                                                                                  | Add auth/account routes, `limits.auth` (password bounds, reset TTL, freshness window, slug cooldown, export limits, slugCheck rate limit).                                                                                                        |
+| `@saas/security`          | `verifyTurnstile`, `honeypotIsClean`, `newToken`, `safeEqual`, `encrypt`/`decrypt`, `createUpstashCheck`, `scrubSensitive`                                                                                                                                                                                              | Reuse `verifyTurnstile`, `newToken`, `safeEqual`, `createUpstashCheck`, `scrubSensitive`. Add password-blocklist helper or keep pure blocklist check in `@saas/auth` (no raw `node:crypto` outside `@saas/security`).                             |
+| `@saas/api-contract`      | `system.info` + `errorCodeSchema`; `strict-objects.test.ts` rejects `z.object`; `stub: false`                                                                                                                                                                                                                           | Add `auth`/`account`/`onboarding`/`slug` oRPC contracts and shared `Role`/`SessionState` schemas.                                                                                                                                                 |
+| `apps/api`                | Fastify (`server.ts`), `env.ts`, `jobs/functions.ts` (`maintenance`, `processWebhookEvent`), `webhooks`, `observability/sentry.ts`, `cache/purge.ts`; `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` + `better-auth` already installed; `stub: false`                                                           | Mount `/api/auth/*`, wire Origin CSRF + Turnstile + security notices, add oRPC procedures, add R2 export adapter, add `exportAccountData` + `purgeDeletedAccounts` jobs, add optional PostHog env + client.                                       |
+| `apps/web`                | Minimal `main.tsx` + `app.tsx`; `env.ts` (`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE`); `index.html` (`noindex, nofollow`); `wrangler.jsonc` (`preview_urls: false`); `react-router`, `@tanstack/react-query`, `@orpc/client`, `@orpc/react-query`, `react-hook-form`, `zod`, `ky` installed; `stub: true` | Add `VITE_TURNSTILE_SITE_KEY` (optional), install `xstate` + `@xstate/react` (plus ZIP/PostHog deps in `apps/api`), add React Router routes, XState onboarding machine, auth/consent/reactivation/settings views, and `src/messages/en.ts`.       |
+| `.dependency-cruiser.cjs` | Enforces `no-server-packages-in-web` (`apps/web` cannot import `packages/(db                                                                                                                                                                                                                                            | auth                                                                                                                                                                                                                                              | email | security)`) and `auth-tables-are-private` (`apps/`cannot import`packages/db/lib/schema/auth.ts`) | Keep both boundaries intact! Expose auth schema to `@saas/auth` via `@saas/db` root entry (and guard that entry from `apps/`), and place shared role/session types for `apps/web` in `@saas/api-contract`. |
 
 ### 3.2 Gaps this spec closes
 
-| Gap | Today | Settled by |
-| --- | --- | --- |
-| Auth engine & sessions | `packages/auth` is a stub with obsolete `isPreviewHost` | D185, D187–D190: Better Auth Drizzle adapter, cookie-only, 30d rolling + 5m `cookieCache`, no `bearer()`. |
-| 2FA & recent auth | None | D183, D196, D202(c): TOTP + recovery codes, mandatory for admins, 10m live session freshness + Google `auth_time`/challenge. |
-| Legal consent & countries | None | D184, D200: Global sign-up, explicit 18+ & Terms/Privacy recorded on `user`, blocking post-OAuth consent gate. |
-| Password & Google linking | None | D188, D189, D197: 15–128 chars, local blocklist, 60m single-use reset + session revocation, strict pre-hijack guard. |
-| Slugs & minimal `pages` | `validateSlug` exists, no DB tables | D191, D201: minimal `pages` + `slug_claims` (30d cooldown), atomic claim, authenticated rate-limited check. |
-| Guided onboarding | No XState, no routes | D182, D199: 5-step XState machine persisted on `user`, build/preview free, pay-to-publish in Spec 13. |
-| Deletion & Data export | Config durations only (`14d`, `1h`) | D192, D193, D202, D203: explicit reactivation gate, daily Inngest hard-delete, real private R2 ZIP export + 24h signed link. |
-| Analytics & security notices | PostHog absent (`D135`) | D194, D195, D198: optional server-side ID-only PostHog, plain Resend security notices, welcome email deferred to Spec 9. |
+| Gap                          | Today                                                   | Settled by                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Auth engine & sessions       | `packages/auth` is a stub with obsolete `isPreviewHost` | D185, D187–D190: Better Auth Drizzle adapter, cookie-only, 30d rolling + 5m `cookieCache`, no `bearer()`.                    |
+| 2FA & recent auth            | None                                                    | D183, D196, D202(c): TOTP + recovery codes, mandatory for admins, 10m live session freshness + Google `auth_time`/challenge. |
+| Legal consent & countries    | None                                                    | D184, D200: Global sign-up, explicit 18+ & Terms/Privacy recorded on `user`, blocking post-OAuth consent gate.               |
+| Password & Google linking    | None                                                    | D188, D189, D197: 15–128 chars, local blocklist, 60m single-use reset + session revocation, strict pre-hijack guard.         |
+| Slugs & minimal `pages`      | `validateSlug` exists, no DB tables                     | D191, D201: minimal `pages` + `slug_claims` (30d cooldown), atomic claim, authenticated rate-limited check.                  |
+| Guided onboarding            | No XState, no routes                                    | D182, D199: 5-step XState machine persisted on `user`, build/preview free, pay-to-publish in Spec 13.                        |
+| Deletion & Data export       | Config durations only (`14d`, `1h`)                     | D192, D193, D202, D203: explicit reactivation gate, daily Inngest hard-delete, real private R2 ZIP export + 24h signed link. |
+| Analytics & security notices | PostHog absent (`D135`)                                 | D194, D195, D198: optional server-side ID-only PostHog, plain Resend security notices, welcome email deferred to Spec 9.     |
 
 ### 3.3 Verified facts that shape the work
 
@@ -138,19 +138,19 @@ When Spec 4 is done:
 
 ## 5. Requirement & topic coverage
 
-| Source ID | Topic | How Spec 4 satisfies it |
-| --- | --- | --- |
-| `ACC-01` | Email+password, Google OAuth, sessions, cookies, rate limits, Turnstile | Better Auth + Drizzle adapter, cookie-only (`D185`), Turnstile (`D102`/`D159`), Upstash rate limits (`D86`), Origin CSRF (`D133`). |
-| `ACC-02` | Page slug rules, uniqueness, live availability, reserved words | `pages` + `slug_claims` with 30-day cooldown (`D191`), authenticated rate-limited check (`D201`), `validateSlug` + `RESERVED_SLUGS` (`D96`). |
-| `ACC-03` | Guided onboarding on XState with progress & resume | 5-step XState machine + server-side `onboardingStep`/`onboardingCompletedAt` on `user` (`D182`, `D199`). |
-| `ACC-04` | 2FA with TOTP + one-time recovery codes | Better Auth `twoFactor` plugin (`D183`), mandatory for admins, no self-service lockout bypass (`D196`), enrolled factor required to disable (`D202`). |
-| `ACC-05` | Data export (≤1h) & account deletion (14d grace) | Async Inngest export to private R2 + 24h signed link (`D193`, `D202(b)`, `D203`); immediate unpublish + 14d explicit reactivation + daily atomic hard delete (`D192`, `D202(a)(b)`). |
-| `ACC-06` | Linktree import by URL | **Explicitly deferred to Spec 6 (`D186`)**; documented in Out of Scope. |
-| `S4-1`, `S4-2` | Build/preview free, pay to publish | `D182`: free editing/preview, `pro` checkout as final pre-publish step in Spec 13. |
-| `S4-3` | 2FA timing | `D183`: ship now in Spec 4. |
-| `S4-4` | Team members (extra 15) | `D109`: out of phase one (`teamSeats: 1`). |
-| `S4-5` | Launch countries, age, Terms | `D184`, `D200`: global sign-up, 18+ & Terms/Privacy recorded on `user`. |
-| `D135` | PostHog server-side analytics | `D194`: optional `POSTHOG_API_KEY` / `POSTHOG_HOST`, ID-only `account_created` & `onboarding_step_completed`. |
+| Source ID      | Topic                                                                   | How Spec 4 satisfies it                                                                                                                                                              |
+| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ACC-01`       | Email+password, Google OAuth, sessions, cookies, rate limits, Turnstile | Better Auth + Drizzle adapter, cookie-only (`D185`), Turnstile (`D102`/`D159`), Upstash rate limits (`D86`), Origin CSRF (`D133`).                                                   |
+| `ACC-02`       | Page slug rules, uniqueness, live availability, reserved words          | `pages` + `slug_claims` with 30-day cooldown (`D191`), authenticated rate-limited check (`D201`), `validateSlug` + `RESERVED_SLUGS` (`D96`).                                         |
+| `ACC-03`       | Guided onboarding on XState with progress & resume                      | 5-step XState machine + server-side `onboardingStep`/`onboardingCompletedAt` on `user` (`D182`, `D199`).                                                                             |
+| `ACC-04`       | 2FA with TOTP + one-time recovery codes                                 | Better Auth `twoFactor` plugin (`D183`), mandatory for admins, no self-service lockout bypass (`D196`), enrolled factor required to disable (`D202`).                                |
+| `ACC-05`       | Data export (≤1h) & account deletion (14d grace)                        | Async Inngest export to private R2 + 24h signed link (`D193`, `D202(b)`, `D203`); immediate unpublish + 14d explicit reactivation + daily atomic hard delete (`D192`, `D202(a)(b)`). |
+| `ACC-06`       | Linktree import by URL                                                  | **Explicitly deferred to Spec 6 (`D186`)**; documented in Out of Scope.                                                                                                              |
+| `S4-1`, `S4-2` | Build/preview free, pay to publish                                      | `D182`: free editing/preview, `pro` checkout as final pre-publish step in Spec 13.                                                                                                   |
+| `S4-3`         | 2FA timing                                                              | `D183`: ship now in Spec 4.                                                                                                                                                          |
+| `S4-4`         | Team members (extra 15)                                                 | `D109`: out of phase one (`teamSeats: 1`).                                                                                                                                           |
+| `S4-5`         | Launch countries, age, Terms                                            | `D184`, `D200`: global sign-up, 18+ & Terms/Privacy recorded on `user`.                                                                                                              |
+| `D135`         | PostHog server-side analytics                                           | `D194`: optional `POSTHOG_API_KEY` / `POSTHOG_HOST`, ID-only `account_created` & `onboarding_step_completed`.                                                                        |
 
 ## 6. Implementation decisions
 
@@ -165,6 +165,7 @@ When Spec 4 is done:
 ### 6.2 The settled Spec 4 range (`D182`–`D203`)
 
 All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H.md` bind this spec directly:
+
 - `D182` (Build before paying; checkout before publish)
 - `D183` (Ship TOTP + recovery codes now)
 - `D184` (Global sign-up; 18+ & Terms/Privacy recorded on `user`)
@@ -191,11 +192,13 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 ### 6.3 Database shape (`packages/db`)
 
 #### 6.3.1 Conventions
+
 - All `id` PKs: `uuid("id").primaryKey().default(sql\`uuidv7()\`)`. Never generate IDs in TypeScript.
 - All timestamps: `timestamp(..., { withTimezone: true })` in UTC; `createdAt`/`updatedAt` default to `now()`.
 - `casing: "snake_case"` on Drizzle schema, runtime client, and `drizzle.config.ts`.
 
 #### 6.3.2 Better Auth tables (`packages/db/lib/schema/auth.ts`, private to `@saas/db` & `@saas/auth`)
+
 - `user`:
   - Standard Better Auth fields (`id` uuid PK `uuidv7()`, `name`, `email` unique text, `emailVerified` boolean default `false`, `image` nullable text, `createdAt`, `updatedAt`).
   - Admin plugin fields (`role` enum/text default `'creator'` checked in `('creator','admin')`, `banned` boolean default `false`, `banReason` text nullable, `banExpires` timestamptz nullable).
@@ -215,9 +218,10 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 - `verification`: `id` uuid PK, `identifier` text, `value` text, `expiresAt` timestamptz, `createdAt`, `updatedAt`.
 - `two_factor`: `id` uuid PK, `userId` uuid FK -> `user.id` (`onDelete: 'cascade'`), `secret` text (encrypted by Better Auth or `@saas/security`), `backupCodes` text, `createdAt`, `updatedAt`.
 
-*(Note on IP privacy D91/D176: configure Better Auth so raw client IPs are not stored in `session.ipAddress`, or pass an empty/null IP extractor into `session` persistence while keeping `request.ip` only for HMAC'd Upstash rate-limit keys!)*
+_(Note on IP privacy D91/D176: configure Better Auth so raw client IPs are not stored in `session.ipAddress`, or pass an empty/null IP extractor into `session` persistence while keeping `request.ip` only for HMAC'd Upstash rate-limit keys!)_
 
 #### 6.3.3 Product & lifecycle tables
+
 - `pages` (`packages/db/lib/schema/pages.ts`, minimal Spec 4 shape):
   - `id` uuid PK (`uuidv7()`), `userId` uuid not null FK -> `user.id` (`onDelete: 'cascade'`), `slug` text not null, `publishedAt` timestamptz nullable (always `null` in M0 until Spec 6/13 publish ships; Spec 4 deletion sets `publishedAt = null` on any existing published rows), `createdAt`, `updatedAt`.
   - Unique index on `slug` (for active pages) and index on `(userId)`.
@@ -239,6 +243,7 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
   - `id` uuid PK (`uuidv7()`), `userId` uuid not null FK -> `user.id` (`onDelete: 'cascade'`), `codeHash` text not null (HMAC-SHA256 via `@saas/security`), `expiresAt` timestamptz not null, `consumedAt` timestamptz nullable, `attempts` integer not null default `0`, `createdAt` timestamptz not null default `now()`.
 
 #### 6.3.4 Atomic deletion claim vs reactivation (`D202(a)(b)`)
+
 - **Explicit reactivation (user request):**
   `UPDATE "user" SET deletion_requested_at = null, deletion_scheduled_for = null, updated_at = now() WHERE id = $userId AND deletion_requested_at IS NOT NULL AND deletion_scheduled_for > now() AND deletion_claimed_at IS NULL RETURNING id`
   If `deletion_claimed_at IS NOT NULL` or `deletion_scheduled_for <= now()`, return `CONFLICT` / `FORBIDDEN` (too late, already claimed for deletion).
@@ -320,6 +325,7 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 ## 7. Test seams
 
 ### 7.1 Seam 1 — HTTP & Auth Boundary (`apps/api` Vitest unit/integration)
+
 - `buildApp` + Fastify `inject()` testing `/api/auth/*` and `/api/rpc/*`:
   - Origin CSRF rejection (missing/foreign `Origin` -> 403 `FORBIDDEN`) on unsafe `/api/auth/*` and `/api/rpc/*`; exact allowed origins pass.
   - Host-only `Set-Cookie` attributes (`HttpOnly`, `SameSite=Lax`, no `Domain=` attribute, no `bearer` token headers).
@@ -330,6 +336,7 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
   - Deletion-grace middleware blocks all oRPC mutations/reads except `reactivate` / `session`.
 
 ### 7.2 Seam 2 — Real Postgres 18 & Upstash Shim (`database` / `integration` Vitest projects)
+
 - Migrations apply cleanly from `0000_platform.sql` -> `0001_auth_accounts.sql`, drift check passes (`drizzle-kit generate` writes zero files).
 - `ownedBy` isolation proven across `pages`, `data_exports`, `reauth_challenges` for two distinct users.
 - Atomic `slug_claims` race test (`Promise.all` concurrent claims -> 1 winner, 1 conflict), rename puts old slug in 30-day cooldown (`reusableAt`), expired cooldown allows reclaim.
@@ -337,11 +344,13 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 - Rate-limit integration against Upstash Redis shim (`limits.rate.auth` and `slugCheck` 30/min).
 
 ### 7.3 Seam 3 — Contract, Type & Mutation Gates
+
 - `packages/api-contract`: recursive `z.strictObject` test, `expectTypeOf` client/procedure checks, OpenAPI generation check covering all new procedures.
 - `packages/auth`: unit + fast-check property tests (password policy, role capability matrix, session freshness, pre-hijack rules) hitting **100% Stryker mutation score** (`pnpm mutation:auth`).
 - `packages/db`: **100% Stryker mutation score** (`pnpm mutation:db`) and `packages/config` invariants (unique routes, route-on-disk test in `tests/repo.test.ts`).
 
 ### 7.4 Seam 4 — Inngest, R2 Export, Frontend & E2E
+
 - Inngest handshake (`functionsFound === 3`), `exportAccountData` producing a valid ZIP (JSON + CSV) uploaded through the R2 adapter + emailed signed link (MSW for Resend/R2), `maintenance` `purge-deleted-accounts` step.
 - `apps/web` Testing Library + `user-event` tests for XState onboarding resume/skip, consent gate, reactivation gate, slug checker, and settings forms.
 - Playwright E2E against built `apps/web` + `apps/api`: sign-up → consent → claim slug → reload/resume onboarding → sign out → sign in → session management → deletion request → reactivation screen.
@@ -358,6 +367,7 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 ## 9. Definition of done
 
 ### 9.1 Spec acceptance (`D203`)
+
 - A creator can sign up (email+password or Google OAuth) with 18+/Terms consent, Turnstile, and Upstash rate limits.
 - Sessions are cookie-only (`SameSite=Lax; Secure; HttpOnly`, host-only on `api.splashh.me`, 30d rolling + 5m `cookieCache`); `bearer()` and `isPreviewHost` are gone.
 - Creator claims a unique slug (`pages` + `slug_claims` atomic, 30d cooldown) and resumes the 5-step XState onboarding flow after leaving/reloading.
@@ -366,6 +376,7 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 - Server-side ID-only PostHog emits `account_created` and `onboarding_step_completed` when configured.
 
 ### 9.2 The gate
+
 - `pnpm verify` (all 13 checks including format, lint, boundaries, knip, unit tests, build, E2E) passes.
 - `pnpm test:db` and `pnpm test:integration` pass against Postgres 18 / Redis shim / Inngest.
 - `pnpm mutation` passes (100% on `@saas/auth` and `@saas/db`, 90% on `@saas/config`, `@saas/errors`, `@saas/security`).
@@ -385,14 +396,14 @@ All 22 decisions in Rounds 15–16 of `.scratch/stack-reconciliation/decisions_H
 
 ### 11.1 Spec/ticket-versus-decision rulings
 
-| Conflict | Ruling in force |
-| --- | --- |
-| `packages/auth/AGENTS.md` + Spec 4 topic list mention `bearer()` for previews | **Drop `bearer()` and `isPreviewHost` (`D133`, `D185`)**; update `packages/auth/AGENTS.md` and `stryker.config.mjs`. |
-| Spec 4 lists `ACC-06` Linktree import | **Deferred to Spec 6 (`D186`)**. |
-| Spec 4 asks about team members (extra 15) | **Out of phase one (`D109`)**. |
-| Spec 4 lists `pages` in Spec 6 and only `user, session, account` in Spec 4 | **Minimal `pages` + `slug_claims` move into Spec 4 (`D191`)** so `ACC-02` claims the first slug atomically. |
-| `packages/auth/roles.ts` comments say `apps/web` imports it | **`.dependency-cruiser.cjs` forbids `apps/web` from importing `@saas/auth`**. Keep runtime enforcement in `@saas/auth` and move client-shared DTOs (`Role`, `SessionView`) to `@saas/api-contract`. |
-| `apps/api/AGENTS.md` says "Exactly two functions at M0" | **Spec 4 adds `exportAccountData` (3 functions total)** and updates `handshake.integration.test.ts` and `apps/api/AGENTS.md`. |
+| Conflict                                                                      | Ruling in force                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/auth/AGENTS.md` + Spec 4 topic list mention `bearer()` for previews | **Drop `bearer()` and `isPreviewHost` (`D133`, `D185`)**; update `packages/auth/AGENTS.md` and `stryker.config.mjs`.                                                                                |
+| Spec 4 lists `ACC-06` Linktree import                                         | **Deferred to Spec 6 (`D186`)**.                                                                                                                                                                    |
+| Spec 4 asks about team members (extra 15)                                     | **Out of phase one (`D109`)**.                                                                                                                                                                      |
+| Spec 4 lists `pages` in Spec 6 and only `user, session, account` in Spec 4    | **Minimal `pages` + `slug_claims` move into Spec 4 (`D191`)** so `ACC-02` claims the first slug atomically.                                                                                         |
+| `packages/auth/roles.ts` comments say `apps/web` imports it                   | **`.dependency-cruiser.cjs` forbids `apps/web` from importing `@saas/auth`**. Keep runtime enforcement in `@saas/auth` and move client-shared DTOs (`Role`, `SessionView`) to `@saas/api-contract`. |
+| `apps/api/AGENTS.md` says "Exactly two functions at M0"                       | **Spec 4 adds `exportAccountData` (3 functions total)** and updates `handshake.integration.test.ts` and `apps/api/AGENTS.md`.                                                                       |
 
 ### 11.2 Traps
 

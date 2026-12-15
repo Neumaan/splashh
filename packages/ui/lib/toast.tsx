@@ -30,8 +30,10 @@ const TOAST_CLOSE_ICON_SIZE = 16;
 
 export const toast = sonnerToast;
 
-export interface ToasterProps
-  extends Omit<SonnerToasterProps, "containerAriaLabel"> {
+export interface ToasterProps extends Omit<
+  SonnerToasterProps,
+  "containerAriaLabel"
+> {
   readonly closeLabel: string;
   readonly ariaLabel?: string | undefined;
 }
@@ -76,11 +78,7 @@ export function Toaster({
           />
         ),
         info: (
-          <UiIcon
-            icon={Info}
-            size={TOAST_ICON_SIZE}
-            className="text-info-fg"
-          />
+          <UiIcon icon={Info} size={TOAST_ICON_SIZE} className="text-info-fg" />
         ),
         warning: (
           <UiIcon

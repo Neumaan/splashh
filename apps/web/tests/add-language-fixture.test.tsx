@@ -53,13 +53,15 @@ function buildRtlLanguageFixture(): LanguagePolicy {
   };
 }
 
-function FixtureProbe({
-  productName,
-}: {
-  readonly productName: string;
-}) {
-  const { locale, formattingLocale, direction, timeZone, translator, formatters } =
-    useI18n();
+function FixtureProbe({ productName }: { readonly productName: string }) {
+  const {
+    locale,
+    formattingLocale,
+    direction,
+    timeZone,
+    translator,
+    formatters,
+  } = useI18n();
 
   return (
     <div data-testid="probe" dir={direction} lang={locale}>

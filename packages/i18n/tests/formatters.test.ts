@@ -25,9 +25,9 @@ describe("createFormatters", () => {
   it("formats numbers and currencies cleanly", () => {
     const fmt = createFormatters({ locale: "en-US" });
     expect(fmt.formatNumber(12480)).toBe("12,480");
-    expect(fmt.formatNumber(0.313, { style: "percent", maximumFractionDigits: 1 })).toBe(
-      "31.3%",
-    );
+    expect(
+      fmt.formatNumber(0.313, { style: "percent", maximumFractionDigits: 1 }),
+    ).toBe("31.3%");
     expect(fmt.formatCurrency(5, "USD")).toBe("$5.00");
     expect(fmt.formatCurrency(48, "USD", { maximumFractionDigits: 0 })).toBe(
       "$48",
@@ -50,16 +50,24 @@ describe("createFormatters", () => {
     expect(ny.formatTime(instant)).toBe("8:30 PM");
     expect(kolkata.formatDate(instant)).toBe("Dec 15, 2026");
     expect(kolkata.formatTime(instant)).toBe("7:00 AM");
-    expect(ny.formatDateTime(instant, { dateStyle: "short", timeStyle: "short" })).toBe(
-      "12/14/26, 8:30 PM",
-    );
+    expect(
+      ny.formatDateTime(instant, { dateStyle: "short", timeStyle: "short" }),
+    ).toBe("12/14/26, 8:30 PM");
 
     // Custom field options do not collide with default dateStyle/timeStyle.
     expect(
-      ny.formatDate(instant, { month: "long", day: "numeric", year: "numeric" }),
+      ny.formatDate(instant, {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      }),
     ).toBe("December 14, 2026");
     expect(
-      ny.formatTime(instant, { hour: "2-digit", minute: "2-digit", hour12: false }),
+      ny.formatTime(instant, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }),
     ).toBe("20:30");
 
     // Per-call timezone override works without mutating formatter state.
@@ -122,9 +130,9 @@ describe("createFormatters", () => {
     expect(fmt.formatList(["Pages", "Newsletter", "Quizzes"])).toBe(
       "Pages, Newsletter, and Quizzes",
     );
-    expect(
-      fmt.formatList(["Email", "Google"], { type: "disjunction" }),
-    ).toBe("Email or Google");
+    expect(fmt.formatList(["Email", "Google"], { type: "disjunction" })).toBe(
+      "Email or Google",
+    );
 
     expect(fmt.formatPluralCategory(0)).toBe("other");
     expect(fmt.formatPluralCategory(1)).toBe("one");

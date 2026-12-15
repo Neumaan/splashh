@@ -279,7 +279,9 @@ async function runSignUpAndOnboarding(page: Page): Promise<void> {
   await page.goto(`${webBaseUrl}/sign-up`);
   await page.getByLabel("Full name").fill("Asha");
   await page.getByLabel("Email address").fill("asha@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("my-unique-passphrase-2026");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("my-unique-passphrase-2026");
   await page.getByLabel(/18 years old/u).check();
   await page.getByRole("button", { name: "Create account" }).click();
 
@@ -324,7 +326,9 @@ test("sign-up, onboarding, sign-in, session management, export, soft-delete and 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/u);
   await page.getByLabel("Email address").fill("asha@example.com");
-  await page.getByLabel("Password", { exact: true }).fill("my-unique-passphrase-2026");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("my-unique-passphrase-2026");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/$/u);
 
@@ -347,9 +351,7 @@ test("sign-up, onboarding, sign-in, session management, export, soft-delete and 
 
   await page.getByRole("button", { name: "Delete my account" }).click();
   await page.getByLabel(/Type DELETE to confirm/u).fill("DELETE");
-  await page
-    .getByRole("button", { name: "Schedule account deletion" })
-    .click();
+  await page.getByRole("button", { name: "Schedule account deletion" }).click();
   await expect(page).toHaveURL(/\/reactivate$/u);
   await page.getByRole("button", { name: "Reactivate account" }).click();
   await expect(page).toHaveURL(/\/$/u);

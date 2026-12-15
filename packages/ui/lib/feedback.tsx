@@ -121,9 +121,7 @@ export function AlertBanner({
           <div className="text-body">{children}</div>
         </div>
       </div>
-      {action !== undefined ? (
-        <div className="shrink-0">{action}</div>
-      ) : null}
+      {action !== undefined ? <div className="shrink-0">{action}</div> : null}
     </div>
   );
 }

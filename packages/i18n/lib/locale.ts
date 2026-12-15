@@ -97,7 +97,8 @@ export function resolveLocaleFallbackChain(options?: {
   readonly supportedLocales?: readonly string[];
   readonly defaultLocale?: string;
 }): readonly string[] {
-  const supportedLocales = options?.supportedLocales ?? site.languages.supported;
+  const supportedLocales =
+    options?.supportedLocales ?? site.languages.supported;
   const defaultLocale = options?.defaultLocale ?? site.languages.default;
   const seen = new Set<string>();
   const chain: string[] = [];
