@@ -3,6 +3,7 @@ import { site } from "@saas/config/site";
 import { getThemePrepaintScript } from "@saas/ui/theme";
 
 import "../styles/global.css";
+import DocumentHead from "../components/DocumentHead.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import { marketingTranslator } from "../lib/i18n";
@@ -46,48 +47,47 @@ const translator = marketingTranslator;
 <!doctype html>
 <html lang={site.languages.default} dir={site.languages.direction}>
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>{seo.title}</title>
-    <meta name="description" content={seo.description} />
+    <DocumentHead
+      title={seo.title}
+      description={seo.description}
+      noindex={seo.noindex}
+    >
+      {seo.canonical !== null && <link rel="canonical" href={seo.canonical} />}
+      {seo.favicon !== null && <link rel="icon" href={seo.favicon} />}
+      {seo.appleTouchIcon !== null && (
+        <link rel="apple-touch-icon" href={seo.appleTouchIcon} />
+      )}
 
-    {seo.canonical !== null && <link rel="canonical" href={seo.canonical} />}
-    {seo.noindex && <meta name="robots" content="noindex, nofollow" />}
-    {seo.favicon !== null && <link rel="icon" href={seo.favicon} />}
-    {seo.appleTouchIcon !== null && (
-      <link rel="apple-touch-icon" href={seo.appleTouchIcon} />
-    )}
+      <meta property="og:type" content={seo.type} />
+      <meta property="og:site_name" content={site.name} />
+      <meta property="og:title" content={seo.title} />
+      <meta property="og:description" content={seo.description} />
+      {seo.canonical !== null && (
+        <meta property="og:url" content={seo.canonical} />
+      )}
+      {seo.image !== null && seo.imageUrl !== null && (
+        <meta property="og:image" content={seo.imageUrl} />
+      )}
+      {seo.image !== null && (
+        <meta property="og:image:width" content={String(seo.image.width)} />
+      )}
+      {seo.image !== null && (
+        <meta property="og:image:height" content={String(seo.image.height)} />
+      )}
 
-    <meta property="og:type" content={seo.type} />
-    <meta property="og:site_name" content={site.name} />
-    <meta property="og:title" content={seo.title} />
-    <meta property="og:description" content={seo.description} />
-    {seo.canonical !== null && (
-      <meta property="og:url" content={seo.canonical} />
-    )}
-    {seo.image !== null && seo.imageUrl !== null && (
-      <meta property="og:image" content={seo.imageUrl} />
-    )}
-    {seo.image !== null && (
-      <meta property="og:image:width" content={String(seo.image.width)} />
-    )}
-    {seo.image !== null && (
-      <meta property="og:image:height" content={String(seo.image.height)} />
-    )}
+      <meta name="twitter:card" content={seo.twitterCard} />
+      <meta name="twitter:title" content={seo.title} />
+      <meta name="twitter:description" content={seo.description} />
+      {seo.imageUrl !== null && (
+        <meta name="twitter:image" content={seo.imageUrl} />
+      )}
 
-    <meta name="twitter:card" content={seo.twitterCard} />
-    <meta name="twitter:title" content={seo.title} />
-    <meta name="twitter:description" content={seo.description} />
-    {seo.imageUrl !== null && (
-      <meta name="twitter:image" content={seo.imageUrl} />
-    )}
+      {seo.jsonLd !== null && (
+        <script type="application/ld+json" is:inline set:html={seo.jsonLd} />
+      )}
 
-    {seo.jsonLd !== null && (
-      <script type="application/ld+json" is:inline set:html={seo.jsonLd} />
-    )}
-
-    <script is:inline set:html={themePrepaintScript} />
+      <script is:inline set:html={themePrepaintScript} />
+    </DocumentHead>
   </head>
   <body class="bg-bg text-ink [overflow-wrap:anywhere]">
     <a
