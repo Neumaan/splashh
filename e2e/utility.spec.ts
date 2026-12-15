@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "@axe-core/playwright";
 import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
 import { expect, test, type Page } from "@playwright/test";
@@ -243,12 +243,13 @@ for (const [state] of STATES) {
       const kind = response.request().resourceType();
       if (kind !== "script" && kind !== "stylesheet" && kind !== "font") return;
       reads.push(
-        response.body().then((body) => {
+        (async () => {
+          const body = await response.body();
           bytes[kind] +=
             kind === "font"
               ? body.byteLength
               : gzipSync(body, { level: GZIP_LEVEL }).byteLength;
-        }),
+        })(),
       );
     });
     await page.goto(`${FIXTURE_ORIGIN}/${state}/`, {
