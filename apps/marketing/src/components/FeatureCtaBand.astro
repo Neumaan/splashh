@@ -1,11 +1,10 @@
 ---
+import type { MarketingAction } from "../lib/actions";
+
 interface Props {
   readonly headline: string;
   readonly summary: string;
-  readonly cta: {
-    readonly label: string;
-    readonly href: string;
-  };
+  readonly cta: MarketingAction;
 }
 
 const { headline, summary, cta } = Astro.props;

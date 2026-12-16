@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { routes } from "@saas/config/routes";
+import { assert, integer, property, stringMatching } from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -11,7 +12,11 @@ import {
   validateFeatureCatalog,
   type FeatureDetailEntry,
 } from "../src/lib/features";
-import { HEADER_NAV_ITEMS, FOOTER_PRODUCT_ITEMS } from "../src/lib/navigation";
+import {
+  appHref,
+  FOOTER_PRODUCT_ITEMS,
+  HEADER_NAV_ITEMS,
+} from "../src/lib/navigation";
 
 /**
  * Behaviours under test (T05.11, D219, D225, D226):
@@ -54,7 +59,7 @@ function buildFeatureEntry(
     },
     cta: {
       label: "Get started",
-      href: "https://app.splashh.me/sign-up",
+      href: appHref(routes.app.signUp()),
     },
     benefits: [
       {
@@ -217,6 +222,36 @@ describe("feature catalog validation", () => {
     ];
     expect(() => validateFeatureCatalog(unknownRelated)).toThrow(
       /unknown related feature/iu,
+    );
+  });
+});
+
+describe("feature catalog invariants (fast-check)", () => {
+  it("rejects every blank headline", () => {
+    assert(
+      property(stringMatching(/^\s*$/u), (blank) => {
+        const catalog = [buildFeatureEntry({ id: "pages", headline: blank })];
+        expect(() => validateFeatureCatalog(catalog)).toThrow(/headline/iu);
+      }),
+    );
+  });
+
+  it("rejects every zero or negative image dimension", () => {
+    assert(
+      property(integer({ max: 0 }), (dimension) => {
+        const catalog = [
+          buildFeatureEntry({
+            id: "pages",
+            image: {
+              src: "/a.svg",
+              alt: "Preview",
+              width: dimension,
+              height: 300,
+            },
+          }),
+        ];
+        expect(() => validateFeatureCatalog(catalog)).toThrow(/width/iu);
+      }),
     );
   });
 });

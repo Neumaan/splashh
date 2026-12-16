@@ -1,6 +1,7 @@
 ---
 import ButtonLink from "./ButtonLink.astro";
 import FeatureCtaBand from "./FeatureCtaBand.astro";
+import type { MarketingClosingCta } from "../lib/actions";
 import type { FeatureDetailEntry } from "../lib/features";
 import { marketingFormatters, marketingTranslator } from "../lib/i18n";
 
@@ -11,23 +12,17 @@ import { marketingFormatters, marketingTranslator } from "../lib/i18n";
  * strictly from caller-supplied props.
  */
 
-interface ClosingCta {
-  readonly headline: string;
-  readonly summary: string;
-  readonly cta: FeatureDetailEntry["cta"];
-}
-
 interface Props {
   readonly feature: FeatureDetailEntry;
   readonly overviewHref: string;
   readonly relatedFeatures?: readonly FeatureDetailEntry[] | undefined;
-  readonly closingCta?: ClosingCta | undefined;
+  readonly closingCta?: MarketingClosingCta | undefined;
 }
 
 const { feature, overviewHref, relatedFeatures = [], closingCta } = Astro.props;
 
 const translator = marketingTranslator;
-const resolvedClosingCta: ClosingCta = closingCta ?? {
+const resolvedClosingCta: MarketingClosingCta = closingCta ?? {
   headline: feature.headline,
   summary: feature.summary,
   cta: feature.cta,

@@ -1,6 +1,7 @@
 ---
 import FeatureCtaBand from "./FeatureCtaBand.astro";
 import MarketingHero from "./MarketingHero.astro";
+import type { MarketingAction, MarketingClosingCta } from "../lib/actions";
 import type { FeatureDetailEntry } from "../lib/features";
 import { marketingTranslator } from "../lib/i18n";
 
@@ -11,20 +12,14 @@ import { marketingTranslator } from "../lib/i18n";
  * never invents product copy or publishes unapproved routes.
  */
 
-interface ClosingCta {
-  readonly headline: string;
-  readonly summary: string;
-  readonly cta: FeatureDetailEntry["cta"];
-}
-
 interface Props {
   readonly eyebrow?: string | undefined;
   readonly headline: string;
   readonly summary: string;
-  readonly cta: FeatureDetailEntry["cta"];
-  readonly secondaryCta?: FeatureDetailEntry["secondaryCta"] | undefined;
+  readonly cta: MarketingAction;
+  readonly secondaryCta?: MarketingAction | undefined;
   readonly features: readonly FeatureDetailEntry[];
-  readonly closingCta?: ClosingCta | undefined;
+  readonly closingCta?: MarketingClosingCta | undefined;
 }
 
 const { eyebrow, headline, summary, cta, secondaryCta, features, closingCta } =

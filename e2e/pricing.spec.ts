@@ -1,21 +1,13 @@
 import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
-  applyComputedTextScale,
+  checkViewportReflowAndAxe,
   collectColdRouteResources,
-  DESKTOP_WIDTH,
-  expectNoReflowOverflow,
-  expectZeroAxeViolations,
   MATRIX_TIMEOUT_MS,
   MIN_TARGET_PX,
-  PERCENT_SCALE,
   REFLOW_WIDTHS,
-  resetInlineTextScale,
-  SMALL_WIDTH,
-  TEXT_SCALES,
-  VIEWPORT_HEIGHT,
 } from "./support/marketing-audit";
 
 const FIXTURE_ORIGIN = "http://localhost:4325";
@@ -26,26 +18,6 @@ const EXPECTED_INCLUDED_ITEMS = 11;
 const EXPECTED_FAQ_ITEMS = 4;
 const TEXT_SELECTOR =
   "h1, h2, h3, main p, main li, main dt, main dd, main a, main span";
-const CONTROL_SELECTOR = "header a, summary, main a, footer a";
-
-async function checkViewportReflowAndAxe(
-  page: Page,
-  width: number,
-): Promise<void> {
-  await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
-  for (const scale of TEXT_SCALES) {
-    await applyComputedTextScale(page, TEXT_SELECTOR, scale);
-    await expectNoReflowOverflow(
-      page,
-      CONTROL_SELECTOR,
-      `${String(width)}px at ${String(scale * PERCENT_SCALE)}% text`,
-    );
-    await resetInlineTextScale(page, "[style]");
-  }
-  if (width === SMALL_WIDTH || width === DESKTOP_WIDTH) {
-    await expectZeroAxeViolations(page);
-  }
-}
 
 const EXPECTED_INCLUDED_TEXTS = [
   "Unlimited creator pages",
@@ -221,7 +193,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.goto(`${FIXTURE_ORIGIN}/pricing/`);
     for (const width of REFLOW_WIDTHS) {
-      await checkViewportReflowAndAxe(page, width);
+      await checkViewportReflowAndAxe(page, width, TEXT_SELECTOR);
     }
   });
 }

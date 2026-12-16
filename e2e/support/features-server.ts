@@ -1,31 +1,17 @@
-import { devices } from "@playwright/test";
-
-const BUILD_TIMEOUT_MS = 480_000;
+import {
+  createTemplateProjects,
+  createTemplateWebServer,
+} from "./template-server";
 
 /** Run the features template contract across Chromium, Firefox, and WebKit. */
-export const featuresProjects = [
-  {
-    name: "features-chromium",
-    testMatch: "features.spec.ts",
-    use: { ...devices["Desktop Chrome"] },
-  },
-  {
-    name: "features-firefox",
-    testMatch: "features.spec.ts",
-    use: { ...devices["Desktop Firefox"] },
-  },
-  {
-    name: "features-webkit",
-    testMatch: "features.spec.ts",
-    use: { ...devices["Desktop Safari"] },
-  },
-];
+export const featuresProjects = createTemplateProjects(
+  "features",
+  "features.spec.ts",
+);
 
 /** Test-only build: fixtures never enter the production source route tree. */
-export const featuresWebServer = {
-  command:
-    "pnpm --filter @saas/marketing exec astro build --root tests/fixtures/features && node scripts/serve-static.mjs apps/marketing/tests/fixtures/features/dist 4324",
-  url: "http://localhost:4324/features/",
-  reuseExistingServer: false,
-  timeout: BUILD_TIMEOUT_MS,
-};
+export const featuresWebServer = createTemplateWebServer({
+  fixture: "features",
+  port: 4324,
+  readyPath: "/features/",
+});

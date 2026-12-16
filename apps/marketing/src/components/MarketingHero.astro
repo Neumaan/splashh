@@ -1,17 +1,13 @@
 ---
 import ButtonLink from "./ButtonLink.astro";
-
-interface HeroAction {
-  readonly label: string;
-  readonly href: string;
-}
+import type { MarketingAction } from "../lib/actions";
 
 interface Props {
   readonly eyebrow?: string | undefined;
   readonly headline: string;
   readonly summary: string;
-  readonly cta: HeroAction;
-  readonly secondaryCta?: HeroAction | undefined;
+  readonly cta: MarketingAction;
+  readonly secondaryCta?: MarketingAction | undefined;
 }
 
 const { eyebrow, headline, summary, cta, secondaryCta } = Astro.props;

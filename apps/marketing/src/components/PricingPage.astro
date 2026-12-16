@@ -1,14 +1,12 @@
 ---
+import type { Plan } from "@saas/config/plans";
+
 import ButtonLink from "./ButtonLink.astro";
 import FeatureCtaBand from "./FeatureCtaBand.astro";
 import MarketingHero from "./MarketingHero.astro";
+import type { MarketingAction, MarketingClosingCta } from "../lib/actions";
 import { marketingTranslator } from "../lib/i18n";
-import {
-  buildPricingViewModel,
-  type PricingClosingCta,
-  type PricingFaqItem,
-  type PricingPlanConfig,
-} from "../lib/pricing";
+import { buildPricingViewModel, type PricingFaqItem } from "../lib/pricing";
 
 /**
  * Config-driven single-plan pricing template (T05.12, D97, D207, D219, D226).
@@ -21,17 +19,14 @@ import {
  */
 
 interface Props {
-  readonly plan?: PricingPlanConfig | undefined;
+  readonly plan?: Plan | undefined;
   readonly eyebrow?: string | undefined;
   readonly headline: string;
   readonly summary: string;
-  readonly cta: {
-    readonly label: string;
-    readonly href: string;
-  };
+  readonly cta: MarketingAction;
   readonly faqs: readonly PricingFaqItem[];
   readonly faqHeading?: string | undefined;
-  readonly closingCta?: PricingClosingCta | undefined;
+  readonly closingCta?: MarketingClosingCta | undefined;
 }
 
 const { plan, eyebrow, headline, summary, cta, faqs, faqHeading, closingCta } =

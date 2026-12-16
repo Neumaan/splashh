@@ -1,11 +1,13 @@
-import { plans } from "@saas/config/plans";
+import { plans, type Plan } from "@saas/config/plans";
 import type { Formatters } from "@saas/i18n";
 
+import type { MarketingAction, MarketingClosingCta } from "./actions";
 import {
   marketingFormatters,
   marketingTranslator,
   type MarketingTranslator,
 } from "./i18n";
+import { assertNonEmpty } from "./validation";
 
 /**
  * Config-driven pricing view-model and validation contract (T05.12, D97,
@@ -23,64 +25,20 @@ const CENTS_PER_UNIT = 100;
 const MONTHS_PER_YEAR = 12;
 const CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/u;
 
-export interface PricingPlanConfig {
-  readonly id: string;
-  readonly name: string;
-  readonly currency: string;
-  readonly pricing: {
-    readonly monthly: {
-      readonly amountCents: number;
-      readonly interval: string;
-    };
-    readonly yearly: {
-      readonly amountCents: number;
-      readonly interval: string;
-    };
-  };
-  readonly trial: boolean;
-  readonly taxInclusive: boolean;
-  readonly adaptiveCurrencyInclusive: boolean;
-  readonly quotas: {
-    readonly subscribers: number;
-    readonly marketingEmailsPerMonth: number;
-    readonly quizzes: number;
-    readonly eventTypes: number;
-    readonly versionsPerPage: number;
-  };
-  readonly features: {
-    readonly customCss: boolean;
-    readonly customEmbeds: boolean;
-    readonly uploadedFonts: boolean;
-    readonly pages: string;
-    readonly teamSeats: number;
-  };
-}
-
-export interface PricingAction {
-  readonly label: string;
-  readonly href: string;
-}
-
 export interface PricingFaqItem {
   readonly question: string;
   readonly answer: string;
 }
 
-export interface PricingClosingCta {
-  readonly headline: string;
-  readonly summary: string;
-  readonly cta: PricingAction;
-}
-
 export interface PricingPageInput {
-  readonly plan?: PricingPlanConfig | undefined;
+  readonly plan?: Plan | undefined;
   readonly eyebrow?: string | undefined;
   readonly headline: string;
   readonly summary: string;
-  readonly cta: PricingAction;
+  readonly cta: MarketingAction;
   readonly faqs: readonly PricingFaqItem[];
   readonly faqHeading?: string | undefined;
-  readonly closingCta?: PricingClosingCta | undefined;
+  readonly closingCta?: MarketingClosingCta | undefined;
 }
 
 export interface PricingIntervalView {
@@ -108,14 +66,8 @@ export interface PricingViewModel {
   readonly includedItems: readonly string[];
   readonly faqHeading: string;
   readonly faqs: readonly PricingFaqItem[];
-  readonly cta: PricingAction;
-  readonly closingCta?: PricingClosingCta | undefined;
-}
-
-function assertNonEmpty(value: string, fieldName: string): void {
-  if (value.trim().length === 0) {
-    throw new Error(`Pricing ${fieldName} must not be empty.`);
-  }
+  readonly cta: MarketingAction;
+  readonly closingCta?: MarketingClosingCta | undefined;
 }
 
 function assertNonNegativeInteger(value: number, fieldName: string): void {
@@ -124,12 +76,12 @@ function assertNonNegativeInteger(value: number, fieldName: string): void {
   }
 }
 
-function assertAction(action: PricingAction, prefix: string): void {
-  assertNonEmpty(action.label, `${prefix}.label`);
-  assertNonEmpty(action.href, `${prefix}.href`);
+function assertAction(action: MarketingAction, prefix: string): void {
+  assertNonEmpty(action.label, `Pricing ${prefix}.label`);
+  assertNonEmpty(action.href, `Pricing ${prefix}.href`);
 }
 
-function validatePlanConfig(plan: PricingPlanConfig): void {
+function validatePlanConfig(plan: Plan): void {
   assertNonEmpty(plan.name, "plan.name");
   if (!CURRENCY_CODE_PATTERN.test(plan.currency)) {
     throw new Error(
@@ -155,7 +107,6 @@ function validatePlanConfig(plan: PricingPlanConfig): void {
     plan.quotas.versionsPerPage,
     "plan.quotas.versionsPerPage",
   );
-  assertNonEmpty(plan.features.pages, "plan.features.pages");
   assertNonNegativeInteger(plan.features.teamSeats, "plan.features.teamSeats");
 }
 
@@ -177,10 +128,7 @@ function validateFaqs(faqs: readonly PricingFaqItem[]): void {
   }
 }
 
-function validatePricingInput(
-  input: PricingPageInput,
-  plan: PricingPlanConfig,
-): void {
+function validatePricingInput(input: PricingPageInput, plan: Plan): void {
   validatePlanConfig(plan);
   assertNonEmpty(input.headline, "headline");
   assertNonEmpty(input.summary, "summary");
@@ -210,33 +158,25 @@ function formatCents(
 }
 
 function buildIncludedItems(
-  plan: PricingPlanConfig,
+  plan: Plan,
   translator: MarketingTranslator,
-  formatters: Formatters,
 ): readonly string[] {
-  const pagesItem =
-    plan.features.pages === "unlimited"
-      ? translator.format("pricing.included.unlimitedPages")
-      : translator.format("pricing.included.limitedPages", {
-          pages: plan.features.pages,
-        });
-
   const items: string[] = [
-    pagesItem,
+    translator.format("pricing.included.unlimitedPages"),
     translator.format("pricing.included.versionsPerPage", {
-      count: formatters.formatNumber(plan.quotas.versionsPerPage),
+      count: plan.quotas.versionsPerPage,
     }),
     translator.format("pricing.included.subscribers", {
-      count: formatters.formatNumber(plan.quotas.subscribers),
+      count: plan.quotas.subscribers,
     }),
     translator.format("pricing.included.marketingEmailsPerMonth", {
-      count: formatters.formatNumber(plan.quotas.marketingEmailsPerMonth),
+      count: plan.quotas.marketingEmailsPerMonth,
     }),
     translator.format("pricing.included.quizzes", {
-      count: formatters.formatNumber(plan.quotas.quizzes),
+      count: plan.quotas.quizzes,
     }),
     translator.format("pricing.included.eventTypes", {
-      count: formatters.formatNumber(plan.quotas.eventTypes),
+      count: plan.quotas.eventTypes,
     }),
     translator.format("pricing.included.analytics"),
     translator.format("pricing.included.teamSeats", {
@@ -257,13 +197,45 @@ function buildIncludedItems(
   return items;
 }
 
+function intervalLabelKey(
+  interval: string,
+): "pricing.intervals.month" | "pricing.intervals.year" {
+  switch (interval) {
+    case "month":
+      return "pricing.intervals.month";
+    case "year":
+      return "pricing.intervals.year";
+    default:
+      throw new Error(`Pricing plan interval "${interval}" is not supported.`);
+  }
+}
+
+function buildIntervalView(
+  price: string,
+  label: string,
+  interval: string,
+  translator: MarketingTranslator,
+): PricingIntervalView {
+  return {
+    label,
+    price,
+    intervalLabel: interval,
+    perIntervalLabel: translator.format("pricing.perInterval", { interval }),
+    summary: translator.format("pricing.pricePerInterval", { price, interval }),
+  };
+}
+
 function buildBillingOptions(
-  plan: PricingPlanConfig,
+  plan: Plan,
   translator: MarketingTranslator,
   formatters: Formatters,
 ): PricingViewModel["billingOptions"] {
-  const monthInterval = translator.format("pricing.intervals.month");
-  const yearInterval = translator.format("pricing.intervals.year");
+  const monthInterval = translator.format(
+    intervalLabelKey(plan.pricing.monthly.interval),
+  );
+  const yearInterval = translator.format(
+    intervalLabelKey(plan.pricing.yearly.interval),
+  );
   const monthlyPrice = formatCents(
     plan.pricing.monthly.amountCents,
     plan.currency,
@@ -284,29 +256,19 @@ function buildBillingOptions(
   );
 
   return {
-    monthly: {
-      label: translator.format("pricing.monthlyLabel"),
-      price: monthlyPrice,
-      intervalLabel: monthInterval,
-      perIntervalLabel: translator.format("pricing.perInterval", {
-        interval: monthInterval,
-      }),
-      summary: translator.format("pricing.pricePerInterval", {
-        price: monthlyPrice,
-        interval: monthInterval,
-      }),
-    },
+    monthly: buildIntervalView(
+      monthlyPrice,
+      translator.format("pricing.monthlyLabel"),
+      monthInterval,
+      translator,
+    ),
     yearly: {
-      label: translator.format("pricing.yearlyLabel"),
-      price: yearlyPrice,
-      intervalLabel: yearInterval,
-      perIntervalLabel: translator.format("pricing.perInterval", {
-        interval: yearInterval,
-      }),
-      summary: translator.format("pricing.pricePerInterval", {
-        price: yearlyPrice,
-        interval: yearInterval,
-      }),
+      ...buildIntervalView(
+        yearlyPrice,
+        translator.format("pricing.yearlyLabel"),
+        yearInterval,
+        translator,
+      ),
       equivalentPrice,
       equivalentLabel: translator.format("pricing.yearlyEquivalent", {
         price: equivalentPrice,
@@ -317,7 +279,7 @@ function buildBillingOptions(
 }
 
 function buildPolicyNotes(
-  plan: PricingPlanConfig,
+  plan: Plan,
   translator: MarketingTranslator,
 ): readonly string[] {
   return [
@@ -345,7 +307,7 @@ export function buildPricingViewModel(
   translator: MarketingTranslator = marketingTranslator,
   formatters: Formatters = marketingFormatters,
 ): PricingViewModel {
-  const plan: PricingPlanConfig = input.plan ?? plans.pro;
+  const plan: Plan = input.plan ?? plans.pro;
   validatePricingInput(input, plan);
 
   return {
@@ -358,7 +320,7 @@ export function buildPricingViewModel(
     ),
     billingOptions: buildBillingOptions(plan, translator, formatters),
     policyNotes: buildPolicyNotes(plan, translator),
-    includedItems: buildIncludedItems(plan, translator, formatters),
+    includedItems: buildIncludedItems(plan, translator),
     faqHeading: input.faqHeading ?? translator.format("pricing.faqHeading"),
     faqs: input.faqs,
     cta: input.cta,

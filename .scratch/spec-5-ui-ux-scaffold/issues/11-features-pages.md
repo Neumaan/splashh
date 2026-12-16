@@ -1,6 +1,6 @@
 # T05.11 — Features pages
 
-Status: review
+Status: resolved
 Category: enhancement
 Blocked by: T05.09; T16.01; implemented owning product capabilities
 Milestone: M8
@@ -128,3 +128,10 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 9. **Approved content/assets/operator actions.** None supplied; fixture copy and `/fixture-preview.svg` remain isolated inside `apps/marketing/tests/fixtures/features/` and never enter `src/pages/` or production `dist/`.
 10. **Deferred work, release blockers and deviations.** M8 publication of `/features` and `/features/{name}` remains blocked on `T16.01` (`O-S5-05` approved claims/copy/inventory), `O-S5-02` (approved screenshots/artwork), implemented owning capabilities (Pages/customization Specs 6–8, Newsletter Specs 9–10, Quizzes Spec 11, Booking Spec 12, Analytics Spec 14), `O-S5-01` (dark/derived-state visual review), `O-S5-07` (WebKit + manual screen-reader/device/400%-zoom proofs), and full `pnpm verify` on CI/AVX2 host. Note: user request typed `T01.11 of spec 5`, resolved as `T05.11` (no `T01.11` exists).
 11. **Review result and next owning ticket.** Template slice ready for review at `Status: review`. Next owning work for M8 publication: `T16.01` (content/claims) + owning capability specs, or `T05.12` (Pricing page template slice).
+
+2026-12-16 (agent, T05.11 code-review closure): Status `resolved` for the template slice, with the same M8 publication blockers recorded above.
+
+- **Correction to the accessibility claim.** Point 5's "light/dark 320–1280 reflow with doubled computed text scale, axe WCAG 2.2 AA" covered the overview and two representative routes, not all five detail pages and not `/features/minimal/`: `e2e/features.spec.ts` runs `checkViewportReflowAndAxe` for `/features/` and `/features/pages/` in both schemes. The other detail routes keep metadata, section, related-link, keyboard-target and cold-budget coverage.
+- **Review outcome (Standards + Spec).** Findings addressed: the two ad-hoc `label`/`href` interfaces became the shared `MarketingAction`/`MarketingClosingCta` in `apps/marketing/src/lib/actions.ts`; duplicated emptiness checks moved to `assertNonEmpty` in `apps/marketing/src/lib/validation.ts`; the per-template server/project wiring collapsed into `e2e/support/template-server.ts`; the reflow/axe matrix moved into `e2e/support/marketing-audit.ts`; CTA hrefs in tests use `appHref(routes.app.signUp())` rather than literals; feature cross-link/validation tests gained fast-check coverage; and `.dependency-cruiser.cjs` narrows the fixture-dist ignore instead of skipping every `dist/`.
+- **Re-run after the review fixes (pinned Node `26.13.1` / pnpm `12.8.1`).** Features Playwright suite: **30/30 pass** (Chromium + Firefox, 5.9 min). Pricing suite: **16/16 pass**. Focused Vitest run (`apps/marketing/tests` + repo/deploy/serve-static): **13 files, 90 tests pass**. `pnpm typecheck`: **13/13 packages**. Production `pnpm --filter @saas/marketing build`: **3 pages**, no `/features`.
+- **`pnpm verify`.** Unchanged from point 6: the full gate still cannot pass on this host (`pnpm lint` reports pre-existing repo-wide oxlint findings in untouched files such as `e2e/a11y.spec.ts`; `knip` exits `132` with SIGILL on this non-AVX2 CPU; `features-webkit` is blocked by the missing `libavif.so.16`). A full `pnpm test` run on this host reached **102/104 files and 1101/1105 tests**, with the 4 failures confined to the guardrail/hook meta-suites whose spawned tools are broken in this sandbox. CI/AVX2 evidence remains an M8 blocker.

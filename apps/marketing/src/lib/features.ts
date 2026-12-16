@@ -1,3 +1,6 @@
+import type { MarketingAction } from "./actions";
+import { assertNonEmpty } from "./validation";
+
 /**
  * Shared feature overview and detail-page contract (T05.11, D219, D225, D226).
  *
@@ -24,11 +27,6 @@ interface FeatureImage {
   readonly height: number;
 }
 
-interface FeatureAction {
-  readonly label: string;
-  readonly href: string;
-}
-
 interface FeatureBenefit {
   readonly title: string;
   readonly description: string;
@@ -48,8 +46,8 @@ export interface FeatureDetailEntry {
   readonly summary: string;
   readonly description: string;
   readonly image: FeatureImage | null;
-  readonly cta: FeatureAction;
-  readonly secondaryCta?: FeatureAction | undefined;
+  readonly cta: MarketingAction;
+  readonly secondaryCta?: MarketingAction | undefined;
   readonly benefits: readonly FeatureBenefit[];
   readonly howItWorks: readonly FeatureStep[];
   readonly relatedIds: readonly FeatureAreaId[];
@@ -59,10 +57,8 @@ export function isFeatureAreaId(value: string): value is FeatureAreaId {
   return (FEATURE_AREA_IDS as readonly string[]).includes(value);
 }
 
-function assertNonEmpty(value: string, fieldName: string): void {
-  if (value.trim().length === 0) {
-    throw new Error(`Feature ${fieldName} must not be empty.`);
-  }
+function assertFeatureField(value: string, fieldName: string): void {
+  assertNonEmpty(value, `Feature ${fieldName}`);
 }
 
 function assertPositiveInteger(value: number, fieldName: string): void {
@@ -80,8 +76,8 @@ function validateFeatureImage(
   if (image === null) {
     return;
   }
-  assertNonEmpty(image.src, `${id}.image.src`);
-  assertNonEmpty(image.alt, `${id}.image.alt`);
+  assertFeatureField(image.src, `${id}.image.src`);
+  assertFeatureField(image.alt, `${id}.image.alt`);
   assertPositiveInteger(image.width, `${id}.image.width`);
   assertPositiveInteger(image.height, `${id}.image.height`);
 }
@@ -92,8 +88,8 @@ function validateFeatureSections(entry: FeatureDetailEntry): void {
     throw new Error(`Feature ${id}.benefits must contain at least one item.`);
   }
   for (const [index, benefit] of entry.benefits.entries()) {
-    assertNonEmpty(benefit.title, `${id}.benefits[${String(index)}].title`);
-    assertNonEmpty(
+    assertFeatureField(benefit.title, `${id}.benefits[${String(index)}].title`);
+    assertFeatureField(
       benefit.description,
       `${id}.benefits[${String(index)}].description`,
     );
@@ -102,8 +98,8 @@ function validateFeatureSections(entry: FeatureDetailEntry): void {
     throw new Error(`Feature ${id}.howItWorks must contain at least one step.`);
   }
   for (const [index, step] of entry.howItWorks.entries()) {
-    assertNonEmpty(step.title, `${id}.howItWorks[${String(index)}].title`);
-    assertNonEmpty(
+    assertFeatureField(step.title, `${id}.howItWorks[${String(index)}].title`);
+    assertFeatureField(
       step.description,
       `${id}.howItWorks[${String(index)}].description`,
     );
@@ -112,16 +108,16 @@ function validateFeatureSections(entry: FeatureDetailEntry): void {
 
 function validateFeatureEntry(entry: FeatureDetailEntry): void {
   const { id } = entry;
-  assertNonEmpty(entry.name, `${id}.name`);
-  assertNonEmpty(entry.href, `${id}.href`);
-  assertNonEmpty(entry.headline, `${id}.headline`);
-  assertNonEmpty(entry.summary, `${id}.summary`);
-  assertNonEmpty(entry.description, `${id}.description`);
-  assertNonEmpty(entry.cta.label, `${id}.cta.label`);
-  assertNonEmpty(entry.cta.href, `${id}.cta.href`);
+  assertFeatureField(entry.name, `${id}.name`);
+  assertFeatureField(entry.href, `${id}.href`);
+  assertFeatureField(entry.headline, `${id}.headline`);
+  assertFeatureField(entry.summary, `${id}.summary`);
+  assertFeatureField(entry.description, `${id}.description`);
+  assertFeatureField(entry.cta.label, `${id}.cta.label`);
+  assertFeatureField(entry.cta.href, `${id}.cta.href`);
   if (entry.secondaryCta !== undefined) {
-    assertNonEmpty(entry.secondaryCta.label, `${id}.secondaryCta.label`);
-    assertNonEmpty(entry.secondaryCta.href, `${id}.secondaryCta.href`);
+    assertFeatureField(entry.secondaryCta.label, `${id}.secondaryCta.label`);
+    assertFeatureField(entry.secondaryCta.href, `${id}.secondaryCta.href`);
   }
   validateFeatureImage(entry.image, id);
   validateFeatureSections(entry);

@@ -1,6 +1,6 @@
 import type { Plan, PlanEntitlements, PlanId } from "./lib/types";
 
-export type { PlanId } from "./lib/types";
+export type { Plan, PlanId } from "./lib/types";
 
 /**
  * The one paid plan (D75, D76, D97, D98, D109, D115). Prices and interval

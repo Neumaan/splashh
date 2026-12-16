@@ -18,7 +18,7 @@ Five independent root entry points, implementation in `lib/`, no aggregate barre
 | `limits.ts`   | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits                                                      | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162 |
 | `defaults.ts` | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                                                                           | D77, D98, D99, D117, D135                               |
 
-Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`).
+Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`). `plans.ts` also exports the `Plan` type so consumers import the config-owned shape instead of re-declaring it.
 
 Static product flags live in `defaults.flags`. Runtime operational switches (for example pausing sending) belong to the Spec 3 `settings` table; this package does not create it (D135).
 

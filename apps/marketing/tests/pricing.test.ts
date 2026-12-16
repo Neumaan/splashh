@@ -1,16 +1,20 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { plans } from "@saas/config/plans";
+import { plans, type Plan } from "@saas/config/plans";
 import { routes } from "@saas/config/routes";
+import { assert, integer, property } from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { FOOTER_PRODUCT_ITEMS, HEADER_NAV_ITEMS } from "../src/lib/navigation";
+import {
+  appHref,
+  FOOTER_PRODUCT_ITEMS,
+  HEADER_NAV_ITEMS,
+} from "../src/lib/navigation";
 import {
   buildPricingViewModel,
   type PricingFaqItem,
   type PricingPageInput,
-  type PricingPlanConfig,
 } from "../src/lib/pricing";
 
 /**
@@ -42,6 +46,8 @@ const SAMPLE_FAQS: readonly PricingFaqItem[] = [
   },
 ];
 
+const SIGN_UP_HREF = appHref(routes.app.signUp());
+
 function buildPricingInput(
   overrides: Partial<PricingPageInput> = {},
 ): PricingPageInput {
@@ -51,16 +57,28 @@ function buildPricingInput(
     summary: "Pages, newsletter, quizzes, booking, and analytics in one plan.",
     cta: {
       label: "Get started",
-      href: "https://app.splashh.me/sign-up",
+      href: SIGN_UP_HREF,
     },
     faqs: SAMPLE_FAQS,
     ...overrides,
   };
 }
 
-function buildCustomPlan(
-  overrides: Partial<PricingPlanConfig> = {},
-): PricingPlanConfig {
+interface PlanOverrides {
+  readonly name?: string;
+  readonly currency?: string;
+  readonly trial?: boolean;
+  readonly taxInclusive?: boolean;
+  readonly adaptiveCurrencyInclusive?: boolean;
+  readonly pricing?: {
+    readonly monthly?: Partial<Plan["pricing"]["monthly"]>;
+    readonly yearly?: Partial<Plan["pricing"]["yearly"]>;
+  };
+  readonly quotas?: Partial<Plan["quotas"]>;
+  readonly features?: Partial<Plan["features"]>;
+}
+
+function buildCustomPlan(overrides: PlanOverrides = {}): Plan {
   return {
     ...plans.pro,
     ...overrides,
@@ -133,7 +151,7 @@ describe("config-driven pricing view model", () => {
     expect(viewModel.faqs).toStrictEqual(SAMPLE_FAQS);
     expect(viewModel.cta).toStrictEqual({
       label: "Get started",
-      href: "https://app.splashh.me/sign-up",
+      href: SIGN_UP_HREF,
     });
   });
 
@@ -173,7 +191,7 @@ describe("config-driven pricing view model", () => {
           summary: "Create your account to get started.",
           cta: {
             label: "Create account",
-            href: "https://app.splashh.me/sign-up",
+            href: SIGN_UP_HREF,
           },
         },
       }),
@@ -219,7 +237,7 @@ describe("config-driven pricing view model", () => {
       summary: "Create your account to get started.",
       cta: {
         label: "Create account",
-        href: "https://app.splashh.me/sign-up",
+        href: SIGN_UP_HREF,
       },
     });
   });
@@ -234,7 +252,6 @@ describe("config-driven pricing view model", () => {
         customCss: true,
         customEmbeds: true,
         uploadedFonts: true,
-        pages: "10",
         teamSeats: 1,
       },
     });
@@ -245,7 +262,38 @@ describe("config-driven pricing view model", () => {
     expect(viewModel.billingOptions.monthly.price).toBe("$0");
     // 5000 / 12 = 416.67 cents -> rounded 417 cents -> $4.17
     expect(viewModel.billingOptions.yearly.equivalentPrice).toBe("$4.17");
-    expect(viewModel.includedItems[0]).toBe("10 creator pages");
+    expect(viewModel.includedItems[0]).toBe("Unlimited creator pages");
+  });
+
+  it("pluralizes quota limits with ICU in en-US", () => {
+    const samplePlan = buildCustomPlan({
+      quotas: {
+        subscribers: 1,
+        marketingEmailsPerMonth: 1,
+        quizzes: 1,
+        eventTypes: 1,
+        versionsPerPage: 1,
+      },
+      features: { teamSeats: 1 },
+    });
+
+    const viewModel = buildPricingViewModel(
+      buildPricingInput({ plan: samplePlan }),
+    );
+
+    expect(viewModel.includedItems).toStrictEqual([
+      "Unlimited creator pages",
+      "Up to 1 saved version per page",
+      "Up to 1 newsletter subscriber",
+      "1 marketing email per month",
+      "Up to 1 quiz",
+      "Up to 1 booking event type",
+      "Page, link, and funnel analytics",
+      "1 creator seat",
+      "Custom CSS styling",
+      "Custom embeds",
+      "Uploaded custom fonts",
+    ]);
   });
 });
 
@@ -260,7 +308,7 @@ describe("pricing input and config validation", () => {
     expect(() =>
       buildPricingViewModel(
         buildPricingInput({
-          cta: { label: " ", href: "https://app.splashh.me/sign-up" },
+          cta: { label: " ", href: SIGN_UP_HREF },
         }),
       ),
     ).toThrow(/cta\.label/iu);
@@ -313,7 +361,7 @@ describe("pricing input and config validation", () => {
           closingCta: {
             headline: "",
             summary: "Summary",
-            cta: { label: "Start", href: "https://app.splashh.me/sign-up" },
+            cta: { label: "Start", href: SIGN_UP_HREF },
           },
         }),
       ),
@@ -367,6 +415,49 @@ describe("pricing input and config validation", () => {
         }),
       ),
     ).toThrow(/subscribers/iu);
+  });
+
+  it("rejects a configured billing interval without a message-layer label", () => {
+    expect(() =>
+      buildPricingViewModel(
+        buildPricingInput({
+          plan: buildCustomPlan({
+            pricing: { monthly: { interval: "week" } },
+          }),
+        }),
+      ),
+    ).toThrow(/interval/iu);
+  });
+});
+
+describe("pricing invariants (fast-check)", () => {
+  it("rejects every negative monthly amount", () => {
+    assert(
+      property(integer({ max: -1 }), (amountCents) => {
+        expect(() =>
+          buildPricingViewModel(
+            buildPricingInput({
+              plan: buildCustomPlan({ pricing: { monthly: { amountCents } } }),
+            }),
+          ),
+        ).toThrow(/amountCents/iu);
+      }),
+    );
+  });
+
+  it("rejects every fractional yearly amount", () => {
+    assert(
+      property(integer(), (wholeCents) => {
+        const amountCents = wholeCents + 0.5;
+        expect(() =>
+          buildPricingViewModel(
+            buildPricingInput({
+              plan: buildCustomPlan({ pricing: { yearly: { amountCents } } }),
+            }),
+          ),
+        ).toThrow(/amountCents/iu);
+      }),
+    );
   });
 });
 

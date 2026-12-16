@@ -3,19 +3,11 @@ import { site } from "@saas/config/site";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
-  applyComputedTextScale,
+  checkViewportReflowAndAxe,
   collectColdRouteResources,
-  DESKTOP_WIDTH,
-  expectNoReflowOverflow,
-  expectZeroAxeViolations,
   MATRIX_TIMEOUT_MS,
   MIN_TARGET_PX,
-  PERCENT_SCALE,
   REFLOW_WIDTHS,
-  resetInlineTextScale,
-  SMALL_WIDTH,
-  TEXT_SCALES,
-  VIEWPORT_HEIGHT,
 } from "./support/marketing-audit";
 
 const FIXTURE_ORIGIN = "http://localhost:4324";
@@ -26,7 +18,6 @@ const EXPECTED_STEP_COUNT = 3;
 const EXPECTED_IMAGE_WIDTH = 800;
 const EXPECTED_IMAGE_HEIGHT = 520;
 const TEXT_SELECTOR = "h1, h2, h3, main p, main li, main a, main span";
-const CONTROL_SELECTOR = "header a, summary, main a, footer a";
 
 const FEATURE_AREAS = [
   {
@@ -60,25 +51,6 @@ const FEATURE_AREAS = [
     relatedNames: ["Pages and customization", "Booking"],
   },
 ] as const;
-
-async function checkViewportReflowAndAxe(
-  page: Page,
-  width: number,
-): Promise<void> {
-  await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
-  for (const scale of TEXT_SCALES) {
-    await applyComputedTextScale(page, TEXT_SELECTOR, scale);
-    await expectNoReflowOverflow(
-      page,
-      CONTROL_SELECTOR,
-      `${String(width)}px at ${String(scale * PERCENT_SCALE)}% text`,
-    );
-    await resetInlineTextScale(page, "[style]");
-  }
-  if (width === SMALL_WIDTH || width === DESKTOP_WIDTH) {
-    await expectZeroAxeViolations(page);
-  }
-}
 
 async function verifySizedLoadedImages(page: Page): Promise<void> {
   const images = await page.locator("main img").evaluateAll((elements) =>
@@ -279,7 +251,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto(`${FIXTURE_ORIGIN}${path}`);
       for (const width of REFLOW_WIDTHS) {
-        await checkViewportReflowAndAxe(page, width);
+        await checkViewportReflowAndAxe(page, width, TEXT_SELECTOR);
       }
     });
   }

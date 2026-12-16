@@ -1,15 +1,14 @@
 ---
-import { plans } from "@saas/config/plans";
+import { plans, type Plan } from "@saas/config/plans";
 import { routes } from "@saas/config/routes";
 
 import PricingPage from "../../../../../src/components/PricingPage.astro";
 import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
 import { formatDocumentTitle } from "../../../../../src/lib/i18n";
 import { appHref } from "../../../../../src/lib/navigation";
-import type { PricingPlanConfig } from "../../../../../src/lib/pricing";
 import messages from "../../messages.json";
 
-const SAMPLE_PLAN: PricingPlanConfig = {
+const SAMPLE_PLAN: Plan = {
   ...plans.pro,
   name: "Studio",
   currency: "EUR",
@@ -17,8 +16,8 @@ const SAMPLE_PLAN: PricingPlanConfig = {
   taxInclusive: false,
   adaptiveCurrencyInclusive: false,
   pricing: {
-    monthly: { amountCents: 999, interval: "month" },
-    yearly: { amountCents: 7200, interval: "year" },
+    monthly: { ...plans.pro.pricing.monthly, amountCents: 999 },
+    yearly: { ...plans.pro.pricing.yearly, amountCents: 7200 },
   },
   quotas: {
     ...plans.pro.quotas,

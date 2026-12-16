@@ -27,6 +27,7 @@ export const WCAG_TAGS = [
   "wcag21aa",
   "wcag22aa",
 ] as const;
+const MARKETING_CONTROL_SELECTOR = "header a, summary, main a, footer a";
 
 export interface ColdRouteResources {
   readonly bytes: { script: number; stylesheet: number; font: number };
@@ -114,6 +115,28 @@ export async function expectNoReflowOverflow(
 export async function expectZeroAxeViolations(page: Page): Promise<void> {
   const axe = await new AxeBuilder({ page }).withTags([...WCAG_TAGS]).analyze();
   expect(axe.violations).toEqual([]);
+}
+
+/** Shared 320/360/768/1280 reflow + axe matrix for marketing templates. */
+export async function checkViewportReflowAndAxe(
+  page: Page,
+  width: number,
+  textSelector: string,
+  controlSelector: string = MARKETING_CONTROL_SELECTOR,
+): Promise<void> {
+  await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
+  for (const scale of TEXT_SCALES) {
+    await applyComputedTextScale(page, textSelector, scale);
+    await expectNoReflowOverflow(
+      page,
+      controlSelector,
+      `${String(width)}px at ${String(scale * PERCENT_SCALE)}% text`,
+    );
+    await resetInlineTextScale(page, "[style]");
+  }
+  if (width === SMALL_WIDTH || width === DESKTOP_WIDTH) {
+    await expectZeroAxeViolations(page);
+  }
 }
 
 export async function collectColdRouteResources(
