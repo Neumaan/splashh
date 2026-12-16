@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviours under test — dashboard shell navigation (`D213`, `D214`, `T05.04`):
  *
@@ -9,7 +10,7 @@
  *    confirmation; "Keep editing" stays put and "Discard changes and leave"
  *    completes the navigation.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
@@ -29,6 +30,8 @@ import {
   type DataRouter,
 } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { AppShell } from "../src/components/app-shell";
 import { useDirtyWorkEntry } from "../src/lib/dirty-work";

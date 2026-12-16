@@ -57,7 +57,7 @@ export const DialogFooter = OverlayFooter;
 export type DialogCloseOptions =
   | {
       readonly hideCloseButton: true;
-      readonly closeLabel?: never | undefined;
+      readonly closeLabel?: never;
     }
   | {
       readonly hideCloseButton?: false | undefined;
@@ -102,7 +102,7 @@ function DialogPortalPanel({
 }): ReactElement {
   const { hideCloseButton, closeLabel, ...contentProps } = props;
   const closeControl =
-    hideCloseButton !== true && closeLabel !== undefined ? (
+    hideCloseButton !== true ? (
       <DialogCloseButton closeLabel={closeLabel} />
     ) : null;
 

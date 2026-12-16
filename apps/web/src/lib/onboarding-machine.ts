@@ -14,6 +14,14 @@ export type OnboardingEvent =
   | { readonly type: "ADVANCE"; readonly next: OnboardingStep }
   | { readonly type: "SKIP"; readonly next: OnboardingStep };
 
+function typedContext(): OnboardingContext {
+  return { step: "slug", claimedSlug: null };
+}
+
+function typedEvent(): OnboardingEvent {
+  return { type: "HYDRATE", step: "slug" };
+}
+
 /**
  * 5-step XState onboarding machine (ACC-03, D199): account -> slug -> theme ->
  * links -> publish -> completed. Hydrates from Postgres `user.onboardingStep`
@@ -21,8 +29,8 @@ export type OnboardingEvent =
  */
 export const onboardingMachine = setup({
   types: {
-    context: {} as OnboardingContext,
-    events: {} as OnboardingEvent,
+    context: typedContext(),
+    events: typedEvent(),
   },
   actions: {
     hydrateStep: assign({

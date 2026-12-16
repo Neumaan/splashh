@@ -6,9 +6,11 @@ import { ownedBy } from "./owned-by";
 import { schema } from "../schema";
 
 type Db = NodePgDatabase<typeof schema>;
+type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type SlugExecutor = Db | DbTx;
 
 export async function checkSlugStatus(
-  db: Db,
+  db: SlugExecutor,
   slug: string,
   now: Date,
 ): Promise<"available" | "taken" | "cooldown"> {
@@ -40,7 +42,7 @@ export type RenameSlugResult =
   | { readonly ok: false; readonly reason: "taken" | "cooldown" | "not_found" };
 
 async function lockSlugsInOrder(
-  tx: Db,
+  tx: DbTx,
   slugs: readonly string[],
 ): Promise<void> {
   for (const slug of [...new Set(slugs)].toSorted()) {
@@ -49,7 +51,7 @@ async function lockSlugsInOrder(
 }
 
 async function upsertActiveClaim(
-  tx: Db,
+  tx: DbTx,
   input: {
     readonly slug: string;
     readonly pageId: string;
@@ -140,7 +142,7 @@ export function claimInitialPageSlug(
 }
 
 async function findOwnedPage(
-  tx: Db,
+  tx: DbTx,
   pageId: string,
   userId: string,
 ): Promise<{ readonly id: string; readonly slug: string } | undefined> {
@@ -153,7 +155,7 @@ async function findOwnedPage(
 }
 
 async function moveSlugToCooldown(
-  tx: Db,
+  tx: DbTx,
   slug: string,
   reusableAt: Date,
 ): Promise<void> {

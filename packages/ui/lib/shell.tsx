@@ -217,6 +217,27 @@ function MobileSidebarHeader({
   );
 }
 
+function SkipToContentLink({
+  label,
+}: {
+  readonly label: string | undefined;
+}): ReactElement | null {
+  if (label === undefined) {
+    return null;
+  }
+  return (
+    <a
+      href="#main-content"
+      className={cn(
+        "sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-toast focus:rounded-sm focus:bg-card focus:px-4 focus:py-2 focus:text-control focus:font-semibold focus:text-ink",
+        FOCUS_RING_CLASSES,
+      )}
+    >
+      {label}
+    </a>
+  );
+}
+
 /**
  * Responsive dashboard shell (`design-system.md` §3.11) with desktop sidebar,
  * mobile slide-over drawer, optional banner slot, and `surface` rounded main panel.
@@ -237,17 +258,7 @@ export function SidebarShell({
 }: SidebarShellProps): ReactElement {
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink md:flex-row">
-      {skipToContentLabel !== undefined ? (
-        <a
-          href="#main-content"
-          className={cn(
-            "sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-toast focus:rounded-sm focus:bg-card focus:px-4 focus:py-2 focus:text-control focus:font-semibold focus:text-ink",
-            FOCUS_RING_CLASSES,
-          )}
-        >
-          {skipToContentLabel}
-        </a>
-      ) : null}
+      <SkipToContentLink label={skipToContentLabel} />
 
       <MobileSidebarHeader
         brand={brand}

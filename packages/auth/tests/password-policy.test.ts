@@ -15,6 +15,10 @@ import {
   validatePasswordPolicy,
 } from "../password-policy";
 
+const callShortPassword = (): void => assertValidPassword("short");
+const callLongPassword = (): void => assertValidPassword("x".repeat(129));
+const callCommonPassword = (): void => assertValidPassword("123456789012345");
+
 describe("validatePasswordPolicy", () => {
   it.each([
     {
@@ -110,13 +114,14 @@ describe("validatePasswordPolicy", () => {
   );
 
   it("throws AppError VALIDATION_FAILED from assertValidPassword on invalid input", () => {
-    const short = (): void => assertValidPassword("short");
-    const long = (): void => assertValidPassword("x".repeat(129));
-    const common = (): void => assertValidPassword("123456789012345");
-    expect(short).toThrow(/at least 15/u);
-    expect(long).toThrow(/at most 128/u);
-    expect(common).toThrow("Choose a less common password");
-    for (const call of [short, long, common]) {
+    expect(callShortPassword).toThrow(/at least 15/u);
+    expect(callLongPassword).toThrow(/at most 128/u);
+    expect(callCommonPassword).toThrow("Choose a less common password");
+    for (const call of [
+      callShortPassword,
+      callLongPassword,
+      callCommonPassword,
+    ]) {
       try {
         call();
         expect.unreachable();

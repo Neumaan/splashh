@@ -38,6 +38,39 @@ export interface ToasterProps extends Omit<
   readonly ariaLabel?: string | undefined;
 }
 
+const DEFAULT_TOAST_CLASS_NAMES = {
+  toast:
+    "rounded-md border border-line bg-card text-ink shadow-sm font-sans text-body",
+  title: "font-semibold text-ink",
+  description: "text-help text-muted",
+  closeButton: "min-h-target min-w-target rounded-sm text-muted hover:text-ink",
+};
+
+const DEFAULT_TOAST_ICONS = {
+  success: (
+    <UiIcon icon={CheckCircle} size={TOAST_ICON_SIZE} className="text-forest" />
+  ),
+  info: <UiIcon icon={Info} size={TOAST_ICON_SIZE} className="text-info-fg" />,
+  warning: (
+    <UiIcon icon={Warning} size={TOAST_ICON_SIZE} className="text-caution-fg" />
+  ),
+  error: (
+    <UiIcon
+      icon={WarningCircle}
+      size={TOAST_ICON_SIZE}
+      className="text-danger"
+    />
+  ),
+  loading: (
+    <UiIcon
+      icon={CircleNotch}
+      size={TOAST_ICON_SIZE}
+      className="animate-spin text-muted"
+    />
+  ),
+  close: <UiIcon icon={X} size={TOAST_CLOSE_ICON_SIZE} />,
+};
+
 /**
  * Shared Sonner toaster configured with `defaults.ui.toastDurationMs` (8s),
  * Phosphor status/close icons, and caller-supplied accessible labels.
@@ -60,50 +93,11 @@ export function Toaster({
         ...toastOptions,
         closeButtonAriaLabel: closeLabel,
         classNames: {
-          toast:
-            "rounded-md border border-line bg-card text-ink shadow-sm font-sans text-body",
-          title: "font-semibold text-ink",
-          description: "text-help text-muted",
-          closeButton:
-            "min-h-target min-w-target rounded-sm text-muted hover:text-ink",
+          ...DEFAULT_TOAST_CLASS_NAMES,
           ...toastOptions?.classNames,
         },
       }}
-      icons={{
-        success: (
-          <UiIcon
-            icon={CheckCircle}
-            size={TOAST_ICON_SIZE}
-            className="text-forest"
-          />
-        ),
-        info: (
-          <UiIcon icon={Info} size={TOAST_ICON_SIZE} className="text-info-fg" />
-        ),
-        warning: (
-          <UiIcon
-            icon={Warning}
-            size={TOAST_ICON_SIZE}
-            className="text-caution-fg"
-          />
-        ),
-        error: (
-          <UiIcon
-            icon={WarningCircle}
-            size={TOAST_ICON_SIZE}
-            className="text-danger"
-          />
-        ),
-        loading: (
-          <UiIcon
-            icon={CircleNotch}
-            size={TOAST_ICON_SIZE}
-            className="animate-spin text-muted"
-          />
-        ),
-        close: <UiIcon icon={X} size={TOAST_CLOSE_ICON_SIZE} />,
-        ...icons,
-      }}
+      icons={{ ...DEFAULT_TOAST_ICONS, ...icons }}
       {...props}
     />
   );
@@ -131,6 +125,28 @@ const BANNER_TONES: Record<ToastBannerTone, string> = {
   danger: "border-warn-border bg-warn-bg text-warn-fg",
 };
 
+function useAutoDismissTimer(
+  open: boolean,
+  paused: boolean,
+  durationMs: number,
+  onDismiss: () => void,
+): void {
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!open || paused || durationMs <= 0) {
+      return undefined;
+    }
+    const timer = globalThis.setTimeout(() => {
+      onDismissRef.current();
+    }, durationMs);
+    return () => {
+      globalThis.clearTimeout(timer);
+    };
+  }, [open, paused, durationMs]);
+}
+
 /**
  * Accessible toast/status banner enforcing `defaults.ui.toastDurationMs` (8s)
  * dismissal that pauses on hover and keyboard focus, with an explicit dismiss control.
@@ -147,20 +163,7 @@ export function ToastBanner({
   className,
 }: ToastBannerProps): ReactElement | null {
   const [paused, setPaused] = useState(false);
-  const onDismissRef = useRef(onDismiss);
-  onDismissRef.current = onDismiss;
-
-  useEffect(() => {
-    if (!open || paused || durationMs <= 0) {
-      return undefined;
-    }
-    const timer = globalThis.setTimeout(() => {
-      onDismissRef.current();
-    }, durationMs);
-    return () => {
-      globalThis.clearTimeout(timer);
-    };
-  }, [open, paused, durationMs]);
+  useAutoDismissTimer(open, paused, durationMs, onDismiss);
 
   if (!open) {
     return null;

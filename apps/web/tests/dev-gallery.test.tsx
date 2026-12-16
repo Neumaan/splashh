@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — Development component & token gallery (T05.18, D211, D221):
  *
@@ -18,7 +19,7 @@
  * - Database, API authorization, and network concurrency checks do not apply to
  *   this dev-only static component showcase.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -28,6 +29,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { DEV_GALLERY_COPY } from "../src/lib/dev-gallery-copy";
 import { WebI18nProvider } from "../src/lib/i18n";

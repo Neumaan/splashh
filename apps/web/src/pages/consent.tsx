@@ -65,7 +65,7 @@ function ConsentFormView({
   );
 }
 
-function ConsentGateForm(): ReactElement {
+function useConsentGateState() {
   const translator = useWebTranslator();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -115,24 +115,39 @@ function ConsentGateForm(): ReactElement {
     });
   }
 
+  return {
+    translator,
+    accepted,
+    submitting,
+    error,
+    setAccepted,
+    setError,
+    handleAccept,
+    handleDecline,
+  };
+}
+
+function ConsentGateForm(): ReactElement {
+  const gate = useConsentGateState();
+
   return (
     <AuthLayout
-      title={translator.format("consent.title")}
-      subtitle={translator.format("consent.description", {
+      title={gate.translator.format("consent.title")}
+      subtitle={gate.translator.format("consent.description", {
         productName: site.name,
         minAge: defaults.legal.minimumAge,
       })}
     >
       <ConsentFormView
-        accepted={accepted}
-        submitting={submitting}
-        error={error}
+        accepted={gate.accepted}
+        submitting={gate.submitting}
+        error={gate.error}
         onAcceptedChange={(next) => {
-          setAccepted(next);
-          setError(null);
+          gate.setAccepted(next);
+          gate.setError(null);
         }}
-        onAccept={handleAccept}
-        onDecline={handleDecline}
+        onAccept={gate.handleAccept}
+        onDecline={gate.handleDecline}
       />
     </AuthLayout>
   );

@@ -1,3 +1,4 @@
+import type { ExportView, SessionRecord } from "@saas/api-contract";
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@saas/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactElement } from "react";
@@ -28,6 +29,72 @@ function toSettingsTab(value: string): SettingsTab {
     return value;
   }
   return "account";
+}
+
+function SettingsAccountTab({
+  session,
+  onReload,
+  onUpdated,
+}: {
+  readonly session: ReturnType<typeof useSession>;
+  readonly onReload: () => Promise<void>;
+  readonly onUpdated: (next: ReturnType<typeof useSession>) => void;
+}): ReactElement {
+  return (
+    <TabsContent value="account" className="flex flex-col gap-6">
+      <ProfileSection session={session} onUpdated={onUpdated} />
+      <EmailAndGoogleSection session={session} onUpdated={onUpdated} />
+      <PasswordSection hasPassword={session.hasPassword} onReload={onReload} />
+    </TabsContent>
+  );
+}
+
+function SettingsSecurityAndDataTabs({
+  session,
+  sessionsQuery,
+  exportQuery,
+  onReload,
+}: {
+  readonly session: ReturnType<typeof useSession>;
+  readonly sessionsQuery: {
+    readonly data: { readonly sessions: readonly SessionRecord[] } | undefined;
+    readonly isPending: boolean;
+    readonly error: unknown;
+    readonly refetch: () => Promise<unknown>;
+  };
+  readonly exportQuery: {
+    readonly data: ExportView | null | undefined;
+    readonly isPending: boolean;
+    readonly error: unknown;
+    readonly refetch: () => Promise<unknown>;
+  };
+  readonly onReload: () => Promise<void>;
+}): ReactElement {
+  return (
+    <>
+      <TabsContent value="security" className="flex flex-col gap-6">
+        <TwoFactorSection session={session} onReload={onReload} />
+        <SessionsSection
+          sessions={sessionsQuery.data?.sessions ?? []}
+          onReload={onReload}
+          isLoading={sessionsQuery.isPending}
+          error={sessionsQuery.error}
+          onRetry={() => void sessionsQuery.refetch()}
+        />
+      </TabsContent>
+
+      <TabsContent value="data" className="flex flex-col gap-6">
+        <LifecycleSection
+          freshUntil={session.freshUntil}
+          latestExport={exportQuery.data ?? null}
+          onReload={onReload}
+          exportLoading={exportQuery.isPending}
+          exportError={exportQuery.error}
+          onRetryExport={() => void exportQuery.refetch()}
+        />
+      </TabsContent>
+    </>
+  );
 }
 
 function SettingsContent(): ReactElement {
@@ -75,46 +142,20 @@ function SettingsContent(): ReactElement {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="account" className="flex flex-col gap-6">
-          <ProfileSection
-            session={session}
-            onUpdated={(next) =>
-              queryClient.setQueryData(queryKeys.auth.session, next)
-            }
-          />
-          <EmailAndGoogleSection
-            session={session}
-            onUpdated={(next) =>
-              queryClient.setQueryData(queryKeys.auth.session, next)
-            }
-          />
-          <PasswordSection
-            hasPassword={session.hasPassword}
-            onReload={reloadAll}
-          />
-        </TabsContent>
+        <SettingsAccountTab
+          session={session}
+          onReload={reloadAll}
+          onUpdated={(next) =>
+            queryClient.setQueryData(queryKeys.auth.session, next)
+          }
+        />
 
-        <TabsContent value="security" className="flex flex-col gap-6">
-          <TwoFactorSection session={session} onReload={reloadAll} />
-          <SessionsSection
-            sessions={sessionsQuery.data?.sessions ?? []}
-            onReload={reloadAll}
-            isLoading={sessionsQuery.isPending}
-            error={sessionsQuery.error}
-            onRetry={() => void sessionsQuery.refetch()}
-          />
-        </TabsContent>
-
-        <TabsContent value="data" className="flex flex-col gap-6">
-          <LifecycleSection
-            freshUntil={session.freshUntil}
-            latestExport={exportQuery.data ?? null}
-            onReload={reloadAll}
-            exportLoading={exportQuery.isPending}
-            exportError={exportQuery.error}
-            onRetryExport={() => void exportQuery.refetch()}
-          />
-        </TabsContent>
+        <SettingsSecurityAndDataTabs
+          session={session}
+          sessionsQuery={sessionsQuery}
+          exportQuery={exportQuery}
+          onReload={reloadAll}
+        />
       </Tabs>
     </>
   );

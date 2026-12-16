@@ -17,17 +17,24 @@ import { createR2ExportStorage } from "../src/storage/r2-exports";
 const APP_ORIGIN = site.urls.app;
 const TEST_SECRET = "0123456789abcdef0123456789abcdef";
 
-function buildTestApp(overrides: Partial<AppDeps> = {}) {
+function buildTestAuth() {
   const unusedDb = getDb({
     connectionString: "postgres://unused:unused@127.0.0.1:5432/unused",
   });
-  const auth = createAuth({
-    db: unusedDb,
-    secret: TEST_SECRET,
-    baseURL: site.urls.api,
-    trustedOrigins: [site.urls.app, site.urls.marketing],
-    production: false,
-  });
+  return {
+    dbClient: unusedDb,
+    auth: createAuth({
+      db: unusedDb,
+      secret: TEST_SECRET,
+      baseURL: site.urls.api,
+      trustedOrigins: [site.urls.app, site.urls.marketing],
+      production: false,
+    }),
+  };
+}
+
+function buildTestApp(overrides: Partial<AppDeps> = {}) {
+  const { dbClient, auth } = buildTestAuth();
   return buildApp({
     db: { ping: () => Promise.resolve() },
     redis: { ping: () => Promise.resolve("PONG") },
@@ -37,7 +44,7 @@ function buildTestApp(overrides: Partial<AppDeps> = {}) {
     commit: "abc1234",
     corsDevOrigins: [],
     production: false,
-    dbClient: unusedDb,
+    dbClient,
     auth,
     authEnv: {},
     exportStorage: createR2ExportStorage({}),
@@ -174,16 +181,16 @@ describe("auth routes boundary (unit)", () => {
     const timeoutFetcher: TurnstileFetcher = {
       post: () => Promise.reject(new Error("Turnstile timeout")),
     };
-    const fakeAuth = {
-      handler: vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
-    } as unknown as NonNullable<AppDeps["auth"]>; // Minimal handler stub to test preHandler fail-open without invoking Better Auth
+    const { dbClient, auth: failOpenAuth } = buildTestAuth();
+    const handlerSpy = vi.spyOn(failOpenAuth, "handler").mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
     const appFailOpen = buildTestApp({
-      auth: fakeAuth,
+      dbClient,
+      auth: failOpenAuth,
       authEnv: { TURNSTILE_SECRET_KEY: "turnstile-secret" },
       turnstileFetcher: timeoutFetcher,
     });
@@ -201,7 +208,7 @@ describe("auth routes boundary (unit)", () => {
       },
     });
     expect(allowed.statusCode).toBe(200);
-    expect(fakeAuth.handler).toHaveBeenCalledTimes(1);
+    expect(handlerSpy).toHaveBeenCalledTimes(1);
   });
 
   it("enforces per-email rate limit and fails open when limiter throws", async () => {
@@ -230,20 +237,20 @@ describe("auth routes boundary (unit)", () => {
       error: { code: "RATE_LIMITED", message: "Too many requests" },
     });
 
-    const fakeAuth = {
-      handler: vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: [
-            ["content-type", "application/json"],
-            ["set-cookie", "better-auth.session_token=abc; Path=/; HttpOnly"],
-            ["set-cookie", "better-auth.session_data=xyz; Path=/; HttpOnly"],
-          ],
-        }),
-      ),
-    } as unknown as NonNullable<AppDeps["auth"]>; // Minimal handler stub to test multi-Set-Cookie forwarding
+    const { dbClient, auth: failOpenAuth } = buildTestAuth();
+    vi.spyOn(failOpenAuth, "handler").mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: [
+          ["content-type", "application/json"],
+          ["set-cookie", "better-auth.session_token=abc; Path=/; HttpOnly"],
+          ["set-cookie", "better-auth.session_data=xyz; Path=/; HttpOnly"],
+        ],
+      }),
+    );
     const appFailOpen = buildTestApp({
-      auth: fakeAuth,
+      dbClient,
+      auth: failOpenAuth,
       authEnv: { RATE_LIMIT_SALT: "salt-1234567890" },
       emailLimiters: {
         signUp: () => Promise.reject(new Error("Redis down")),

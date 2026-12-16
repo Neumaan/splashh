@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import "@testing-library/jest-dom/vitest";
+/// <reference types="@testing-library/jest-dom/vitest" />
 
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import {
   act,
   cleanup,
@@ -10,6 +11,8 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { defaults } from "@saas/config/defaults";
 
@@ -115,7 +118,7 @@ describe("CopyButton", () => {
 });
 
 describe("Toaster and ToastBanner", () => {
-  it("renders Toaster with configured 8s duration and dismisses ToastBanner on click or timeout with hover/focus pause", async () => {
+  it("renders Toaster with configured 8s duration and dismisses ToastBanner on click or timeout with hover/focus pause", () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
 

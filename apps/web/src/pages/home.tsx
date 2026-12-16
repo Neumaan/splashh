@@ -131,6 +131,37 @@ function OnboardingStepList({
   );
 }
 
+function OnboardingProgressHeader({
+  headingId,
+  progressLabel,
+  isDone,
+  translator,
+}: {
+  readonly headingId: string;
+  readonly progressLabel: string;
+  readonly isDone: boolean;
+  readonly translator: WebTranslator;
+}) {
+  return (
+    <CardHeader>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle id={headingId}>
+          {translator.format("home.onboardingPromptTitle")}
+        </CardTitle>
+        <StatusChip
+          tone={isDone ? "good" : "info"}
+          label={translator.format(
+            isDone
+              ? "home.onboardingStatusDone"
+              : "home.onboardingStatusInProgress",
+          )}
+        />
+      </div>
+      <CardDescription>{progressLabel}</CardDescription>
+    </CardHeader>
+  );
+}
+
 function OnboardingProgressCard({
   session,
   translator,
@@ -151,22 +182,12 @@ function OnboardingProgressCard({
   return (
     <section aria-labelledby={headingId}>
       <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle id={headingId}>
-              {translator.format("home.onboardingPromptTitle")}
-            </CardTitle>
-            <StatusChip
-              tone={summary.isDone ? "good" : "info"}
-              label={translator.format(
-                summary.isDone
-                  ? "home.onboardingStatusDone"
-                  : "home.onboardingStatusInProgress",
-              )}
-            />
-          </div>
-          <CardDescription>{progressLabel}</CardDescription>
-        </CardHeader>
+        <OnboardingProgressHeader
+          headingId={headingId}
+          progressLabel={progressLabel}
+          isDone={summary.isDone}
+          translator={translator}
+        />
         <CardContent>
           <Progress
             value={summary.completedCount}

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — `@saas/web` JSON i18n catalog & React setup:
  *
@@ -12,7 +13,7 @@
  * 4. `WebI18nProvider`, `useWebI18n`, `WebRichText`, and `createWebTranslator`
  *    format ICU messages and reject raw HTML interpolation.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -24,6 +25,8 @@ import { createFormatters, validateCatalog } from "@saas/i18n";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { browserTimezone } from "../src/lib/client";
 import {
@@ -93,7 +96,9 @@ describe("apps/web English JSON catalog", () => {
       expect(Object.keys(enCatalog)).toContain(ns);
     }
 
-    const errorCodes = Object.keys(ERROR_CODES) as ErrorCode[];
+    const errorCodes = Object.keys(ERROR_CODES).filter(
+      (code): code is ErrorCode => Object.hasOwn(ERROR_CODES, code),
+    );
     for (const code of errorCodes) {
       expect(typeof enCatalog.errors[code]).toBe("string");
       expect(enCatalog.errors[code].length).toBeGreaterThan(0);

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — XState onboarding machine and UI wizard (ACC-03, D199, T05.07):
  *
@@ -11,7 +12,7 @@
  *   localizes API errors via `parseApiError`, and links to `routes.app.home()`
  *   when completed.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { SessionView } from "@saas/api-contract";
 import { SLUG_MAX_LENGTH, SLUG_MIN_LENGTH, routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,6 +26,8 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 import { createActor } from "xstate";
 
 import { SESSION_QUERY_KEY } from "../src/components/auth-guard";
@@ -149,7 +152,7 @@ describe("OnboardingPage UI", () => {
 
   it("checks slug availability and advances to theme on claim", async () => {
     const updatedSession = buildSession({ onboardingStep: "theme" });
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url =
         typeof input === "string"
           ? input
@@ -157,30 +160,36 @@ describe("OnboardingPage UI", () => {
             ? input.url
             : input.toString();
       if (url.endsWith("/slug/checkAvailability")) {
-        return new Response(JSON.stringify({ json: { available: true } }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      }
-      if (url.endsWith("/onboarding/claimSlug")) {
-        return new Response(
-          JSON.stringify({
-            json: {
-              pageId: "01950000-0000-7000-8000-000000000099",
-              slug: "meera-iyer",
-              session: updatedSession,
-            },
-          }),
-          {
+        return Promise.resolve(
+          new Response(JSON.stringify({ json: { available: true } }), {
             status: 200,
             headers: { "content-type": "application/json" },
-          },
+          }),
         );
       }
-      return new Response(JSON.stringify({ json: updatedSession }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      if (url.endsWith("/onboarding/claimSlug")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              json: {
+                pageId: "01950000-0000-7000-8000-000000000099",
+                slug: "meera-iyer",
+                session: updatedSession,
+              },
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ json: updatedSession }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
     });
 
     const user = userEvent.setup();

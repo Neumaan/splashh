@@ -105,12 +105,9 @@ function resolveSurfaceTranslator<Catalog extends MessageCatalog>(
   });
 }
 
-function renderRichSegments<
-  Catalog extends MessageCatalog,
-  K extends MessageKey<Catalog>,
->(
+function renderRichSegments<Catalog extends MessageCatalog>(
   translator: Translator<Catalog>,
-  id: K,
+  id: MessageKey<Catalog>,
   values: MessageValues | undefined,
   components: RichTextComponentMap | undefined,
 ): ReactElement {
@@ -236,7 +233,7 @@ export function createSurfaceI18n<
   };
 }
 
-const defaultSurface = createSurfaceI18n<MessageCatalog>();
+const defaultSurface = createSurfaceI18n();
 
 /** Generic React provider for `@saas/i18n/react`. */
 export const I18nProvider = defaultSurface.Provider;
@@ -258,7 +255,7 @@ export function RichText<
     );
   }
   return createElement(defaultSurface.RichText, {
-    id: props.id as string,
+    id: props.id,
     values: props.values,
     components: props.components,
   });

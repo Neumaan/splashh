@@ -76,7 +76,7 @@ describe("validateCatalog and checkCatalogParity", () => {
       ok: "Valid",
       empty: "   ",
       badIcu: "Broken {count, plural, one {#}}",
-      badType: 42 as unknown as string,
+      badType: 42,
     };
 
     const result = validateCatalog(invalidEnglish);

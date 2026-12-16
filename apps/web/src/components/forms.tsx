@@ -15,13 +15,16 @@ import {
   type ControllerRenderProps,
   type FieldPath,
   type FieldValues,
-  type Path,
   type UseFormProps,
   type UseFormReturn,
 } from "react-hook-form";
 import type { z } from "zod";
 
-import { applyServerErrorsToForm, parseApiError } from "../lib/error-map";
+import {
+  applyServerErrorsToForm,
+  isFormFieldPath,
+  parseApiError,
+} from "../lib/error-map";
 import { useWebTranslator } from "../lib/i18n";
 
 export interface FormRootErrorProps {
@@ -174,8 +177,11 @@ export function useAppForm<TFieldValues extends FieldValues>({
       );
       form.setError("root", { type: "server", message: summary });
       const firstField = parsed.fieldErrors[0];
-      if (firstField !== undefined) {
-        form.setFocus(firstField.path as Path<TFieldValues>);
+      if (
+        firstField !== undefined &&
+        isFormFieldPath<TFieldValues>(firstField.path)
+      ) {
+        form.setFocus(firstField.path);
       }
       return summary;
     },

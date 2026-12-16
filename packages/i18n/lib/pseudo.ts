@@ -1,7 +1,7 @@
 import { site } from "@saas/config/site";
 import { IntlMessageFormat } from "intl-messageformat";
 
-import { ICU_AST_TYPE, I18nError } from "./catalog.ts";
+import { I18nError, classifyIcuNode } from "./catalog.ts";
 import type { MessageCatalog } from "./types.ts";
 
 const ACCENT_MAP: Readonly<Record<string, string>> = {
@@ -83,27 +83,25 @@ function collectLiteralSpans(
   spans: LiteralSpan[],
 ): void {
   for (const node of nodes) {
-    if (node.type === ICU_AST_TYPE.literal) {
-      if (node.location !== undefined) {
+    const classified = classifyIcuNode(node);
+    if (classified.kind === "literal") {
+      if (classified.start !== undefined && classified.end !== undefined) {
         spans.push({
-          start: node.location.start.offset,
-          end: node.location.end.offset,
-          text: node.value,
+          start: classified.start,
+          end: classified.end,
+          text: classified.value,
         });
       }
       continue;
     }
-    if (
-      node.type === ICU_AST_TYPE.select ||
-      node.type === ICU_AST_TYPE.plural
-    ) {
-      for (const option of Object.values(node.options)) {
+    if (classified.kind === "select" || classified.kind === "plural") {
+      for (const option of classified.branches) {
         collectLiteralSpans(option.value, spans);
       }
       continue;
     }
-    if (node.type === ICU_AST_TYPE.tag) {
-      collectLiteralSpans(node.children, spans);
+    if (classified.kind === "tag") {
+      collectLiteralSpans(classified.children, spans);
     }
   }
 }
@@ -174,13 +172,22 @@ export function toPseudoLocale(message: string): string {
   return `[${result}]`;
 }
 
+export type PseudoCatalog<Catalog extends MessageCatalog> = {
+  readonly [K in keyof Catalog]: Catalog[K] extends string
+    ? string
+    : Catalog[K] extends MessageCatalog
+      ? PseudoCatalog<Catalog[K]>
+      : never;
+};
+
 /**
  * Dev/test-only helper that converts every leaf message in a nested catalog using
  * `toPseudoLocale` while keeping keys and ICU syntax intact.
  */
 export function createPseudoCatalog<Catalog extends MessageCatalog>(
   catalog: Catalog,
-): Catalog {
+): PseudoCatalog<Catalog>;
+export function createPseudoCatalog(catalog: MessageCatalog): MessageCatalog {
   const transformed: Record<string, string | MessageCatalog> = {};
   for (const [key, value] of Object.entries(catalog)) {
     transformed[key] =
@@ -188,5 +195,5 @@ export function createPseudoCatalog<Catalog extends MessageCatalog>(
         ? toPseudoLocale(value)
         : createPseudoCatalog(value);
   }
-  return transformed as Catalog;
+  return transformed;
 }

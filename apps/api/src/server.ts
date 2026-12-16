@@ -400,7 +400,8 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
   });
   const handler = new RPCHandler(router, {
     interceptors: [
-      ({ next, context }) => rpcErrorInterceptor(next, context.requestId),
+      (options) =>
+        rpcErrorInterceptor(() => options.next(), options.context.requestId),
     ],
   });
   app.post(`${RPC_PREFIX}/*`, async (request, reply) => {

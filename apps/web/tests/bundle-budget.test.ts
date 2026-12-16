@@ -87,7 +87,7 @@ function extractEntryAssets(html: string): {
 }
 
 describe("@saas/web production build gates", () => {
-  it("excludes dev-gallery completely and meets D223 initial cold-route budgets", async () => {
+  it("excludes dev-gallery completely and meets D223 initial cold-route budgets", () => {
     const outDir = mkdtempSync(join(tmpdir(), "saas-web-prod-"));
     tempDirs.push(outDir);
 

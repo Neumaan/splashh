@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — T05.16 React I18nProvider add-a-language RTL fixture:
  *
@@ -11,12 +12,14 @@
  * - Database, API authorization, and network concurrency checks do not apply to static
  *   i18n provider rendering.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { site } from "@saas/config/site";
 import { type LanguagePolicy, type MessageCatalog } from "@saas/i18n";
 import { I18nProvider, RichText, useI18n } from "@saas/i18n/react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 afterEach(() => {
   cleanup();

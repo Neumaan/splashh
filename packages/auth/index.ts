@@ -259,7 +259,7 @@ function buildHooks(deps: CreateAuthDeps) {
         return;
       }
       const created = ctx.context.newSession;
-      if (created === null || created === undefined) {
+      if (created === null) {
         return;
       }
       const idToken = await findLatestGoogleIdToken(deps.db, created.user.id);

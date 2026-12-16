@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — Dashboard Home M0 baseline (T05.07, D216, O-S5-06):
  *
@@ -11,7 +12,7 @@
  * 3. No fabricated subscriber counts, page views, click rates, page status
  *    cards, activity feed items, or broken feature links appear.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
@@ -19,6 +20,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { AppShell } from "../src/components/app-shell";
 import { WebI18nProvider } from "../src/lib/i18n";

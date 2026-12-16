@@ -317,8 +317,8 @@ export interface Translator<Catalog extends MessageCatalog> {
     key: K,
     ...args: FormatArgsFor<Catalog, K>
   ): string;
-  rich<TNode, K extends MessageKey<Catalog>>(
-    key: K,
+  rich<TNode>(
+    key: MessageKey<Catalog>,
     values: MessageValues | undefined,
     renderers: RichTextRenderers<TNode>,
   ): readonly (string | TNode)[];

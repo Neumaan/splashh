@@ -1,7 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import "./styles/app.css";
 import { App } from "./app";
 import { loadWebEnv } from "./env";
 import { assertSentryDsn } from "./observability/sentry-guard";
@@ -14,9 +13,10 @@ const isLoopback =
 const sentryRequired = import.meta.env.PROD && !isLoopback;
 const sentryDsn = assertSentryDsn(env.VITE_SENTRY_DSN, sentryRequired);
 if (sentryDsn !== undefined) {
-  void import("./observability/sentry").then(({ initSentry }) => {
+  void (async () => {
+    const { initSentry } = await import("./observability/sentry");
     initSentry(sentryDsn, env.VITE_SENTRY_RELEASE ?? "unknown", sentryRequired);
-  });
+  })();
 }
 
 // `index.html` owns this node; a missing one is a build mistake, not a state

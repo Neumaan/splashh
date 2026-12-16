@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviours under test — Auth screens migration onto `@saas/ui` + `@saas/i18n` (T05.05):
  *
@@ -19,7 +20,7 @@
  * 6. `ConsentPage` and `ReactivatePage` render inside their route gates and
  *    format the deletion-grace date in `en-US` using `session.timezone`.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { SessionView } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
@@ -28,6 +29,8 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { SESSION_QUERY_KEY } from "../src/components/auth-guard";
 import { WebI18nProvider } from "../src/lib/i18n";
@@ -232,7 +235,7 @@ describe("SignInPage", () => {
     const user = userEvent.setup();
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input) => {
+      .mockImplementation((input) => {
         const url =
           typeof input === "string"
             ? input
@@ -240,12 +243,14 @@ describe("SignInPage", () => {
               ? input.toString()
               : input.url;
         if (url.endsWith("/api/auth/sign-in/email")) {
-          return jsonResponse({ twoFactorRedirect: true });
+          return Promise.resolve(jsonResponse({ twoFactorRedirect: true }));
         }
         if (url.endsWith("/api/auth/two-factor/verify-backup-code")) {
-          return jsonResponse({ message: "Invalid code" }, 400);
+          return Promise.resolve(
+            jsonResponse({ message: "Invalid code" }, 400),
+          );
         }
-        return jsonResponse({});
+        return Promise.resolve(jsonResponse({}));
       });
 
     renderWithProviders(<SignInPage />);

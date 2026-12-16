@@ -10,12 +10,7 @@
  *    are pinned with `expect-type`.
  */
 import { expectTypeOf } from "expect-type";
-import {
-  Children,
-  type ReactElement,
-  type ReactNode,
-  isValidElement,
-} from "react";
+import { Children, type ReactNode, isValidElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import { type Translator, createTranslator } from "../index";
@@ -65,16 +60,22 @@ describe("@saas/i18n/react", () => {
     });
 
     expect(isValidElement(element)).toBe(true);
-    const props = (element as ReactElement<{ readonly children?: ReactNode }>)
-      .props;
-    const childArray = Children.toArray(props.children);
+    if (!isValidElement<{ readonly children?: ReactNode }>(element)) {
+      expect.unreachable();
+    }
+    const childArray = Children.toArray(element.props.children);
 
     expect(childArray[0]).toBe("I agree to the ");
     expect(isValidElement(childArray[1])).toBe(true);
-    const termsEl = childArray[1] as ReactElement<{
-      readonly href: string;
-      readonly children: ReactNode;
-    }>;
+    if (
+      !isValidElement<{
+        readonly href: string;
+        readonly children: ReactNode;
+      }>(childArray[1])
+    ) {
+      expect.unreachable();
+    }
+    const termsEl = childArray[1];
     expect(termsEl.type).toBe("a");
     expect(termsEl.props.href).toBe("https://example.invalid/terms");
     expect(Children.toArray(termsEl.props.children)).toStrictEqual([
@@ -83,9 +84,10 @@ describe("@saas/i18n/react", () => {
 
     expect(childArray[2]).toBe(" for ");
     expect(isValidElement(childArray[3])).toBe(true);
-    const brandEl = childArray[3] as ReactElement<{
-      readonly children: ReactNode;
-    }>;
+    if (!isValidElement<{ readonly children: ReactNode }>(childArray[3])) {
+      expect.unreachable();
+    }
+    const brandEl = childArray[3];
     expect(brandEl.type).toBe("strong");
     // Script-like interpolated value remains a plain escaped text child, never an HTML element.
     expect(Children.toArray(brandEl.props.children)).toStrictEqual([malicious]);

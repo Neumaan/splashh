@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — Feedback, forms, error localization, and query conventions (`D212`, `T05.03`):
  *
@@ -28,7 +29,7 @@
  *    - Configures `defaults.ui.toastDurationMs` (8000ms), pauses timer on hover/focus,
  *      and dismisses immediately on close button click.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { defaults } from "@saas/config/defaults";
 import { routes } from "@saas/config/routes";
 import {
@@ -51,6 +52,8 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 import { z } from "zod";
 
 import { AppToaster } from "../src/components/app-toaster";
@@ -216,7 +219,9 @@ describe("Shared form wiring and server error localization", () => {
   });
 
   it("localizes every ErrorCode, oRPC ErrorEnvelope, Better Auth HTTP payload, and strips raw server prose", () => {
-    const codes = Object.keys(ERROR_CODES) as ErrorCode[];
+    const codes = Object.keys(ERROR_CODES).filter((code): code is ErrorCode =>
+      Object.hasOwn(ERROR_CODES, code),
+    );
     for (const code of codes) {
       const parsed = parseApiError(new AppError(code, "Internal SQL leakage"));
       expect(parsed.code).toBe(code);

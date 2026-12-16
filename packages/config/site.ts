@@ -10,7 +10,7 @@ const MOVED_PERMANENTLY = 301;
 
 // `site` is `as const` for literal key/route inference. These widen only the
 // reviewed-asset and verified-identity branches, which consumers must test for
-// null instead of narrowing to a placeholder value.
+// null instead of narrowing to a stand-in value.
 const defineAssets = (assets: SiteAssets): SiteAssets => assets;
 const defineLegalIdentity = (identity: SiteLegalIdentity): SiteLegalIdentity =>
   identity;

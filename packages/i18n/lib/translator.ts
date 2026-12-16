@@ -2,8 +2,8 @@ import { site } from "@saas/config/site";
 import { FormatError, type IntlMessageFormat } from "intl-messageformat";
 
 import {
-  ICU_AST_TYPE,
   I18nError,
+  classifyIcuNode,
   indexCatalog,
   tryCompileMessage,
 } from "./catalog.ts";
@@ -25,10 +25,13 @@ interface ConsoleLike {
   readonly warn?: (...args: readonly unknown[]) => void;
 }
 
+declare const console: ConsoleLike | undefined;
+
 function defaultDefectLogger(defect: TranslationDefect): void {
   // Emit metadata only; never log interpolation values or raw user strings.
-  const logger = (globalThis as { readonly console?: ConsoleLike }).console;
-  logger?.warn?.("[i18n]", JSON.stringify(defect));
+  if (typeof console === "object") {
+    console.warn?.("[i18n]", JSON.stringify(defect));
+  }
 }
 
 interface CatalogResolution {
@@ -70,28 +73,21 @@ function collectRequiredArgsFromAst(
   tags: Set<string>,
 ): void {
   for (const node of nodes) {
-    if (
-      node.type === ICU_AST_TYPE.argument ||
-      node.type === ICU_AST_TYPE.number ||
-      node.type === ICU_AST_TYPE.date ||
-      node.type === ICU_AST_TYPE.time
-    ) {
-      variables.add(node.value);
+    const classified = classifyIcuNode(node);
+    if (classified.kind === "variable") {
+      variables.add(classified.value);
       continue;
     }
-    if (
-      node.type === ICU_AST_TYPE.select ||
-      node.type === ICU_AST_TYPE.plural
-    ) {
-      variables.add(node.value);
-      for (const option of Object.values(node.options)) {
+    if (classified.kind === "select" || classified.kind === "plural") {
+      variables.add(classified.value);
+      for (const option of classified.branches) {
         collectRequiredArgsFromAst(option.value, variables, tags);
       }
       continue;
     }
-    if (node.type === ICU_AST_TYPE.tag) {
-      tags.add(node.value);
-      collectRequiredArgsFromAst(node.children, variables, tags);
+    if (classified.kind === "tag") {
+      tags.add(classified.value);
+      collectRequiredArgsFromAst(classified.children, variables, tags);
     }
   }
 }
@@ -105,7 +101,7 @@ function findMissingArgument(
   collectRequiredArgsFromAst(compiled.getAst(), variables, tags);
 
   for (const varName of variables) {
-    const val = values?.[varName];
+    const val: unknown = values?.[varName];
     if (val === undefined || val === null) {
       return varName;
     }
@@ -148,11 +144,14 @@ function tryFormatCompiled(
     const formatted = compiled.format(values);
     return { ok: true, text: String(formatted) };
   } catch (error) {
-    if (error instanceof FormatError && error.code === "MISSING_VALUE") {
-      return {
-        ok: false,
-        defect: { code: "MISSING_ARGUMENT", key, locale },
-      };
+    if (error instanceof FormatError) {
+      const errorCode: string = error.code;
+      if (errorCode === "MISSING_VALUE") {
+        return {
+          ok: false,
+          defect: { code: "MISSING_ARGUMENT", key, locale },
+        };
+      }
     }
     return {
       ok: false,
@@ -488,7 +487,7 @@ export function createTranslator<Catalog extends MessageCatalog>(
         primaryLocale: runtime.primaryLocale,
         resolvedCatalogs: runtime.resolvedCatalogs,
         compiledCache: runtime.compiledCache,
-        values: args[0] as MessageValues | undefined,
+        values: args[0],
         safeFallback: runtime.safeFallback,
         onDefect: runtime.onDefect,
       });
@@ -502,11 +501,11 @@ export function createTranslator<Catalog extends MessageCatalog>(
         primaryLocale: runtime.primaryLocale,
         resolvedCatalogs: runtime.resolvedCatalogs,
         compiledCache: runtime.compiledCache,
-        values: args[0] as MessageValues | undefined,
+        values: args[0],
       });
     },
-    rich<TNode, K extends MessageKey<Catalog>>(
-      key: K,
+    rich<TNode>(
+      key: MessageKey<Catalog>,
       values: MessageValues | undefined,
       renderers: RichTextRenderers<TNode>,
     ): readonly (string | TNode)[] {
@@ -528,13 +527,9 @@ export function createTranslator<Catalog extends MessageCatalog>(
  * Formats an ICU message with named `<slot>...</slot>` tags using caller-supplied renderers.
  * Never constructs raw HTML or uses `dangerouslySetInnerHTML`.
  */
-export function formatRichText<
-  Catalog extends MessageCatalog,
-  TNode,
-  K extends MessageKey<Catalog>,
->(
+export function formatRichText<Catalog extends MessageCatalog, TNode>(
   catalog: Catalog,
-  key: K,
+  key: MessageKey<Catalog>,
   values: MessageValues | undefined,
   renderers: RichTextRenderers<TNode>,
   options?: Omit<TranslatorOptions<Catalog>, "englishCatalog">,

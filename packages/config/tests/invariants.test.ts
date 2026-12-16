@@ -13,6 +13,30 @@ import { site } from "../site";
  * D119, D123, D140, D156-D162), never from running the code.
  */
 
+function checkImageAsset(asset: (typeof site.assets)["wordmark"]): void {
+  if (asset === null) {
+    return;
+  }
+  expect(asset.src.startsWith("/") || URL.canParse(asset.src)).toBe(true);
+  expect(Number.isInteger(asset.width)).toBe(true);
+  expect(Number.isInteger(asset.height)).toBe(true);
+  expect(asset.width).toBeGreaterThan(0);
+  expect(asset.height).toBeGreaterThan(0);
+}
+
+function checkLegalIdentity(identity: typeof site.legalIdentity): void {
+  if (identity.verified) {
+    expect(identity.legalName?.trim()).not.toBeFalsy();
+    expect(identity.postalAddress?.trim()).not.toBeFalsy();
+    return;
+  }
+  expect(identity).toStrictEqual({
+    verified: false,
+    legalName: null,
+    postalAddress: null,
+  });
+}
+
 describe("site — D95, D108, D117, D156-D158", () => {
   it("holds the decided identity and URLs", () => {
     expect(site.name).toBe("Splashh");
@@ -59,37 +83,15 @@ describe("site — D95, D108, D117, D156-D158", () => {
   });
 
   it("keeps approved-asset references absent or fully sized (D219, O-S5-02)", () => {
-    const checkImage = (asset: (typeof site.assets)["wordmark"]): void => {
-      if (asset === null) {
-        return;
-      }
-      expect(asset.src.startsWith("/") || URL.canParse(asset.src)).toBe(true);
-      expect(Number.isInteger(asset.width)).toBe(true);
-      expect(Number.isInteger(asset.height)).toBe(true);
-      expect(asset.width).toBeGreaterThan(0);
-      expect(asset.height).toBeGreaterThan(0);
-    };
-    checkImage(site.assets.wordmark);
-    checkImage(site.assets.symbol);
-    checkImage(site.assets.defaultOgImage);
+    checkImageAsset(site.assets.wordmark);
+    checkImageAsset(site.assets.symbol);
+    checkImageAsset(site.assets.defaultOgImage);
     expect(site.assets.favicon).toBeNull();
     expect(site.assets.appleTouchIcon).toBeNull();
   });
 
-  it("gates verified legal identity on complete, non-placeholder values (D220, O-S5-03)", () => {
-    const checkIdentity = (identity: typeof site.legalIdentity): void => {
-      if (identity.verified) {
-        expect(identity.legalName?.trim()).not.toBeFalsy();
-        expect(identity.postalAddress?.trim()).not.toBeFalsy();
-        return;
-      }
-      expect(identity).toStrictEqual({
-        verified: false,
-        legalName: null,
-        postalAddress: null,
-      });
-    };
-    checkIdentity(site.legalIdentity);
+  it("gates verified legal identity on complete, unverified-absent values (D220, O-S5-03)", () => {
+    checkLegalIdentity(site.legalIdentity);
   });
 
   it("builds R2 and PostHog provider endpoints from config", () => {

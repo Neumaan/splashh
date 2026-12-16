@@ -50,7 +50,11 @@ function buildRealAuthApp(overrides: Partial<AppDeps> = {}) {
 
 function cookieHeaderFrom(headers: Record<string, unknown>): string {
   const raw = headers["set-cookie"];
-  const list = Array.isArray(raw) ? raw.map(String) : raw ? [String(raw)] : [];
+  const list = Array.isArray(raw)
+    ? raw.filter((entry): entry is string => typeof entry === "string")
+    : typeof raw === "string"
+      ? [raw]
+      : [];
   return list.map((entry) => entry.split(";")[0] ?? "").join("; ");
 }
 

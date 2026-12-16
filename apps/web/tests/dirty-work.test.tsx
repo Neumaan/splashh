@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviors under test — Dirty-work coordinator (`D214`, `T05.03`):
  *
@@ -12,10 +13,12 @@
  * 4. `window.addEventListener("beforeunload", ...)` is attached ONLY while unresolved
  *    work exists, and removed as soon as work resolves or unmounts.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import {
   DirtyWorkProvider,

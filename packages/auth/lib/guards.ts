@@ -82,7 +82,7 @@ export function assertPasswordSignUpEmailAvailable(
 
 export function assertValidTimezone(timezone: string): void {
   try {
-    new Intl.DateTimeFormat(undefined, { timeZone: timezone });
+    Intl.DateTimeFormat(undefined, { timeZone: timezone }).resolvedOptions();
   } catch {
     throw new AppError("VALIDATION_FAILED", "Invalid IANA timezone");
   }

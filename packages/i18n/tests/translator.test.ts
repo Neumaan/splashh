@@ -17,8 +17,13 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+declare const console: {
+  warn: (...args: readonly unknown[]) => void;
+};
+
 import {
   I18nError,
+  type MessageCatalog,
   createTranslator,
   getLanguagePolicy,
   isSupportedLocale,
@@ -229,15 +234,8 @@ describe("ICU catalog formatting and fallback resolution", () => {
   });
 
   it("never returns raw keys or logs PII when key is missing or arguments are missing/invalid", () => {
-    const runtimeConsole = (
-      globalThis as unknown as {
-        readonly console: { warn: (...args: readonly unknown[]) => void };
-      }
-    ).console;
-    const warnSpy = vi
-      .spyOn(runtimeConsole, "warn")
-      .mockImplementation(() => {});
-    const brokenEnglish = {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const brokenEnglish: MessageCatalog = {
       broken: {
         syntax: "Broken {name",
         badDate: "Updated on {when, date}",
@@ -250,9 +248,7 @@ describe("ICU catalog formatting and fallback resolution", () => {
       safeFallback: "Message unavailable.",
     });
 
-    const missingKeyResult = t.format(
-      "nonexistent.secretKey" as unknown as keyof typeof brokenEnglish & never,
-    );
+    const missingKeyResult = t.format("nonexistent.secretKey");
     expect(missingKeyResult).toBe("Message unavailable.");
 
     const brokenSyntaxResult = t.format("broken.syntax", {
@@ -279,23 +275,24 @@ describe("ICU catalog formatting and fallback resolution", () => {
   });
 
   it("throws I18nError in strict mode on missing key, invalid ICU, or missing argument", () => {
-    const t = createTranslator({
-      englishCatalog: {
-        valid: "Hello, {name}!",
-        invalid: "Unclosed {brace",
-      },
-    });
+    const strictCatalog: MessageCatalog = {
+      valid: "Hello, {name}!",
+      invalid: "Unclosed {brace",
+    };
+    const t = createTranslator({ englishCatalog: strictCatalog });
 
-    expect(() => t.formatStrict("missing.key" as unknown as "valid")).toThrow(
-      I18nError,
-    );
+    expect(() => t.formatStrict("missing.key")).toThrow(I18nError);
     expect(() => t.formatStrict("invalid", { name: "Asha" })).toThrow(
       I18nError,
     );
     expect(() => t.formatStrict("valid")).toThrow(I18nError);
-    expect(() =>
-      t.formatStrict("valid", { name: undefined as unknown as string }),
-    ).toThrow(I18nError);
+    const undefinedArgValues = Object.defineProperty({}, "name", {
+      value: undefined,
+      enumerable: true,
+    });
+    expect(() => t.formatStrict("valid", undefinedArgValues)).toThrow(
+      I18nError,
+    );
   });
 
   it("keeps concurrent translators isolated with no global mutable locale", async () => {

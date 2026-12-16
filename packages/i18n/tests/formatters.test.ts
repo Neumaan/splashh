@@ -90,7 +90,9 @@ describe("createFormatters", () => {
       fmt.formatDate("not-a-date-secret");
     } catch (error) {
       expect(error).toBeInstanceOf(I18nError);
-      expect((error as Error).message).not.toContain("not-a-date-secret");
+      if (error instanceof Error) {
+        expect(error.message).not.toContain("not-a-date-secret");
+      }
     }
   });
 

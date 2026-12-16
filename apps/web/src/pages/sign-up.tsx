@@ -34,6 +34,42 @@ interface SignUpFieldsProps {
   readonly onPassword: (value: string) => void;
 }
 
+function SignUpPasswordField({
+  password,
+  error,
+  onPassword,
+  translator,
+}: {
+  readonly password: string;
+  readonly error: string | undefined;
+  readonly onPassword: (value: string) => void;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <FormField
+      id="signup-password"
+      label={translator.format("auth.passwordLabel")}
+      hint={translator.format("auth.passwordHint", {
+        minLength: limits.auth.passwordMinLength,
+        maxLength: limits.auth.passwordMaxLength,
+      })}
+      error={error}
+      required
+    >
+      <PasswordInput
+        autoComplete="new-password"
+        minLength={limits.auth.passwordMinLength}
+        maxLength={limits.auth.passwordMaxLength}
+        required
+        showLabel={translator.format("auth.showPassword")}
+        hideLabel={translator.format("auth.hidePassword")}
+        value={password}
+        onChange={(event) => onPassword(event.target.value)}
+      />
+    </FormField>
+  );
+}
+
 function SignUpFields({
   name,
   email,
@@ -75,27 +111,12 @@ function SignUpFields({
           onChange={(event) => onEmail(event.target.value)}
         />
       </FormField>
-      <FormField
-        id="signup-password"
-        label={translator.format("auth.passwordLabel")}
-        hint={translator.format("auth.passwordHint", {
-          minLength: limits.auth.passwordMinLength,
-          maxLength: limits.auth.passwordMaxLength,
-        })}
+      <SignUpPasswordField
+        password={password}
         error={errors.password}
-        required
-      >
-        <PasswordInput
-          autoComplete="new-password"
-          minLength={limits.auth.passwordMinLength}
-          maxLength={limits.auth.passwordMaxLength}
-          required
-          showLabel={translator.format("auth.showPassword")}
-          hideLabel={translator.format("auth.hidePassword")}
-          value={password}
-          onChange={(event) => onPassword(event.target.value)}
-        />
-      </FormField>
+        onPassword={onPassword}
+        translator={translator}
+      />
     </>
   );
 }
@@ -194,90 +215,137 @@ function hasFieldErrors(errors: SignUpFieldErrors): boolean {
   );
 }
 
-export function SignUpPage(): ReactElement {
+function submitSignUpRequest(options: {
+  readonly name: string;
+  readonly email: string;
+  readonly password: string;
+  readonly accepted: boolean;
+  readonly termsError: string;
+  readonly translator: WebTranslator;
+  readonly setFieldErrors: (errors: SignUpFieldErrors) => void;
+  readonly auth: ReturnType<typeof useAuthFormSubmit>;
+}): void {
+  options.auth.setError(null);
+  const nextErrors = validateSignUpFields(
+    options.name,
+    options.email,
+    options.password,
+    options.translator,
+  );
+  options.setFieldErrors(nextErrors);
+  if (hasFieldErrors(nextErrors)) {
+    return;
+  }
+  if (!options.accepted) {
+    options.auth.setError(options.termsError);
+    return;
+  }
+  void options.auth
+    .submitAuthAction(() =>
+      authHttp.signUpEmail({
+        name: options.name,
+        email: options.email,
+        password: options.password,
+        termsVersion: defaults.legal.termsVersion,
+        timezone: browserTimezone(),
+        turnstileToken: options.auth.turnstileToken,
+      }),
+    )
+    .catch(() =>
+      options.auth.setError(options.translator.format("common.submitError")),
+    );
+}
+
+function useSignUpState() {
   const translator = useWebTranslator();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignUpFieldErrors>({});
-  const {
-    turnstileToken,
-    setTurnstileToken,
-    error,
-    setError,
-    submitting,
-    submitAuthAction,
-  } = useAuthFormSubmit(routes.app.onboarding());
-
+  const auth = useAuthFormSubmit(routes.app.onboarding());
   const termsError = translator.format("auth.termsRequiredError", {
     minAge: defaults.legal.minimumAge,
   });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    setError(null);
-    const nextErrors = validateSignUpFields(name, email, password, translator);
-    setFieldErrors(nextErrors);
-    if (hasFieldErrors(nextErrors)) {
-      return;
-    }
-    if (!accepted) {
-      setError(termsError);
-      return;
-    }
-    void submitAuthAction(() =>
-      authHttp.signUpEmail({
-        name,
-        email,
-        password,
-        termsVersion: defaults.legal.termsVersion,
-        timezone: browserTimezone(),
-        turnstileToken,
-      }),
-    ).catch(() => setError(translator.format("common.submitError")));
+    submitSignUpRequest({
+      name,
+      email,
+      password,
+      accepted,
+      termsError,
+      translator,
+      setFieldErrors,
+      auth,
+    });
   }
 
   function handleGoogleSignUp(): void {
     if (!accepted) {
-      setError(termsError);
+      auth.setError(termsError);
       return;
     }
-    setError(null);
+    auth.setError(null);
     void authHttp.startGoogleSignIn(
       `${site.urls.app}${routes.app.onboarding()}`,
     );
   }
 
+  return {
+    translator,
+    name,
+    email,
+    password,
+    accepted,
+    fieldErrors,
+    error: auth.error,
+    submitting: auth.submitting,
+    setName,
+    setEmail,
+    setPassword,
+    setAccepted: (next: boolean) => {
+      setAccepted(next);
+      auth.setError(null);
+    },
+    setTurnstileToken: auth.setTurnstileToken,
+    handleSubmit,
+    handleGoogleSignUp,
+  };
+}
+
+export function SignUpPage(): ReactElement {
+  const state = useSignUpState();
+
   return (
     <AuthLayout
-      title={translator.format("auth.signUpTitle", { productName: site.name })}
-      subtitle={translator.format("auth.signUpSubtitle")}
+      title={state.translator.format("auth.signUpTitle", {
+        productName: site.name,
+      })}
+      subtitle={state.translator.format("auth.signUpSubtitle")}
       showEmbeddedBrowserGuidance
       footer={
         <Link to={routes.app.signIn()} className={AUTH_TEXT_LINK_CLASSES}>
-          {translator.format("auth.haveAccountLink")}
+          {state.translator.format("auth.haveAccountLink")}
         </Link>
       }
     >
       <SignUpForm
-        name={name}
-        email={email}
-        password={password}
-        errors={fieldErrors}
-        accepted={accepted}
-        error={error}
-        submitting={submitting}
-        onName={setName}
-        onEmail={setEmail}
-        onPassword={setPassword}
-        onAccepted={(next) => {
-          setAccepted(next);
-          setError(null);
-        }}
-        onTurnstile={setTurnstileToken}
-        onGoogleSignUp={handleGoogleSignUp}
-        onSubmit={handleSubmit}
+        name={state.name}
+        email={state.email}
+        password={state.password}
+        errors={state.fieldErrors}
+        accepted={state.accepted}
+        error={state.error}
+        submitting={state.submitting}
+        onName={state.setName}
+        onEmail={state.setEmail}
+        onPassword={state.setPassword}
+        onAccepted={state.setAccepted}
+        onTurnstile={state.setTurnstileToken}
+        onGoogleSignUp={state.handleGoogleSignUp}
+        onSubmit={state.handleSubmit}
       />
     </AuthLayout>
   );

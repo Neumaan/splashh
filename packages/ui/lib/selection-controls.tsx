@@ -183,19 +183,11 @@ export interface RadioGroupProps {
   readonly children: ReactNode;
 }
 
-/**
- * Accessible `role="radiogroup"` container supporting click and arrow-key selection.
- */
-export function RadioGroup({
-  value,
-  defaultValue,
-  onValueChange,
-  disabled = false,
-  className,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  children,
-}: RadioGroupProps): ReactElement {
+function useRadioGroupState(
+  value: string | undefined,
+  defaultValue: string | undefined,
+  onValueChange: ((value: string) => void) | undefined,
+) {
   const [internalValue, setInternalValue] = useState<string | undefined>(
     defaultValue,
   );
@@ -238,6 +230,25 @@ export function RadioGroup({
     }
   };
 
+  return { selectedValue, selectValue, registerItem, moveFocus };
+}
+
+/**
+ * Accessible `role="radiogroup"` container supporting click and arrow-key selection.
+ */
+export function RadioGroup({
+  value,
+  defaultValue,
+  onValueChange,
+  disabled = false,
+  className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  children,
+}: RadioGroupProps): ReactElement {
+  const { selectedValue, selectValue, registerItem, moveFocus } =
+    useRadioGroupState(value, defaultValue, onValueChange);
+
   return (
     <RadioGroupContext.Provider
       value={{
@@ -266,6 +277,24 @@ export interface RadioGroupItemProps {
   readonly description?: ReactNode | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
+}
+
+function RadioIndicator({
+  checked,
+}: {
+  readonly checked: boolean;
+}): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-pill border-2",
+        checked ? "border-forest bg-forest" : "border-off bg-card",
+      )}
+    >
+      {checked ? <span className="h-2 w-2 rounded-pill bg-on-forest" /> : null}
+    </span>
+  );
 }
 
 /**
@@ -317,17 +346,7 @@ export function RadioGroupItem({
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-pill border-2",
-          checked ? "border-forest bg-forest" : "border-off bg-card",
-        )}
-      >
-        {checked ? (
-          <span className="h-2 w-2 rounded-pill bg-on-forest" />
-        ) : null}
-      </span>
+      <RadioIndicator checked={checked} />
       <span className="flex flex-col gap-0.5">
         <span className="text-body font-semibold text-ink">{label}</span>
         {hasDescription ? (

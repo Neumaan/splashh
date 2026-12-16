@@ -29,7 +29,7 @@ export interface SiteAssets {
   /** Approved brand artwork; `null` until O-S5-02 is signed off. */
   readonly wordmark: SiteImageAsset | null;
   readonly symbol: SiteImageAsset | null;
-  /** Default social card; `null` keeps the meta tag absent, never a placeholder. */
+  /** Default social card; `null` keeps the meta tag absent, never a stand-in image. */
   readonly defaultOgImage: SiteImageAsset | null;
   readonly favicon: string | null;
   readonly appleTouchIcon: string | null;

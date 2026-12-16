@@ -8,7 +8,7 @@
  *    Arabic ICU plural categories (`zero`, `one`, `two`, `few`, `many`, `other`), rich-text
  *    slots, and `ar-EG` `Intl` formatting without modifying `@saas/i18n` code.
  * 3. `validateCatalog` enforces completeness and ICU argument/tag parity across locales,
- *    failing loudly on missing keys, extra keys, placeholder mismatches, and tag mismatches.
+ *    failing loudly on missing keys, extra keys, argument mismatches, and tag mismatches.
  * 4. `isValidTimeZone` accepts valid IANA zones and rejects empty or unknown identifiers.
  */
 import { site } from "@saas/config/site";

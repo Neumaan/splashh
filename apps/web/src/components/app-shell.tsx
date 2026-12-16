@@ -71,6 +71,8 @@ export interface AppRouteHandle {
   readonly title?: ((translator: WebTranslator) => string) | undefined;
 }
 
+const HTTP_NOT_FOUND = 404;
+
 function isTitleResolver(
   value: unknown,
 ): value is (translator: WebTranslator) => string {
@@ -95,7 +97,7 @@ export function DocumentTitle(): null {
   const matches = useMatches();
   const translator = useWebTranslator();
   const titleResolver = [...matches]
-    .reverse()
+    .toReversed()
     .map((match) => readRouteTitle(match.handle))
     .find((resolver) => resolver !== undefined);
 
@@ -239,6 +241,46 @@ function NavigationBlocker({
   );
 }
 
+function SidebarFooterControls({
+  email,
+  onSignOut,
+}: {
+  readonly email: string;
+  readonly onSignOut: () => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const { mode, setMode } = useTheme();
+
+  return (
+    <div className="flex flex-col gap-4 px-2 pb-2">
+      <ThemeSelector
+        label={translator.format("shell.themeLabel")}
+        value={mode}
+        onValueChange={setMode}
+        labels={{
+          system: translator.format("shell.themeSystem"),
+          light: translator.format("shell.themeLight"),
+          dark: translator.format("shell.themeDark"),
+        }}
+      />
+      <div className="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
+        <p className="truncate text-help text-muted" title={email}>
+          {email}
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-start"
+          onClick={onSignOut}
+        >
+          <UiIcon icon={SignOut} size={18} />
+          {translator.format("shell.signOutLabel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function AuthenticatedShell({
   session,
   children,
@@ -249,7 +291,6 @@ function AuthenticatedShell({
   const translator = useWebTranslator();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { mode, setMode } = useTheme();
   const { requestNavigation } = useDirtyWork();
   const { pathname } = useLocation();
   const renderLink = useShellLinkRenderer();
@@ -266,46 +307,22 @@ function AuthenticatedShell({
     }
   }, [navigate, queryClient]);
 
-  const sidebarFooter = (
-    <div className="flex flex-col gap-4 px-2 pb-2">
-      <ThemeSelector
-        label={translator.format("shell.themeLabel")}
-        value={mode}
-        onValueChange={setMode}
-        labels={{
-          system: translator.format("shell.themeSystem"),
-          light: translator.format("shell.themeLight"),
-          dark: translator.format("shell.themeDark"),
-        }}
-      />
-      <div className="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
-        <p className="truncate text-help text-muted" title={session.email}>
-          {session.email}
-        </p>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          onClick={() => {
-            requestNavigation(() => {
-              void handleSignOut();
-            });
-          }}
-        >
-          <UiIcon icon={SignOut} size={18} />
-          {translator.format("shell.signOutLabel")}
-        </Button>
-      </div>
-    </div>
-  );
-
   return (
     <SessionContext.Provider value={session}>
       <SidebarShell
         brand={<AppBrand />}
         groups={buildSidebarGroups(session.role, pathname, translator)}
         footerItems={buildAccountItems(session.role, pathname, translator)}
-        sidebarFooter={sidebarFooter}
+        sidebarFooter={
+          <SidebarFooterControls
+            email={session.email}
+            onSignOut={() => {
+              requestNavigation(() => {
+                void handleSignOut();
+              });
+            }}
+          />
+        }
         navAriaLabel={translator.format("nav.sidebarLabel")}
         menuButtonLabel={translator.format("nav.openMenu")}
         drawerTitle={translator.format("nav.sidebarLabel")}
@@ -368,7 +385,8 @@ export function RootRoute(): ReactElement {
 export function RouteErrorBoundary(): ReactElement {
   const translator = useWebTranslator();
   const error = useRouteError();
-  const isNotFound = isRouteErrorResponse(error) && error.status === 404;
+  const isNotFound =
+    isRouteErrorResponse(error) && error.status === HTTP_NOT_FOUND;
 
   useEffect(() => {
     document.title = translator.format("shell.documentTitle", {

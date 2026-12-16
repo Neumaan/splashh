@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import "@testing-library/jest-dom/vitest";
+/// <reference types="@testing-library/jest-dom/vitest" />
 
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { Check, UiIcon } from "../icons";
 import { Button, IconButton, Spinner, cn } from "../index";
@@ -30,9 +33,7 @@ afterEach(() => {
 
 describe("cn utility", () => {
   it("merges conditional classes and resolves conflicting Tailwind utilities", () => {
-    expect(cn("px-2 text-ink", false && "hidden", "px-4")).toBe(
-      "text-ink px-4",
-    );
+    expect(cn("px-2 text-ink", false, undefined, "px-4")).toBe("text-ink px-4");
     expect(cn("bg-forest text-on-forest text-body")).toBe(
       "bg-forest text-on-forest text-body",
     );

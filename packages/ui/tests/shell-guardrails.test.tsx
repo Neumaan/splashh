@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import "@testing-library/jest-dom/vitest";
+/// <reference types="@testing-library/jest-dom/vitest" />
 
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { PageHeader, SidebarNav, SidebarShell, ThemeSelector } from "../index";
 

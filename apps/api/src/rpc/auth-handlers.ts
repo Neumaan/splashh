@@ -204,66 +204,67 @@ function buildFreshnessHandlers(deps: RpcDeps) {
   };
 }
 
+function buildDisableTwoFactorHandler(deps: RpcDeps) {
+  return base.auth.disableTwoFactor.handler(async ({ input, context }) => {
+    const ctx = await requireActiveSession(deps, context, {
+      requireFresh: true,
+    });
+    if (ctx.state.role === "admin") {
+      throw new AppError(
+        "FORBIDDEN",
+        "Two-factor authentication is mandatory for admins",
+      );
+    }
+    if (!ctx.state.twoFactorEnabled) {
+      throw new AppError("CONFLICT", "Two-factor is not enabled");
+    }
+    if (!(await verifyEnrolledFactor(ctx, input.code))) {
+      throw new AppError("FORBIDDEN", "Invalid two-factor code");
+    }
+    await disableUserTwoFactor(ctx.db, ctx.state.id, ctx.now);
+    await sendSecurityNotice(
+      deps.env ?? {},
+      ctx.state.email,
+      "two-factor-changed",
+      deps.logger,
+    );
+    return { disabled: true };
+  });
+}
+
+function buildRegenerateBackupCodesHandler(deps: RpcDeps) {
+  return base.auth.regenerateBackupCodes.handler(async ({ input, context }) => {
+    const ctx = await requireActiveSession(deps, context, {
+      requireFresh: true,
+    });
+    if (ctx.state.hasPassword) {
+      if (input.password === undefined || input.password.length === 0) {
+        throw new AppError("VALIDATION_FAILED", "Current password required");
+      }
+      const result = await ctx.auth.api.generateBackupCodes({
+        headers: ctx.headers,
+        body: { password: input.password },
+      });
+      return { backupCodes: result.backupCodes };
+    }
+    if (
+      input.code === undefined ||
+      !(await verifyEnrolledFactor(ctx, input.code))
+    ) {
+      throw new AppError("FORBIDDEN", "Invalid two-factor code");
+    }
+    const result = await ctx.auth.api.generateBackupCodes({
+      headers: ctx.headers,
+      body: {},
+    });
+    return { backupCodes: result.backupCodes };
+  });
+}
+
 function buildTwoFactorHandlers(deps: RpcDeps) {
   return {
-    disableTwoFactor: base.auth.disableTwoFactor.handler(
-      async ({ input, context }) => {
-        const ctx = await requireActiveSession(deps, context, {
-          requireFresh: true,
-        });
-        if (ctx.state.role === "admin") {
-          throw new AppError(
-            "FORBIDDEN",
-            "Two-factor authentication is mandatory for admins",
-          );
-        }
-        if (!ctx.state.twoFactorEnabled) {
-          throw new AppError("CONFLICT", "Two-factor is not enabled");
-        }
-        if (!(await verifyEnrolledFactor(ctx, input.code))) {
-          throw new AppError("FORBIDDEN", "Invalid two-factor code");
-        }
-        await disableUserTwoFactor(ctx.db, ctx.state.id, ctx.now);
-        await sendSecurityNotice(
-          deps.env ?? {},
-          ctx.state.email,
-          "two-factor-changed",
-          deps.logger,
-        );
-        return { disabled: true };
-      },
-    ),
-    regenerateBackupCodes: base.auth.regenerateBackupCodes.handler(
-      async ({ input, context }) => {
-        const ctx = await requireActiveSession(deps, context, {
-          requireFresh: true,
-        });
-        if (ctx.state.hasPassword) {
-          if (input.password === undefined || input.password.length === 0) {
-            throw new AppError(
-              "VALIDATION_FAILED",
-              "Current password required",
-            );
-          }
-          const result = await ctx.auth.api.generateBackupCodes({
-            headers: ctx.headers,
-            body: { password: input.password },
-          });
-          return { backupCodes: result.backupCodes };
-        }
-        if (
-          input.code === undefined ||
-          !(await verifyEnrolledFactor(ctx, input.code))
-        ) {
-          throw new AppError("FORBIDDEN", "Invalid two-factor code");
-        }
-        const result = await ctx.auth.api.generateBackupCodes({
-          headers: ctx.headers,
-          body: {},
-        });
-        return { backupCodes: result.backupCodes };
-      },
-    ),
+    disableTwoFactor: buildDisableTwoFactorHandler(deps),
+    regenerateBackupCodes: buildRegenerateBackupCodesHandler(deps),
   };
 }
 

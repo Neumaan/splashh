@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import "@testing-library/jest-dom/vitest";
+/// <reference types="@testing-library/jest-dom/vitest" />
 
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { MagnifyingGlass, UiIcon } from "../icons";
 import { FormField, Input, Label, PasswordInput, Textarea } from "../index";

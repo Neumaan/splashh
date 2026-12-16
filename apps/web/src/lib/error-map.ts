@@ -53,11 +53,21 @@ const AUTH_CODE_MAP: Readonly<Record<string, ErrorCode>> = {
   TWO_FACTOR_NOT_ENABLED: "VALIDATION_FAILED",
 };
 
+function isErrorCode(value: string): value is ErrorCode {
+  return Object.hasOwn(ERROR_CODE_KEYS, value);
+}
+
+function isFormFieldPath<TFieldValues extends FieldValues>(
+  path: string,
+): path is Path<TFieldValues> {
+  return path.length > 0;
+}
+
 const STATUS_TO_ERROR_CODE: ReadonlyMap<number, ErrorCode> = (() => {
   const map = new Map<number, ErrorCode>();
   for (const [code, definition] of Object.entries(ERROR_CODES)) {
-    if (!map.has(definition.status)) {
-      map.set(definition.status, code as ErrorCode);
+    if (isErrorCode(code) && !map.has(definition.status)) {
+      map.set(definition.status, code);
     }
   }
   return map;
@@ -69,8 +79,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function toErrorCode(rawCode: unknown, rawStatus: unknown): ErrorCode | null {
   if (typeof rawCode === "string") {
-    if (Object.hasOwn(ERROR_CODES, rawCode)) {
-      return rawCode as ErrorCode;
+    if (isErrorCode(rawCode)) {
+      return rawCode;
     }
     const mapped = AUTH_CODE_MAP[rawCode];
     if (mapped !== undefined) {
@@ -226,6 +236,8 @@ export function parseApiError(
   };
 }
 
+export { isFormFieldPath };
+
 /**
  * Maps `VALIDATION_FAILED` `details.fields` onto React Hook Form `setError`
  * and returns a localized form-level alert message.
@@ -236,10 +248,12 @@ export function applyServerErrorsToForm<TFieldValues extends FieldValues>(
   translator: WebTranslator = createWebTranslator(),
 ): string {
   for (const field of parsedError.fieldErrors) {
-    setError(field.path as Path<TFieldValues>, {
-      type: "server",
-      message: translator.format("errors.fieldInvalid"),
-    });
+    if (isFormFieldPath<TFieldValues>(field.path)) {
+      setError(field.path, {
+        type: "server",
+        message: translator.format("errors.fieldInvalid"),
+      });
+    }
   }
   if (parsedError.fieldErrors.length > 0) {
     return translator.format("errors.validationSummary");

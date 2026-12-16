@@ -2,8 +2,8 @@ import { site } from "@saas/config/site";
 import type { IntlMessageFormat } from "intl-messageformat";
 
 import {
-  ICU_AST_TYPE,
   I18nError,
+  classifyIcuNode,
   indexCatalog,
   tryCompileMessage,
 } from "./catalog.ts";
@@ -26,30 +26,26 @@ function walkAstForArguments(
   sets: ExtractionSets,
 ): void {
   for (const node of nodes) {
-    if (
-      node.type === ICU_AST_TYPE.argument ||
-      node.type === ICU_AST_TYPE.number ||
-      node.type === ICU_AST_TYPE.date ||
-      node.type === ICU_AST_TYPE.time
-    ) {
-      sets.variables.add(node.value);
+    const classified = classifyIcuNode(node);
+    if (classified.kind === "variable") {
+      sets.variables.add(classified.value);
       continue;
     }
-    if (node.type === ICU_AST_TYPE.select) {
-      sets.variables.add(node.value);
-      sets.selects.add(node.value);
-      walkOptionBranches(Object.values(node.options), sets);
+    if (classified.kind === "select") {
+      sets.variables.add(classified.value);
+      sets.selects.add(classified.value);
+      walkOptionBranches(classified.branches, sets);
       continue;
     }
-    if (node.type === ICU_AST_TYPE.plural) {
-      sets.variables.add(node.value);
-      sets.plurals.add(node.value);
-      walkOptionBranches(Object.values(node.options), sets);
+    if (classified.kind === "plural") {
+      sets.variables.add(classified.value);
+      sets.plurals.add(classified.value);
+      walkOptionBranches(classified.branches, sets);
       continue;
     }
-    if (node.type === ICU_AST_TYPE.tag) {
-      sets.tags.add(node.value);
-      walkAstForArguments(node.children, sets);
+    if (classified.kind === "tag") {
+      sets.tags.add(classified.value);
+      walkAstForArguments(classified.children, sets);
     }
   }
 }
@@ -112,7 +108,7 @@ function sameStringList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function validateSingleCatalog(
-  catalog: MessageCatalog,
+  catalog: MessageCatalog | Readonly<Record<string, unknown>>,
   locale: string,
 ): {
   readonly issues: CatalogIssue[];
@@ -198,8 +194,8 @@ function compareTargetEntry(
  * ICU validity, completeness, argument parity, and rich-text tag parity.
  */
 export function checkCatalogParity(
-  englishCatalog: MessageCatalog,
-  targetCatalog: MessageCatalog,
+  englishCatalog: MessageCatalog | Readonly<Record<string, unknown>>,
+  targetCatalog: MessageCatalog | Readonly<Record<string, unknown>>,
   targetLocale: string,
 ): readonly CatalogIssue[] {
   const englishIndex = indexCatalog(englishCatalog);
@@ -241,8 +237,10 @@ export function checkCatalogParity(
  * completeness, and argument/tag parity.
  */
 export function validateCatalog(
-  englishCatalog: MessageCatalog,
-  catalogs?: Readonly<Record<string, MessageCatalog>>,
+  englishCatalog: MessageCatalog | Readonly<Record<string, unknown>>,
+  catalogs?: Readonly<
+    Record<string, MessageCatalog | Readonly<Record<string, unknown>>>
+  >,
 ): CatalogValidationResult {
   const defaultLocale = site.languages.default;
   const englishResult = validateSingleCatalog(englishCatalog, defaultLocale);
@@ -263,8 +261,10 @@ export function validateCatalog(
  * Strict validation assertion that throws `I18nError` when any catalog issue is found.
  */
 export function assertValidCatalog(
-  englishCatalog: MessageCatalog,
-  catalogs?: Readonly<Record<string, MessageCatalog>>,
+  englishCatalog: MessageCatalog | Readonly<Record<string, unknown>>,
+  catalogs?: Readonly<
+    Record<string, MessageCatalog | Readonly<Record<string, unknown>>>
+  >,
 ): void {
   const result = validateCatalog(englishCatalog, catalogs);
   const first = result.issues[0];

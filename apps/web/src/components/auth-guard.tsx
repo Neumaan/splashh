@@ -84,6 +84,36 @@ export interface ProtectedRouteProps {
   readonly children: (session: SessionView) => ReactNode;
 }
 
+function resolveGateRedirectPath(
+  session: SessionView,
+  options: {
+    readonly allowConsentGate: boolean;
+    readonly allowReactivateGate: boolean;
+    readonly allowIncompleteOnboarding: boolean;
+  },
+): string | null {
+  if (session.deletionScheduledFor !== null && !options.allowReactivateGate) {
+    return routes.app.reactivate();
+  }
+  if (
+    session.consentRequired &&
+    !options.allowConsentGate &&
+    session.deletionScheduledFor === null
+  ) {
+    return routes.app.consent();
+  }
+  const onboardingAllowed =
+    options.allowIncompleteOnboarding ||
+    options.allowReactivateGate ||
+    options.allowConsentGate;
+  const needsOnboarding =
+    session.onboardingStep === "account" || session.onboardingStep === "slug";
+  if (!onboardingAllowed && needsOnboarding) {
+    return routes.app.onboarding();
+  }
+  return null;
+}
+
 export function ProtectedRoute({
   allowConsentGate = false,
   allowReactivateGate = false,
@@ -114,23 +144,13 @@ export function ProtectedRoute({
       />
     );
   }
-  if (session.deletionScheduledFor !== null && !allowReactivateGate) {
-    return <Navigate to={routes.app.reactivate()} replace />;
-  }
-  if (
-    session.consentRequired &&
-    !allowConsentGate &&
-    session.deletionScheduledFor === null
-  ) {
-    return <Navigate to={routes.app.consent()} replace />;
-  }
-  if (
-    !allowIncompleteOnboarding &&
-    !allowReactivateGate &&
-    !allowConsentGate &&
-    (session.onboardingStep === "account" || session.onboardingStep === "slug")
-  ) {
-    return <Navigate to={routes.app.onboarding()} replace />;
+  const redirectPath = resolveGateRedirectPath(session, {
+    allowConsentGate,
+    allowReactivateGate,
+    allowIncompleteOnboarding,
+  });
+  if (redirectPath !== null) {
+    return <Navigate to={redirectPath} replace />;
   }
   return <>{children(session)}</>;
 }

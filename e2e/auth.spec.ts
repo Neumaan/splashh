@@ -100,10 +100,7 @@ function completedSession(role: TestSession["role"] = "creator"): TestSession {
   };
 }
 
-function handleOnboardingCall(
-  pathname: string,
-  state: ApiState,
-): unknown | undefined {
+function handleAuthEntryCall(pathname: string, state: ApiState): unknown {
   if (pathname === "/api/auth/sign-up/email") {
     state.session = defaultSession(false);
     return { user: { id: state.session.id, email: state.session.email } };
@@ -116,6 +113,14 @@ function handleOnboardingCall(
     state.savedSession = state.session;
     state.session = null;
     return { success: true };
+  }
+  return undefined;
+}
+
+function handleOnboardingCall(pathname: string, state: ApiState): unknown {
+  const authResult = handleAuthEntryCall(pathname, state);
+  if (authResult !== undefined) {
+    return authResult;
   }
   if (pathname === "/api/rpc/auth/completeConsent" && state.session !== null) {
     state.session = { ...state.session, consentRequired: false };
@@ -159,31 +164,34 @@ function handleOnboardingCall(
   return undefined;
 }
 
+function buildTestSessions(otherSessionRevoked: boolean) {
+  return [
+    {
+      id: "01945000-0000-7000-8000-000000000010",
+      userAgent: "Desktop Chrome",
+      createdAt: "2026-12-14T10:00:00.000Z",
+      updatedAt: "2026-12-14T10:00:00.000Z",
+      expiresAt: "2027-01-13T10:00:00.000Z",
+      current: true,
+    },
+    ...(otherSessionRevoked
+      ? []
+      : [
+          {
+            id: "01945000-0000-7000-8000-000000000011",
+            userAgent: "Phone Safari",
+            createdAt: "2026-12-13T10:00:00.000Z",
+            updatedAt: "2026-12-13T10:00:00.000Z",
+            expiresAt: "2027-01-12T10:00:00.000Z",
+            current: false,
+          },
+        ]),
+  ];
+}
+
 function handleAccountCall(pathname: string, state: ApiState): unknown {
   if (pathname === "/api/rpc/auth/listSessions") {
-    const sessions = [
-      {
-        id: "01945000-0000-7000-8000-000000000010",
-        userAgent: "Desktop Chrome",
-        createdAt: "2026-12-14T10:00:00.000Z",
-        updatedAt: "2026-12-14T10:00:00.000Z",
-        expiresAt: "2027-01-13T10:00:00.000Z",
-        current: true,
-      },
-      ...(state.otherSessionRevoked
-        ? []
-        : [
-            {
-              id: "01945000-0000-7000-8000-000000000011",
-              userAgent: "Phone Safari",
-              createdAt: "2026-12-13T10:00:00.000Z",
-              updatedAt: "2026-12-13T10:00:00.000Z",
-              expiresAt: "2027-01-12T10:00:00.000Z",
-              current: false,
-            },
-          ]),
-    ];
-    return { json: { sessions } };
+    return { json: { sessions: buildTestSessions(state.otherSessionRevoked) } };
   }
   if (pathname === "/api/rpc/auth/revokeOtherSessions") {
     state.otherSessionRevoked = true;

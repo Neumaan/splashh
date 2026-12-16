@@ -23,7 +23,7 @@ import {
 
 const base = implement(contract).$context<RpcContext>();
 
-function buildProfileAndIdentityHandlers(deps: RpcDeps) {
+function buildProfileHandlers(deps: RpcDeps) {
   return {
     updateProfile: base.account.updateProfile.handler(
       async ({ input, context }) => {
@@ -69,7 +69,11 @@ function buildProfileAndIdentityHandlers(deps: RpcDeps) {
         return toSessionView(result.session, ctx.live, ctx.now);
       },
     ),
+  };
+}
 
+function buildCredentialHandlers(deps: RpcDeps) {
+  return {
     unlinkGoogle: base.account.unlinkGoogle.handler(async ({ context }) => {
       const ctx = await requireActiveSession(deps, context, {
         requireFresh: true,
@@ -207,7 +211,8 @@ function buildDeletionHandlers(deps: RpcDeps) {
 
 export function buildAccountHandlers(deps: RpcDeps) {
   return {
-    ...buildProfileAndIdentityHandlers(deps),
+    ...buildProfileHandlers(deps),
+    ...buildCredentialHandlers(deps),
     ...buildExportHandlers(deps),
     ...buildDeletionHandlers(deps),
   };

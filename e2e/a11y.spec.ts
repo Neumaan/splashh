@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "@axe-core/playwright";
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
@@ -243,7 +243,8 @@ async function measurePageLoadBudgets(
     ) {
       return;
     }
-    const task = response.body().then((body) => {
+    const task = (async () => {
+      const body = await response.body();
       if (type === "script") {
         jsBytes += gzipSync(body, { level: GZIP_LEVEL }).byteLength;
       } else if (type === "stylesheet") {
@@ -251,7 +252,7 @@ async function measurePageLoadBudgets(
       } else {
         fontBytes += body.byteLength;
       }
-    });
+    })();
     pendingReads.push(task);
   });
 
@@ -470,9 +471,10 @@ test("cold-route Chromium transfer sizes stay under D223 config budgets", async 
   const cssLimit = limits.budgets.initialCssKib * limits.budgets.kibBytes;
   const fontLimit = limits.budgets.initialFontsKib * limits.budgets.kibBytes;
 
+  const BUDGET_DECIMALS = 2;
   testInfo.annotations.push({
     type: "budget",
-    description: `Home cold load: JS ${(homeBudget.jsBytes / limits.budgets.kibBytes).toFixed(2)} KiB / ${String(limits.budgets.initialDashboardJsKib)} KiB, CSS ${(homeBudget.cssBytes / limits.budgets.kibBytes).toFixed(2)} KiB / ${String(limits.budgets.initialCssKib)} KiB, Fonts ${(homeBudget.fontBytes / limits.budgets.kibBytes).toFixed(2)} KiB / ${String(limits.budgets.initialFontsKib)} KiB`,
+    description: `Home cold load: JS ${(homeBudget.jsBytes / limits.budgets.kibBytes).toFixed(BUDGET_DECIMALS)} KiB / ${String(limits.budgets.initialDashboardJsKib)} KiB, CSS ${(homeBudget.cssBytes / limits.budgets.kibBytes).toFixed(BUDGET_DECIMALS)} KiB / ${String(limits.budgets.initialCssKib)} KiB, Fonts ${(homeBudget.fontBytes / limits.budgets.kibBytes).toFixed(BUDGET_DECIMALS)} KiB / ${String(limits.budgets.initialFontsKib)} KiB`,
   });
 
   expect(homeBudget.jsBytes).toBeGreaterThan(0);

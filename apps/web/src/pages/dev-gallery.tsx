@@ -310,6 +310,78 @@ function FormSelectionControls({
   );
 }
 
+function FormCredentialsPair({
+  showErrors,
+  name,
+  onNameChange,
+  password,
+  onPasswordChange,
+}: {
+  readonly showErrors: boolean;
+  readonly name: string;
+  readonly onNameChange: (next: string) => void;
+  readonly password: string;
+  readonly onPasswordChange: (next: string) => void;
+}): ReactElement {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <FormField
+        id="gallery-name"
+        label={DEV_GALLERY_COPY.forms.nameLabel}
+        hint={DEV_GALLERY_COPY.forms.nameHint}
+        error={showErrors ? DEV_GALLERY_COPY.forms.nameError : undefined}
+        required
+      >
+        <Input
+          value={name}
+          onChange={(event) => onNameChange(event.target.value)}
+        />
+      </FormField>
+      <FormField
+        id="gallery-password"
+        label={DEV_GALLERY_COPY.forms.passwordLabel}
+        required
+      >
+        <PasswordInput
+          showLabel={DEV_GALLERY_COPY.forms.passwordShow}
+          hideLabel={DEV_GALLERY_COPY.forms.passwordHide}
+          value={password}
+          onChange={(event) => onPasswordChange(event.target.value)}
+        />
+      </FormField>
+    </div>
+  );
+}
+
+function FormTimezoneSelectField({
+  timezone,
+  onTimezoneChange,
+}: {
+  readonly timezone: string;
+  readonly onTimezoneChange: (next: string) => void;
+}): ReactElement {
+  return (
+    <FormField id="gallery-timezone" label={DEV_GALLERY_COPY.forms.selectLabel}>
+      {(field) => (
+        <Select value={timezone} onValueChange={onTimezoneChange}>
+          <SelectTrigger id={field.id} aria-describedby={field.describedBy}>
+            <SelectValue
+              placeholder={DEV_GALLERY_COPY.forms.selectPlaceholder}
+            />
+          </SelectTrigger>
+          <SelectContent>
+            {DEV_GALLERY_COPY.forms.selectOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </FormField>
+  );
+}
+
 function FormTextAndSelectFields({
   showErrors,
   name,
@@ -333,53 +405,17 @@ function FormTextAndSelectFields({
 }): ReactElement {
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2">
-        <FormField
-          id="gallery-name"
-          label={DEV_GALLERY_COPY.forms.nameLabel}
-          hint={DEV_GALLERY_COPY.forms.nameHint}
-          error={showErrors ? DEV_GALLERY_COPY.forms.nameError : undefined}
-          required
-        >
-          <Input
-            value={name}
-            onChange={(event) => onNameChange(event.target.value)}
-          />
-        </FormField>
-        <FormField
-          id="gallery-password"
-          label={DEV_GALLERY_COPY.forms.passwordLabel}
-          required
-        >
-          <PasswordInput
-            showLabel={DEV_GALLERY_COPY.forms.passwordShow}
-            hideLabel={DEV_GALLERY_COPY.forms.passwordHide}
-            value={password}
-            onChange={(event) => onPasswordChange(event.target.value)}
-          />
-        </FormField>
-      </div>
-      <FormField
-        id="gallery-timezone"
-        label={DEV_GALLERY_COPY.forms.selectLabel}
-      >
-        {(field) => (
-          <Select value={timezone} onValueChange={onTimezoneChange}>
-            <SelectTrigger id={field.id} aria-describedby={field.describedBy}>
-              <SelectValue
-                placeholder={DEV_GALLERY_COPY.forms.selectPlaceholder}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {DEV_GALLERY_COPY.forms.selectOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </FormField>
+      <FormCredentialsPair
+        showErrors={showErrors}
+        name={name}
+        onNameChange={onNameChange}
+        password={password}
+        onPasswordChange={onPasswordChange}
+      />
+      <FormTimezoneSelectField
+        timezone={timezone}
+        onTimezoneChange={onTimezoneChange}
+      />
       <FormField
         id="gallery-bio"
         label={DEV_GALLERY_COPY.forms.bioLabel}
@@ -511,6 +547,32 @@ function SurfaceDisclosures({
   );
 }
 
+function SurfaceMetricsGrid(): ReactElement {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <StatTile
+        label={DEV_GALLERY_COPY.surfaces.statLabel}
+        value={DEV_GALLERY_COPY.surfaces.statValue}
+        note={DEV_GALLERY_COPY.surfaces.statNote}
+        status={
+          <StatusChip
+            tone="good"
+            label={DEV_GALLERY_COPY.surfaces.statBadgeLabel}
+          />
+        }
+      />
+      <QuietPanel className="flex flex-col gap-1">
+        <p className="text-body font-semibold text-ink">
+          {DEV_GALLERY_COPY.surfaces.quietPanelTitle}
+        </p>
+        <p className="text-help text-muted">
+          {DEV_GALLERY_COPY.surfaces.quietPanelBody}
+        </p>
+      </QuietPanel>
+    </div>
+  );
+}
+
 function SurfaceMetricAndRowStack({
   rowSelected,
   onToggleRow,
@@ -520,27 +582,7 @@ function SurfaceMetricAndRowStack({
 }): ReactElement {
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2">
-        <StatTile
-          label={DEV_GALLERY_COPY.surfaces.statLabel}
-          value={DEV_GALLERY_COPY.surfaces.statValue}
-          note={DEV_GALLERY_COPY.surfaces.statNote}
-          status={
-            <StatusChip
-              tone="good"
-              label={DEV_GALLERY_COPY.surfaces.statBadgeLabel}
-            />
-          }
-        />
-        <QuietPanel className="flex flex-col gap-1">
-          <p className="text-body font-semibold text-ink">
-            {DEV_GALLERY_COPY.surfaces.quietPanelTitle}
-          </p>
-          <p className="text-help text-muted">
-            {DEV_GALLERY_COPY.surfaces.quietPanelBody}
-          </p>
-        </QuietPanel>
-      </div>
+      <SurfaceMetricsGrid />
       <ul>
         <ListRow
           title={DEV_GALLERY_COPY.surfaces.listTitle}

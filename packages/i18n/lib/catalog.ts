@@ -1,6 +1,6 @@
 import { IntlMessageFormat } from "intl-messageformat";
 
-import type { MessageCatalog, TranslationDefectCode } from "./types.ts";
+import type { TranslationDefectCode } from "./types.ts";
 
 /** ICU AST node type discriminators from FormatJS `intl-messageformat`. */
 export const ICU_AST_TYPE = {
@@ -16,6 +16,77 @@ export const ICU_AST_TYPE = {
 } as const;
 
 export type IcuAstNode = ReturnType<IntlMessageFormat["getAst"]>[number];
+export type IcuAstBranch = readonly { readonly value: IcuAstNode[] }[];
+
+export type ClassifiedIcuNode =
+  | {
+      readonly kind: "literal";
+      readonly value: string;
+      readonly start: number | undefined;
+      readonly end: number | undefined;
+    }
+  | { readonly kind: "variable"; readonly value: string }
+  | {
+      readonly kind: "select";
+      readonly value: string;
+      readonly branches: IcuAstBranch;
+    }
+  | {
+      readonly kind: "plural";
+      readonly value: string;
+      readonly branches: IcuAstBranch;
+    }
+  | {
+      readonly kind: "tag";
+      readonly value: string;
+      readonly children: IcuAstNode[];
+    }
+  | { readonly kind: "other" };
+
+/** Classifies a FormatJS AST node without unsafe enum comparisons. */
+export function classifyIcuNode(node: IcuAstNode): ClassifiedIcuNode {
+  const kind: number = node.type;
+  if (kind === ICU_AST_TYPE.literal && "value" in node) {
+    const loc = "location" in node ? node.location : undefined;
+    return {
+      kind: "literal",
+      value: node.value,
+      start: loc?.start.offset,
+      end: loc?.end.offset,
+    };
+  }
+  if ("options" in node && "pluralType" in node) {
+    return {
+      kind: "plural",
+      value: node.value,
+      branches: Object.values(node.options),
+    };
+  }
+  if ("options" in node) {
+    return {
+      kind: "select",
+      value: node.value,
+      branches: Object.values(node.options),
+    };
+  }
+  if ("children" in node) {
+    return {
+      kind: "tag",
+      value: node.value,
+      children: node.children,
+    };
+  }
+  if (
+    "value" in node &&
+    (kind === ICU_AST_TYPE.argument ||
+      kind === ICU_AST_TYPE.number ||
+      kind === ICU_AST_TYPE.date ||
+      kind === ICU_AST_TYPE.time)
+  ) {
+    return { kind: "variable", value: node.value };
+  }
+  return { kind: "other" };
+}
 
 /**
  * Structured error thrown by strict i18n formatting and catalog assertion APIs.
@@ -85,7 +156,7 @@ function collectCatalogEntries(
 /**
  * Flattens a nested JSON catalog into dot-separated keys while tracking any non-string leaves.
  */
-export function indexCatalog(catalog: MessageCatalog): {
+export function indexCatalog(catalog: unknown): {
   readonly entries: ReadonlyMap<string, string>;
   readonly invalidEntries: readonly FlattenedEntry[];
 } {

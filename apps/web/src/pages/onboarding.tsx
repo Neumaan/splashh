@@ -416,7 +416,7 @@ function OnboardingHeader({
   );
 }
 
-function OnboardingWizard({ session }: { readonly session: SessionView }) {
+function useOnboardingWizardState(session: SessionView) {
   const translator = useWebTranslator();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -459,26 +459,43 @@ function OnboardingWizard({ session }: { readonly session: SessionView }) {
     }
   }
 
-  const currentStep = state.context.step;
+  function handleClaimed(claimedSlug: string, updated: SessionView): void {
+    setActionError(null);
+    queryClient.setQueryData(SESSION_QUERY_KEY, updated);
+    send({ type: "CLAIM_SLUG", slug: claimedSlug });
+  }
+
+  return {
+    translator,
+    currentStep: state.context.step,
+    submitting,
+    actionError,
+    handleSkip,
+    handleComplete,
+    handleClaimed,
+  };
+}
+
+function OnboardingWizard({ session }: { readonly session: SessionView }) {
+  const wizard = useOnboardingWizardState(session);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-bg px-5 py-10">
       <div className="flex w-full max-w-2xl flex-col gap-6">
-        <OnboardingHeader currentStep={currentStep} translator={translator} />
-        {actionError !== null ? (
-          <AlertBanner tone="danger">{actionError}</AlertBanner>
+        <OnboardingHeader
+          currentStep={wizard.currentStep}
+          translator={wizard.translator}
+        />
+        {wizard.actionError !== null ? (
+          <AlertBanner tone="danger">{wizard.actionError}</AlertBanner>
         ) : null}
         <Card>
           <OnboardingStepBody
-            step={currentStep}
-            submitting={submitting}
-            onClaimed={(claimedSlug, updated) => {
-              setActionError(null);
-              queryClient.setQueryData(SESSION_QUERY_KEY, updated);
-              send({ type: "CLAIM_SLUG", slug: claimedSlug });
-            }}
-            onSkip={(step) => void handleSkip(step)}
-            onComplete={() => void handleComplete()}
+            step={wizard.currentStep}
+            submitting={wizard.submitting}
+            onClaimed={wizard.handleClaimed}
+            onSkip={(step) => void wizard.handleSkip(step)}
+            onComplete={() => void wizard.handleComplete()}
           />
         </Card>
       </div>

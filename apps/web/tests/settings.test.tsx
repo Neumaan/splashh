@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviours under test — Account, profile, and settings screens (`D207`, `D212`, `D214`, `D217`, `T05.06`):
  *
@@ -24,7 +25,7 @@
  *    requiring `"DELETE"` before calling `requestDeletion` and navigating to
  *    `routes.app.reactivate()`.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type {
   ExportView,
   SessionRecord,
@@ -47,6 +48,8 @@ import {
   type DataRouter,
 } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { AppShell } from "../src/components/app-shell";
 import { SESSION_QUERY_KEY } from "../src/components/auth-guard";
@@ -154,6 +157,13 @@ function orpcErrorResponse(
   );
 }
 
+function toRecord(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(value));
+}
+
 async function readRequestPayload(
   input: RequestInfo | URL,
   init?: RequestInit,
@@ -177,10 +187,10 @@ async function readRequestPayload(
     parsed.json !== null &&
     typeof parsed.json === "object"
   ) {
-    return { path, body: parsed.json as Record<string, unknown> };
+    return { path, body: toRecord(parsed.json) };
   }
   if (parsed !== null && typeof parsed === "object") {
-    return { path, body: parsed as Record<string, unknown> };
+    return { path, body: toRecord(parsed) };
   }
   return { path, body: {} };
 }
@@ -252,7 +262,7 @@ function renderSettings(
       initialData: session,
       staleTime: Number.POSITIVE_INFINITY,
     });
-    const current = sessionQuery.data ?? session;
+    const current = sessionQuery.data;
     return (
       <AppShell session={current}>
         <DirtyProbe />

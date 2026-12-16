@@ -184,14 +184,43 @@ function LoadingSkeletonRows({
   );
 }
 
-/**
- * Shared query-state presentation for loading skeletons, offline warnings,
- * permission refusals, plan-locked upsells, errors with retry, and empty states.
- */
-export function QueryStateView(props: QueryStateViewProps): ReactElement {
-  const translator = useWebTranslator();
-  const resolved = resolveQueryViewStatus(props);
+function renderQueryErrorOrEmpty(
+  resolved: "planLocked" | "error" | "empty",
+  props: QueryStateViewProps,
+  translator: ReturnType<typeof useWebTranslator>,
+): ReactElement {
+  if (resolved === "planLocked") {
+    return renderPlanLockedState(props, translator);
+  }
+  if (resolved === "error") {
+    return (
+      <AlertBanner
+        tone="danger"
+        title={props.errorTitle}
+        action={renderRetryAction(props.onRetry, translator)}
+        className={props.className}
+      >
+        {parseApiError(props.error, translator).message}
+      </AlertBanner>
+    );
+  }
+  return (
+    <EmptyState
+      title={props.emptyTitle ?? translator.format("feedback.emptyTitle")}
+      description={
+        props.emptyDescription ?? translator.format("feedback.emptyDescription")
+      }
+      action={props.emptyAction}
+      className={props.className}
+    />
+  );
+}
 
+function renderQueryNonReadyState(
+  resolved: Exclude<ReturnType<typeof resolveQueryViewStatus>, "ready">,
+  props: QueryStateViewProps,
+  translator: ReturnType<typeof useWebTranslator>,
+): ReactElement {
   if (resolved === "loading") {
     return (
       <LoadingSkeletonRows
@@ -224,35 +253,21 @@ export function QueryStateView(props: QueryStateViewProps): ReactElement {
       </AlertBanner>
     );
   }
-  if (resolved === "planLocked") {
-    return renderPlanLockedState(props, translator);
+  return renderQueryErrorOrEmpty(resolved, props, translator);
+}
+
+/**
+ * Shared query-state presentation for loading skeletons, offline warnings,
+ * permission refusals, plan-locked upsells, errors with retry, and empty states.
+ */
+export function QueryStateView(props: QueryStateViewProps): ReactElement {
+  const translator = useWebTranslator();
+  const resolved = resolveQueryViewStatus(props);
+
+  if (resolved === "ready") {
+    return <>{props.children}</>;
   }
-  if (resolved === "error") {
-    return (
-      <AlertBanner
-        tone="danger"
-        title={props.errorTitle}
-        action={renderRetryAction(props.onRetry, translator)}
-        className={props.className}
-      >
-        {parseApiError(props.error, translator).message}
-      </AlertBanner>
-    );
-  }
-  if (resolved === "empty") {
-    return (
-      <EmptyState
-        title={props.emptyTitle ?? translator.format("feedback.emptyTitle")}
-        description={
-          props.emptyDescription ??
-          translator.format("feedback.emptyDescription")
-        }
-        action={props.emptyAction}
-        className={props.className}
-      />
-    );
-  }
-  return <>{props.children}</>;
+  return renderQueryNonReadyState(resolved, props, translator);
 }
 
 export interface DestructiveConfirmDialogProps {
@@ -364,6 +379,70 @@ function TypedConfirmPhraseInput({
   );
 }
 
+function TypedConfirmFooter({
+  cancelLabel,
+  confirmLabel,
+  pending,
+  isMatch,
+  onConfirm,
+  translator,
+}: {
+  readonly cancelLabel: string | undefined;
+  readonly confirmLabel: string | undefined;
+  readonly pending: boolean;
+  readonly isMatch: boolean;
+  readonly onConfirm: () => void;
+  readonly translator: ReturnType<typeof useWebTranslator>;
+}): ReactElement {
+  return (
+    <AlertDialogFooter>
+      <AlertDialogCancel disabled={pending}>
+        {cancelLabel ?? translator.format("feedback.cancelAction")}
+      </AlertDialogCancel>
+      <AlertDialogAction disabled={!isMatch || pending} onClick={onConfirm}>
+        {confirmLabel ?? translator.format("feedback.confirmAction")}
+      </AlertDialogAction>
+    </AlertDialogFooter>
+  );
+}
+
+function useTypedConfirmState(
+  requiredPhrase: string | undefined,
+  onOpenChange: ((open: boolean) => void) | undefined,
+  onConfirm: () => void | Promise<void>,
+) {
+  const translator = useWebTranslator();
+  const [typedValue, setTypedValue] = useState("");
+  const phrase =
+    requiredPhrase ?? translator.format("feedback.typedConfirmPhrase");
+  const isMatch = typedValue === phrase;
+
+  function handleOpenChange(nextOpen: boolean): void {
+    if (!nextOpen) {
+      setTypedValue("");
+    }
+    onOpenChange?.(nextOpen);
+  }
+
+  function handleConfirm(): void {
+    if (!isMatch) {
+      return;
+    }
+    setTypedValue("");
+    void onConfirm();
+  }
+
+  return {
+    translator,
+    typedValue,
+    setTypedValue,
+    phrase,
+    isMatch,
+    handleOpenChange,
+    handleConfirm,
+  };
+}
+
 /**
  * High-risk destructive confirmation requiring the user to type the exact
  * required phrase before enabling the destructive confirm button (`D212`).
@@ -382,21 +461,12 @@ export function TypedConfirmDialog({
   pending = false,
   onConfirm,
 }: TypedConfirmDialogProps): ReactElement {
-  const translator = useWebTranslator();
-  const [typedValue, setTypedValue] = useState("");
-  const phrase =
-    requiredPhrase ?? translator.format("feedback.typedConfirmPhrase");
-  const isMatch = typedValue === phrase;
+  const state = useTypedConfirmState(requiredPhrase, onOpenChange, onConfirm);
 
   return (
     <AlertDialog
       {...(open !== undefined ? { open } : {})}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) {
-          setTypedValue("");
-        }
-        onOpenChange?.(nextOpen);
-      }}
+      onOpenChange={state.handleOpenChange}
     >
       {trigger !== undefined ? (
         <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
@@ -407,30 +477,21 @@ export function TypedConfirmDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <TypedConfirmPhraseInput
-          phrase={phrase}
-          value={typedValue}
-          onChange={setTypedValue}
+          phrase={state.phrase}
+          value={state.typedValue}
+          onChange={state.setTypedValue}
           inputLabel={inputLabel}
           inputHint={inputHint}
-          translator={translator}
+          translator={state.translator}
         />
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>
-            {cancelLabel ?? translator.format("feedback.cancelAction")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={!isMatch || pending}
-            onClick={() => {
-              if (!isMatch) {
-                return;
-              }
-              setTypedValue("");
-              void onConfirm();
-            }}
-          >
-            {confirmLabel ?? translator.format("feedback.confirmAction")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        <TypedConfirmFooter
+          cancelLabel={cancelLabel}
+          confirmLabel={confirmLabel}
+          pending={pending}
+          isMatch={state.isMatch}
+          translator={state.translator}
+          onConfirm={state.handleConfirm}
+        />
       </AlertDialogContent>
     </AlertDialog>
   );

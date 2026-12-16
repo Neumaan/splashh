@@ -125,9 +125,9 @@ export function isValidTimeZone(timeZone: string): boolean {
     return false;
   }
   try {
-    new Intl.DateTimeFormat(site.languages.formattingLocale, {
+    Intl.DateTimeFormat(site.languages.formattingLocale, {
       timeZone: candidate,
-    });
+    }).resolvedOptions();
     return true;
   } catch {
     return false;

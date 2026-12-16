@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
 /**
  * Behaviours under test — UI gate routing and form validation (D184, D200, D202a):
  *
@@ -6,7 +7,7 @@
  *   unconsented users to `/consent`, and un-slugged users to `/onboarding`.
  * - `SignUpPage` refuses submission when the 18+ & Terms checkbox is unchecked.
  */
-import "@testing-library/jest-dom/vitest";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,6 +15,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+expect.extend(jestDomMatchers);
 
 import { nextGateRoute } from "../src/components/auth-guard";
 import { WebI18nProvider } from "../src/lib/i18n";
