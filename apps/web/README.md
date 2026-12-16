@@ -6,7 +6,7 @@ Routing is React Router's data router; server state is TanStack Query; every req
 
 ## Status
 
-Scaffold. `vite.config.ts` and `wrangler.jsonc` exist; `src/` holds only `vite-env.d.ts`. No routes, components or auth wiring yet, and no `index.html` — so `vite build` fails with `UNRESOLVED_ENTRY` until the first entry lands.
+Spec 4 auth, legal consent (`/consent`), soft-deletion reactivation (`/reactivate`), five-step XState onboarding (`/onboarding`), and account settings (`/settings`) routes and gates are implemented, alongside T05.03 shared feedback, form, error-localization, query-key, JSON i18n (`src/messages/en.json`), and dirty-work patterns. T05.05 moves the sign-in, sign-up, forgot/reset-password, consent and reactivation screens onto the shared `AuthLayout`, `@saas/ui` primitives and catalog copy without changing backend auth rules. T05.06 migrates account/security/data-and-privacy settings — profile and IANA timezone, password/email, Google linking, two-factor enrollment with one-time recovery codes, active sessions, export, and typed-confirmation deletion — onto the shared primitives and catalog. T05.07 builds the M0 dashboard Home from real onboarding/account state — an onboarding progress card, account summary, and an actionable empty state for page tools — with no fabricated metrics, page-status cards, activity feed or links to unbuilt features. T05.04 adds the shared app shell: grouped sidebar and mobile drawer from one navigation registry, catalog-owned route titles, route error/not-found boundaries, dirty-navigation blocking, and the D206 theme selector (`stub: true` remains until Spec 5 completes).
 
 ## Run
 
@@ -17,13 +17,27 @@ pnpm --filter @saas/web build
 
 ## Boundaries
 
-- Browser code only. Never imports `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security`.
+- Browser code only. Never imports `@saas/db`, `@saas/auth` (except pure `@saas/auth/roles` if needed), `@saas/email`, `@saas/security`.
 - No database credential ever reaches this bundle.
 - Every route is `noindex`; this app is not a crawl target.
 
-## Auth on preview hosts
+## Auth sessions
 
-`*.workers.dev` is a separate public suffix, so a `.example.com` cookie cannot reach it. Preview builds use the API's bearer mode with the token in `sessionStorage` and `credentials: false`.
+Cookie-only Better Auth sessions in every supported environment (`D133`, `D185`); previews are disabled in `wrangler.jsonc` and bearer token mode is removed.
+
+## App shell
+
+Authenticated routes render inside `src/components/app-shell.tsx`. `src/lib/navigation.ts` is the single registry for the desktop sidebar and mobile drawer (D213): it lists only implemented screens, filters by session role, drops empty groups, keeps account items in the footer, and recomputes `aria-current` from the pathname. Home joins the group registry; settings stays an account item.
+
+Route `handle.title` resolvers build the document title from `src/messages/en.json`; the root error boundary and `*` route set their own titles and never expose raw error text. Dirty work is guarded once by `useBlocker`, so every in-app link and history move shares the accessible leave dialog (D214).
+
+`vite.config.ts` injects the document language/direction, fallback title and synchronous theme prepaint script from `@saas/config/site` and `@saas/ui/theme`; `index.html` deliberately owns none of those values. At runtime, `WebI18nProvider` keeps `document.documentElement.lang` and `dir` aligned with the active policy (`en`/`ltr`), and `AppShell` scopes `WebI18nProvider` to `session.timezone` so all authenticated date/time formatters reflect the user's saved IANA timezone without exposing a language switcher while only English ships (D207). The theme selector persists a System/Light/Dark selection in the shared parent-domain preference cookie and resyncs on focus, visibility and navigation without a first-paint flash (D206).
+
+## Quality baseline & dev gallery (T05.18)
+
+- `src/pages/dev-gallery.tsx` and `src/lib/dev-gallery-copy.ts` render an interactive showcase of `@saas/ui` primitives, semantic tokens, light/warm-dark modes, form validation states, and overlays. `src/app.tsx` mounts `/dev-gallery` strictly behind `import.meta.env.DEV` so production `dist/` bundles contain zero gallery route strings or chunks.
+- Automated baseline checks live in `tests/dev-gallery.test.tsx`, `tests/bundle-budget.test.ts`, and `e2e/a11y.spec.ts` (WCAG 2.2 AA axe scans in light/dark, 320/360/768/1280 reflow, 400% zoom & 200% text scaling, `forced-colors`/`reduced-motion`, and `limits.budgets` cold-route transfer checks).
+- Shared release acceptance criteria and open human/device signoffs (`O-S5-01`, `O-S5-07`) are tracked in [ui-acceptance-checklist.md](file:///docs/agents/ui-acceptance-checklist.md).
 
 ## Entry points
 
@@ -33,4 +47,4 @@ pnpm --filter @saas/web build
 
 ## Config keys
 
-`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE` - validated in `src/env.ts` before the app boots. Only VITE_ variables reach the browser bundle. Sentry refuses to start in production without a DSN (D153).
+`VITE_API_URL`, `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE`, `VITE_TURNSTILE_SITE_KEY` - validated in `src/env.ts` before the app boots. Only VITE_ variables reach the browser bundle. Sentry refuses to start in production without a DSN (D153).

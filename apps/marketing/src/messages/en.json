@@ -1,0 +1,115 @@
+{
+  "seo": {
+    "titlePattern": "{pageTitle} · {productName}"
+  },
+  "shell": {
+    "skipToContent": "Skip to main content",
+    "homeLabel": "{productName} home",
+    "primaryNavLabel": "Primary navigation",
+    "mobileNavLabel": "Mobile navigation",
+    "footerNavLabel": "Footer navigation",
+    "menuLabel": "Menu"
+  },
+  "nav": {
+    "home": "Home",
+    "signIn": "Sign in",
+    "getStarted": "Get started",
+    "contact": "Contact support"
+  },
+  "footer": {
+    "productHeading": "Product",
+    "supportHeading": "Support",
+    "copyright": "© {year} {productName}. All rights reserved."
+  },
+  "tagline": "Everything you are, in one place.",
+  "features": {
+    "breadcrumbLabel": "Breadcrumb",
+    "overviewLabel": "All features",
+    "exploreAction": "Explore {featureName}",
+    "benefitsHeading": "Benefits",
+    "howItWorksHeading": "How it works",
+    "stepLabel": "Step {step}",
+    "relatedHeading": "Related features",
+    "relatedNavLabel": "Related features"
+  },
+  "pricing": {
+    "planHeading": "{planName} plan",
+    "billingOptionsLabel": "Billing intervals",
+    "monthlyLabel": "Monthly",
+    "yearlyLabel": "Yearly",
+    "perInterval": "per {interval}",
+    "pricePerInterval": "{price} / {interval}",
+    "yearlyEquivalent": "{price} / {interval} equivalent",
+    "intervals": {
+      "month": "month",
+      "year": "year"
+    },
+    "policiesLabel": "Pricing details",
+    "policies": {
+      "noTrial": "One paid plan — no free plan or trial",
+      "trialIncluded": "Includes a trial period",
+      "taxInclusive": "Taxes included in listed prices",
+      "taxExclusive": "Applicable taxes calculated at checkout",
+      "adaptiveCurrencyInclusive": "Base currency {currency}; local currency shown at checkout with no added conversion fee",
+      "billingCurrencyOnly": "Billed in {currency} at checkout"
+    },
+    "includedHeading": "What is included",
+    "included": {
+      "unlimitedPages": "Unlimited creator pages",
+      "versionsPerPage": "Up to {count, plural, one {# saved version per page} other {# saved versions per page}}",
+      "subscribers": "Up to {count, plural, one {# newsletter subscriber} other {# newsletter subscribers}}",
+      "marketingEmailsPerMonth": "{count, plural, one {# marketing email per month} other {# marketing emails per month}}",
+      "quizzes": "Up to {count, plural, one {# quiz} other {# quizzes}}",
+      "eventTypes": "Up to {count, plural, one {# booking event type} other {# booking event types}}",
+      "analytics": "Page, link, and funnel analytics",
+      "teamSeats": "{count, plural, one {# creator seat} other {# creator seats}}",
+      "customCss": "Custom CSS styling",
+      "customEmbeds": "Custom embeds",
+      "uploadedFonts": "Uploaded custom fonts"
+    },
+    "faqHeading": "Billing FAQ"
+  },
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The page you requested does not exist or is no longer available.",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "This page could not be loaded. Please try again later."
+  },
+  "utility": {
+    "states": {
+      "success": {
+        "label": "Success",
+        "title": "You're all set",
+        "description": "Your request was completed successfully."
+      },
+      "expired": {
+        "label": "Expired link",
+        "title": "This link has expired",
+        "description": "Request a new link from the sender and try again."
+      },
+      "used": {
+        "label": "Already used",
+        "title": "This link was already used",
+        "description": "This link works only once. Request a new one if you still need it."
+      },
+      "error": {
+        "label": "Error",
+        "title": "Something went wrong",
+        "description": "We couldn't complete that request. Please try again in a moment."
+      },
+      "rateLimited": {
+        "label": "Too many attempts",
+        "title": "Please wait a moment",
+        "description": "There have been too many attempts. Try again in a little while."
+      }
+    },
+    "actions": {
+      "returnHome": "Back to home"
+    },
+    "footer": {
+      "attribution": "Made with {productName}",
+      "legalNavLabel": "Legal",
+      "reportLabel": "Report this page"
+    }
+  }
+}

@@ -1,11 +1,14 @@
+import { site } from "@saas/config/site";
 import { expect, test } from "@playwright/test";
 
 /**
- * Proves the E2E seam exists: the built landing page loads at both viewports,
- * has the title the scaffold wrote, and raises no client-side error. The real
- * flows arrive with the PRD; this one is replaced, not appended to.
+ * Proves the E2E seam exists: the built site root loads at both viewports,
+ * carries the shell title, and raises no client-side error. The landing page
+ * content arrives with T05.10.
  */
-test("the built landing page loads without a page error", async ({ page }) => {
+test("the built marketing shell loads without a page error", async ({
+  page,
+}) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => {
     pageErrors.push(error.message);
@@ -13,6 +16,6 @@ test("the built landing page loads without a page error", async ({ page }) => {
 
   await page.goto("/");
 
-  await expect(page).toHaveTitle("Example");
+  await expect(page).toHaveTitle(site.name);
   expect(pageErrors).toEqual([]);
 });

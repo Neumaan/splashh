@@ -15,3 +15,26 @@ export const jobRunStatus = pgEnum("job_run_status", [
   "succeeded",
   "failed",
 ]);
+
+export const userRole = pgEnum("user_role", ["creator", "admin"]);
+
+export const onboardingStep = pgEnum("onboarding_step", [
+  "account",
+  "slug",
+  "theme",
+  "links",
+  "publish",
+  "completed",
+]);
+
+export const slugClaimStatus = pgEnum("slug_claim_status", [
+  "active",
+  "cooldown",
+]);
+
+export const exportStatus = pgEnum("export_status", [
+  "pending",
+  "processing",
+  "ready",
+  "failed",
+]);

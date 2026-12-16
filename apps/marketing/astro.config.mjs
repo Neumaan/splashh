@@ -27,7 +27,13 @@ export default defineConfig({
   integrations: [
     // The integration reads PUBLIC_SENTRY_* from Vite's build env; no source
     // file hardcodes a DSN or reads a raw process.env key.
-    sentryAstro(),
+    // Client monitoring is loaded explicitly by BaseLayout. Global client or
+    // release injection would add scripts to zero-JS utility/profile pages.
+    // Both SDK init files already read the validated PUBLIC_SENTRY_RELEASE.
+    sentryAstro({
+      enabled: { client: false, server: true },
+      release: { inject: false },
+    }),
     react(),
     mdx(),
     sitemap({

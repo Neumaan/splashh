@@ -1,4 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["*.ts", "lib", "tests"]
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    // Root entry points are loaded directly by Node ESM in a Vite config, so
+    // the one runtime re-export uses an explicit `.ts` path there.
+    "allowImportingTsExtensions": true
+  },
+  "include": ["*.ts", "*.tsx", "lib", "tests"]
 }

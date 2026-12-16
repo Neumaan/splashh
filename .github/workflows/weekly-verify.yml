@@ -48,6 +48,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+
       # The digest-pinned Redis shim backs the real limiter integration tests.
       # Dev/CI only (D106): it is never part of a production deployment.
       - name: Start Redis test shim

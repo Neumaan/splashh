@@ -25,4 +25,12 @@ export const defaults = {
     cloudflareEdgeRateLimit: false,
     botFightMode: false,
   },
+  legal: {
+    minimumAge: 18,
+    termsVersion: "2026-12-01",
+  },
+  ui: {
+    toastDurationMs: 8000,
+    themeMode: "system",
+  },
 } as const satisfies Defaults;

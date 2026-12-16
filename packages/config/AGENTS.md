@@ -11,4 +11,5 @@ Every product decision that can change: site metadata, plans, routes, limits and
 - **No Node APIs.** This package is bundled into a Workers build.
 - **No secrets.** Values here are public or non-sensitive by definition; secrets come from the environment.
 - **Wait for the PRD.** Do not invent plans, limits, page fields or link fields.
+- **No invented brand or legal values.** `site.assets` and `site.legalIdentity` stay null/unverified until O-S5-02 and O-S5-03 are resolved; consumers omit the surface instead of rendering a placeholder.
 - **Name things once.** When a term is settled, add it to `GLOSSARY.md`.

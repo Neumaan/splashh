@@ -14,10 +14,13 @@ describe("Inngest handshake", () => {
     const client = createInngest({ INNGEST_DEV: "1" });
     const functions = createFunctions(client, {
       purgeExpiredWebhooks: () => Promise.resolve(0),
+      purgeDeletedAccounts: () => Promise.resolve(0),
       checkNeonUsage: () => Promise.resolve(),
       alertStuckWebhooks: () => Promise.resolve(),
       processWebhookEvent: () => Promise.resolve({ handled: true }),
       markWebhookFailed: () => Promise.resolve(),
+      processAccountExport: () => Promise.resolve(),
+      markExportFailed: () => Promise.resolve(),
       startRun: () => Promise.resolve(),
       finishRun: () => Promise.resolve(),
       alertFinalFailure: () => Promise.resolve(),
@@ -38,6 +41,6 @@ describe("Inngest handshake", () => {
     const response = await app.inject({ method: "GET", url: "/api/inngest" });
     expect(response.statusCode).toBe(200);
     const body: { functionsFound?: number } = response.json();
-    expect(body.functionsFound).toBe(2);
+    expect(body.functionsFound).toBe(3);
   });
 });

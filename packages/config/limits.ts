@@ -25,6 +25,27 @@ export const limits = {
     quiz: { perIpPerQuiz: 30, perIpBurst: 120, window: "hour" },
     checkout: { perUser: 5, perUserBurst: 20, window: "hour" },
     redirect: { perMinutePerIp: 120, store: "memory" },
+    slugCheck: { perMinutePerUser: 30 },
+  },
+  auth: {
+    passwordMinLength: 15,
+    passwordMaxLength: 128,
+    resetTokenTtlMinutes: 60,
+    sessionDays: 30,
+    sessionRefreshHours: 24,
+    cookieCacheMinutes: 5,
+    recentAuthMinutes: 10,
+    reauthOtpTtlMinutes: 10,
+    reauthOtpMaxAttempts: 5,
+    reauthOtpDigits: 6,
+    totpDigits: 6,
+    totpPeriodSeconds: 30,
+    backupCodesCount: 10,
+    backupCodeLength: 10,
+    signInWindowMinutes: 15,
+    slugCooldownDays: 30,
+    exportThrottleHours: 24,
+    exportDownloadLinkHours: 24,
   },
   budget: {
     upstash: {
@@ -84,4 +105,12 @@ export const limits = {
   pause: { bounceRatePercent: 10, minSends: 100, window: "utc-calendar-month" },
   deletionGraceDays: 14,
   exportHours: 1,
+  // D223 / N7: initial cold-route transfer ceilings (1 KiB = 1024 bytes).
+  budgets: {
+    kibBytes: 1024,
+    initialDashboardJsKib: 250,
+    ordinaryMarketingJsKib: 20,
+    initialCssKib: 50,
+    initialFontsKib: 200,
+  },
 } as const satisfies Limits;

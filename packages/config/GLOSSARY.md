@@ -21,7 +21,14 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **App name**           | `site.appName`, sent to Postgres as `application_name` by the API pool (D128).                                                     |
 | **Pool limits**        | `limits.db`: connection count and connect, idle and query timeouts (D128).                                                         |
 | **Stuck window**       | `limits.webhooks.stuckAfterHours`: when an open webhook row is alerted (D149).                                                     |
-| **Transport security** | `limits.security`: HSTS max age and CORS preflight max age (D133, D153).                                                           |
+| **Slug cooldown**      | `limits.auth.slugCooldownDays`: 30-day period before a released slug becomes claimable again (`D191`).                             |
+| **Recent auth**        | `limits.auth.recentAuthMinutes`: 10-minute window for sensitive account actions (`D202c`).                                         |
+| **Legal consent**      | `defaults.legal`: minimum sign-up age (`18`) and current Terms/Privacy version (`D184`).                                           |
+| **Theme policy**       | `site.theme`: allowed color modes (`system`, `light`, `dark`), default mode, and parent-domain preference cookie (`D206`).         |
+| **Brand asset**        | `site.assets`: reviewed wordmark, symbol, social card, favicon and touch icon references. Null until O-S5-02 approves the artwork. |
+| **Legal identity**     | `site.legalIdentity`: operator-verified legal name and postal address. Empty and `verified: false` until O-S5-03 signs it off.     |
+| **Performance budget** | `limits.budgets`: initial cold-route transfer ceilings for dashboard JS, marketing JS, CSS, and fonts (`D223`).                    |
+| **UI defaults**        | `defaults.ui`: default color mode (`system`) and off-screen confirmation toast timeout (`8000` ms, `D212`).                        |
 
 ## Status
 

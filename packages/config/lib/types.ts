@@ -19,6 +19,29 @@ export type SlugValidation =
   | { readonly valid: true }
   | { readonly valid: false; readonly reason: SlugRejectionReason };
 
+export interface SiteImageAsset {
+  readonly src: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface SiteAssets {
+  /** Approved brand artwork; `null` until O-S5-02 is signed off. */
+  readonly wordmark: SiteImageAsset | null;
+  readonly symbol: SiteImageAsset | null;
+  /** Default social card; `null` keeps the meta tag absent, never a stand-in image. */
+  readonly defaultOgImage: SiteImageAsset | null;
+  readonly favicon: string | null;
+  readonly appleTouchIcon: string | null;
+}
+
+export interface SiteLegalIdentity {
+  /** Operator verification (D220/O-S5-03); automated checks cannot prove it. */
+  readonly verified: boolean;
+  readonly legalName: string | null;
+  readonly postalAddress: string | null;
+}
+
 export interface Site {
   readonly name: string;
   readonly appName: string;
@@ -40,6 +63,8 @@ export interface Site {
     readonly url: string;
   }[];
   readonly tagline: string;
+  readonly assets: SiteAssets;
+  readonly legalIdentity: SiteLegalIdentity;
   readonly emailSenders: {
     readonly transactional: string;
     readonly marketing: string;
@@ -47,6 +72,23 @@ export interface Site {
   readonly languages: {
     readonly default: string;
     readonly supported: readonly string[];
+    readonly formattingLocale: string;
+    readonly direction: "ltr" | "rtl";
+  };
+  readonly theme: {
+    readonly modes: readonly ("system" | "light" | "dark")[];
+    readonly defaultMode: "system" | "light" | "dark";
+    readonly cookieName: string;
+    readonly cookieDomain: string;
+    readonly cookieMaxAgeDays: number;
+  };
+  readonly fonts: {
+    readonly heading: string;
+    readonly body: string;
+  };
+  readonly endpoints: {
+    readonly r2Endpoint: (accountId: string) => string;
+    readonly posthog: string;
   };
 }
 
@@ -156,6 +198,29 @@ export interface Limits {
       readonly perMinutePerIp: number;
       readonly store: "memory" | "upstash";
     };
+    readonly slugCheck: {
+      readonly perMinutePerUser: number;
+    };
+  };
+  readonly auth: {
+    readonly passwordMinLength: number;
+    readonly passwordMaxLength: number;
+    readonly resetTokenTtlMinutes: number;
+    readonly sessionDays: number;
+    readonly sessionRefreshHours: number;
+    readonly cookieCacheMinutes: number;
+    readonly recentAuthMinutes: number;
+    readonly reauthOtpTtlMinutes: number;
+    readonly reauthOtpMaxAttempts: number;
+    readonly reauthOtpDigits: number;
+    readonly totpDigits: number;
+    readonly totpPeriodSeconds: number;
+    readonly backupCodesCount: number;
+    readonly backupCodeLength: number;
+    readonly signInWindowMinutes: number;
+    readonly slugCooldownDays: number;
+    readonly exportThrottleHours: number;
+    readonly exportDownloadLinkHours: number;
   };
   readonly budget: {
     readonly upstash: {
@@ -253,6 +318,13 @@ export interface Limits {
   };
   readonly deletionGraceDays: number;
   readonly exportHours: number;
+  readonly budgets: {
+    readonly kibBytes: number;
+    readonly initialDashboardJsKib: number;
+    readonly ordinaryMarketingJsKib: number;
+    readonly initialCssKib: number;
+    readonly initialFontsKib: number;
+  };
 }
 
 export interface Defaults {
@@ -283,5 +355,13 @@ export interface Defaults {
     readonly customDomains: boolean;
     readonly cloudflareEdgeRateLimit: boolean;
     readonly botFightMode: boolean;
+  };
+  readonly legal: {
+    readonly minimumAge: number;
+    readonly termsVersion: string;
+  };
+  readonly ui: {
+    readonly toastDurationMs: number;
+    readonly themeMode: "system" | "light" | "dark";
   };
 }

@@ -1,0 +1,272 @@
+/*
+ * Shared Tailwind v4 design tokens and global accessibility rules.
+ * Light mode matches docs/canvas/design-system.md (§§2, 5, 8) with the
+ * control-border contrast gap resolved (#8A867C >= 3.5:1 on surface/card).
+ * Dark mode uses an intentionally crafted warm charcoal/olive-slate notebook
+ * palette (awaiting O-S5-01 owner visual review).
+ */
+
+@theme {
+  /* Neutrals — light mode */
+  --color-bg: #f4f2ee;
+  --color-surface: #fdfcfa;
+  --color-card: #ffffff;
+  --color-card-quiet: #fbfaf7;
+  --color-line: #ece8e0;
+  --color-divider: #efebe4;
+  --color-control-border: #8a867c;
+  --color-line-strong: #c9c3b6;
+  --color-ink: #1b1b18;
+  --color-on-ink: #ffffff;
+  --color-ink-2: #34332e;
+  --color-muted: #55544d;
+  --color-muted-2: #6b6a63;
+  --color-off: #8a9487;
+  --color-nav-active: #e9e5dc;
+  --color-focus-ring: #0f5a3f;
+  --color-backdrop: rgba(27, 27, 24, 0.4);
+  --color-ink-surface: #1b1b18;
+  --color-ink-line: #5a6b61;
+  --color-ink-text: #ffffff;
+  --color-ink-text-2: #d9d4c9;
+
+  /* Brand — light mode */
+  --color-forest: #0f5a3f;
+  --color-on-forest: #ffffff;
+  --color-forest-ink: #123a22;
+  --color-lime: #c6f26b;
+  --color-lime-ink: #0e1a14;
+  --color-lime-soft: #e9f7d2;
+  --color-lime-tint: #f1f8e6;
+
+  /* Status pairs — light mode */
+  --color-good-bg: #e9f7d2;
+  --color-good-fg: #123a22;
+  --color-warn-bg: #ffe8d9;
+  --color-warn-fg: #7a2e0a;
+  --color-warn-border: #f8c7a8;
+  --color-info-bg: #e4ecfa;
+  --color-info-fg: #1f3a73;
+  --color-neutral-bg: #efebe4;
+  --color-neutral-fg: #34332e;
+  --color-caution-bg: #fdf3d0;
+  --color-caution-fg: #6b4b00;
+  --color-danger: #b3340a;
+
+  /* Typography */
+  --font-heading:
+    "Bricolage Grotesque Variable", "Bricolage Grotesque", "DM Sans Variable",
+    "DM Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans Variable", "DM Sans", system-ui, sans-serif;
+  --text-tiny: 11px;
+  --text-overline: 12px;
+  --text-help: 13px;
+  --text-control: 14px;
+  --text-body: 15px;
+  --text-body-lg: 16px;
+  --text-card: 18px;
+  --text-h2: 20px;
+  --text-public: 26px;
+  --text-h1: 32px;
+  --text-display: 48px;
+
+  /* Layout dimensions */
+  --spacing-target: 44px;
+  --spacing-target-public: 48px;
+  --spacing-sidebar: 248px;
+  --spacing-rail: 76px;
+  --spacing-panel: 320px;
+  --spacing-inspector: 320px;
+  --spacing-content: 1360px;
+  --spacing-marketing: 1100px;
+  --spacing-editor: 1440px;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-none: none;
+  --shadow-sm: 0 1px 2px rgba(27, 27, 24, 0.14);
+  --shadow-frame: 0 12px 40px rgba(27, 27, 24, 0.18);
+
+  /* Layering */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-modal: 40;
+  --z-toast: 50;
+
+  /* Motion durations */
+  --duration-fast: 120ms;
+  --duration-normal: 160ms;
+  --duration-drawer: 200ms;
+}
+
+:root {
+  color-scheme: light;
+  /* 2px-base spacing scale kept outside @theme --spacing-* so max-w-{xs..4xl} keep container widths. */
+  --space-2xs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 48px;
+  --space-4xl: 64px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Neutrals — warm dark notebook */
+  --color-bg: #141512;
+  --color-surface: #1b1c18;
+  --color-card: #232520;
+  --color-card-quiet: #1e201b;
+  --color-line: #34362e;
+  --color-divider: #2c2e27;
+  --color-control-border: #8f8d82;
+  --color-line-strong: #4e5147;
+  --color-ink: #f4f2ee;
+  --color-on-ink: #141512;
+  --color-ink-2: #ddd9cf;
+  --color-muted: #b7b3a7;
+  --color-muted-2: #9e9a8e;
+  --color-off: #879184;
+  --color-nav-active: #2a2c25;
+  --color-focus-ring: #56c288;
+  --color-backdrop: rgba(10, 11, 9, 0.65);
+  --color-ink-surface: #141512;
+  --color-ink-line: #5a6b61;
+  --color-ink-text: #f4f2ee;
+  --color-ink-text-2: #d9d4c9;
+
+  /* Brand — dark mode */
+  --color-forest: #56c288;
+  --color-on-forest: #0e1a14;
+  --color-forest-ink: #c8f0ae;
+  --color-lime: #c6f26b;
+  --color-lime-ink: #0e1a14;
+  --color-lime-soft: #1d3322;
+  --color-lime-tint: #1a2b1d;
+
+  /* Status pairs — dark mode */
+  --color-good-bg: #1d3322;
+  --color-good-fg: #c8f0ae;
+  --color-warn-bg: #3d2116;
+  --color-warn-fg: #ffc7ae;
+  --color-warn-border: #c46944;
+  --color-info-bg: #1c2942;
+  --color-info-fg: #b9d2ff;
+  --color-neutral-bg: #2c2e27;
+  --color-neutral-fg: #ddd9cf;
+  --color-caution-bg: #352b12;
+  --color-caution-fg: #f9de8b;
+  --color-danger: #ff855e;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-frame: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-bg: #141512;
+    --color-surface: #1b1c18;
+    --color-card: #232520;
+    --color-card-quiet: #1e201b;
+    --color-line: #34362e;
+    --color-divider: #2c2e27;
+    --color-control-border: #8f8d82;
+    --color-line-strong: #4e5147;
+    --color-ink: #f4f2ee;
+    --color-on-ink: #141512;
+    --color-ink-2: #ddd9cf;
+    --color-muted: #b7b3a7;
+    --color-muted-2: #9e9a8e;
+    --color-off: #879184;
+    --color-nav-active: #2a2c25;
+    --color-focus-ring: #56c288;
+    --color-backdrop: rgba(10, 11, 9, 0.65);
+    --color-ink-surface: #141512;
+    --color-ink-line: #5a6b61;
+    --color-ink-text: #f4f2ee;
+    --color-ink-text-2: #d9d4c9;
+
+    --color-forest: #56c288;
+    --color-on-forest: #0e1a14;
+    --color-forest-ink: #c8f0ae;
+    --color-lime: #c6f26b;
+    --color-lime-ink: #0e1a14;
+    --color-lime-soft: #1d3322;
+    --color-lime-tint: #1a2b1d;
+
+    --color-good-bg: #1d3322;
+    --color-good-fg: #c8f0ae;
+    --color-warn-bg: #3d2116;
+    --color-warn-fg: #ffc7ae;
+    --color-warn-border: #c46944;
+    --color-info-bg: #1c2942;
+    --color-info-fg: #b9d2ff;
+    --color-neutral-bg: #2c2e27;
+    --color-neutral-fg: #ddd9cf;
+    --color-caution-bg: #352b12;
+    --color-caution-fg: #f9de8b;
+    --color-danger: #ff855e;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-frame: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* Global accessibility baseline (design-system.md §5, D221) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  :where(
+    button,
+    input,
+    select,
+    textarea,
+    [role="switch"],
+    [role="checkbox"],
+    [role="dialog"]
+  ) {
+    border: 1px solid CanvasText;
+  }
+}

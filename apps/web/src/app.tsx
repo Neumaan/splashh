@@ -1,12 +1,186 @@
+import { routes } from "@saas/config/routes";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
+
+import {
+  AppShell,
+  NotFoundPage,
+  RootRoute,
+  RouteErrorBoundary,
+  type AppRouteHandle,
+} from "./components/app-shell";
+import { ProtectedRoute } from "./components/auth-guard";
+import { ToastHost } from "./components/toast-host";
+import { WebI18nProvider } from "./lib/i18n";
+import { ThemeProvider } from "./lib/theme";
+import { HomePage } from "./pages/home";
+
+const queryClient = new QueryClient();
+
 /**
- * Scaffold shell. The dashboard (routes, auth state, data) arrives with the
- * PRD; this exists so the production build has a real module graph to bundle.
+ * Authenticated routes load on demand so the cold dashboard bundle stays under
+ * the D223 250 KiB JS ceiling. Home is the only eagerly imported screen.
  */
+const lazyConsentPage = async () => ({
+  Component: (await import("./pages/consent")).ConsentPage,
+});
+const lazyForgotPasswordPage = async () => ({
+  Component: (await import("./pages/forgot-password")).ForgotPasswordPage,
+});
+const lazyOnboardingPage = async () => ({
+  Component: (await import("./pages/onboarding")).OnboardingPage,
+});
+const lazyReactivatePage = async () => ({
+  Component: (await import("./pages/reactivate")).ReactivatePage,
+});
+const lazyResetPasswordPage = async () => ({
+  Component: (await import("./pages/reset-password")).ResetPasswordPage,
+});
+const lazySettingsPage = async () => ({
+  Component: (await import("./pages/settings")).SettingsPage,
+});
+const lazySignInPage = async () => ({
+  Component: (await import("./pages/sign-in")).SignInPage,
+});
+const lazySignUpPage = async () => ({
+  Component: (await import("./pages/sign-up")).SignUpPage,
+});
+
+const HOME_HANDLE = {
+  title: (translator) => translator.format("nav.home"),
+} satisfies AppRouteHandle;
+
+const SETTINGS_HANDLE = {
+  title: (translator) => translator.format("settings.title"),
+} satisfies AppRouteHandle;
+
+const SIGN_IN_HANDLE = {
+  title: (translator) => translator.format("auth.signInDocumentTitle"),
+} satisfies AppRouteHandle;
+
+const SIGN_UP_HANDLE = {
+  title: (translator) => translator.format("auth.signUpDocumentTitle"),
+} satisfies AppRouteHandle;
+
+const FORGOT_PASSWORD_HANDLE = {
+  title: (translator) => translator.format("auth.forgotPasswordTitle"),
+} satisfies AppRouteHandle;
+
+const RESET_PASSWORD_HANDLE = {
+  title: (translator) => translator.format("auth.resetPasswordTitle"),
+} satisfies AppRouteHandle;
+
+const CONSENT_HANDLE = {
+  title: (translator) => translator.format("consent.title"),
+} satisfies AppRouteHandle;
+
+const REACTIVATE_HANDLE = {
+  title: (translator) => translator.format("reactivate.title"),
+} satisfies AppRouteHandle;
+
+const ONBOARDING_HANDLE = {
+  title: (translator) => translator.format("onboarding.title"),
+} satisfies AppRouteHandle;
+
+const NOT_FOUND_HANDLE = {
+  title: (translator) => translator.format("shell.pageNotFoundTitle"),
+} satisfies AppRouteHandle;
+
+function AuthenticatedLayout() {
+  return (
+    <ProtectedRoute>
+      {(session) => (
+        <AppShell session={session}>
+          <Outlet />
+        </AppShell>
+      )}
+    </ProtectedRoute>
+  );
+}
+
+const router = createBrowserRouter([
+  {
+    Component: RootRoute,
+    ErrorBoundary: RouteErrorBoundary,
+    children: [
+      {
+        path: routes.app.home(),
+        Component: AuthenticatedLayout,
+        children: [
+          { index: true, Component: HomePage, handle: HOME_HANDLE },
+          {
+            path: routes.app.settings(),
+            lazy: lazySettingsPage,
+            handle: SETTINGS_HANDLE,
+          },
+        ],
+      },
+      {
+        path: routes.app.signIn(),
+        lazy: lazySignInPage,
+        handle: SIGN_IN_HANDLE,
+      },
+      {
+        path: routes.app.signUp(),
+        lazy: lazySignUpPage,
+        handle: SIGN_UP_HANDLE,
+      },
+      {
+        path: routes.app.forgotPassword(),
+        lazy: lazyForgotPasswordPage,
+        handle: FORGOT_PASSWORD_HANDLE,
+      },
+      {
+        path: routes.app.resetPassword(),
+        lazy: lazyResetPasswordPage,
+        handle: RESET_PASSWORD_HANDLE,
+      },
+      {
+        path: routes.app.consent(),
+        lazy: lazyConsentPage,
+        handle: CONSENT_HANDLE,
+      },
+      {
+        path: routes.app.reactivate(),
+        lazy: lazyReactivatePage,
+        handle: REACTIVATE_HANDLE,
+      },
+      {
+        path: routes.app.onboarding(),
+        lazy: lazyOnboardingPage,
+        handle: ONBOARDING_HANDLE,
+      },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: "/dev-gallery",
+              lazy: async () => ({
+                Component: (await import("./pages/dev-gallery")).DevGalleryPage,
+              }),
+              handle: {
+                title: () => "Component & token gallery",
+              } satisfies AppRouteHandle,
+            },
+          ]
+        : []),
+      {
+        path: "*",
+        Component: NotFoundPage,
+        handle: NOT_FOUND_HANDLE,
+      },
+    ],
+  },
+]);
+
 export function App() {
   return (
-    <main>
-      <h1>Dashboard</h1>
-      <p>Scaffold shell — the dashboard arrives with the PRD.</p>
-    </main>
+    <WebI18nProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <RouterProvider router={router} />
+          <ToastHost />
+        </ThemeProvider>
+      </QueryClientProvider>
+    </WebI18nProvider>
   );
 }

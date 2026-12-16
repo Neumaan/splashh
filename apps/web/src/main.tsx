@@ -3,15 +3,21 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
 import { loadWebEnv } from "./env";
-import { initSentry } from "./observability/sentry";
+import { assertSentryDsn } from "./observability/sentry-guard";
 
 // Validate the injected browser environment before anything renders.
 const env = loadWebEnv();
-initSentry(
-  env.VITE_SENTRY_DSN,
-  env.VITE_SENTRY_RELEASE ?? "unknown",
-  import.meta.env.PROD,
-);
+const isLoopback =
+  window.location.hostname === "localhost" ||
+  window.location.hostname === "127.0.0.1";
+const sentryRequired = import.meta.env.PROD && !isLoopback;
+const sentryDsn = assertSentryDsn(env.VITE_SENTRY_DSN, sentryRequired);
+if (sentryDsn !== undefined) {
+  void (async () => {
+    const { initSentry } = await import("./observability/sentry");
+    initSentry(sentryDsn, env.VITE_SENTRY_RELEASE ?? "unknown", sentryRequired);
+  })();
+}
 
 // `index.html` owns this node; a missing one is a build mistake, not a state
 // the app can recover from, so fail before React mounts anything.

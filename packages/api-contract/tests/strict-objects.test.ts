@@ -4,7 +4,14 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 import {
+  changeEmailInputSchema,
+  claimSlugInputSchema,
+  completeConsentInputSchema,
   errorCodeSchema,
+  onboardingStepSchema,
+  roleSchema,
+  sessionViewSchema,
+  slugCheckInputSchema,
   systemInfoInputSchema,
   systemInfoOutputSchema,
 } from "../index";
@@ -74,5 +81,62 @@ describe("contract schemas", () => {
   it("declares a closed error code union", () => {
     expect(errorCodeSchema.safeParse("VALIDATION_FAILED").success).toBe(true);
     expect(errorCodeSchema.safeParse("NOT_A_CODE").success).toBe(false);
+  });
+
+  it("rejects unknown fields on Spec 4 auth, consent, email and slug schemas", () => {
+    expect(
+      completeConsentInputSchema.safeParse({
+        ageConfirmed: true,
+        termsAccepted: true,
+        termsVersion: "2026-12-01",
+        timezone: "UTC",
+        role: "admin",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      changeEmailInputSchema.safeParse({
+        newEmail: "asha@example.com",
+        emailVerified: true,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      slugCheckInputSchema.safeParse({ slug: "asha", extra: 1 }).success,
+    ).toBe(false);
+
+    expect(
+      claimSlugInputSchema.safeParse({ slug: "asha", userId: "spoof" }).success,
+    ).toBe(false);
+  });
+
+  it("enforces closed role and onboarding unions", () => {
+    expect(roleSchema.safeParse("creator").success).toBe(true);
+    expect(roleSchema.safeParse("admin").success).toBe(true);
+    expect(roleSchema.safeParse("superadmin").success).toBe(false);
+
+    expect(onboardingStepSchema.safeParse("slug").success).toBe(true);
+    expect(onboardingStepSchema.safeParse("unknown").success).toBe(false);
+
+    expect(
+      sessionViewSchema.safeParse({
+        id: "01950000-0000-7000-8000-000000000001",
+        email: "asha@example.com",
+        name: "Asha",
+        role: "creator",
+        timezone: "UTC",
+        twoFactorEnabled: false,
+        hasPassword: true,
+        linkedProviders: ["credential"],
+        onboardingStep: "slug",
+        onboardingCompletedAt: null,
+        consentRequired: false,
+        deletionScheduledFor: null,
+        banned: false,
+        banReason: null,
+        freshUntil: null,
+        secret: "leaked",
+      }).success,
+    ).toBe(false);
   });
 });

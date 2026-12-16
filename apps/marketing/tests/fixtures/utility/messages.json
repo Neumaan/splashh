@@ -1,0 +1,9 @@
+{
+  "title": "Utility template fixture",
+  "description": "Rendered utility template test document.",
+  "action": "View fixture details",
+  "legal": "Fixture legal information",
+  "details": "Fixture slot content",
+  "legalDestination": "Fixture legal destination",
+  "reportDestination": "Fixture report destination"
+}

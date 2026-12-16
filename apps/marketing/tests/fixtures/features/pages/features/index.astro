@@ -1,0 +1,38 @@
+---
+import { routes } from "@saas/config/routes";
+
+import FeaturesOverview from "../../../../../src/components/FeaturesOverview.astro";
+import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
+import { formatDocumentTitle } from "../../../../../src/lib/i18n";
+import { appHref } from "../../../../../src/lib/navigation";
+import { FIXTURE_FEATURES } from "../../catalog";
+import messages from "../../messages.json";
+---
+
+<BaseLayout
+  title={formatDocumentTitle(messages.overview.title)}
+  description={messages.overview.description}
+>
+  <FeaturesOverview
+    eyebrow={messages.overview.eyebrow}
+    headline={messages.overview.headline}
+    summary={messages.overview.summary}
+    cta={{
+      label: messages.overview.ctaLabel,
+      href: appHref(routes.app.signUp()),
+    }}
+    secondaryCta={{
+      label: messages.overview.secondaryCtaLabel,
+      href: routes.marketing.home(),
+    }}
+    features={FIXTURE_FEATURES}
+    closingCta={{
+      headline: messages.overview.closingHeadline,
+      summary: messages.overview.closingSummary,
+      cta: {
+        label: messages.overview.ctaLabel,
+        href: appHref(routes.app.signUp()),
+      },
+    }}
+  />
+</BaseLayout>

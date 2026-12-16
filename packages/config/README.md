@@ -10,17 +10,19 @@ Live. The settled Spec 2 decisions are encoded as typed values with Vitest invar
 
 Five independent root entry points, implementation in `lib/`, no aggregate barrel (D78, D39, D43). Marketing bundles the entries it needs, so importing `site` must not drag in plan quotas. Validation is `as const satisfies` plus the invariant suite — there is no runtime validator and no runtime dependency (D80).
 
-| Entry         | Owns                                                                                                                        | Decisions                                               |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `site.ts`     | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages | D95, D108, D117, D156-D158                              |
-| `plans.ts`    | The `pro` plan, intervals, Dodo product-id env names, quotas, `entitlementsFor`                                             | D75, D76, D97, D98, D109, D115                          |
-| `routes.ts`   | Typed route builders by surface, slug rules, reserved slugs                                                                 | D79, D95, D96                                           |
-| `limits.ts`   | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits      | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162 |
-| `defaults.ts` | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                           | D77, D98, D99, D117, D135                               |
+| Entry         | Owns                                                                                                                                                                        | Decisions                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `site.ts`     | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages, approved brand assets, verified legal identity | D95, D108, D117, D156-D158, D220                        |
+| `plans.ts`    | The `pro` plan, intervals, Dodo product-id env names, quotas, `entitlementsFor`                                                                                             | D75, D76, D97, D98, D109, D115                          |
+| `routes.ts`   | Typed route builders by surface, slug rules, reserved slugs                                                                                                                 | D79, D95, D96                                           |
+| `limits.ts`   | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits                                                      | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162 |
+| `defaults.ts` | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                                                                           | D77, D98, D99, D117, D135                               |
 
-Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`).
+Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`). `plans.ts` also exports the `Plan` type so consumers import the config-owned shape instead of re-declaring it.
 
 Static product flags live in `defaults.flags`. Runtime operational switches (for example pausing sending) belong to the Spec 3 `settings` table; this package does not create it (D135).
+
+`site.assets` and `site.legalIdentity` are deliberately empty/null until the reviewed artwork (O-S5-02) and the operator-verified legal name and postal address (O-S5-03) exist. Consumers must branch on `null`/`verified` and omit the surface; no placeholder image, invented address or unverified legal text is allowed (D220).
 
 ## Boundary
 

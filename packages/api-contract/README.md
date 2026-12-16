@@ -6,7 +6,7 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Scaffold. `index.ts` is an empty placeholder. No routes defined yet — they follow the PRD.
+Implemented for M0 (`system.info`) and Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`). `stub: false`.
 
 Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle.
 

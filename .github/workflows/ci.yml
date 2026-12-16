@@ -92,7 +92,7 @@ jobs:
       # The smoke spec runs against the production build, on desktop and
       # mobile. Browsers are installed here because this is the only place
       # the gate has no local cache to rely on.
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:e2e
 
   # Seam 2 (D138): real Postgres 18, never a fake. Path-gated to the database,

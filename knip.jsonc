@@ -18,7 +18,7 @@
       "project": ["src/**/*.{ts,tsx}"],
     },
     "packages/*": {
-      "project": ["*.ts", "lib/**/*.ts", "tests/**/*.ts"],
+      "project": ["*.{ts,tsx}", "lib/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
     },
   },
   "rules": {

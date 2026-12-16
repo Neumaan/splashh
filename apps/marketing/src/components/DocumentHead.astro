@@ -1,0 +1,20 @@
+---
+interface Props {
+  /** Full, already-localized document title. */
+  readonly title: string;
+  /** Approved page description; omitted when the surface has none. */
+  readonly description: string | undefined;
+  /** The consuming surface supplies its indexing policy explicitly. */
+  readonly noindex: boolean;
+}
+
+const { title, description, noindex } = Astro.props;
+---
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>{title}</title>
+{description !== undefined && <meta name="description" content={description} />}
+{noindex && <meta name="robots" content="noindex, nofollow" />}
+<slot />

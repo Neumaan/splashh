@@ -1,0 +1,36 @@
+---
+import ButtonLink from "./ButtonLink.astro";
+import type { MarketingAction } from "../lib/actions";
+
+interface Props {
+  readonly eyebrow?: string | undefined;
+  readonly headline: string;
+  readonly summary: string;
+  readonly cta: MarketingAction;
+  readonly secondaryCta?: MarketingAction | undefined;
+}
+
+const { eyebrow, headline, summary, cta, secondaryCta } = Astro.props;
+---
+
+<section class="border-b border-line bg-lime-tint">
+  <div class="mx-auto flex max-w-[var(--spacing-marketing)] flex-col items-start gap-4 px-5 py-14 sm:py-20">
+    {eyebrow !== undefined && eyebrow.length > 0 && (
+      <p class="inline-flex rounded-pill bg-lime-soft px-3 py-1 text-help font-semibold text-forest-ink">
+        {eyebrow}
+      </p>
+    )}
+    <h1 class="max-w-3xl font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+      {headline}
+    </h1>
+    <p class="max-w-2xl text-body-lg text-muted">{summary}</p>
+    <div class="mt-2 flex flex-wrap items-center gap-3">
+      <ButtonLink href={cta.href}>{cta.label}</ButtonLink>
+      {secondaryCta !== undefined && (
+        <ButtonLink href={secondaryCta.href} variant="secondary">
+          {secondaryCta.label}
+        </ButtonLink>
+      )}
+    </div>
+  </div>
+</section>

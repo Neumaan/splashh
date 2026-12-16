@@ -1,0 +1,50 @@
+---
+import { plans, type Plan } from "@saas/config/plans";
+import { routes } from "@saas/config/routes";
+
+import PricingPage from "../../../../../src/components/PricingPage.astro";
+import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
+import { formatDocumentTitle } from "../../../../../src/lib/i18n";
+import { appHref } from "../../../../../src/lib/navigation";
+import messages from "../../messages.json";
+
+const SAMPLE_PLAN: Plan = {
+  ...plans.pro,
+  name: "Studio",
+  currency: "EUR",
+  trial: true,
+  taxInclusive: false,
+  adaptiveCurrencyInclusive: false,
+  pricing: {
+    monthly: { ...plans.pro.pricing.monthly, amountCents: 999 },
+    yearly: { ...plans.pro.pricing.yearly, amountCents: 7200 },
+  },
+  quotas: {
+    ...plans.pro.quotas,
+    subscribers: 12500,
+    marketingEmailsPerMonth: 50000,
+  },
+  features: {
+    ...plans.pro.features,
+    customCss: false,
+    teamSeats: 3,
+  },
+};
+---
+
+<BaseLayout
+  title={formatDocumentTitle(messages.sampleConfig.title)}
+  description={messages.sampleConfig.description}
+  noindex
+>
+  <PricingPage
+    plan={SAMPLE_PLAN}
+    headline={messages.sampleConfig.headline}
+    summary={messages.sampleConfig.summary}
+    cta={{
+      label: messages.sampleConfig.ctaLabel,
+      href: appHref(routes.app.signUp()),
+    }}
+    faqs={messages.default.faqs}
+  />
+</BaseLayout>

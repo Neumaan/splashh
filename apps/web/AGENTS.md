@@ -4,9 +4,11 @@ Authenticated React SPA for creators. Vite build, static assets on Cloudflare Wo
 
 ## What this package owns
 
-The authenticated React dashboard: routing, server-state wiring and the oRPC client.
+The authenticated React dashboard: routing, server-state wiring (`src/lib/query-keys.ts`), surface-owned English JSON catalog & React i18n (`src/messages/en.json`, `src/lib/i18n.ts`), API error localization (`src/lib/error-map.ts`), dirty-work coordination (`src/lib/dirty-work.tsx`), shared form/feedback patterns (`src/components/forms.tsx`, `src/components/feedback.tsx`), the app shell/navigation registry (`src/components/app-shell.tsx`, `src/lib/navigation.ts`), the auth/consent/reactivation screens and shared `AuthLayout` (`src/pages/sign-in.tsx`, `sign-up.tsx`, `forgot-password.tsx`, `reset-password.tsx`, `consent.tsx`, `reactivate.tsx`, `src/components/auth-layout.tsx`), the account/security/data-and-privacy settings sections (`src/components/settings-sections.tsx`, `src/pages/settings.tsx`), the M0 dashboard Home and onboarding UI (`src/pages/home.tsx`, `src/pages/onboarding.tsx`), theme preference wiring (`src/lib/theme.tsx`), the dev-only component & token gallery (`src/pages/dev-gallery.tsx`, `src/lib/dev-gallery-copy.ts`), and the oRPC client.
 
 ## What it must never do
+
+- **Never ship the dev gallery in production.** Keep `/dev-gallery` and its copy module gated strictly behind a static `import.meta.env.DEV` conditional in `src/app.tsx`, and never list `/dev-gallery` in `packages/config/routes.ts` or `src/lib/navigation.ts`.
 
 - **The contract is the only API surface.** Import routes and types from `@saas/api-contract`; never hand-write a fetch path.
 - **`ky` is the client.** Do not replace it with `fetch`.
@@ -14,9 +16,14 @@ The authenticated React dashboard: routing, server-state wiring and the oRPC cli
 - **No server packages.** `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` are forbidden here.
 - **No secrets in the bundle.** Only `VITE_*` variables are exposed; nothing sensitive goes in them. `src/env.ts` validates them; tests inject the source instead of mutating `import.meta.env`.
 - **Drafts are local first.** Editor state goes to `localStorage`, mirrors to Upstash, and reaches Postgres only on publish.
-- **Multi-step flows are XState machines.** Onboarding, editor/publish and checkout get an explicit `xstate` machine; do not encode them as a pile of `isLoading`/`step` booleans. Install `xstate` + `@xstate/react` with the first real flow — do not add an unused dependency.
+- **One navigation registry.** `src/lib/navigation.ts` drives desktop and drawer; never hardcode a link, and never list an unbuilt or role-forbidden screen.
+- **Titles and labels come from the catalog.** Route `handle` resolvers and shell labels read `src/messages/en.json`; no JSX copy and no raw route names.
+- **No nested `<main>`.** `SidebarShell` owns the skip-link target; pages render headers and sections only.
+- **Theme policy is shared.** Use `@saas/ui/theme` behind `src/lib/theme.tsx`; never write `data-theme` or the preference cookie directly.
+- **Multi-step flows are XState machines.** Onboarding (`/onboarding`), editor/publish and checkout use explicit `xstate` machines (`src/lib/onboarding-machine.ts`); do not encode them as a pile of `isLoading`/`step` booleans.
+- **Cookie-only sessions.** Use `credentials: "include"` via `apiHttp` in all environments (`D133`, `D185`); bearer preview mode is removed.
 - **`noindex` everywhere.** This app must never appear in a search result.
-- **Sentry is required in production.** `src/observability/sentry.ts` refuses a missing `VITE_SENTRY_DSN` when `import.meta.env.PROD`; the browser keeps the shared scrub rules locally because `@saas/security` is forbidden here (D153, O-S3-07).
+- **Sentry is required in production.** `src/observability/sentry.ts` refuses a missing `VITE_SENTRY_DSN` when `import.meta.env.PROD`; `src/main.tsx` exempts loopback (`localhost` / `127.0.0.1`) so offline `pnpm build && pnpm test:e2e` runs without secrets while deployed hosts still fail closed (D153, O-S3-07).
 
 ## Before finishing
 

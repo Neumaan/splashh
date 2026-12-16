@@ -10,11 +10,15 @@ const { remove } = vi.hoisted(() => ({ remove: vi.fn() }));
 vi.mock("@saas/db", () => ({
   // The registry reads only the provider enum at module load.
   schema: { webhookProvider: { enumValues: ["dodo", "resend"] } },
+  claimExpiredDeletions: vi.fn(),
   claimWebhookEvent: vi.fn(),
   deleteWebhookEventsBefore: remove,
   finishJobRun: vi.fn(),
+  getExportBundleData: vi.fn(),
+  hardDeleteClaimedUser: vi.fn(),
   insertJobRun: vi.fn(),
   listStuckWebhookEvents: vi.fn(),
+  markDataExportStatus: vi.fn(),
   markWebhookFailed: vi.fn(),
   markWebhookProcessed: vi.fn(),
   readSettingValue: vi.fn(),

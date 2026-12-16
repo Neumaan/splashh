@@ -1,0 +1,24 @@
+---
+/**
+ * D224 presentation hook only: Spec 15 decides the disclosure categories,
+ * choices and pre-activation consent, and supplies the approved copy and
+ * actions. Nothing renders until a page fills the `storage-notice` slot.
+ */
+interface Props {
+  readonly title: string;
+  readonly description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<aside
+  aria-label={title}
+  class="fixed right-4 bottom-4 z-[var(--z-toast)] w-[min(420px,calc(100vw-2rem))] rounded-lg border border-ink-line bg-ink-surface p-4 text-ink-text shadow-frame"
+>
+  <h2 class="font-heading text-h2 font-semibold">{title}</h2>
+  <p class="mt-2 text-control text-ink-text-2">{description}</p>
+  <div class="mt-3 flex flex-wrap items-center gap-2">
+    <slot />
+  </div>
+</aside>

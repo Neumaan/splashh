@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "@saas/ui/fonts.css";
+@import "@saas/ui/tokens.css";
+/* Also scan the actual app when this stylesheet is built by an isolated
+ * utility fixture root. Production and fixture builds share the same CSS. */
+@source "..";
+@source "../../../../packages/ui";
+
+/*
+ * Marketing shell only. Page content arrives with T05.10-T05.14; this file
+ * owns the document background, type and minimum height so every shell page
+ * inherits the same tokens and theme without a client-side style step.
+ */
+html {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--color-lime);
+  color: var(--color-lime-ink);
+}

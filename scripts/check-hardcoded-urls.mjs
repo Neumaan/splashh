@@ -27,9 +27,13 @@ const SKIP_DIRS = new Set([
 ]);
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".astro"]);
 const COMMENT_PREFIXES = ["//", "/*", "*", "<!--"];
-const URL_PATTERN = /\bhttps?:\/\/[^\s"'`<>]+/u;
+const URL_PATTERN = /\bhttps?:\/\/[^\s"'`<>]+/gu;
 const CONFIG_PREFIX = "packages/config/";
 const GUARDRAIL_FIXTURES = "tests/guardrails/fixtures/";
+// Standards bodies publish fixed vocabulary identifiers, not deployment
+// locations: the JSON-LD `@context` is part of the schema.org spec, so it
+// cannot come from `@saas/config`. Anything else still fails.
+const VOCABULARY_URLS = new Set(["https://schema.org"]);
 
 function toPosix(path) {
   return path.split(sep).join("/");
@@ -93,8 +97,9 @@ function matchesInLine(line, path, index) {
   if (COMMENT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) {
     return [];
   }
-  const match = URL_PATTERN.exec(line);
-  return match === null ? [] : [{ path, line: index + 1, url: match[0] }];
+  return [...line.matchAll(URL_PATTERN)]
+    .filter((match) => !VOCABULARY_URLS.has(match[0]))
+    .map((match) => ({ path, line: index + 1, url: match[0] }));
 }
 
 async function* findingsIn(file) {

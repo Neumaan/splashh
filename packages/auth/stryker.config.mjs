@@ -1,6 +1,6 @@
 import { strykerConfig } from "../../tools/stryker/base.mjs";
 
-/** One pure rule (isPreviewHost, D30), so a survivor is a token-issuance hole. */
+/** Spec 4 session, password, linking and role guards (D44, D185). */
 export default strykerConfig({
   mutate: ["lib/**/*.ts"],
   high: 100,

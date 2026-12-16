@@ -2,13 +2,12 @@
 
 ## What this package owns
 
-Better Auth configuration, the session model and the preview-host bearer gate.
+Better Auth configuration (`createAuth`), NIST 15-128 char password policy (`validatePasswordPolicy`, `assertValidPassword`), authorization and freshness guards (`requireRole`, `requireOwner`, `requireFreshAuth`, `isSessionFresh`, `extractGoogleAuthTime`, `assertAutoLinkAllowed`, `assertPasswordSignUpEmailAvailable`, `assertValidTimezone`), and the fail-open `secondaryStorage` adapter.
 
 ## What it must never do
 
-- **No new providers without a decision.** Email+password and Google OAuth are the whole set.
-- **Never generate ids in TypeScript.** `generateId: false`; the column default owns them.
-- **Never expose the auth tables.** Route code imports the configured instance, not the schema.
-- **Cookie scope follows the site config.** Do not hardcode `.example.com`; read it from `@saas/config` once it exists.
-- **Preview hosts use bearer tokens.** Do not add a cookie workaround for `workers.dev` or `onrender.com`. Match through `isPreviewHost`; a bare `endsWith("workers.dev")` accepts `evilworkers.dev`.
-- **The role contract is pure data.** `roles.ts` is imported by the SPA and imports nothing. Keep Better Auth, the database and the real `requireRole`/`requireOwner` implementations out of it; they land here in Spec 4. Spec 2 fixes only the closed union, the D118 matrix and the banned-creator 404.
+- **No new auth methods without a decision.** Email+password, Google OAuth, and TOTP + backup codes are the whole set.
+- **No bearer token auth or preview-host bypass.** Sessions are host-only `HttpOnly` cookies in every supported environment (`D133`, `D185`).
+- **Never generate ids in TypeScript.** `generateId: false`; the database default owns them (`D10`).
+- **Never log or persist raw client IP addresses.** `databaseHooks.session.create.before` strips `ipAddress` to `null` (`D91`).
+- **Keep `@saas/auth/roles` pure data.** `apps/web` imports it; keep Better Auth, Postgres, and secrets out of `roles.ts`.

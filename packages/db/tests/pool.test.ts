@@ -94,8 +94,17 @@ describe("pool", () => {
     expect(typeof db.select).toBe("function");
     expect(typeof db.insert).toBe("function");
     expect(Object.keys(db.query).toSorted()).toEqual([
+      "account",
+      "dataExports",
       "jobRuns",
+      "pages",
+      "reauthChallenges",
+      "session",
       "settings",
+      "slugClaims",
+      "twoFactor",
+      "user",
+      "verification",
       "webhookEvents",
     ]);
     expect(isPoolOpen()).toBe(true);

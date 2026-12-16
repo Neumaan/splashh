@@ -19,6 +19,7 @@ Each file now exists as a scaffold: what the context owns, its boundary, and the
 - [db](./packages/db/GLOSSARY.md): Neon Postgres schema, Drizzle models, and query helpers
 - [auth](./packages/auth/GLOSSARY.md): Better Auth configuration and session model
 - [ui](./packages/ui/GLOSSARY.md): shared shadcn/ui + Tailwind component library
+- [i18n](./packages/i18n/GLOSSARY.md): shared ICU message resolution, fallback, and Intl formatting helpers
 - [email](./packages/email/GLOSSARY.md): Resend client and React Email templates
 - [security](./packages/security/GLOSSARY.md): rate limiting, HMAC verification, crypto utilities, SSRF guard
 - [errors](./packages/errors/GLOSSARY.md): AppError types, `assertFound`, outbound-call wrapper, SQLSTATE → HTTP mapping
@@ -39,3 +40,4 @@ To be filled in as decisions land. Candidates worth recording here once they're 
 - **webhook event ← api / db**: one inbound provider event, signature-verified before insert, unique per `(provider, provider_event_id)`, retained 30 days (D125); the **handler registry** owns dispatch and the **replay window** is five minutes (D141, D149)
 - **job run ← api / db**: a durable Inngest run ledger keyed by `run_id`; the daily maintenance row is the heartbeat (D123)
 - **cache key ← config / api**: the deploy-versioned `/@{slug}?v=<deployId>` URL; the purge helper calls Cloudflare by URL and the cache rule itself belongs to Spec 7 (D18a, D134)
+- **auth ← api / db**: cookie-only Better Auth sessions in every environment (`D133`, `D185`), mandatory admin 2FA (`D183`, `D196`), 10-minute live freshness checks (`D202c`), and shared `slug_claims` 30-day cooldown across claims and hard deletes (`D191`).

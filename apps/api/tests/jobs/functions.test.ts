@@ -1,8 +1,9 @@
 /**
- * Behaviours under test — the job registry (D119, D123, D146):
+ * Behaviours under test — the job registry (D119, D123, D146, D193, D202b):
  *
- * - Exactly two functions are registered, with the configured cron and retry
- *   count; adding a third without updating this test fails it.
+ * - Exactly three functions are registered (`maintenance`,
+ *   `process-webhook-event`, `export-account-data`), with the configured cron
+ *   and retry count.
  * - Ids are derived from the site name, so the dev server and Cloud agree.
  * - The maintenance steps are named and return JSON-safe counts.
  */
@@ -15,10 +16,13 @@ import { createFunctions } from "../../src/jobs/functions";
 function ports() {
   return {
     purgeExpiredWebhooks: vi.fn().mockResolvedValue(3),
+    purgeDeletedAccounts: vi.fn().mockResolvedValue(1),
     checkNeonUsage: vi.fn().mockResolvedValue(undefined),
     alertStuckWebhooks: vi.fn().mockResolvedValue(undefined),
     processWebhookEvent: vi.fn().mockResolvedValue({ handled: true }),
     markWebhookFailed: vi.fn().mockResolvedValue(undefined),
+    processAccountExport: vi.fn().mockResolvedValue(undefined),
+    markExportFailed: vi.fn().mockResolvedValue(undefined),
     startRun: vi.fn().mockResolvedValue(undefined),
     finishRun: vi.fn().mockResolvedValue(undefined),
     alertFinalFailure: vi.fn().mockResolvedValue(undefined),
@@ -82,11 +86,12 @@ describe("job registry", () => {
     expect(createInngest({ INNGEST_DEV: "1" }).id).toBe(APP_ID);
   });
 
-  it("registers exactly maintenance and the webhook processor", () => {
+  it("registers maintenance, webhook processor and account export", () => {
     const client = createInngest({ INNGEST_DEV: "1" });
     const functions = createFunctions(client, ports());
-    expect(functions).toHaveLength(2);
+    expect(functions).toHaveLength(3);
     expect(functions.map((fn) => fn.id()).toSorted()).toEqual([
+      "splashh-export-account-data",
       "splashh-maintenance",
       "splashh-process-webhook-event",
     ]);

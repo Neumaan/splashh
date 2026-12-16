@@ -13,6 +13,30 @@ import { site } from "../site";
  * D119, D123, D140, D156-D162), never from running the code.
  */
 
+function checkImageAsset(asset: (typeof site.assets)["wordmark"]): void {
+  if (asset === null) {
+    return;
+  }
+  expect(asset.src.startsWith("/") || URL.canParse(asset.src)).toBe(true);
+  expect(Number.isInteger(asset.width)).toBe(true);
+  expect(Number.isInteger(asset.height)).toBe(true);
+  expect(asset.width).toBeGreaterThan(0);
+  expect(asset.height).toBeGreaterThan(0);
+}
+
+function checkLegalIdentity(identity: typeof site.legalIdentity): void {
+  if (identity.verified) {
+    expect(identity.legalName?.trim()).not.toBeFalsy();
+    expect(identity.postalAddress?.trim()).not.toBeFalsy();
+    return;
+  }
+  expect(identity).toStrictEqual({
+    verified: false,
+    legalName: null,
+    postalAddress: null,
+  });
+}
+
 describe("site — D95, D108, D117, D156-D158", () => {
   it("holds the decided identity and URLs", () => {
     expect(site.name).toBe("Splashh");
@@ -30,17 +54,51 @@ describe("site — D95, D108, D117, D156-D158", () => {
     expect(site.socialLinks).toEqual([]);
   });
 
-  it("holds the tagline, both sender names and the language set", () => {
+  it("holds the tagline, both sender names, theme policy, fonts and the language set", () => {
     expect(site.tagline).toBe("Everything you are, in one place.");
     expect(site.emailSenders.transactional).toBe("Splashh");
     expect(site.emailSenders.marketing).toBe("Splashh");
-    expect(site.languages.default).toBe("en");
-    expect(site.languages.supported).toEqual(["en"]);
+    expect(site.languages).toStrictEqual({
+      default: "en",
+      supported: ["en"],
+      formattingLocale: "en-US",
+      direction: "ltr",
+    });
+    expect(site.theme).toStrictEqual({
+      modes: ["system", "light", "dark"],
+      defaultMode: "system",
+      cookieName: "splashh_theme",
+      cookieDomain: ".splashh.me",
+      cookieMaxAgeDays: 365,
+    });
+    expect(site.fonts).toStrictEqual({
+      heading: "Bricolage Grotesque",
+      body: "DM Sans",
+    });
   });
 
   it("derives both sender names from the product name", () => {
     expect(site.emailSenders.transactional).toBe(site.name);
     expect(site.emailSenders.marketing).toBe(site.name);
+  });
+
+  it("keeps approved-asset references absent or fully sized (D219, O-S5-02)", () => {
+    checkImageAsset(site.assets.wordmark);
+    checkImageAsset(site.assets.symbol);
+    checkImageAsset(site.assets.defaultOgImage);
+    expect(site.assets.favicon).toBeNull();
+    expect(site.assets.appleTouchIcon).toBeNull();
+  });
+
+  it("gates verified legal identity on complete, unverified-absent values (D220, O-S5-03)", () => {
+    checkLegalIdentity(site.legalIdentity);
+  });
+
+  it("builds R2 and PostHog provider endpoints from config", () => {
+    expect(site.endpoints.r2Endpoint("acct123")).toBe(
+      "https://acct123.r2.cloudflarestorage.com",
+    );
+    expect(site.endpoints.posthog).toBe("https://us.i.posthog.com");
   });
 });
 
@@ -122,14 +180,25 @@ describe("plans — D75, D76, D97, D98, D109, D115", () => {
   });
 });
 
-describe("routes — D79, D95, D96", () => {
-  it("declares the marketing/app files and the Spec 3 API paths", () => {
+describe("routes — D79, D95, D96, D185", () => {
+  it("declares the marketing/app files and the Spec 3 + Spec 4 API paths", () => {
     expect(declaredPaths).toStrictEqual({
       marketing: { home: "/" },
-      app: { home: "/" },
+      app: {
+        home: "/",
+        signIn: "/sign-in",
+        signUp: "/sign-up",
+        forgotPassword: "/forgot-password",
+        resetPassword: "/reset-password",
+        consent: "/consent",
+        reactivate: "/reactivate",
+        onboarding: "/onboarding",
+        settings: "/settings",
+      },
       api: {
         health: "/health",
         rpc: "/api/rpc",
+        auth: "/api/auth",
         inngest: "/api/inngest",
         dodoWebhook: "/api/webhooks/dodo",
         resendWebhook: "/api/webhooks/resend",
@@ -137,8 +206,17 @@ describe("routes — D79, D95, D96", () => {
     });
     expect(routes.marketing.home()).toBe("/");
     expect(routes.app.home()).toBe("/");
+    expect(routes.app.signIn()).toBe("/sign-in");
+    expect(routes.app.signUp()).toBe("/sign-up");
+    expect(routes.app.forgotPassword()).toBe("/forgot-password");
+    expect(routes.app.resetPassword()).toBe("/reset-password");
+    expect(routes.app.consent()).toBe("/consent");
+    expect(routes.app.reactivate()).toBe("/reactivate");
+    expect(routes.app.onboarding()).toBe("/onboarding");
+    expect(routes.app.settings()).toBe("/settings");
     expect(routes.api.health()).toBe("/health");
     expect(routes.api.rpc()).toBe("/api/rpc");
+    expect(routes.api.auth()).toBe("/api/auth");
     expect(routes.api.inngest()).toBe("/api/inngest");
     expect(routes.api.dodoWebhook()).toBe("/api/webhooks/dodo");
     expect(routes.api.resendWebhook()).toBe("/api/webhooks/resend");
@@ -313,6 +391,32 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       perMinutePerIp: 120,
       store: "memory",
     });
+    expect(limits.rate.slugCheck).toStrictEqual({
+      perMinutePerUser: 30,
+    });
+  });
+
+  it("holds the Spec 4 auth, session, slug and export limits (D188-D193, D201-D202)", () => {
+    expect(limits.auth).toStrictEqual({
+      passwordMinLength: 15,
+      passwordMaxLength: 128,
+      resetTokenTtlMinutes: 60,
+      sessionDays: 30,
+      sessionRefreshHours: 24,
+      cookieCacheMinutes: 5,
+      recentAuthMinutes: 10,
+      reauthOtpTtlMinutes: 10,
+      reauthOtpMaxAttempts: 5,
+      reauthOtpDigits: 6,
+      totpDigits: 6,
+      totpPeriodSeconds: 30,
+      backupCodesCount: 10,
+      backupCodeLength: 10,
+      signInWindowMinutes: 15,
+      slugCooldownDays: 30,
+      exportThrottleHours: 24,
+      exportDownloadLinkHours: 24,
+    });
   });
 
   it("holds the Upstash and Inngest budgets with their alert points", () => {
@@ -404,6 +508,13 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
     expect(limits.deletionGraceDays).toBe(14);
     expect(limits.exportHours).toBe(1);
+    expect(limits.budgets).toStrictEqual({
+      kibBytes: 1024,
+      initialDashboardJsKib: 250,
+      ordinaryMarketingJsKib: 20,
+      initialCssKib: 50,
+      initialFontsKib: 200,
+    });
   });
 
   it("uses positive integers for every numeric ceiling", () => {
@@ -448,6 +559,14 @@ describe("defaults — D77, D98, D99, D117, D135", () => {
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
     );
     expect(defaults.turnstile.timeoutMs).toBe(2500);
+    expect(defaults.legal).toStrictEqual({
+      minimumAge: 18,
+      termsVersion: "2026-12-01",
+    });
+    expect(defaults.ui).toStrictEqual({
+      toastDurationMs: 8000,
+      themeMode: "system",
+    });
   });
 
   it("keeps static flags here and leaves runtime switches to the settings table", () => {

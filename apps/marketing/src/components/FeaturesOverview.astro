@@ -1,0 +1,86 @@
+---
+import FeatureCtaBand from "./FeatureCtaBand.astro";
+import MarketingHero from "./MarketingHero.astro";
+import type { MarketingAction, MarketingClosingCta } from "../lib/actions";
+import type { FeatureDetailEntry } from "../lib/features";
+import { marketingTranslator } from "../lib/i18n";
+
+/**
+ * Shared features-overview presentation template (T05.11, D219, D226).
+ * All product positioning, claims, feature entries, imagery and destinations
+ * come from caller-supplied props once Spec 16 approves them; this template
+ * never invents product copy or publishes unapproved routes.
+ */
+
+interface Props {
+  readonly eyebrow?: string | undefined;
+  readonly headline: string;
+  readonly summary: string;
+  readonly cta: MarketingAction;
+  readonly secondaryCta?: MarketingAction | undefined;
+  readonly features: readonly FeatureDetailEntry[];
+  readonly closingCta?: MarketingClosingCta | undefined;
+}
+
+const { eyebrow, headline, summary, cta, secondaryCta, features, closingCta } =
+  Astro.props;
+
+const translator = marketingTranslator;
+---
+
+<MarketingHero
+  eyebrow={eyebrow}
+  headline={headline}
+  summary={summary}
+  cta={cta}
+  secondaryCta={secondaryCta}
+/>
+
+<section class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14">
+  <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    {features.map((feature) => (
+      <article class="flex flex-col justify-between rounded-lg border border-line bg-card p-6">
+        <div>
+          {feature.image !== null && (
+            <img
+              src={feature.image.src}
+              alt={feature.image.alt}
+              width={feature.image.width}
+              height={feature.image.height}
+              loading="lazy"
+              decoding="async"
+              class="mb-4 h-auto w-full rounded-md border border-line object-cover"
+            />
+          )}
+          {feature.eyebrow !== undefined && feature.eyebrow.length > 0 && (
+            <p class="text-overline font-semibold uppercase tracking-wider text-muted-2">
+              {feature.eyebrow}
+            </p>
+          )}
+          <h2 class="mt-1 font-heading text-h2 font-bold text-ink">
+            {feature.name}
+          </h2>
+          <p class="mt-2 text-body text-muted">{feature.summary}</p>
+        </div>
+
+        <a
+          href={feature.href}
+          class="mt-5 inline-flex min-h-target min-w-target items-center self-start rounded-sm text-body font-semibold text-forest underline hover:text-ink"
+        >
+          {translator.format("features.exploreAction", {
+            featureName: feature.name,
+          })}
+        </a>
+      </article>
+    ))}
+  </div>
+</section>
+
+{closingCta !== undefined && (
+  <FeatureCtaBand
+    headline={closingCta.headline}
+    summary={closingCta.summary}
+    cta={closingCta.cta}
+  />
+)}
+<slot />

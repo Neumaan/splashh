@@ -8,9 +8,10 @@ export {
   assertSafeUrl,
   fetchUserUrl,
 } from "./lib/ssrf";
-export { safeEqual, verifyWebhookSignature } from "./lib/hmac";
+export { hashOtpCode, safeEqual, verifyWebhookSignature } from "./lib/hmac";
 export {
   SHORTCODE_LENGTH,
+  newNumericOtp,
   newRequestId,
   newShortcode,
   newToken,

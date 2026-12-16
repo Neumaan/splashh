@@ -1,13 +1,40 @@
 import { site } from "@saas/config/site";
 
-import { initSentry } from "./src/observability/sentry";
+import { assertBrowserDsn } from "./src/observability/sentry-guard";
 
-// A production build served from the real host must have a DSN. The same build
-// served from localhost by the smoke test is a preview, not a deployment, so
-// it stays optional there. The Worker side is enforced by `provision-check`.
-const deployed =
-  import.meta.env.PROD &&
-  typeof window !== "undefined" &&
-  window.location.hostname === new URL(site.urls.marketing).hostname;
+function readMetaContent(name: string): string | undefined {
+  if (typeof document === "undefined") {
+    return undefined;
+  }
+  const value = document
+    .querySelector(`meta[name="${name}"]`)
+    ?.getAttribute("content")
+    ?.trim();
+  return value !== undefined && value.length > 0 ? value : undefined;
+}
 
-initSentry(deployed);
+/**
+ * Production marketing deployments must configure PUBLIC_SENTRY_DSN, while a
+ * localhost preview of the same build keeps monitoring optional. Checking the
+ * validated DSN before loading the envelope sender keeps zero-DSN cold builds
+ * tiny and keeps full production cold loads well inside the 20 KiB JS budget (D223).
+ */
+export function startMarketingBrowserSentry(): void {
+  const deployed =
+    import.meta.env.PROD &&
+    typeof window !== "undefined" &&
+    window.location.hostname === new URL(site.urls.marketing).hostname;
+  const dsn = assertBrowserDsn(readMetaContent("public-sentry-dsn"), deployed);
+  if (dsn === undefined) {
+    return;
+  }
+
+  const release = readMetaContent("public-sentry-release");
+  const environment = import.meta.env.PROD ? "production" : "development";
+  void import("./src/observability/sentry-browser").then(
+    ({ attachBrowserSentry }) => {
+      attachBrowserSentry({ dsn, release, environment, required: deployed });
+      return undefined;
+    },
+  );
+}

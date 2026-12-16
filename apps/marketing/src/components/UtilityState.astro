@@ -1,0 +1,46 @@
+---
+import { marketingTranslator } from "../lib/i18n";
+import {
+  UTILITY_STATE_COPY,
+  utilityToneTextClass,
+  type UtilityState,
+} from "../lib/utility";
+
+interface UtilityAction {
+  /** Caller-supplied, already-localized label; the template owns no flow copy. */
+  readonly label: string;
+  readonly href: string;
+}
+
+interface Props {
+  readonly state: UtilityState;
+  /** Optional primary action, e.g. "Back to home" or a flow-specific "Retry". */
+  readonly action?: UtilityAction | undefined;
+}
+
+const { state, action } = Astro.props;
+const copy = UTILITY_STATE_COPY[state];
+const translator = marketingTranslator;
+const toneClass = utilityToneTextClass(state);
+---
+
+<section class="mx-auto w-full max-w-md rounded-2xl border border-line bg-card p-8 text-ink shadow-sm">
+  <p class={`text-overline font-semibold uppercase tracking-wide ${toneClass}`}>
+    {translator.format(copy.labelKey)}
+  </p>
+  <h1 class="mt-3 font-heading text-public font-bold text-ink">
+    {translator.format(copy.titleKey)}
+  </h1>
+  <p class="mt-2 text-body text-muted">
+    {translator.format(copy.descriptionKey)}
+  </p>
+  {action === undefined ? null : (
+    <a
+      href={action.href}
+      class="mt-6 inline-flex min-h-target-public items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
+    >
+      {action.label}
+    </a>
+  )}
+  <slot />
+</section>

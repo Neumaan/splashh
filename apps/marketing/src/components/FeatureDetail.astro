@@ -1,0 +1,196 @@
+---
+import ButtonLink from "./ButtonLink.astro";
+import FeatureCtaBand from "./FeatureCtaBand.astro";
+import type { MarketingClosingCta } from "../lib/actions";
+import type { FeatureDetailEntry } from "../lib/features";
+import { marketingFormatters, marketingTranslator } from "../lib/i18n";
+
+/**
+ * Shared feature-detail presentation template (T05.11, D219, D226).
+ * Renders the approved structure — headline, benefits, sized screenshot or
+ * illustration (omitted when null), how it works, related features, and CTA —
+ * strictly from caller-supplied props.
+ */
+
+interface Props {
+  readonly feature: FeatureDetailEntry;
+  readonly overviewHref: string;
+  readonly relatedFeatures?: readonly FeatureDetailEntry[] | undefined;
+  readonly closingCta?: MarketingClosingCta | undefined;
+}
+
+const { feature, overviewHref, relatedFeatures = [], closingCta } = Astro.props;
+
+const translator = marketingTranslator;
+const resolvedClosingCta: MarketingClosingCta = closingCta ?? {
+  headline: feature.headline,
+  summary: feature.summary,
+  cta: feature.cta,
+};
+---
+
+<section class="border-b border-line bg-lime-tint">
+  <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16">
+    <nav
+      aria-label={translator.format("features.breadcrumbLabel")}
+      class="mb-6"
+    >
+      <ol class="flex flex-wrap items-center gap-2 text-help text-muted">
+        <li>
+          <a
+            href={overviewHref}
+            class="inline-flex min-h-target min-w-target items-center rounded-sm font-medium text-ink-2 underline hover:text-ink"
+          >
+            {translator.format("features.overviewLabel")}
+          </a>
+        </li>
+        <li aria-hidden="true">/</li>
+        <li>
+          <span aria-current="page" class="font-semibold text-ink">
+            {feature.name}
+          </span>
+        </li>
+      </ol>
+    </nav>
+
+    <div
+      class={
+        feature.image === null
+          ? "flex flex-col items-start gap-4"
+          : "grid items-center gap-10 lg:grid-cols-2"
+      }
+    >
+      <div class="flex flex-col items-start gap-4">
+        {feature.eyebrow !== undefined && feature.eyebrow.length > 0 && (
+          <p class="inline-flex rounded-pill bg-lime-soft px-3 py-1 text-help font-semibold text-forest-ink">
+            {feature.eyebrow}
+          </p>
+        )}
+        <h1 class="font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+          {feature.headline}
+        </h1>
+        <p class="max-w-2xl text-body-lg text-muted">{feature.summary}</p>
+        <div class="mt-2 flex flex-wrap items-center gap-3">
+          <ButtonLink href={feature.cta.href}>{feature.cta.label}</ButtonLink>
+          {feature.secondaryCta !== undefined && (
+            <ButtonLink href={feature.secondaryCta.href} variant="secondary">
+              {feature.secondaryCta.label}
+            </ButtonLink>
+          )}
+        </div>
+      </div>
+
+      {feature.image !== null && (
+        <div class="overflow-hidden rounded-xl border border-line bg-card p-3 shadow-sm">
+          <img
+            src={feature.image.src}
+            alt={feature.image.alt}
+            width={feature.image.width}
+            height={feature.image.height}
+            decoding="async"
+            class="h-auto w-full rounded-md"
+          />
+        </div>
+      )}
+    </div>
+  </div>
+</section>
+
+<section
+  aria-labelledby="feature-benefits-heading"
+  class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14"
+>
+  <h2
+    id="feature-benefits-heading"
+    class="font-heading text-h2 font-bold text-ink"
+  >
+    {translator.format("features.benefitsHeading")}
+  </h2>
+  <div class="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    {feature.benefits.map((benefit) => (
+      <article class="rounded-lg border border-line bg-card p-6">
+        <h3 class="font-heading text-card font-semibold text-ink">
+          {benefit.title}
+        </h3>
+        <p class="mt-2 text-body text-muted">{benefit.description}</p>
+      </article>
+    ))}
+  </div>
+</section>
+
+<section
+  aria-labelledby="feature-how-it-works-heading"
+  class="border-y border-line bg-surface"
+>
+  <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14">
+    <h2
+      id="feature-how-it-works-heading"
+      class="font-heading text-h2 font-bold text-ink"
+    >
+      {translator.format("features.howItWorksHeading")}
+    </h2>
+    <ol class="mt-6 grid gap-6 md:grid-cols-3">
+      {feature.howItWorks.map((step, index) => (
+        <li class="rounded-lg border border-line bg-card p-6">
+          <span class="inline-flex rounded-pill bg-lime-soft px-3 py-1 text-overline font-semibold text-forest-ink">
+            {translator.format("features.stepLabel", {
+              step: marketingFormatters.formatNumber(index + 1, {
+                useGrouping: false,
+              }),
+            })}
+          </span>
+          <h3 class="mt-3 font-heading text-card font-semibold text-ink">
+            {step.title}
+          </h3>
+          <p class="mt-2 text-body text-muted">{step.description}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+{relatedFeatures.length > 0 && (
+  <section
+    aria-labelledby="feature-related-heading"
+    class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14"
+  >
+    <h2
+      id="feature-related-heading"
+      class="font-heading text-h2 font-bold text-ink"
+    >
+      {translator.format("features.relatedHeading")}
+    </h2>
+    <nav
+      aria-label={translator.format("features.relatedNavLabel")}
+      class="mt-6"
+    >
+      <ul class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {relatedFeatures.map((related) => (
+          <li class="flex flex-col justify-between rounded-lg border border-line bg-card p-6">
+            <div>
+              <h3 class="font-heading text-card font-semibold text-ink">
+                {related.name}
+              </h3>
+              <p class="mt-2 text-body text-muted">{related.summary}</p>
+            </div>
+            <a
+              href={related.href}
+              class="mt-5 inline-flex min-h-target min-w-target items-center self-start rounded-sm text-body font-semibold text-forest underline hover:text-ink"
+            >
+              {translator.format("features.exploreAction", {
+                featureName: related.name,
+              })}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </section>
+)}
+
+<FeatureCtaBand
+  headline={resolvedClosingCta.headline}
+  summary={resolvedClosingCta.summary}
+  cta={resolvedClosingCta.cta}
+/>
+<slot />

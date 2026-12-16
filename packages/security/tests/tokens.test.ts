@@ -18,7 +18,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { SHORTCODE_LENGTH, newShortcode, newToken } from "../index";
+import {
+  SHORTCODE_LENGTH,
+  hashOtpCode,
+  newNumericOtp,
+  newShortcode,
+  newToken,
+} from "../index";
 
 // Restated from the spec, not read back from the implementation.
 const SPEC_SHORTCODE_LENGTH = 8;
@@ -89,5 +95,21 @@ describe("newShortcode", () => {
     );
 
     expect(new Set(codes).size).toBe(SHORTCODE_SAMPLE);
+  });
+});
+
+describe("newNumericOtp & hashOtpCode", () => {
+  it("generates an exact-length zero-padded numeric OTP", () => {
+    const code = newNumericOtp(6);
+    expect(code).toMatch(/^[0-9]{6}$/u);
+  });
+
+  it("hashes OTP deterministically per salt and rejects mismatched inputs", () => {
+    const h1 = hashOtpCode("123456", "salt-a");
+    const h2 = hashOtpCode("123456", "salt-a");
+    const h3 = hashOtpCode("123456", "salt-b");
+    expect(h1).toBe(h2);
+    expect(h1).not.toBe(h3);
+    expect(h1).toMatch(/^[0-9a-f]{64}$/u);
   });
 });

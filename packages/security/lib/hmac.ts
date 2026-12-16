@@ -41,6 +41,10 @@ export function safeEqual(a: string, b: string): boolean {
   return constantTimeEquals(Buffer.from(a, UTF8), Buffer.from(b, UTF8));
 }
 
+export function hashOtpCode(code: string, salt: string): string {
+  return createHmac(HMAC_ALGORITHM, salt).update(code, UTF8).digest(HEX);
+}
+
 /**
  * Verifies an HMAC-SHA256 signature over `payload`. A malformed signature is an
  * authentication failure like any other, so it returns `false` and never throws.

@@ -1,0 +1,41 @@
+---
+import { site } from "@saas/config/site";
+import { routes } from "@saas/config/routes";
+
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ButtonLink from "./ButtonLink.astro";
+import {
+  formatDocumentTitle,
+  marketingTranslator,
+  type MarketingMessageKey,
+} from "../lib/i18n";
+
+interface Props {
+  readonly titleKey: MarketingMessageKey;
+  readonly descriptionKey: MarketingMessageKey;
+}
+
+const { titleKey, descriptionKey } = Astro.props;
+const translator = marketingTranslator;
+const title = translator.format(titleKey);
+const description = translator.format(descriptionKey);
+---
+
+<BaseLayout
+  title={formatDocumentTitle(title)}
+  description={description}
+  noindex
+>
+  <section class="mx-auto flex max-w-2xl flex-col items-start gap-4 px-5 py-24">
+    <p class="text-overline font-semibold uppercase tracking-wider text-muted-2">
+      {site.name}
+    </p>
+    <h1 class="font-heading text-h1 font-bold tracking-tight text-ink">
+      {title}
+    </h1>
+    <p class="text-body text-muted">{description}</p>
+    <ButtonLink href={routes.marketing.home()}>
+      {translator.format("nav.home")}
+    </ButtonLink>
+  </section>
+</BaseLayout>

@@ -4,11 +4,7 @@ Neon Postgres schema, Drizzle models and query helpers. Imported by `apps/api` a
 
 ## Status
 
-The M0 platform is implemented: a lazy five-connection pool, the retry and
-`ownedBy` helpers, three tables with generated migrations and an append-only
-trigger, a local seed and a real-Postgres Vitest project. `pnpm test:db` requires
-`TEST_DATABASE_URL` and never skips. `pingDb` is the ownerless readiness probe
-the API passes through its injected port.
+M0 platform (`job_runs`, `settings`, `webhook_events`) and Spec 4 account/auth/slug lifecycle (`user`, `session`, `account`, `verification`, `two_factor`, `pages`, `slug_claims`, `data_exports`, `reauth_challenges`) are implemented with generated SQL migrations in `drizzle/` (`0000_platform.sql`, `0001_auth_accounts.sql`). `pnpm test:db` requires `TEST_DATABASE_URL` and never skips. `pingDb` is the ownerless readiness probe the API passes through its injected port.
 
 ## Facts
 
@@ -45,9 +41,10 @@ The names are examples of the pattern, not a table definition — the columns ar
 
 ## Entry points
 
-| Export path | File       |
-| ----------- | ---------- |
-| `@saas/db`  | `index.ts` |
+| Export path            | File             |
+| ---------------------- | ---------------- |
+| `@saas/db`             | `index.ts`       |
+| `@saas/db/auth-schema` | `auth-schema.ts` |
 
 ## Config keys
 

@@ -192,6 +192,15 @@ describe("guardrail fixtures", () => {
     const clean = join(mkdtempSync(join(tmpdir(), "saas-url-")), "clean.ts");
     writeFileSync(clean, "export const value = 1;\n");
     expectClean(runNode(scanner, [posix(clean)]));
+
+    // The JSON-LD vocabulary identifier is a spec constant, not a deployment
+    // URL, so the scanner allows it explicitly.
+    const vocabulary = join(
+      mkdtempSync(join(tmpdir(), "saas-url-vocabulary-")),
+      "vocabulary.ts",
+    );
+    writeFileSync(vocabulary, 'export const context = "https://schema.org";\n');
+    expectClean(runNode(scanner, [posix(vocabulary)]));
   }, 120_000);
 
   it("fails each structural rule on its fixture and passes on a clean fixture", () => {

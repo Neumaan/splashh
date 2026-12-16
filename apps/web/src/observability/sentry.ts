@@ -1,4 +1,6 @@
-import * as Sentry from "@sentry/react";
+import { init as initSentrySdk } from "@sentry/react";
+
+import { assertSentryDsn } from "./sentry-guard";
 
 /**
  * Browser Sentry is optional locally and required in production. No sampling,
@@ -11,14 +13,12 @@ export function initSentry(
   release: string,
   required = false,
 ): void {
-  if (dsn === undefined || dsn.length === 0) {
-    if (required) {
-      throw new Error("VITE_SENTRY_DSN is required in production");
-    }
+  const verifiedDsn = assertSentryDsn(dsn, required);
+  if (verifiedDsn === undefined) {
     return;
   }
-  Sentry.init({
-    dsn,
+  initSentrySdk({
+    dsn: verifiedDsn,
     release,
     tracesSampleRate: 0,
     beforeSend: (event) => {

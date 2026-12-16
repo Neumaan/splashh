@@ -1,61 +1,131 @@
 ---
-import { site } from "@saas/config";
+import { site } from "@saas/config/site";
+import { getThemePrepaintScript } from "@saas/ui/theme";
+
+// oxlint-disable-next-line import/no-unassigned-import -- Astro bundles global CSS via side-effect import
+import "../styles/global.css";
+import DocumentHead from "../components/DocumentHead.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SkipLink from "../components/SkipLink.astro";
+import { loadMarketingEnv } from "../env";
+import {
+  buildMarketingSeo,
+  type MarketingImageAsset,
+  type MarketingPageType,
+} from "../lib/seo";
 
 interface Props {
-  /** Full title. The page owns the brand suffix; there is no title template. */
-  title: string;
-  /** Meta description, under 160 characters. */
-  description: string;
-  /** Absolute path or absolute URL for the social card. */
-  image?: string;
-  /** Keeps the page out of the index; set only when the page is not public. */
-  noindex?: boolean;
+  /** Full document title; pages use `formatDocumentTitle` for the suffix. */
+  readonly title: string;
+  /** Approved, page-specific description under 160 characters. */
+  readonly description: string;
+  /** `undefined` uses the configured default social card; `null` omits it. */
+  readonly image?: MarketingImageAsset | null | undefined;
+  readonly noindex?: boolean | undefined;
+  readonly type?: MarketingPageType | undefined;
 }
 
 const {
   title,
   description,
-  image = site.defaultOgImage,
+  image,
   noindex = false,
+  type = "website",
 } = Astro.props;
 
-const OG_IMAGE_WIDTH = 1200;
-const OG_IMAGE_HEIGHT = 630;
-
-// Query and hash are never canonical, and the site builds without trailing
-// slashes, so the canonical is the path with them stripped. `og:url` is the
-// same string: two URLs in one document is a contradiction crawlers resolve
-// inconsistently.
-const path = Astro.url.pathname.replace(/\/+$/u, "") || "/";
-const canonical = new URL(path, site.marketingUrl).href;
-const ogImage = new URL(image, site.marketingUrl).href;
+const seo = buildMarketingSeo({
+  title,
+  description,
+  pathname: Astro.url.pathname,
+  image,
+  noindex,
+  type,
+});
+const marketingEnv = loadMarketingEnv();
+const themePrepaintScript = getThemePrepaintScript();
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={site.languages.default} dir={site.languages.direction}>
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <DocumentHead
+      title={seo.title}
+      description={seo.description}
+      noindex={seo.noindex}
+    >
+      {seo.canonical !== null && <link rel="canonical" href={seo.canonical} />}
+      {seo.favicon !== null && <link rel="icon" href={seo.favicon} />}
+      {seo.appleTouchIcon !== null && (
+        <link rel="apple-touch-icon" href={seo.appleTouchIcon} />
+      )}
 
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={site.name} />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content={String(OG_IMAGE_WIDTH)} />
-    <meta property="og:image:height" content={String(OG_IMAGE_HEIGHT)} />
+      <meta property="og:type" content={seo.type} />
+      <meta property="og:site_name" content={site.name} />
+      <meta property="og:title" content={seo.title} />
+      <meta property="og:description" content={seo.description} />
+      {seo.canonical !== null && (
+        <meta property="og:url" content={seo.canonical} />
+      )}
+      {seo.image !== null && seo.imageUrl !== null && (
+        <meta property="og:image" content={seo.imageUrl} />
+      )}
+      {seo.image !== null && (
+        <meta property="og:image:width" content={String(seo.image.width)} />
+      )}
+      {seo.image !== null && (
+        <meta property="og:image:height" content={String(seo.image.height)} />
+      )}
 
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
-    <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={ogImage} />
+      <meta name="twitter:card" content={seo.twitterCard} />
+      <meta name="twitter:title" content={seo.title} />
+      <meta name="twitter:description" content={seo.description} />
+      {seo.imageUrl !== null && (
+        <meta name="twitter:image" content={seo.imageUrl} />
+      )}
+
+      {seo.jsonLd !== null && (
+        <script type="application/ld+json" is:inline set:html={seo.jsonLd} />
+      )}
+
+      {marketingEnv.PUBLIC_SENTRY_DSN !== undefined && (
+        <meta
+          name="public-sentry-dsn"
+          content={marketingEnv.PUBLIC_SENTRY_DSN}
+        />
+      )}
+      {marketingEnv.PUBLIC_SENTRY_DSN !== undefined &&
+        marketingEnv.PUBLIC_SENTRY_RELEASE !== undefined && (
+          <meta
+            name="public-sentry-release"
+            content={marketingEnv.PUBLIC_SENTRY_RELEASE}
+          />
+        )}
+
+      <script is:inline set:html={themePrepaintScript} />
+    </DocumentHead>
   </head>
-  <body>
-    <slot />
+  <body class="bg-bg text-ink [overflow-wrap:anywhere]">
+    <SkipLink />
+
+    <div class="flex min-h-screen flex-col">
+      <SiteHeader />
+      <main id="main-content" tabindex="-1" class="flex-1">
+        <slot />
+      </main>
+      <SiteFooter />
+    </div>
+
+    <slot name="storage-notice" />
+
+    <script>
+      import { startMarketingBrowserSentry } from "../../sentry.client.config";
+      import { subscribeThemeSync } from "@saas/ui/theme";
+
+      startMarketingBrowserSentry();
+      // D206: keep the shared preference cookie synchronized with system
+      // changes and sibling-host updates on focus, visibility and navigation.
+      subscribeThemeSync();
+    </script>
   </body>
 </html>
