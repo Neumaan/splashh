@@ -6,12 +6,16 @@ Product: Splashh
 
 This file tells every grilling and building agent which canvas screens belong to which ticket. Put all canvas screens as image files in `docs/canvas/` and keep this file at `docs/canvas/INDEX.md`.
 
+## Spec 6 approval
+
+The [approved Spec 6 design](../../.scratch/spec-6-page-builder-and-blocks/spec.md) and [D228–D241](../../.scratch/stack-reconciliation/decisions_H.md#spec-6-decisions) govern its mapped screens. Pages use unlimited pages and the current creator address pattern. The editor and Media offer features as their owners deliver them. Under D240, derive missing states from approved behavior and the design system. Attach rendered examples with recovery, keyboard and focus evidence and record the actual review before visual acceptance. Additional exports are optional.
+
 ## How agents use it
 
 1. Open the ticket you are working on and find its row below.
 2. Open every image listed in the "Canvas file(s)" column and read it directly. Do not ask the user to describe a screen that is in the canvas.
 3. Write down everything the screen shows (regions, controls, fields, states, labels, responsive layouts) under "Canvas details" in the decision log.
-4. Use the decision log for settled conflicts. For approved Spec 5 missing states, derive and document designs for review; ask only about newly missing product decisions, not facts available in the repo.
+4. Use the decision log for settled conflicts. For approved Spec 5 and Spec 6 missing states, derive and document designs for review; ask only about newly missing product decisions, not facts available in the repo.
 5. Match mapped screens subject to approved rulings. Acceptance also requires documented derived states, accessibility corrections and real behavior; a matching screenshot does not prove delivery.
 
 ## How to fill this file

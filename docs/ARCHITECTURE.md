@@ -29,12 +29,12 @@ Product name is Splashh. The registered domain is `splashh.me`. Every hostname, 
 | Email templates       | React Email                                                                | Responsive JSX templates compiled to HTML                                                                                                        | `@saas/email`                                                   |
 | Date and time         | `date-fns` + native `Intl`                                                 | Relative time and IANA zone formatting. No `date-fns-tz`                                                                                         | Universal                                                       |
 | Currency and numbers  | `Intl.NumberFormat`                                                        | Locale-aware formatting at 0 kB                                                                                                                  | Universal                                                       |
-| File storage          | Cloudflare R2                                                              | Images, creator assets, generated OG images. No egress fees                                                                                      | S3-compatible API                                               |
+| File storage          | Cloudflare R2                                                              | Private drafts and creator media, generated OG images                                                                                            | S3-compatible API                                               |
 | Image processing      | `sharp`                                                                    | Avatar and banner resizing to WebP                                                                                                               | Fastify                                                         |
 | OG image rendering    | `satori` + `resvg`                                                         | Per-creator preview images, rendered in Node on publish and written to R2 as `og/{slug}.png`                                                     | Fastify                                                         |
 | Link unfurling        | `cheerio` behind `fetchUserUrl`                                            | Title, description and OG image from a creator-supplied URL                                                                                      | Fastify                                                         |
 | Invoices and PDF      | `@react-pdf/renderer`                                                      | Downloadable invoices. Scope depends on the PRD                                                                                                  | Universal                                                       |
-| Cache and rate limits | Upstash Redis, Free plan (500K commands/month)                             | Sliding-window rate limits, click counters, draft sync, Better Auth's limiter storage. Region `us-east-1`                                        | Fastify `preHandler` and Better Auth `secondary-storage`        |
+| Cache and rate limits | Upstash Redis, Free plan (500K commands/month)                             | Sliding-window rate limits, click counters, draft cache, Better Auth's limiter storage. Region `us-east-1`                                       | Fastify `preHandler` and Better Auth `secondary-storage`        |
 | Billing               | Dodo Payments                                                              | One paid plan, `pro`, billed monthly or yearly. Webhooks verified with the `dodopayments` SDK                                                    | Fastify webhook route                                           |
 | Bot protection        | Cloudflare Turnstile                                                       | Dashboard sign-up, sign-in and password reset only                                                                                               | `apps/web` and `@saas/auth`                                     |
 | Secret scanning       | `gitleaks`                                                                 | Blocks committed credentials                                                                                                                     | Lefthook `pre-commit` and GitHub CI                             |
@@ -237,30 +237,32 @@ Free gives 100 CU-hours per month, which is about 16.7 days at the 0.25 CU floor
 
 ### 6.1 Creator page rendering and the edge cache
 
-1. `apps/marketing` renders `/@{slug}` in the Worker (`prerender = false`) by fetching the Fastify API. One query layer owns the schema and the ownership guard.
-2. A Cloudflare Cache Rule scoped to the profile page only caches the HTML. Booking and other dynamic sub-routes are excluded. Edge TTL is long (hours). Browser TTL is short (`max-age=0`, revalidate), so a creator sees an edit immediately after publish.
-3. Publish triggers purge-by-URL from Fastify through Cloudflare's purge API. `caches.default.delete()` inside a Worker clears one data centre only, so it is not used.
+1. `apps/marketing` fetches the published snapshot from the Fastify API and renders `/@{slug}` in Astro using [the shared renderer](./adr/0014-shared-creator-page-renderer.md). The API owns the scoped query and public availability check.
+2. A Cloudflare Cache Rule scoped to the profile page only caches the HTML. Booking and other dynamic sub-routes are excluded. Edge TTL is long (hours) and bounded by the next block visibility transition in the published document (D237). Browser responses revalidate (`max-age=0`).
+3. Committing a live revision, unpublishing or deleting a page triggers purge-by-URL from Fastify through Cloudflare's purge API. `caches.default.delete()` inside a Worker clears one data centre only, so it is not used.
 4. The cache key is deploy-versioned (`/@{slug}?v=<deployId>`, injected at build), so a new deploy never serves HTML from an old template.
 5. `fbclid`, `igsh` and `utm_*` parameters are normalised so they neither bust the key nor escape a single-URL purge. Cached pages send no `Set-Cookie` and no needless `Vary`.
 6. Verification on a real deploy is `cf-cache-status` going HIT, MISS, HIT, documented in `docs/runbooks/cache.md`. Treat any latency number as measured, never asserted.
 
-A short TTL would scale database wake-ups with the number of pages, not with traffic. Long TTL plus purge means a page is fetched once and again only when its creator edits it.
+Long edge lifetimes reduce database wake-ups. Spec 7 verifies that visibility transitions expire cached HTML by their boundary and that publication invalidates earlier responses.
 
-Creator pages ship zero JavaScript by default. Video uses `<iframe>` or `<video>`, and themes and avatars are HTML and CSS. Islands appear only where a feature needs one.
+Creator pages are server-rendered with no React hydration. Provider embeds use a local activation control and load an official iframe only after visitor activation and applicable consent (D20, D236). The dashboard preview uses the same renderer in a sandboxed iframe with visitor effects disabled.
 
 ### 6.2 Draft and publish
 
-Editing does not touch the public page. Only Publish does. Drafts move through three tiers:
+Edits stay private. Spec 6 saves on each keystroke to browser `localStorage` and backs up changed validated drafts every ten minutes through the authenticated API. Private R2 is authoritative for confirmed revisions. The API verifies the exact conditional commit before acknowledging a remote save, then refreshes Upstash asynchronously. A stale or unavailable cache falls back to R2. Postgres holds page metadata and published snapshots, with working draft content kept out of it (D231).
 
-1. Browser `localStorage` on every keystroke.
-2. Upstash every 10 minutes (about 6 writes per hour instead of about 120).
-3. Postgres on publish only. Publish is the single cache purge.
+The editor needs a working local store and one exclusive Web Lock per owner/page. An already-open writer can edit locally during connection loss. Opening the editor, attaching new media and publishing require connectivity. On reconnect, verify the session and check the last confirmed revision. A divergent draft pauses remote writes and Publish until the creator explicitly resolves it. Preserve invalid inspector input in the bounded local recovery buffer and sync validated content only (D232).
 
-Two edge rules apply. Publish sends full state, never a delta, so it cannot depend on the 10-minute sync having happened. On open, timestamps are compared and the newer draft wins. If both changed, local wins with a visible warning.
+Spec 8 owns the explicit M1 Publish workflow and sends full current content. Spec 7 owns the published snapshot operation, live route and cache integration. A valid publish can use local changes that have not reached the next backup. The server still requires an active `pro` subscription. M1 verifies the real entitlement with separate subscribed and unsubscribed accounts in isolated Postgres. Checkout and activation remain M7 (D182, D241).
+
+#### Private image media
+
+Spec 6 verifies and re-encodes supported still images and keeps originals and variants in private R2. The public serving path checks a live reference through the API before returning cached bytes. With no live reference it returns 404. Browser revalidation and purge of affected page and media URLs apply when the last live reference is removed. Retain the private asset while a draft, retained version or durable working-copy hold references it. Acquiring a hold and claiming an asset for deletion are serialized. A hold has no inactivity timeout (D228, D238–D239).
 
 ### 6.3 Short links and click counting
 
-- `/l/{nanoid}` resolves through the API on every click, with `Cache-Control: no-store`. A stale redirect sends a visitor somewhere the creator already changed, and the click is the product. If measured latency hurts, add a short TTL, never a long one.
+- Public web links use `/l/{nanoid}`, which resolves through the API on every click, with `Cache-Control: no-store`. A stale redirect sends a visitor somewhere the creator already changed, and the click is the product. If measured latency hurts, add a short TTL, never a long one. D235 routes `mailto:` and `tel:` directly without click tracking.
 - Clicks are counted in three tiers. Each API instance increments an in-memory counter. A flush (default every 60 seconds) writes the aggregated counts to Upstash as one batched command. A flush every 6 hours writes Upstash to Postgres and clears it. A Render restart loses at most the in-memory window, and an Upstash loss loses at most 6 hours. Both intervals live in `limits.analytics.clickBuffer`.
 - Analytics retention is lifetime. `analyticsRetentionDays: null` means no deletion.
 
