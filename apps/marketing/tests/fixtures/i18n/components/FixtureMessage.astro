@@ -4,7 +4,6 @@ import type { Translator } from "@saas/i18n";
 import type { FixtureI18nCatalog } from "../catalog";
 
 interface FixtureRichSlot {
-  readonly name: "terms";
   readonly text: string;
 }
 
@@ -22,7 +21,6 @@ const segments = translator.rich<FixtureRichSlot>(
   { productName },
   {
     terms: (children) => ({
-      name: "terms",
       text: children
         .map((child) => (typeof child === "string" ? child : child.text))
         .join(""),

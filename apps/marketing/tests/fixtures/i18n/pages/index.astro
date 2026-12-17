@@ -1,4 +1,5 @@
 ---
+import { site } from "@saas/config/site";
 import { createFormatters } from "@saas/i18n";
 
 import FixtureMessage from "../components/FixtureMessage.astro";
@@ -12,10 +13,13 @@ import {
 // Test-only fixture page: per-render translators avoid any global request locale.
 const englishTranslator = createFixtureEnglishTranslator();
 const pseudoTranslator = createFixturePseudoTranslator();
-const formatters = createFormatters({ locale: "en-US", timeZone: "UTC" });
+const formatters = createFormatters({
+  locale: site.languages.formattingLocale,
+  timeZone: "UTC",
+});
 ---
 
-<html lang="en" dir="ltr">
+<html lang={site.languages.default} dir={site.languages.direction}>
   <head>
     <meta charset="utf-8" />
     <title>{englishTranslator.format("fixture.pageTitle")}</title>
@@ -39,6 +43,13 @@ const formatters = createFormatters({ locale: "en-US", timeZone: "UTC" });
       <FixtureMessage
         translator={pseudoTranslator}
         variant="pseudo"
+        name="Meera"
+        productName={FIXTURE_PRODUCT_NAME}
+        count={2}
+      />
+      <FixtureMessage
+        translator={createFixtureEnglishTranslator()}
+        variant="english-after-pseudo"
         name="Meera"
         productName={FIXTURE_PRODUCT_NAME}
         count={2}
