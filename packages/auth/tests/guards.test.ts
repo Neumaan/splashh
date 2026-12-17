@@ -160,6 +160,7 @@ describe("IANA timezone validation", () => {
     expect(() => assertValidTimezone("UTC")).not.toThrow();
     expect(() => assertValidTimezone("Asia/Kolkata")).not.toThrow();
     expect(() => assertValidTimezone("America/New_York")).not.toThrow();
+    expect(() => assertValidTimezone("  Asia/Kolkata  ")).not.toThrow();
     try {
       assertValidTimezone("Mars/Olympus_Mons");
       expect.unreachable();
@@ -171,6 +172,7 @@ describe("IANA timezone validation", () => {
       });
     }
     expect(() => assertValidTimezone("")).toThrow(AppError);
+    expect(() => assertValidTimezone("   ")).toThrow(AppError);
   });
 });
 

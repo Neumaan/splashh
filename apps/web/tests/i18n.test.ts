@@ -29,6 +29,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 expect.extend(jestDomMatchers);
 
 import { browserTimezone } from "../src/lib/client";
+import { injectDocumentLanguage } from "../src/lib/document-shell";
 import {
   WebI18nProvider,
   WebRichText,
@@ -285,12 +286,18 @@ describe("T05.16 English-only config, document shell, and unprefixed routes pari
     );
 
     expect(indexHtmlSource).toContain("<html>");
-    expect(viteConfigSource).toContain("site.languages.default");
-    expect(viteConfigSource).toContain("site.languages.direction");
+    expect(indexHtmlSource).not.toMatch(/<html[^>]*\b(?:lang|dir)=/iu);
+    expect(viteConfigSource).toContain("injectDocumentLanguage");
+    expect(injectDocumentLanguage(indexHtmlSource)).toContain(
+      `<html lang="${site.languages.default}" dir="${site.languages.direction}">`,
+    );
   });
 
-  it("normalizes browserTimezone() and falls back to UTC on Intl error", () => {
+  it("resolves browserTimezone() with the configured formatting locale and falls back to UTC on Intl error", () => {
+    const localeSpy = vi.spyOn(Intl, "DateTimeFormat");
     expect(browserTimezone().length).toBeGreaterThan(0);
+    expect(localeSpy).toHaveBeenCalledWith(site.languages.formattingLocale);
+    localeSpy.mockRestore();
 
     vi.spyOn(Intl, "DateTimeFormat").mockImplementationOnce(() => {
       throw new RangeError("Unsupported timezone");

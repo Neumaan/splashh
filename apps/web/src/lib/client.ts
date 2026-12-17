@@ -107,9 +107,12 @@ async function redirectSocial(
 
 export function browserTimezone(): string {
   try {
-    return normalizeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    return normalizeTimeZone(
+      Intl.DateTimeFormat(site.languages.formattingLocale).resolvedOptions()
+        .timeZone,
+    );
   } catch {
-    return "UTC";
+    return normalizeTimeZone();
   }
 }
 
