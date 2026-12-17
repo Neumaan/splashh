@@ -10,7 +10,7 @@ import {
   REFLOW_WIDTHS,
 } from "./support/marketing-audit";
 
-const FIXTURE_ORIGIN = "http://localhost:4326";
+const FIXTURE_ORIGIN = "http://localhost:4327";
 const HTTP_OK = 200;
 const EXPECTED_TERMS_RELATED_LINKS = 3;
 const EXPECTED_PRIVACY_SECTIONS = 3;

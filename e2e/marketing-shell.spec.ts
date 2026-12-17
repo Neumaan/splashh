@@ -179,11 +179,19 @@ test("the responsive menu opens, closes on Escape and keeps focus", async ({
 
 test("keyboard users can skip the shell and use full-sized controls", async ({
   page,
+  browserName,
 }) => {
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await page.goto("/");
-  await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
+  if (browserName === "webkit") {
+    // Headless WebKit follows Safari's default Tab order, which skips links.
+    // Chromium and Firefox still prove the Tab-first path; here we prove the
+    // focused skip link, its visible target/focus style and activation.
+    await skip.focus();
+  } else {
+    await page.keyboard.press("Tab");
+  }
   await expect(skip).toBeFocused();
   const skipSize = await skip.boundingBox();
   expect(skipSize?.height).toBeGreaterThanOrEqual(MIN_TARGET_PX);
@@ -239,7 +247,12 @@ test("the shared theme cookie is applied without a flash", async ({
 test("system preference and sibling-tab cookie changes resynchronize", async ({
   page,
   context,
+  browserName,
 }) => {
+  test.skip(
+    browserName === "webkit",
+    "Headless WebKit keeps both pages visible and focused, so bringToFront cannot exercise real tab visibility/focus events; Chromium and Firefox cover this path.",
+  );
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
