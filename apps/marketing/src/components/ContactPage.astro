@@ -1,0 +1,46 @@
+---
+import { buildContactViewModel, type LegalSection } from "../lib/legal";
+import LegalSectionList from "./LegalSectionList.astro";
+import SupportContact from "./SupportContact.astro";
+
+/**
+ * Configured Contact/support page template (T05.14, D219, D220, D224, D225,
+ * D226). Renders caller-supplied approved sections plus the configured support
+ * email and config-gated verified legal identity (never a caller override).
+ * Emits no client JavaScript. Production `/contact` stays absent until approved
+ * content and identity land.
+ */
+
+interface Props {
+  readonly headline: string;
+  readonly summary: string;
+  readonly sections: readonly LegalSection[];
+}
+
+const { headline, summary, sections } = Astro.props;
+const viewModel = buildContactViewModel({ headline, summary, sections });
+---
+
+<article
+  data-print-surface
+  class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16"
+>
+  <div class="mx-auto max-w-[65ch]">
+    <header class="border-b border-line pb-8">
+      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+        {viewModel.headline}
+      </h1>
+      <p class="mt-4 text-body-lg text-muted">{viewModel.summary}</p>
+    </header>
+
+    <LegalSectionList sections={viewModel.sections} />
+  </div>
+
+  <SupportContact
+    class="mt-12 border-t border-line pt-8"
+    heading={viewModel.supportHeading}
+    supportEmail={viewModel.supportEmail}
+    supportEmailHref={viewModel.supportEmailHref}
+    legalIdentity={viewModel.legalIdentity}
+  />
+</article>

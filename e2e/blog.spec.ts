@@ -458,8 +458,8 @@ async function verifyProseMeasureAndType(
 
 async function verifyPrintArticle(page: Page): Promise<void> {
   await page.emulateMedia({ media: "print" });
-  await expect(page.locator("header[data-print-hide]")).toBeHidden();
-  await expect(page.locator("footer[data-print-hide]")).toBeHidden();
+  await expect(page.locator("[data-site-header]")).toBeHidden();
+  await expect(page.locator("[data-site-footer]")).toBeHidden();
   await expect(
     page.getByRole("navigation", { name: "Breadcrumb" }),
   ).toBeHidden();
@@ -520,8 +520,8 @@ async function verifyPrintArticle(page: Page): Promise<void> {
 
 async function verifyPrintIndex(page: Page): Promise<void> {
   await page.goto(`${FIXTURE_ORIGIN}/blog/`);
-  await expect(page.locator("header[data-print-hide]")).toBeHidden();
-  await expect(page.locator("footer[data-print-hide]")).toBeHidden();
+  await expect(page.locator("[data-site-header]")).toBeHidden();
+  await expect(page.locator("[data-site-footer]")).toBeHidden();
   await expect(
     page.getByRole("navigation", { name: "Blog pages" }),
   ).toBeHidden();

@@ -1,0 +1,59 @@
+---
+import {
+  legalSectionAnchorId,
+  legalSectionHeadingId,
+  type LegalSection,
+} from "../lib/legal";
+
+import TextLink from "./TextLink.astro";
+
+/**
+ * Shared long-form legal/contact section renderer (T05.14). Section ids are
+ * validated kebab-case anchors and every generated DOM id is prefixed so it
+ * cannot collide with layout ids or fixed headings.
+ */
+
+interface Props {
+  readonly sections: readonly LegalSection[];
+}
+
+const { sections } = Astro.props;
+---
+
+<div class="mt-10 flex flex-col gap-10">
+  {sections.map((section) => (
+    <section
+      id={legalSectionAnchorId(section.id)}
+      aria-labelledby={legalSectionHeadingId(section.id)}
+      class="scroll-mt-6"
+    >
+      <h2
+        id={legalSectionHeadingId(section.id)}
+        class="font-heading text-h2 font-bold text-ink"
+      >
+        {section.heading}
+      </h2>
+      <div class="mt-4 flex flex-col gap-4">
+        {section.paragraphs.map((paragraph) => (
+          <p class="text-body-lg leading-relaxed text-ink-2">{paragraph}</p>
+        ))}
+      </div>
+      {section.bullets !== undefined && section.bullets.length > 0 && (
+        <ul class="mt-4 flex list-disc flex-col gap-2 pl-5 text-body-lg text-ink-2">
+          {section.bullets.map((bullet) => (
+            <li>{bullet}</li>
+          ))}
+        </ul>
+      )}
+      {section.links !== undefined && section.links.length > 0 && (
+        <ul class="mt-4 flex flex-col gap-1">
+          {section.links.map((link) => (
+            <li>
+              <TextLink href={link.href}>{link.label}</TextLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  ))}
+</div>

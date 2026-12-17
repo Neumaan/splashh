@@ -1,5 +1,7 @@
 import { site } from "@saas/config/site";
 
+import { resolveVerifiedLegalIdentity } from "./legal";
+
 /**
  * Marketing metadata is a pure projection of page input plus config (D219,
  * D220, D226). Missing approved assets and unverified legal identity are
@@ -113,27 +115,17 @@ function resolveMarketingUrl(pathname: string, base: string): string {
 export function buildOrganizationSchema(
   options: MarketingSeoOptions,
 ): OrganizationSchema | null {
-  const { legalIdentity } = options;
-  if (!legalIdentity.verified) {
-    return null;
-  }
-  const legalName = legalIdentity.legalName?.trim();
-  const postalAddress = legalIdentity.postalAddress?.trim();
-  if (
-    legalName === undefined ||
-    legalName.length === 0 ||
-    postalAddress === undefined ||
-    postalAddress.length === 0
-  ) {
+  const legalIdentity = resolveVerifiedLegalIdentity(options.legalIdentity);
+  if (legalIdentity === null) {
     return null;
   }
 
   const schema: OrganizationSchema = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: legalName,
+    name: legalIdentity.legalName,
     url: options.urls.marketing,
-    address: postalAddress,
+    address: legalIdentity.postalAddress,
   };
   if (options.socialLinks.length === 0) {
     return schema;

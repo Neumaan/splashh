@@ -1,0 +1,8 @@
+{
+  "fixture": {
+    "pageTitle": "Fixture localization page",
+    "greeting": "Fixture greeting for {name}.",
+    "subscribers": "{count, plural, =0 {No fixture subscribers} one {# fixture subscriber} other {# fixture subscribers}}",
+    "consent": "Accept the <terms>fixture terms</terms> for {productName}."
+  }
+}

@@ -288,6 +288,11 @@ describe("tokens.css light & dark palette contrast gates", () => {
     },
   );
 
+  it("defines fixed print tokens for black-on-white output", () => {
+    expect(light["--color-print-bg"]).toBe("#FFFFFF");
+    expect(light["--color-print-ink"]).toBe("#000000");
+  });
+
   it("includes global focus-visible, prefers-reduced-motion, and forced-colors rules", () => {
     expect(css).toMatch(/:focus-visible/u);
     expect(css).toMatch(

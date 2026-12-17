@@ -33,7 +33,7 @@ const {
 const translator = marketingTranslator;
 ---
 
-<section class="border-b border-line bg-lime-tint">
+<section data-print-surface class="border-b border-line bg-lime-tint">
   <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16">
     <nav
       aria-label={translator.format("blog.breadcrumbLabel")}
@@ -71,6 +71,7 @@ const translator = marketingTranslator;
 
 <section
   aria-labelledby="blog-category-posts-heading"
+  data-print-surface
   class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12"
 >
   <h2

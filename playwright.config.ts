@@ -5,6 +5,7 @@ import {
   featuresProjects,
   featuresWebServer,
 } from "./e2e/support/features-server";
+import { legalProjects, legalWebServer } from "./e2e/support/legal-server";
 import {
   pricingProjects,
   pricingWebServer,
@@ -39,6 +40,7 @@ export default defineConfig({
         "features.spec.ts",
         "pricing.spec.ts",
         "blog.spec.ts",
+        "legal.spec.ts",
       ],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -49,6 +51,7 @@ export default defineConfig({
         "features.spec.ts",
         "pricing.spec.ts",
         "blog.spec.ts",
+        "legal.spec.ts",
       ],
       use: { ...devices["Pixel 7"] },
     },
@@ -66,6 +69,7 @@ export default defineConfig({
     ...featuresProjects,
     ...pricingProjects,
     ...blogProjects,
+    ...legalProjects,
   ],
   webServer: [
     {
@@ -78,5 +82,6 @@ export default defineConfig({
     featuresWebServer,
     pricingWebServer,
     blogWebServer,
+    legalWebServer,
   ],
 });

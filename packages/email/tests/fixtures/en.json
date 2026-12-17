@@ -1,0 +1,7 @@
+{
+  "fixture": {
+    "heading": "Fixture email for {name}",
+    "updates": "{count, plural, one {# fixture update} other {# fixture updates}}",
+    "consent": "Review the <terms>fixture terms</terms> for {productName}."
+  }
+}

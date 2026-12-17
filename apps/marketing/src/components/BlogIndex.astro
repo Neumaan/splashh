@@ -25,7 +25,7 @@ const { entries, pagination, categories = [], rssHref, intro } = Astro.props;
 const translator = marketingTranslator;
 ---
 
-<section class="border-b border-line bg-lime-tint">
+<section data-print-surface class="border-b border-line bg-lime-tint">
   <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="min-w-0">
@@ -52,6 +52,7 @@ const translator = marketingTranslator;
 
 <section
   aria-labelledby="blog-posts-heading"
+  data-print-surface
   class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12"
 >
   <h2 id="blog-posts-heading" class="font-heading text-h2 font-bold text-ink">

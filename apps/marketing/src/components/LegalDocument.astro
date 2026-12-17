@@ -1,0 +1,21 @@
+---
+import { buildLegalDocumentViewModel, type LegalDocument } from "../lib/legal";
+import LegalDocumentView from "./LegalDocumentView.astro";
+
+/**
+ * Long-text legal document template (T05.14, D219, D220, D224, D225, D226).
+ * Production wrapper: validates caller-supplied approved copy, resolves the
+ * operator legal identity from `@saas/config/site` only, builds the view model
+ * and renders the presentational view. Emits no client JavaScript. Production
+ * legal routes stay absent until T15.06/O-S5-03/O-S5-05 resolve.
+ */
+
+interface Props {
+  readonly document: LegalDocument;
+}
+
+const { document } = Astro.props;
+const viewModel = buildLegalDocumentViewModel(document);
+---
+
+<LegalDocumentView viewModel={viewModel} />

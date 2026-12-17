@@ -137,58 +137,56 @@ body {
   height: auto;
 }
 
+/*
+ * Print styles for legal/contact and blog document surfaces (T05.14, T05.13):
+ * only pages that render a `data-print-surface` surface hide the shell chrome
+ * and render fixed token-backed black-on-white content regardless of the
+ * active theme. Unrelated marketing pages keep their normal print output.
+ */
 @media print {
-  :root,
-  :root[data-theme="dark"] {
-    color-scheme: light;
-    --color-bg: #ffffff;
-    --color-surface: #ffffff;
-    --color-card: #ffffff;
-    --color-ink: #000000;
-    --color-ink-2: #000000;
-    --color-muted: #000000;
-    --color-muted-2: #000000;
-    --color-line: #000000;
-    --color-forest: #000000;
-    --color-lime-tint: #ffffff;
-    --color-lime-soft: #ffffff;
-    --color-forest-ink: #000000;
-    --color-on-ink: #000000;
+  html:has([data-print-surface]),
+  body:has([data-print-surface]) {
+    background: var(--color-print-bg) !important;
+    color: var(--color-print-ink) !important;
   }
 
-  html,
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  [data-print-hide] {
+  html:has([data-print-surface]) [data-site-header],
+  html:has([data-print-surface]) [data-site-footer],
+  html:has([data-print-surface]) [data-skip-link] {
     display: none !important;
   }
 
-  em,
-  i,
-  cite,
-  var,
-  dfn,
-  blockquote {
+  [data-print-surface],
+  [data-print-surface] * {
+    background-color: transparent !important;
+    color: var(--color-print-ink) !important;
+  }
+
+  [data-print-surface] h1,
+  [data-print-surface] h2,
+  [data-print-surface] h3 {
+    break-after: avoid;
+  }
+
+  [data-print-surface] nav {
+    break-inside: avoid;
+  }
+
+  html:has([data-print-surface]) [data-print-hide] {
+    display: none !important;
+  }
+
+  .blog-prose :where(em, i, cite, var, dfn, blockquote) {
     font-style: normal !important;
   }
 
   .blog-prose {
     max-width: none;
-    color: #000000;
     font-size: 12pt;
     line-height: 1.5;
   }
 
-  .blog-prose :where(h2, h3, h4) {
-    color: #000000;
-    break-after: avoid;
-  }
-
   .blog-prose a {
-    color: #000000;
     text-decoration: underline;
   }
 
@@ -199,8 +197,8 @@ body {
 
   .blog-prose pre,
   .blog-prose pre * {
-    background: #ffffff !important;
-    color: #000000 !important;
+    background: var(--color-print-bg) !important;
+    color: var(--color-print-ink) !important;
   }
 
   .blog-prose pre {

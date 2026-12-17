@@ -69,6 +69,18 @@
     },
     "faqHeading": "Billing FAQ"
   },
+  "legal": {
+    "effectiveLabel": "Effective",
+    "versionLabel": "Version {version}",
+    "tocHeading": "On this page",
+    "tocNavLabel": "Table of contents",
+    "relatedHeading": "Related legal documents",
+    "relatedNavLabel": "Related legal documents",
+    "supportHeading": "Questions about this document"
+  },
+  "contact": {
+    "supportHeading": "Contact support"
+  },
   "errors": {
     "notFoundTitle": "Page not found",
     "notFoundDescription": "The page you requested does not exist or is no longer available.",
