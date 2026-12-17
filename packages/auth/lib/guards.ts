@@ -81,14 +81,16 @@ export function assertPasswordSignUpEmailAvailable(
   }
 }
 
-export function assertValidTimezone(timezone: string): void {
+export function assertValidTimezone(timezone: string): string {
+  const normalized = timezone.trim();
   try {
     Intl.DateTimeFormat(site.languages.formattingLocale, {
-      timeZone: timezone.trim(),
+      timeZone: normalized,
     }).resolvedOptions();
   } catch {
     throw new AppError("VALIDATION_FAILED", "Invalid IANA timezone");
   }
+  return normalized;
 }
 
 const JWT_SEGMENT_COUNT = 3;
