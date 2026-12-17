@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+/// <reference types="@testing-library/jest-dom/vitest" />
+/**
+ * Behaviors under test — the preview entry (D230, T06.04):
+ *
+ * - Renders nothing until a same-origin, parent-window message carrying a
+ *   schema-valid v1 draft arrives; then renders it with the shared page
+ *   renderer, inert links and the requested device width.
+ * - A second valid message replaces the rendered draft.
+ * - Cross-origin, non-parent, mistyped, schema-invalid or label-incomplete
+ *   messages are ignored (unsolicited or invalid input never renders).
+ */
+import type { PageDocumentV1Draft, SocialNetwork } from "@saas/api-contract";
+import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
+import type { RendererLabels } from "@saas/page-renderer";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { PreviewApp } from "../src/preview/preview-app";
+import { PREVIEW_MESSAGE_TYPE } from "../src/preview/preview-protocol";
+
+expect.extend(jestDomMatchers);
+
+const NETWORK_LABELS: Record<SocialNetwork, string> = {
+  instagram: "Instagram",
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  x: "X",
+  facebook: "Facebook",
+  threads: "Threads",
+  github: "GitHub",
+  spotify: "Spotify",
+  website: "Website",
+  email: "Email",
+  phone: "Phone",
+};
+
+const LABELS: RendererLabels = {
+  socialNetworks: NETWORK_LABELS,
+  video: "Video placeholder",
+  music: "Music placeholder",
+};
+
+const DRAFT: PageDocumentV1Draft = {
+  schemaVersion: 1,
+  profile: { displayName: "Asha Brown" },
+  blocks: [
+    {
+      id: "01980100-0000-7000-8000-000000000001",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "link",
+      data: {
+        title: "Latest album",
+        destination: "https://asha.example/album",
+      },
+    },
+  ],
+};
+
+const RENAMED_DRAFT: PageDocumentV1Draft = {
+  schemaVersion: 1,
+  profile: { displayName: "Renamed Creator" },
+  blocks: [],
+};
+
+const NOW = "2027-01-15T12:00:00Z";
+const SELF_ORIGIN: string = new URL(document.baseURI).origin;
+
+function buildMessage(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    type: PREVIEW_MESSAGE_TYPE,
+    document: DRAFT,
+    now: NOW,
+    width: "phone",
+    labels: LABELS,
+    ...overrides,
+  };
+}
+
+function postMessage(
+  data: unknown,
+  options: { origin?: string; source?: MessageEventSource | null } = {},
+): void {
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data,
+        origin: options.origin ?? SELF_ORIGIN,
+        source: options.source === undefined ? window : options.source,
+      }),
+    );
+  });
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("PreviewApp — valid messages", () => {
+  it("renders nothing before any message arrives", () => {
+    const { container } = render(<PreviewApp />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders the validated draft with inert links and the width", () => {
+    render(<PreviewApp />);
+    postMessage(buildMessage());
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Asha Brown" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Latest album")).toBeInTheDocument();
+
+    const page = screen.getByRole("article");
+    expect(page).toHaveClass("spr-page", "spr-width-phone");
+
+    const anchor = screen.getByText("Latest album").closest("a");
+    expect(anchor).not.toBeNull();
+    expect(anchor).not.toHaveAttribute("href");
+  });
+
+  it("replaces the rendered draft when a second message arrives", () => {
+    render(<PreviewApp />);
+    postMessage(buildMessage());
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Asha Brown" }),
+    ).toBeInTheDocument();
+    postMessage(buildMessage({ document: RENAMED_DRAFT, width: "desktop" }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Renamed Creator" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("article")).toHaveClass("spr-width-desktop");
+  });
+});
+
+describe("PreviewApp — ignored messages (D230)", () => {
+  it("ignores cross-origin messages", () => {
+    render(<PreviewApp />);
+    postMessage(buildMessage(), { origin: "https://evil.example" });
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("ignores messages that do not come from the parent window", () => {
+    render(<PreviewApp />);
+    postMessage(buildMessage(), { source: null });
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("ignores messages with the wrong type tag", () => {
+    render(<PreviewApp />);
+    postMessage(buildMessage({ type: "saas.page.other" }));
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("ignores schema-invalid documents", () => {
+    render(<PreviewApp />);
+    postMessage(
+      buildMessage({ document: { schemaVersion: 1, blocks: "nope" } }),
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("ignores labels missing a network", () => {
+    render(<PreviewApp />);
+    const incomplete = { ...NETWORK_LABELS };
+    delete incomplete["instagram"];
+    postMessage(
+      buildMessage({
+        labels: {
+          socialNetworks: incomplete,
+          video: "Video placeholder",
+          music: "Music placeholder",
+        },
+      }),
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+});
