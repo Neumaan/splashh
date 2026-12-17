@@ -4,6 +4,7 @@ import {
   featuresProjects,
   featuresWebServer,
 } from "./e2e/support/features-server";
+import { legalProjects, legalWebServer } from "./e2e/support/legal-server";
 import {
   pricingProjects,
   pricingWebServer,
@@ -33,12 +34,22 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testIgnore: ["utility.spec.ts", "features.spec.ts", "pricing.spec.ts"],
+      testIgnore: [
+        "utility.spec.ts",
+        "features.spec.ts",
+        "pricing.spec.ts",
+        "legal.spec.ts",
+      ],
       use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "mobile",
-      testIgnore: ["utility.spec.ts", "features.spec.ts", "pricing.spec.ts"],
+      testIgnore: [
+        "utility.spec.ts",
+        "features.spec.ts",
+        "pricing.spec.ts",
+        "legal.spec.ts",
+      ],
       use: { ...devices["Pixel 7"] },
     },
     {
@@ -54,6 +65,7 @@ export default defineConfig({
     ...utilityProjects,
     ...featuresProjects,
     ...pricingProjects,
+    ...legalProjects,
   ],
   webServer: [
     {
@@ -65,5 +77,6 @@ export default defineConfig({
     utilityWebServer,
     featuresWebServer,
     pricingWebServer,
+    legalWebServer,
   ],
 });

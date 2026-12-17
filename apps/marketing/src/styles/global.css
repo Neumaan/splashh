@@ -27,3 +27,37 @@ body {
   background-color: var(--color-lime);
   color: var(--color-lime-ink);
 }
+
+/*
+ * Print styles for the marketing surface (T05.14): hide the shell chrome and
+ * render long-form content black-on-white regardless of the active theme.
+ */
+@media print {
+  [data-site-header],
+  [data-site-footer],
+  [data-skip-link] {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  main,
+  main * {
+    background-color: transparent !important;
+    color: #000000 !important;
+  }
+
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+
+  nav {
+    break-inside: avoid;
+  }
+}

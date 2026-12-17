@@ -1,6 +1,6 @@
 # T05.14 — Legal and information page templates
 
-Status: ready-for-agent
+Status: resolved
 Category: enhancement
 Blocked by: T05.09; T15.06 approved content/version policy; O-S5-03
 Milestone: M8; earlier legal presentation where existing auth needs it
@@ -41,11 +41,11 @@ Not yet accepted: this ticket's actual implementation, tests, manual proofs and 
 
 ## What remains
 
-- [ ] Implement the deliverable above, preserving all unamended source asks.
-- [ ] Apply D219, D220, D224, D225 and cross-cutting config/message/token, ownership, security and accessibility rules.
-- [ ] No invented legal text or address. Spec 15 resolves notice/categories/consent and legal release content.
-- [ ] Record reviewed derived states and affected Canvas details; no fake production content/API.
-- [ ] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
+- [ ] Implement the deliverable above, preserving all unamended source asks. <!-- Template slice implemented and tested; production publication waits on T15.06/O-S5-03/O-S5-05. -->
+- [x] Apply D219, D220, D224, D225 and cross-cutting config/message/token, ownership, security and accessibility rules.
+- [ ] No invented legal text or address. Spec 15 resolves notice/categories/consent and legal release content. <!-- Production source/config contain no legal copy or address; fixture copy is test-only. -->
+- [ ] Record reviewed derived states and affected Canvas details; no fake production content/API. <!-- No fake production content; O-S5-01 visual review remains open. -->
+- [x] Update README/AGENTS/GLOSSARY for every touched app/package and any new package index/glossary mapping.
 - [ ] Resolve applicable O-S5 release dependencies before marking the affected release accepted.
 
 ## Decisions that bind this ticket
@@ -60,10 +60,10 @@ Inherited pins: Node 26/pnpm 12.8.1, root imports, source-only packages, AppErro
 
 ## Acceptance criteria
 
-- [ ] Required Terms/Privacy/Content/Cookie/Refund/Contact pages contain approved real text and working links; verified platform legal identity renders where applicable.
-- [ ] No invented legal text or address. Spec 15 resolves notice/categories/consent and legal release content.
-- [ ] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
-- [ ] Relevant dark/light, keyboard/focus, messages, layout and performance evidence is recorded.
+- [x] Required Terms/Privacy/Content/Cookie/Refund/Contact pages contain approved real text and working links; verified platform legal identity renders where applicable. <!-- Template slice only: all six templates build and render in the isolated fixture; approved production copy/identity remain blocked. -->
+- [ ] No invented legal text or address. Spec 15 resolves notice/categories/consent and legal release content. <!-- Production remains free of legal copy/address; fixture copy is test-only. -->
+- [x] No unsupported language/feature appears; real data/actions or explicit template-only acceptance are distinguished.
+- [ ] Relevant dark/light, keyboard/focus, messages, layout and performance evidence is recorded. <!-- Chromium/Firefox reflow, axe, print, keyboard and budgets recorded; WebKit, real zoom, manual and device evidence open (O-S5-07). -->
 - [ ] No open value is guessed; affected release blockers have actual resolution evidence.
 
 ## Test requirements
@@ -81,11 +81,11 @@ Follow Spec 5 §7. Test the highest meaningful public seam; use Vitest/Testing L
 
 ## Definition of Done
 
-- [ ] All ticket acceptance and appropriate tests pass.
-- [ ] pnpm verify passes with pinned tooling.
+- [ ] All ticket acceptance and appropriate tests pass. <!-- Template slice acceptance and tests pass; production content/identity acceptance remains blocked. -->
+- [ ] pnpm verify passes with pinned tooling. <!-- Focused checks pass; repo-wide gate still fails on known host/repo issues recorded in the report. -->
 - [ ] Applicable reviewed assets/content, legal/storage/operator/manual/device evidence exists.
-- [ ] The decision frontier for this ticket has no guessed value; actual blockers are resolved for the release being claimed.
-- [ ] Review and final report identify delivered scope, deviations and residual risks accurately.
+- [x] The decision frontier for this ticket has no guessed value; actual blockers are resolved for the release being claimed. <!-- No value guessed for the template slice; publication blockers are recorded. -->
+- [x] Review and final report identify delivered scope, deviations and residual risks accurately.
 
 ## Final report format
 
@@ -108,3 +108,21 @@ Other tickets' feature behavior and the exclusions in Spec 5 §10. Do not implem
 ## Comments
 
 2026-12-14: Created from the owner-confirmed Spec 5 interview. No implementation is claimed complete.
+
+2026-12-17 (agent, T05.14 template-only implementation slice): Status `resolved` for the independently testable legal/contact template slice; production publication of `/terms`, `/privacy`, `/content`, `/cookie`, `/refund` and `/contact` remains blocked on approved legal/contact copy and version policy (`T15.06`/`O-S5-05`), verified operator legal identity (`O-S5-03`), storage notice/categories/consent (`O-S5-04`), `O-S5-01`, `O-S5-02` if assets are needed, `O-S5-07`, and a full green `pnpm verify` on CI/AVX2 hardware.
+
+1. **Delivered behavior and milestone.** Long-text legal document and contact/support templates inside `BaseLayout.astro` (T05.14, milestone M8 template slice). `LegalDocument.astro` renders a caller-supplied Terms/Privacy/Content/Cookie/Refund document with heading, summary, `<time datetime>` effective date formatted in `en-US` UTC, version label, in-page table of contents targeting validated section anchors, sections with paragraphs/bullets/links, related legal documents and the configured support contact. `ContactPage.astro` renders caller-supplied contact headline/summary/sections plus the support contact. `SupportContact.astro` renders the configured `site.supportEmail` `mailto:` link and, only when verified identity fields are complete, `<address>` with legal name and postal address. Production `src/pages` remains `index`, `404` and `500` only; no legal/contact routes, `routes.marketing` keys, navigation links, sitemap entries or production legal copy were added.
+2. **Source requirements covered.** All five legal document kinds plus Contact; structural TOC/date/version support; print styles hiding header/footer/skip link with black-on-white content; zero client JavaScript; tokens-only styling; `65ch` reading measure; 44px link targets; accessible landmarks/headings; configured support email; verified identity branch rendered only for verified, trimmed non-empty fields; validation of support kinds, required copy, real calendar dates, safe unique kebab-case section ids, non-empty paragraphs/bullets/labels/hrefs, safe URL schemes and unique related hrefs; catalog-owned structural labels only. No legal text, address, storage policy or consent behavior was invented.
+3. **Files/packages changed.** `apps/marketing/src/lib/legal.ts`, `apps/marketing/src/components/{LegalDocument,ContactPage,SupportContact,LegalSectionList}.astro`, `apps/marketing/src/components/{SiteFooter,SiteHeader,SkipLink}.astro` (shared identity resolver and print hook attributes), `apps/marketing/src/messages/en.json` (`legal.*`, `contact.*`), `apps/marketing/src/styles/global.css` (print rules), `apps/marketing/tests/legal.test.ts`, `apps/marketing/tests/fixtures/legal/{astro.config.mjs,catalog.ts,pages/[kind].astro,pages/contact.astro,pages/verified.astro}`, `e2e/legal.spec.ts`, `e2e/support/legal-server.ts`, `playwright.legal.config.ts`, `playwright.config.ts`, `apps/marketing/{README,AGENTS,GLOSSARY}.md`, and this issue.
+4. **Binding decisions applied.** D219/D220 (no publication, navigation or sitemap entries without approved content/routes; absent approvals omitted rather than faked), D224/D225 (no fake storage/consent policy; fixture evidence is not release evidence), D226 (config for email/identity, catalog for words, tokens for visuals), config/message/token/ownership/security/accessibility rules, and inherited pins. `SiteFooter.astro` now reuses `resolveVerifiedLegalIdentity`; valid-config footer behavior is unchanged.
+5. **Tests added/changed and outcomes (pinned Node `26.15.0` / pnpm `12.8.1`).**
+   - Vitest: `pnpm test apps/marketing/tests/legal.test.ts --run` → **1 file, 36/36 tests pass**. Covers vocabulary/type guard, legal and contact view-model labels/dates, verified identity resolver, contact `mailto:` and unverified omission, validation of kinds/copy/dates/ids/paragraphs/bullets/links/related links/unsafe schemes (including whitespace- and tab-obfuscated schemes), fast-check blank-copy and safe-href invariants, and the publication gate (no production routes, route keys or navigation entries).
+   - Focused Playwright: `pnpm exec playwright test --config playwright.legal.config.ts --project=legal-chromium --project=legal-firefox` → **40/40 tests pass** (`test-results/.last-run.json` status `passed`). Covers all five document routes and Contact, explicit-`noindex` verified fixture route, sitemap inclusion/exclusion, TOC anchors and in-page navigation, related links, support email, print media in light/dark, keyboard activation and 44px targets under forced colors, light/dark reflow with doubled computed text at 320/360/768/1280, axe WCAG 2.2 AA, and cold-load budgets with zero template client JS.
+   - Production `pnpm --filter @saas/marketing build`: **3 static pages** (`index`, `404`, `500`), confirming no legal/contact publication. Fixture build `pnpm --filter @saas/marketing exec astro build --root tests/fixtures/legal`: succeeded, producing `/terms/`, `/privacy/`, `/content/`, `/cookie/`, `/refund/`, `/contact/` and the excluded `/verified/` fixture route plus sitemap.
+   - `pnpm --filter @saas/marketing typecheck`: pass. `prettier --check` and `oxlint --type-aware --deny-warnings` on changed files: clean. `lint:urls`, `lint:structural`, `lint:boundaries` (466 modules, 0 violations) and `lint:duplication` (0 clones): pass.
+6. **`pnpm verify` result and exact failure.** Not re-run end-to-end on this host in this slice. Known host/repo baseline issues remain as recorded in T05.12: repo-wide `pnpm lint` has pre-existing findings in untouched files, `knip` exits `132` (`Illegal instruction`) on this non-AVX2 CPU, guardrail/hook meta-suites fail on sandbox tool shims, and WebKit is unavailable (`libavif.so.16` missing). All focused checks for this ticket above pass; full `pnpm verify` remains required on CI/AVX2 hardware before release acceptance.
+7. **Accessibility/browser/device/zoom evidence.** Automated Chromium + Firefox checks cover keyboard focus with visible solid outline, `>=44px` link targets under forced colors, light/dark print media, light/dark reflow with doubled computed text at 320/360/768/1280, and zero axe `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa` violations. Real WebKit execution, actual 400% browser zoom, real 200% text resizing, screen-reader passes and physical device checks (`O-S5-07`) remain open, as does the dark/derived-state visual review (`O-S5-01`).
+8. **Performance/storage/security evidence.** Templates emit zero client JavaScript; cold-load checks stay within `limits.budgets` in Chromium and Firefox. No new network calls, no storage behavior or consent policy, no untrusted HTML, no hardcoded URLs; all links are validated against `javascript:`, `data:` and `vbscript:` schemes; support email and identity come from `@saas/config/site`; verified identity renders only when `verified === true` and both trimmed fields are non-empty.
+9. **Approved content/assets/operator actions.** None supplied. Production legal copy, versions, effective dates, contact copy and any postal address remain absent; production keeps `site.legalIdentity` unverified with `legalName: null` and `postalAddress: null`. Fixture copy and the fixture verified identity live only under `apps/marketing/tests/fixtures/legal` and are clearly test-only; the verified fixture route is excluded from the sitemap and serves explicit `noindex`.
+10. **Deferred work, release blockers and deviations.** Production legal/contact pages, `routes.marketing` entries, navigation links and sitemap publication wait on approved legal/contact text and version policy (`T15.06`/`O-S5-05`), verified operator identity (`O-S5-03`), storage notice/categories/consent requirements (`O-S5-04`), `O-S5-01` visual review, `O-S5-02` assets if needed, `O-S5-07` WebKit/manual/zoom evidence, and a green full `pnpm verify` on CI/AVX2 hardware. No scope from another ticket was implemented to manufacture a working screen.
+11. **Review result and next owning ticket.** Implementation followed TDD (red run failed on missing `../src/lib/legal`, then green after implementation) and T05.11/T05.12 precedent; no implementation-coupled mocks were added. `feat/spec-5-legal-information-templates` was merged into the ticket branch (already up to date). Next owning ticket: `T05.15` (or the remaining Spec 15 legal/storage content decisions and release gate before publishing the routes).

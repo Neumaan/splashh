@@ -1,0 +1,106 @@
+---
+import LegalSectionList from "./LegalSectionList.astro";
+import SupportContact from "./SupportContact.astro";
+import {
+  buildLegalDocumentViewModel,
+  type LegalDocument,
+  type LegalIdentityInput,
+} from "../lib/legal";
+
+/**
+ * Long-text legal document template (T05.14, D219, D220, D224, D225, D226).
+ * Renders caller-supplied approved copy with a heading, summary, effective
+ * date `<time>`, version, in-page table of contents, sections, related
+ * documents and the configured support contact. Emits no client JavaScript.
+ * Production legal routes stay absent until T15.06/O-S5-03/O-S5-05 resolve.
+ */
+
+interface Props {
+  readonly document: LegalDocument;
+  readonly legalIdentity?: LegalIdentityInput | undefined;
+}
+
+const { document, legalIdentity } = Astro.props;
+const viewModel = buildLegalDocumentViewModel(document, { legalIdentity });
+---
+
+<article class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16">
+  <div class="mx-auto max-w-[65ch]">
+    <header class="border-b border-line pb-8">
+      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+        {viewModel.title}
+      </h1>
+      <p class="mt-4 text-body-lg text-muted">{viewModel.summary}</p>
+      <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-help text-muted">
+        <p class="flex flex-wrap items-baseline gap-2">
+          <span class="font-semibold text-ink-2">
+            {viewModel.effectiveLabel}
+          </span>
+          <time datetime={viewModel.effectiveDate}>
+            {viewModel.effectiveDateLabel}
+          </time>
+        </p>
+        <p>{viewModel.versionLabel}</p>
+      </div>
+    </header>
+
+    <nav
+      aria-label={viewModel.tocNavLabel}
+      class="mt-8 rounded-lg border border-line bg-surface p-5"
+    >
+      <h2 class="font-heading text-card font-semibold text-ink">
+        {viewModel.tocHeading}
+      </h2>
+      <ol class="mt-3 flex flex-col gap-1">
+        {viewModel.sections.map((section) => (
+          <li>
+            <a
+              href={`#${section.id}`}
+              class="inline-flex min-h-target min-w-target items-center rounded-sm text-body text-forest underline hover:text-ink"
+            >
+              {section.heading}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+
+    <LegalSectionList sections={viewModel.sections} />
+
+    {viewModel.relatedLinks.length > 0 && (
+      <section
+        aria-labelledby="legal-related-heading"
+        class="mt-12 border-t border-line pt-8"
+      >
+        <h2
+          id="legal-related-heading"
+          class="font-heading text-h2 font-bold text-ink"
+        >
+          {viewModel.relatedHeading}
+        </h2>
+        <nav aria-label={viewModel.relatedNavLabel} class="mt-3">
+          <ul class="flex flex-col gap-1">
+            {viewModel.relatedLinks.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  class="inline-flex min-h-target min-w-target items-center rounded-sm text-body font-medium text-forest underline hover:text-ink"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </section>
+    )}
+  </div>
+
+  <SupportContact
+    class="mt-12 border-t border-line pt-8"
+    heading={viewModel.supportHeading}
+    supportEmail={viewModel.contact.supportEmail}
+    supportEmailHref={viewModel.contact.supportEmailHref}
+    legalIdentity={viewModel.contact.legalIdentity}
+  />
+</article>
