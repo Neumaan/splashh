@@ -45,6 +45,7 @@ const server = {
   R2_ACCESS_KEY_ID: absent,
   R2_SECRET_ACCESS_KEY: absent,
   R2_BUCKET: absent,
+  R2_DRAFTS_BUCKET: absent,
   R2_ENDPOINT: absent,
   CLOUDFLARE_API_TOKEN: absent,
   CLOUDFLARE_ZONE_ID: absent,
