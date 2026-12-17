@@ -100,7 +100,13 @@ export const limits = {
   cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,
+  // D237: at most this many visible pinned blocks lead the render.
+  pinnedBlocks: 3,
   text: { pageTitle: 60, linkTitle: 80, bio: 160, buttonLabel: 40 },
+  // D232: the page-editor recovery bounds. The pending-input entry count has
+  // no decided value; 200 covers two fields per block at the 100-block cap
+  // and is recorded as an open item against T06.04.
+  editor: { undoActions: 100, typingGroupMs: 1000, pendingInputEntries: 200 },
   // D233: the page-document content contract bounds. The 256 KiB cap covers
   // the serialized document itself, excluding any request envelope.
   content: {
