@@ -228,7 +228,7 @@ describe("mergePendingInput", () => {
     const bound = limits.editor.pendingInputEntries;
     const entries: PendingInputEntry[] = Array.from(
       { length: bound + 5 },
-      (unused, index) => ({
+      (_, index) => ({
         blockId: `b${index}`,
         field: "title",
         value: `v${index}`,

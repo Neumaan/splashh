@@ -82,6 +82,8 @@ const REQUIRED_NAMESPACES = [
   "onboarding",
   "settings",
   "home",
+  "slug",
+  "pages",
   "editor",
 ] as const;
 

@@ -22,6 +22,7 @@ export const declaredPaths = {
     reactivate: "/reactivate",
     onboarding: "/onboarding",
     settings: "/settings",
+    pages: "/pages",
   },
   api: {
     health: "/health",
@@ -48,6 +49,7 @@ export const routes = {
     reactivate: () => declaredPaths.app.reactivate,
     onboarding: () => declaredPaths.app.onboarding,
     settings: () => declaredPaths.app.settings,
+    pages: () => declaredPaths.app.pages,
   },
   api: {
     health: () => declaredPaths.api.health,

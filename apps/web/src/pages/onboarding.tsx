@@ -1,16 +1,7 @@
-import type {
-  OnboardingStep,
-  SessionView,
-  SlugUnavailableReason,
-} from "@saas/api-contract";
+import type { OnboardingStep, SessionView } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 import { plans } from "@saas/config/plans";
-import {
-  SLUG_MAX_LENGTH,
-  SLUG_MIN_LENGTH,
-  routes,
-  validateSlug,
-} from "@saas/config/routes";
+import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {
   AlertBanner,
@@ -23,19 +14,19 @@ import {
   CardTitle,
   FormField,
   Input,
-  StatusChip,
   Stepper,
   buttonVariants,
   type BadgeTone,
   type StepperStatus,
   type StepperStep,
 } from "@saas/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMachine } from "@xstate/react";
-import { useDeferredValue, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { ProtectedRoute, SESSION_QUERY_KEY } from "../components/auth-guard";
+import { SlugClaimField } from "../components/slug-field";
 import { apiClient } from "../lib/client";
 import { parseApiError } from "../lib/error-map";
 import {
@@ -44,7 +35,7 @@ import {
   type WebTranslator,
 } from "../lib/i18n";
 import { ONBOARDING_STEPS, onboardingMachine } from "../lib/onboarding-machine";
-import { queryKeys } from "../lib/query-keys";
+import { useSlugAvailability } from "../lib/slug-availability";
 
 type WizardStep = (typeof ONBOARDING_STEPS)[number];
 
@@ -83,87 +74,35 @@ function buildStepperSteps(
   }));
 }
 
-function reasonText(
-  reason: SlugUnavailableReason | undefined,
+function pageTitleProblem(
+  title: string,
   translator: WebTranslator,
-): string {
-  if (reason === undefined) {
-    return translator.format("onboarding.slugAvailable");
+): string | null {
+  const trimmed = title.trim();
+  if (trimmed.length === 0) {
+    return translator.format("onboarding.titleRequiredError");
   }
-  if (reason === "taken") {
-    return translator.format("onboarding.slugTaken");
-  }
-  if (reason === "cooldown") {
-    return translator.format("onboarding.slugCooldown", {
-      days: limits.auth.slugCooldownDays,
+  if (trimmed.length > limits.text.pageTitle) {
+    return translator.format("onboarding.titleTooLongError", {
+      max: limits.text.pageTitle,
     });
   }
-  return translator.format("onboarding.slugInvalid", {
-    minLength: SLUG_MIN_LENGTH,
-    maxLength: SLUG_MAX_LENGTH,
-  });
-}
-
-interface SlugAvailabilityState {
-  readonly statusText: string | null;
-  readonly statusTone: BadgeTone;
-  readonly available: boolean;
-}
-
-function useSlugAvailability(
-  slug: string,
-  translator: WebTranslator,
-): SlugAvailabilityState {
-  const trimmed = slug.trim().toLowerCase();
-  const deferredSlug = useDeferredValue(trimmed);
-  const local = trimmed.length > 0 ? validateSlug(trimmed) : undefined;
-  const localValid = local?.valid === true;
-
-  const checkQuery = useQuery({
-    queryKey: queryKeys.slug.availability(deferredSlug),
-    queryFn: () => apiClient.slug.checkAvailability({ slug: deferredSlug }),
-    enabled: localValid && deferredSlug === trimmed && trimmed.length > 0,
-  });
-
-  if (local === undefined) {
-    return { statusText: null, statusTone: "neutral", available: false };
-  }
-  if (!local.valid) {
-    return {
-      statusText: reasonText(local.reason, translator),
-      statusTone: "warn",
-      available: false,
-    };
-  }
-  if (deferredSlug !== trimmed || checkQuery.isPending) {
-    return {
-      statusText: translator.format("onboarding.slugChecking"),
-      statusTone: "info",
-      available: false,
-    };
-  }
-  if (checkQuery.isError) {
-    return {
-      statusText: parseApiError(checkQuery.error, translator).message,
-      statusTone: "warn",
-      available: false,
-    };
-  }
-  const available = checkQuery.data.available;
-  return {
-    statusText: reasonText(checkQuery.data.reason, translator),
-    statusTone: available ? "good" : "warn",
-    available,
-  };
+  return null;
 }
 
 function SlugStepFields({
+  title,
+  onTitleChange,
+  titleError,
   slug,
   onSlugChange,
   statusText,
   statusTone,
   error,
 }: {
+  readonly title: string;
+  readonly onTitleChange: (value: string) => void;
+  readonly titleError: string | null;
   readonly slug: string;
   readonly onSlugChange: (value: string) => void;
   readonly statusText: string | null;
@@ -171,43 +110,47 @@ function SlugStepFields({
   readonly error: string | null;
 }) {
   const translator = useWebTranslator();
-  const slugPrefix = `${site.urls.marketing}${routes.public.creator("")}`;
 
   return (
     <CardContent>
-      <FormField label={translator.format("onboarding.slugLabel")}>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <span className="text-control font-medium text-muted">
-            {slugPrefix}
-          </span>
-          <Input
-            type="text"
-            required
-            maxLength={SLUG_MAX_LENGTH}
-            autoComplete="off"
-            spellCheck={false}
-            value={slug}
-            onChange={(event) => onSlugChange(event.target.value)}
-          />
-        </div>
+      <FormField
+        label={translator.format("onboarding.titleFieldLabel")}
+        hint={translator.format("onboarding.titleFieldHint", {
+          max: limits.text.pageTitle,
+        })}
+        error={titleError}
+      >
+        <Input
+          type="text"
+          required
+          maxLength={limits.text.pageTitle}
+          value={title}
+          onChange={(event) => onTitleChange(event.target.value)}
+        />
       </FormField>
-      {statusText !== null ? (
-        <div role="status" className="flex items-center">
-          <StatusChip tone={statusTone} label={statusText} />
-        </div>
-      ) : null}
+      <SlugClaimField
+        labelKey="onboarding.slugLabel"
+        slug={slug}
+        onSlugChange={onSlugChange}
+        statusText={statusText}
+        statusTone={statusTone}
+      />
       {error !== null ? <AlertBanner tone="danger">{error}</AlertBanner> : null}
     </CardContent>
   );
 }
 
-function SlugStep({
-  onClaimed,
-}: {
-  readonly onClaimed: (slug: string, updated: SessionView) => void;
-}) {
+/**
+ * D234 collects the page title together with the slug: both are claimed
+ * atomically through one `onboarding.claimSlug` call.
+ */
+function useSlugClaimForm(
+  onClaimed: (slug: string, updated: SessionView) => void,
+) {
   const translator = useWebTranslator();
+  const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
+  const [titleError, setTitleError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { statusText, statusTone, available } = useSlugAvailability(
@@ -217,10 +160,16 @@ function SlugStep({
 
   async function handleClaim(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    const titleProblem = pageTitleProblem(title, translator);
+    setTitleError(titleProblem);
+    if (titleProblem !== null) {
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
       const result = await apiClient.onboarding.claimSlug({
+        title: title.trim(),
         slug: slug.trim().toLowerCase(),
       });
       onClaimed(result.slug, result.session);
@@ -231,27 +180,54 @@ function SlugStep({
     }
   }
 
+  return {
+    title,
+    setTitle,
+    slug,
+    setSlug,
+    titleError,
+    error,
+    statusText,
+    statusTone,
+    available,
+    submitting,
+    handleClaim,
+  };
+}
+
+function SlugStep({
+  onClaimed,
+}: {
+  readonly onClaimed: (slug: string, updated: SessionView) => void;
+}) {
+  const translator = useWebTranslator();
+  const form = useSlugClaimForm(onClaimed);
+
   return (
     <form
-      onSubmit={(event) => void handleClaim(event)}
+      noValidate
+      onSubmit={(event) => void form.handleClaim(event)}
       className="flex flex-col gap-4"
     >
       <CardHeader>
         <CardTitle>{translator.format("onboarding.slugHeading")}</CardTitle>
       </CardHeader>
       <SlugStepFields
-        slug={slug}
-        onSlugChange={setSlug}
-        statusText={statusText}
-        statusTone={statusTone}
-        error={error}
+        title={form.title}
+        onTitleChange={form.setTitle}
+        titleError={form.titleError}
+        slug={form.slug}
+        onSlugChange={form.setSlug}
+        statusText={form.statusText}
+        statusTone={form.statusTone}
+        error={form.error}
       />
       <CardFooter>
         <Button
           type="submit"
           variant="brand"
-          disabled={!available || submitting}
-          loading={submitting}
+          disabled={!form.available || form.submitting}
+          loading={form.submitting}
         >
           {translator.format("onboarding.slugClaimButton")}
         </Button>

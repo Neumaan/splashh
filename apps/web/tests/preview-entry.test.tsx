@@ -165,7 +165,9 @@ describe("PreviewApp — ignored messages (D230)", () => {
 
   it("ignores labels missing a network", () => {
     render(<PreviewApp />);
-    const incomplete = { ...NETWORK_LABELS };
+    const incomplete: Partial<Record<SocialNetwork, string>> = {
+      ...NETWORK_LABELS,
+    };
     delete incomplete["instagram"];
     postMessage(
       buildMessage({

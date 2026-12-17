@@ -26,6 +26,10 @@ export const queryKeys = {
   slug: {
     availability: (slug: string) => ["slug", "availability", slug] as const,
   },
+  pages: {
+    all: ["pages"] as const,
+    list: (search: string) => ["pages", "list", search] as const,
+  },
   system: {
     info: ["system", "info"] as const,
   },
