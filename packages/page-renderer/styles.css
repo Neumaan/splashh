@@ -1,0 +1,222 @@
+/*
+ * Scoped creator-page styles for @saas/page-renderer (D230, ADR 0014).
+ *
+ * Load order for every host: `@saas/ui/tokens.css` first, then this
+ * stylesheet. Every colour, font and spacing below reads a shared token
+ * variable so preview and the public host render identical layout, and the
+ * class prefix `spr-` keeps the page scoped inside any host shell.
+ */
+
+.spr-page {
+  --spr-page-max: 100%;
+  --spr-gutter: var(--space-lg);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  margin-inline: auto;
+  max-width: var(--spr-page-max);
+  padding: var(--space-2xl) var(--spr-gutter);
+}
+
+.spr-width-phone {
+  --spr-page-max: 390px;
+}
+
+.spr-width-desktop {
+  --spr-page-max: 720px;
+}
+
+.spr-width-fluid {
+  --spr-page-max: 100%;
+}
+
+.spr-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-block-end: var(--space-xl);
+  text-align: center;
+}
+
+.spr-profile-name {
+  color: var(--color-ink);
+  font-family: var(--font-heading);
+  font-size: var(--text-h1);
+  font-weight: 600;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.spr-profile-bio {
+  color: var(--color-muted);
+  font-size: var(--text-body);
+  margin: 0;
+  text-wrap: balance;
+}
+
+.spr-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.spr-block {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+}
+
+.spr-block-divider {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.spr-align-left {
+  text-align: left;
+}
+
+.spr-align-center {
+  text-align: center;
+}
+
+.spr-align-right {
+  text-align: right;
+}
+
+.spr-link {
+  background: var(--color-lime-soft);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-forest-ink);
+  display: block;
+  font-family: var(--font-heading);
+  font-size: var(--text-body-lg);
+  font-weight: 500;
+  padding: var(--spacing-target-public) var(--space-lg);
+  text-decoration: none;
+}
+
+.spr-inline-link,
+.spr-embed-link {
+  color: var(--color-forest);
+  overflow-wrap: anywhere;
+  text-underline-offset: 2px;
+}
+
+.spr-header {
+  color: var(--color-ink);
+  font-family: var(--font-heading);
+  font-size: var(--text-h2);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.spr-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.spr-paragraph {
+  margin: 0;
+}
+
+.spr-run {
+  color: inherit;
+}
+
+.spr-list {
+  margin: 0;
+  padding-inline-start: var(--space-xl);
+}
+
+.spr-list-level-2,
+.spr-list-level-3 {
+  margin-block-start: var(--space-xs);
+}
+
+.spr-list-item {
+  margin-block-end: var(--space-xs);
+}
+
+.spr-divider {
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+  margin-block: var(--space-sm);
+}
+
+.spr-image {
+  margin: 0;
+}
+
+.spr-image-img {
+  border-radius: var(--radius-sm);
+  display: block;
+  height: auto;
+  max-inline-size: 100%;
+}
+
+.spr-image-fallback {
+  background: var(--color-card-quiet);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-muted);
+  font-size: var(--text-help);
+  margin: 0;
+  padding: var(--space-3xl) var(--space-lg);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.spr-image-caption {
+  color: var(--color-muted-2);
+  font-size: var(--text-help);
+  margin-block-start: var(--space-xs);
+}
+
+.spr-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.spr-social-link {
+  background: var(--color-card-quiet);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-2);
+  display: inline-block;
+  font-size: var(--text-control);
+  padding: var(--space-sm) var(--space-lg);
+  text-decoration: none;
+}
+
+.spr-embed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.spr-embed-placeholder {
+  background: var(--color-card-quiet);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-muted);
+  font-size: var(--text-control);
+  margin: 0;
+  min-height: var(--spacing-target-public);
+  padding: var(--space-lg);
+  text-align: center;
+}

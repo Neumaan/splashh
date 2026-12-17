@@ -1,0 +1,56 @@
+# `@saas/page-renderer`
+
+The shared creator-page renderer (D230, ADR 0014): one source-only React
+package renders both the authenticated editor's sandboxed preview and the
+public host's server render, so equal data, time and viewport produce equal
+markup.
+
+## Status
+
+Implemented for T06.04 (`stub: false`): the `PageRenderer` props entry, the
+per-type `BlockContent`, the D237 visibility seam v1 (`renderableBlocks`,
+`visibleBlocks`) and the scoped stylesheet. Block-type refinements arrive with
+their owning tickets (T06.05–T06.07, T06.10, T06.13).
+
+## Entry points
+
+| Export path                      | File         |
+| -------------------------------- | ------------ |
+| `@saas/page-renderer`            | `index.ts`   |
+| `@saas/page-renderer/styles.css` | `styles.css` |
+
+## Config keys
+
+None from the environment. The renderer reads product limits from
+`@saas/config/limits` (`limits.pinnedBlocks` caps the visible pinned blocks
+that lead the render, D237) and reads no `process.env` or
+`import.meta.env` variables.
+
+## Boundary
+
+- Source-only, no build step (D8). Hosts import `@saas/page-renderer` (typed
+  props entry) and `@saas/page-renderer/styles.css` (scoped stylesheet), and
+  load `@saas/ui/tokens.css` first — every style value reads a shared token
+  variable, and the `spr-` class prefix scopes the page inside any host.
+- Pure markup: no fetching, routing, events or hydration (D230). React is a
+  peer dependency only.
+- Types and Zod schemas come from `@saas/api-contract`; this package never
+  re-declares the document contract.
+- Hosts supply every user-facing string through `RendererLabels` (D208); the
+  package carries no English literals, and hosts supply media resolution
+  through `MediaPresentation` (D238) — the renderer never resolves asset ids
+  itself.
+
+## Renderer rules
+
+- The profile display name is the `h1` and a Header block is an `h2` (D234);
+  a draft without a display name renders no `h1` because preview renders
+  validated content only.
+- `links="inert"` renders anchors without `href` (the editor preview);
+  `links="enabled"` renders real anchors (the public host, Spec 7).
+- Video and music render a local placeholder plus a persistent provider link,
+  never a provider iframe or activation (D20, D236).
+- `visibleBlocks` is the D237 seam v1: hidden and out-of-window blocks are
+  filtered (start inclusive, end exclusive), then the first
+  `limits.pinnedBlocks` visible pinned blocks are promoted stably to the
+  front and the tail keeps its saved order.

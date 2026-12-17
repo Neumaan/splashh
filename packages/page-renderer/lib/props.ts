@@ -1,0 +1,63 @@
+import type {
+  PageDocumentV1Draft,
+  PageDocumentV1Publish,
+  SocialNetwork,
+} from "@saas/api-contract";
+
+/**
+ * Renderer prop types (D230, ADR 0014). The renderer is a pure function of
+ * these props: no fetching, no routing, no scripts, no hydration.
+ */
+
+/**
+ * Any document the renderer accepts: the strict v1 draft (the editor's local
+ * working copy) or the strict v1 publish snapshot (the public host's data).
+ */
+export type RenderablePageDocument =
+  PageDocumentV1Draft | PageDocumentV1Publish;
+
+/**
+ * `"inert"` renders anchors without `href` (preview: no navigation, D230);
+ * `"enabled"` renders real anchors (public host).
+ */
+export type LinkMode = "enabled" | "inert";
+
+/** The rendering viewport the host asks for (D230: compare layout by viewport). */
+export type WidthMode = "fluid" | "phone" | "desktop";
+
+/**
+ * Host-supplied catalog labels (D208): the renderer carries no user-facing
+ * literals. `socialNetworks` must carry a label for every network the
+ * contract knows, `video` and `music` label the local embed stand-ins.
+ */
+export interface RendererLabels {
+  readonly socialNetworks: Record<SocialNetwork, string>;
+  readonly video: string;
+  readonly music: string;
+}
+
+/** One resolvable image source produced by the host's media presentation. */
+export interface MediaImageSource {
+  readonly src: string;
+  readonly srcSet?: string | undefined;
+  readonly sizes?: string | undefined;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+}
+
+/**
+ * The host's media seam (D230, D238): the renderer never resolves asset ids
+ * itself. `imageSource` returning `undefined` renders the local fallback.
+ */
+export interface MediaPresentation {
+  imageSource(assetId: string): MediaImageSource | undefined;
+}
+
+export interface PageRendererProps {
+  readonly document: RenderablePageDocument;
+  readonly now: Date | string;
+  readonly width?: WidthMode | undefined;
+  readonly links?: LinkMode | undefined;
+  readonly media?: MediaPresentation | undefined;
+  readonly labels: RendererLabels;
+}
