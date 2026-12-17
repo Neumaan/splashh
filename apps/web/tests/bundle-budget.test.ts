@@ -24,7 +24,7 @@ import { DEV_GALLERY_COPY } from "../src/lib/dev-gallery-copy";
 
 const WEB_ROOT = resolve(import.meta.dirname, "..");
 const REPO_ROOT = resolve(WEB_ROOT, "../..");
-const VITE_BIN = join(WEB_ROOT, "node_modules/.bin/vite");
+const VITE_BIN = join(WEB_ROOT, "node_modules/vite/bin/vite.js");
 const GZIP_LEVEL = 9;
 
 const tempDirs: string[] = [];
@@ -98,8 +98,9 @@ describe("@saas/web production build gates", () => {
     delete buildEnv["VITEST"];
 
     execFileSync(
-      VITE_BIN,
+      process.execPath,
       [
+        VITE_BIN,
         "build",
         WEB_ROOT,
         "--outDir",
