@@ -1,0 +1,207 @@
+import type {
+  BlockPublish,
+  PageDocumentV1Draft,
+  PageDocumentV1Publish,
+  SocialNetwork,
+} from "@saas/api-contract";
+import type { MediaPresentation, RendererLabels } from "../index";
+
+/**
+ * Shared render fixtures (T06.04): one publish-complete document with all
+ * eight M1 block types, one safe draft, host labels and a media seam.
+ */
+
+export const PUBLISHED_BLOCKS: BlockPublish[] = [
+  {
+    id: "01980200-0000-7000-8000-000000000001",
+    placement: { alignment: "center" },
+    visibility: { hidden: false, pinned: true },
+    type: "link",
+    data: { title: "Latest album", destination: "https://asha.example/album" },
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000002",
+    placement: { alignment: "left" },
+    visibility: { hidden: false, pinned: false },
+    type: "header",
+    data: { text: "Selected work" },
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000003",
+    placement: {},
+    visibility: { hidden: false, pinned: false },
+    type: "text",
+    data: {
+      nodes: [
+        {
+          type: "paragraph",
+          children: [
+            { type: "text", value: "I record " },
+            {
+              type: "link",
+              destination: "https://asha.example/field-notes",
+              label: "field notes",
+            },
+            { type: "text", value: " across seasons.", italic: true },
+          ],
+        },
+        {
+          type: "list",
+          ordered: true,
+          items: [
+            {
+              children: [
+                { type: "text", value: "Rural soundscapes", bold: true },
+              ],
+            },
+            {
+              children: [{ type: "text", value: "City ambiences" }],
+              sublist: {
+                type: "list",
+                ordered: false,
+                items: [
+                  {
+                    children: [{ type: "text", value: "Rush hour" }],
+                    sublist: {
+                      type: "list",
+                      ordered: true,
+                      items: [
+                        {
+                          children: [
+                            { type: "text", value: "Third rail", bold: true },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000004",
+    placement: {},
+    visibility: { hidden: false, pinned: false },
+    type: "divider",
+    data: {},
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000005",
+    placement: { alignment: "right" },
+    visibility: { hidden: false, pinned: false },
+    type: "image",
+    data: {
+      assetId: "01980200-0000-7000-8000-0000000000ff",
+      alt: "A lapel microphone clipped to a canvas jacket",
+      caption: "Studio, 2027",
+    },
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000006",
+    placement: {},
+    visibility: { hidden: false, pinned: false },
+    type: "social-icons",
+    data: {
+      items: [
+        { network: "instagram", url: "https://instagram.com/asha" },
+        { network: "email", url: "mailto:hello@asha.example" },
+      ],
+    },
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000007",
+    placement: {},
+    visibility: {
+      hidden: false,
+      pinned: false,
+      startsAt: "2027-01-01T00:00:00Z",
+      endsAt: "2027-02-01T00:00:00Z",
+    },
+    type: "video",
+    data: { url: "https://www.youtube.com/watch?v=01980200" },
+  },
+  {
+    id: "01980200-0000-7000-8000-000000000008",
+    placement: {},
+    visibility: { hidden: false, pinned: false },
+    type: "music",
+    data: { url: "https://open.spotify.com/track/01980200" },
+  },
+];
+
+export const PUBLISHED_DOCUMENT: PageDocumentV1Publish = {
+  schemaVersion: 1,
+  profile: { displayName: "Asha Brown", bio: "Sound designer." },
+  blocks: PUBLISHED_BLOCKS,
+};
+
+export const SAFE_DRAFT_DOCUMENT: PageDocumentV1Draft = {
+  schemaVersion: 1,
+  profile: { displayName: "Asha Brown" },
+  blocks: [
+    {
+      id: "01980100-0000-7000-8000-000000000001",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "link",
+      data: {},
+    },
+    {
+      id: "01980100-0000-7000-8000-000000000002",
+      placement: { alignment: "left" },
+      visibility: { hidden: false, pinned: true },
+      type: "text",
+      data: {
+        nodes: [
+          {
+            type: "paragraph",
+            children: [{ type: "text", value: "Validated draft text." }],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+const NETWORK_LABELS: Record<SocialNetwork, string> = {
+  instagram: "Instagram",
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  x: "X",
+  facebook: "Facebook",
+  threads: "Threads",
+  github: "GitHub",
+  spotify: "Spotify",
+  website: "Website",
+  email: "Email",
+  phone: "Phone",
+};
+
+export const RENDERER_LABELS: RendererLabels = {
+  socialNetworks: NETWORK_LABELS,
+  video: "Video placeholder",
+  music: "Music placeholder",
+};
+
+export const MEDIA_PRESENTATION: MediaPresentation = {
+  imageSource(assetId: string) {
+    if (assetId !== "01980200-0000-7000-8000-0000000000ff") {
+      return undefined;
+    }
+    return {
+      src: "https://media.example/lapel-960.webp",
+      srcSet:
+        "https://media.example/lapel-320.webp 320w, https://media.example/lapel-960.webp 960w",
+      sizes: "(max-width: 480px) 320px, 960px",
+      width: 960,
+      height: 640,
+    };
+  },
+};
+
+export const RENDER_NOW: Date = new Date("2027-01-15T12:00:00Z");

@@ -1,0 +1,8 @@
+/*
+ * Host stylesheet order (D230, ADR 0014): shared tokens first, then the
+ * scoped creator-page styles, so the sandboxed preview renders the same
+ * layout the public host does. `preview.html` links this file the way
+ * `index.html` links `src/styles/app.css`.
+ */
+@import "@saas/ui/tokens.css";
+@import "@saas/page-renderer/styles.css";

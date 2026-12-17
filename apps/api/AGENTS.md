@@ -23,6 +23,7 @@ The Fastify server, its routes and plugins, and the only Postgres connection in 
 - **Readiness is a method.** `buildApp(deps).readiness()` runs `checkReadiness` on the injected ports; there is no `/health/ready` route (D154).
 - **Settings are read once per job request.** The Zod map in `src/settings/schemas.ts` validates `ops.alerts.neon`; the daily job reads it once and never caches across requests (D145).
 - **Failures are visible.** The purge logs `{ event: "job.purge", deleted }` and an unconfigured alert channel logs `ops.alert.unconfigured` (D155).
+- **Draft backups are conditional and explicit.** `src/storage/r2-drafts.ts` writes one `drafts/{owner}/{page}.json` object with `If-None-Match: "*"` on the first save and `If-Match` afterwards; HTTP 412 is a conflict, an ambiguous transport result is verified by an exact-bytes read-back, and unconfigured R2 is a `not-configured` result — never a silent success and never an empty-looking draft (D231). No working-draft JSON ever reaches Postgres.
 
 ## Before finishing
 

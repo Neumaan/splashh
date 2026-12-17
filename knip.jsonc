@@ -14,7 +14,12 @@
       "project": [],
     },
     "apps/*": {
-      "entry": ["src/index.ts", "src/main.tsx", "src/pages/**/*.astro"],
+      "entry": [
+        "src/index.ts",
+        "src/main.tsx",
+        "src/preview/main.tsx",
+        "src/pages/**/*.astro",
+      ],
       "project": ["src/**/*.{ts,tsx}"],
     },
     "packages/*": {

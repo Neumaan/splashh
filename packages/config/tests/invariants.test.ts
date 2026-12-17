@@ -496,6 +496,15 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the Spec 6 pinned, editor and recovery bounds (D232, D237)", () => {
+    expect(limits.pinnedBlocks).toBe(3);
+    expect(limits.editor).toStrictEqual({
+      undoActions: 100,
+      typingGroupMs: 1000,
+      pendingInputEntries: 200,
+    });
+  });
+
   it("holds the D233 page-document content contract bounds", () => {
     expect(limits.content).toStrictEqual({
       documentJsonKib: 256,
@@ -537,6 +546,10 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.uploads.otherMib,
       limits.uploads.avatarsMib,
       limits.blocksPerPage,
+      limits.pinnedBlocks,
+      limits.editor.undoActions,
+      limits.editor.typingGroupMs,
+      limits.editor.pendingInputEntries,
       limits.deletionGraceDays,
       limits.exportHours,
       limits.budget.upstash.rateLimitChecks,

@@ -2,6 +2,7 @@ import { site } from "@saas/config/site";
 import { getThemePrepaintScript } from "@saas/ui/theme";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 /**
@@ -42,5 +43,14 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: true,
+    rollupOptions: {
+      // Two documents, two bundles: the dashboard entry and the sandboxed
+      // preview entry (D230). The preview entry owns the page renderer, so
+      // nothing it pulls may leak into the dashboard's initial budget.
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        preview: fileURLToPath(new URL("./preview.html", import.meta.url)),
+      },
+    },
   },
 });

@@ -301,11 +301,19 @@ export interface Limits {
     readonly avatarsMib: number;
   };
   readonly blocksPerPage: number;
+  /** D237: the maximum number of visible pinned blocks leading the render. */
+  readonly pinnedBlocks: number;
   readonly text: {
     readonly pageTitle: number;
     readonly linkTitle: number;
     readonly bio: number;
     readonly buttonLabel: number;
+  };
+  /** D232: page-editor undo history and local recovery bounds. */
+  readonly editor: {
+    readonly undoActions: number;
+    readonly typingGroupMs: number;
+    readonly pendingInputEntries: number;
   };
   /** D233: bounds of the versioned page document contract. */
   readonly content: {
