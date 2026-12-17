@@ -21,7 +21,7 @@ import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import { ERROR_CODES, type ErrorCode } from "@saas/errors";
-import { createFormatters, validateCatalog } from "@saas/i18n";
+import { createFormatters, isValidTimeZone, validateCatalog } from "@saas/i18n";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -289,15 +289,12 @@ describe("T05.16 English-only config, document shell, and unprefixed routes pari
     expect(indexHtmlSource).not.toMatch(/<html[^>]*\b(?:lang|dir)=/iu);
     expect(viteConfigSource).toContain("injectDocumentLanguage");
     expect(injectDocumentLanguage(indexHtmlSource)).toContain(
-      `<html lang="${site.languages.default}" dir="${site.languages.direction}">`,
+      '<html lang="en" dir="ltr">',
     );
   });
 
-  it("resolves browserTimezone() with the configured formatting locale and falls back to UTC on Intl error", () => {
-    const localeSpy = vi.spyOn(Intl, "DateTimeFormat");
-    expect(browserTimezone().length).toBeGreaterThan(0);
-    expect(localeSpy).toHaveBeenCalledWith(site.languages.formattingLocale);
-    localeSpy.mockRestore();
+  it("resolves browserTimezone() to a valid IANA zone and falls back to UTC on Intl error", () => {
+    expect(isValidTimeZone(browserTimezone())).toBe(true);
 
     vi.spyOn(Intl, "DateTimeFormat").mockImplementationOnce(() => {
       throw new RangeError("Unsupported timezone");

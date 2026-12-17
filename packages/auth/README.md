@@ -12,7 +12,7 @@ Real Better Auth configuration backed by `@saas/db`, `@saas/errors`, `@saas/conf
 - **`generateId: false`.** Postgres defaults produce UUIDv7 ids (`D10`).
 - **TOTP 2FA + backup codes.** Mandatory for `admin` accounts, optional for `creator`, audited operator CLI reset only (`D183`, `D196`).
 - **Upstash secondary storage** for Better Auth sessions/rate-limit counters with fail-open logging.
-- **Explicit-locale IANA timezone validation.** `assertValidTimezone` trims and validates through `Intl.DateTimeFormat` with the configured `site.languages.formattingLocale` (`en-US`) instead of the host default, matching the shared `@saas/i18n` `isValidTimeZone` behavior used by web settings (T05.16).
+- **Explicit-locale IANA timezone validation.** `assertValidTimezone` trims and validates through `Intl.DateTimeFormat` with the configured `site.languages.formattingLocale` (`en-US`) instead of the host default, matching the shared `@saas/i18n` `isValidTimeZone` behavior used by web settings, and returns the trimmed normalized IANA zone for callers to persist and format (T05.16).
 
 ## Config keys
 
