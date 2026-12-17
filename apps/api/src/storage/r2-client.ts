@@ -1,4 +1,5 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -33,6 +34,11 @@ export interface ConditionalGetInput {
   readonly key: string;
 }
 
+export interface DeleteObjectInput {
+  readonly bucket: string;
+  readonly key: string;
+}
+
 /**
  * A conditional write outcome: written with its new etag, refused by a failed
  * precondition (HTTP 412, D231's revision conflict), or failed ambiguously —
@@ -53,6 +59,10 @@ export type ConditionalGetOutcome =
   | { readonly status: "absent" }
   | { readonly status: "transport-failed" };
 
+/** A delete outcome: removed or transport-failed (missing keys delete cleanly). */
+export type DeleteObjectOutcome =
+  { readonly status: "deleted" } | { readonly status: "transport-failed" };
+
 export interface R2ConditionalPort {
   putObjectConditional(
     input: ConditionalPutInput,
@@ -60,6 +70,7 @@ export interface R2ConditionalPort {
   getObjectConditional(
     input: ConditionalGetInput,
   ): Promise<ConditionalGetOutcome>;
+  deleteObject(input: DeleteObjectInput): Promise<DeleteObjectOutcome>;
 }
 
 const PRECONDITION_FAILED_STATUS = 412;
@@ -151,6 +162,20 @@ async function getConditionally(
   }
 }
 
+async function deleteUnconditionally(
+  client: S3Client,
+  input: DeleteObjectInput,
+): Promise<DeleteObjectOutcome> {
+  try {
+    await client.send(
+      new DeleteObjectCommand({ Bucket: input.bucket, Key: input.key }),
+    );
+    return { status: "deleted" };
+  } catch {
+    return { status: "transport-failed" };
+  }
+}
+
 /** Resolves the private R2 client when every credential key is present. */
 export function createR2ConditionalPort(
   env: R2Env,
@@ -162,5 +187,6 @@ export function createR2ConditionalPort(
   return {
     putObjectConditional: (input) => putConditionally(client, input),
     getObjectConditional: (input) => getConditionally(client, input),
+    deleteObject: (input) => deleteUnconditionally(client, input),
   };
 }

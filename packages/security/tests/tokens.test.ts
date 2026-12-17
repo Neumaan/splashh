@@ -13,6 +13,11 @@
  * - draws only from the lowercase base36 alphabet `0-9a-z`;
  * - does not repeat across a 1000-code sample.
  *
+ * `newUuidv7`
+ * - renders the canonical 8-4-4-4-12 form with the version 7 and RFC variant
+ *   bits, a timestamp prefix that orders lexically with wall-clock time, and
+ *   fresh randomness per call.
+ *
  * Not tested: what happens for a negative or zero byte count. The spec does not
  * state a rule for it, and `randomBytes` already refuses invalid sizes.
  */
@@ -24,6 +29,7 @@ import {
   newNumericOtp,
   newShortcode,
   newToken,
+  newUuidv7,
 } from "../index";
 
 // Restated from the spec, not read back from the implementation.
@@ -33,6 +39,11 @@ const SMALL_TOKEN_BYTES = 16;
 const SHORTCODE_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 const SHORTCODE_SAMPLE = 1_000;
 const BASE64URL_ONLY = /^[A-Za-z0-9_-]+$/;
+const UUID_FORM =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const UUID_SAMPLE = 200;
+const FIXED_MS = 1_763_240_800_000;
+const MS_TOLERANCE = 1;
 
 function decodedByteLength(token: string): number {
   return Buffer.from(token, "base64url").byteLength;
@@ -111,5 +122,29 @@ describe("newNumericOtp & hashOtpCode", () => {
     expect(h1).toBe(h2);
     expect(h1).not.toBe(h3);
     expect(h1).toMatch(/^[0-9a-f]{64}$/u);
+  });
+});
+
+describe("newUuidv7", () => {
+  it("renders the canonical form with version 7 and the RFC variant bits", () => {
+    expect(newUuidv7()).toMatch(UUID_FORM);
+  });
+
+  it("prefixes the given millisecond timestamp and orders lexically over time", () => {
+    const earlier = newUuidv7(FIXED_MS);
+    const later = newUuidv7(FIXED_MS + 2 * MS_TOLERANCE);
+
+    const hex = earlier.replace(/-/gu, "");
+    const prefix = Number.parseInt(hex.slice(0, 12), 16);
+    expect(prefix).toBe(FIXED_MS);
+    expect(earlier < later).toBe(true);
+  });
+
+  it("draws fresh randomness per call at the same instant", () => {
+    const ids = Array.from({ length: UUID_SAMPLE }, () => newUuidv7(FIXED_MS));
+    expect(new Set(ids).size).toBe(UUID_SAMPLE);
+    for (const id of ids) {
+      expect(id.slice(0, 12)).toBe(ids[0]?.slice(0, 12));
+    }
   });
 });

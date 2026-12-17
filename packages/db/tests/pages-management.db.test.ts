@@ -121,7 +121,7 @@ describe("listOwnedPages — search, batches and ordering (D234)", () => {
       .where(eq(schema.pages.userId, owner.userId));
     // Every row shares the same updated_at, so the order is the id tie-breaker.
     const expected = [...allRows]
-      .sort((left, right) => (left.id < right.id ? 1 : -1))
+      .toSorted((left, right) => (left.id < right.id ? 1 : -1))
       .map((row) => row.id);
     expect(result.pages.map((page) => page.id)).toEqual(expected);
   });

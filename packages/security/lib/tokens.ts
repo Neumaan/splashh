@@ -11,6 +11,46 @@ export function newRequestId(): string {
   return randomUUID();
 }
 
+const UUID_BYTES = 16;
+const UUID_VERSION_OFFSET = 6;
+const UUID_VARIANT_OFFSET = 8;
+const UUID_V7_VERSION = 0x70;
+const UUID_V7_VARIANT = 0x80;
+const UUID_V7_LOW_NIBBLE = 0x0f;
+const UUID_RAND_LOW_MASK = 0x3f;
+const UUID_GROUP_LENGTHS = [8, 4, 4, 4, 12] as const;
+const MS_UPPER_DIVISOR = 2 ** 32;
+
+/**
+ * A UUIDv7 string generated locally from the OS entropy pool: a 48-bit
+ * millisecond timestamp prefix followed by random bits, in the canonical
+ * 8-4-4-4-12 form. Postgres defaults ids with its own `uuidv7()`; this wrapper
+ * serves the app-side ids that must exist before a row is written (D234).
+ */
+export function newUuidv7(timestampMs: number = Date.now()): string {
+  const bytes = randomBytes(UUID_BYTES);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint16(0, Math.floor(timestampMs / MS_UPPER_DIVISOR));
+  view.setUint32(2, timestampMs % MS_UPPER_DIVISOR);
+  view.setUint8(
+    UUID_VERSION_OFFSET,
+    (view.getUint8(UUID_VERSION_OFFSET) & UUID_V7_LOW_NIBBLE) | UUID_V7_VERSION,
+  );
+  view.setUint8(
+    UUID_VARIANT_OFFSET,
+    (view.getUint8(UUID_VARIANT_OFFSET) & UUID_RAND_LOW_MASK) | UUID_V7_VARIANT,
+  );
+
+  const hex = bytes.toString("hex");
+  const groups: string[] = [];
+  let offset = 0;
+  for (const length of UUID_GROUP_LENGTHS) {
+    groups.push(hex.slice(offset, offset + length));
+    offset += length;
+  }
+  return groups.join("-");
+}
+
 /** Length of a public short-link code, fixed by the URL design. */
 export const SHORTCODE_LENGTH = 8;
 

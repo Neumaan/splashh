@@ -136,7 +136,8 @@ export function createOwnedPage(
  * Duplicates an owned page as a new row with a new identity (D234): the new
  * page gets the caller's title and a freshly claimed slug, starts unpublished
  * and carries no published date. The caller copies the document content; this
- * helper stays pure with respect to rows.
+ * helper stays pure with respect to rows. An app-side `pageId` lets the caller
+ * write the copied draft backup under the key before the row claims it.
  */
 export function duplicateOwnedPage(
   db: Db,
@@ -145,6 +146,7 @@ export function duplicateOwnedPage(
     readonly userId: string;
     readonly title: string;
     readonly slug: string;
+    readonly pageId?: string | undefined;
     readonly now: Date;
   },
 ): Promise<DuplicateOwnedPageResult> {
@@ -161,6 +163,7 @@ export function duplicateOwnedPage(
       userId: input.userId,
       slug: input.slug,
       title,
+      ...(input.pageId === undefined ? {} : { pageId: input.pageId }),
       now: input.now,
     });
   });
@@ -207,10 +210,10 @@ function decodePageCursor(cursor: string): PageListCursor | undefined {
     const decoded: unknown = JSON.parse(
       Buffer.from(cursor, "base64url").toString("utf8"),
     );
-    if (typeof decoded !== "object" || decoded === null) {
+    if (!isRecordValue(decoded)) {
       return undefined;
     }
-    const { updatedAt, id } = decoded as Record<string, unknown>;
+    const { updatedAt, id } = decoded;
     if (typeof updatedAt !== "string" || typeof id !== "string") {
       return undefined;
     }
@@ -221,6 +224,10 @@ function decodePageCursor(cursor: string): PageListCursor | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 const LIKE_ESCAPE_PATTERN = /([\\%_])/gu;

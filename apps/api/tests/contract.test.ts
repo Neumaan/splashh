@@ -63,6 +63,11 @@ describe("contract surface", () => {
       "/onboarding/claim-slug",
       "/onboarding/advance",
       "/onboarding/skip",
+      "/pages/list",
+      "/pages/create",
+      "/pages/rename-title",
+      "/pages/duplicate",
+      "/pages/delete",
     ]) {
       expect(Object.keys(document.paths ?? {})).toContain(expectedPath);
     }

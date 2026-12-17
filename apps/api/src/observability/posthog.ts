@@ -22,30 +22,31 @@ export interface AnalyticsTracker {
     step: string,
     skipped: boolean,
   ): void;
+  /** D240: page lifecycle events, ID-only properties, after success only. */
+  trackPageCreated(userId: string, pageId: string): void;
+  trackPageDuplicated(
+    userId: string,
+    pageId: string,
+    sourcePageId: string,
+  ): void;
+  trackPageRenamed(userId: string, pageId: string): void;
+  trackPageDeleted(userId: string, pageId: string): void;
   shutdown(): Promise<void>;
 }
 
-/**
- * Server-side, ID-only PostHog analytics (D135, D194). Never receives email,
- * name, or IP, and becomes a strict no-op when `POSTHOG_API_KEY` is absent.
- */
-export function createPosthogTracker(
-  env: PosthogEnv,
-  injectedClient?: PosthogClientPort,
-): AnalyticsTracker {
-  const apiKey = env.POSTHOG_API_KEY;
-  if (apiKey === undefined || apiKey.length === 0) {
-    return {
-      trackAccountCreated: () => undefined,
-      trackOnboardingStepCompleted: () => undefined,
-      shutdown: () => Promise.resolve(),
-    };
-  }
+function noOpTracker(): AnalyticsTracker {
+  return {
+    trackAccountCreated: () => undefined,
+    trackOnboardingStepCompleted: () => undefined,
+    trackPageCreated: () => undefined,
+    trackPageDuplicated: () => undefined,
+    trackPageRenamed: () => undefined,
+    trackPageDeleted: () => undefined,
+    shutdown: () => Promise.resolve(),
+  };
+}
 
-  const client: PosthogClientPort =
-    injectedClient ??
-    new PostHog(apiKey, { host: env.POSTHOG_HOST ?? site.endpoints.posthog });
-
+function activeTracker(client: PosthogClientPort): AnalyticsTracker {
   return {
     trackAccountCreated(userId, method) {
       client.capture({
@@ -61,6 +62,54 @@ export function createPosthogTracker(
         properties: { step, skipped },
       });
     },
+    trackPageCreated(userId, pageId) {
+      client.capture({
+        distinctId: userId,
+        event: "page_created",
+        properties: { pageId },
+      });
+    },
+    trackPageDuplicated(userId, pageId, sourcePageId) {
+      client.capture({
+        distinctId: userId,
+        event: "page_duplicated",
+        properties: { pageId, sourcePageId },
+      });
+    },
+    trackPageRenamed(userId, pageId) {
+      client.capture({
+        distinctId: userId,
+        event: "page_renamed",
+        properties: { pageId },
+      });
+    },
+    trackPageDeleted(userId, pageId) {
+      client.capture({
+        distinctId: userId,
+        event: "page_deleted",
+        properties: { pageId },
+      });
+    },
     shutdown: () => client.shutdown(),
   };
+}
+
+/**
+ * Server-side, ID-only PostHog analytics (D135, D194). Never receives email,
+ * name, or IP, and becomes a strict no-op when `POSTHOG_API_KEY` is absent.
+ */
+export function createPosthogTracker(
+  env: PosthogEnv,
+  injectedClient?: PosthogClientPort,
+): AnalyticsTracker {
+  const apiKey = env.POSTHOG_API_KEY;
+  if (apiKey === undefined || apiKey.length === 0) {
+    return noOpTracker();
+  }
+
+  const client: PosthogClientPort =
+    injectedClient ??
+    new PostHog(apiKey, { host: env.POSTHOG_HOST ?? site.endpoints.posthog });
+
+  return activeTracker(client);
 }

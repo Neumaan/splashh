@@ -31,6 +31,7 @@ import { initSentry } from "./observability/sentry";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createR2ExportStorage } from "./storage/r2-exports";
+import { draftBackupStorageFromEnv } from "./storage/r2-drafts";
 import type { WebhookQueue, WebhookStore } from "./webhooks/pipeline";
 import type { WebhookProvider } from "./webhooks/registry";
 
@@ -80,6 +81,7 @@ const trustedOrigins = [
 
 const analytics = createPosthogTracker(env);
 const exportStorage = createR2ExportStorage(env);
+const draftBackupStorage = draftBackupStorageFromEnv(env);
 const secondaryStorage = createSecondaryStorage({
   get: (key) => redis.get<string>(key),
   getAndDelete: (key) => redis.getdel<string>(key),
@@ -214,6 +216,7 @@ const app = buildApp({
   emailLimiters,
   slugLimiter,
   exportStorage,
+  draftBackupStorage,
   analytics,
   exportQueue,
   cachePurger,

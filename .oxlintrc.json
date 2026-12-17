@@ -82,6 +82,15 @@
       }
     },
     {
+      // The RFC 9562 UUID layout (8-4-4-4-12 groups, 32/48-bit fields) is the
+      // format's own structure, not a policy knob; naming each group length
+      // would obscure the spec table it mirrors.
+      "files": ["packages/security/lib/tokens.ts"],
+      "rules": {
+        "no-magic-numbers": "off"
+      }
+    },
+    {
       // Build/test configuration is allowed to contain literal ports,
       // timeouts and retries; the application source is not.
       "files": ["playwright.config.ts"],

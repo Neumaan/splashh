@@ -95,6 +95,7 @@ export async function insertPageRowWithClaim(
     readonly userId: string;
     readonly slug: string;
     readonly title: string | null;
+    readonly pageId?: string | undefined;
     readonly now: Date;
   },
 ): Promise<ClaimSlugResult> {
@@ -107,6 +108,7 @@ export async function insertPageRowWithClaim(
   const [page] = await tx
     .insert(schema.pages)
     .values({
+      ...(input.pageId === undefined ? {} : { id: input.pageId }),
       userId: input.userId,
       slug: input.slug,
       title: input.title,
