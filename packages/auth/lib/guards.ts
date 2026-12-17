@@ -1,4 +1,5 @@
 import { limits } from "@saas/config/limits";
+import { site } from "@saas/config/site";
 import { AppError } from "@saas/errors";
 
 import {
@@ -82,7 +83,9 @@ export function assertPasswordSignUpEmailAvailable(
 
 export function assertValidTimezone(timezone: string): void {
   try {
-    Intl.DateTimeFormat(undefined, { timeZone: timezone }).resolvedOptions();
+    Intl.DateTimeFormat(site.languages.formattingLocale, {
+      timeZone: timezone.trim(),
+    }).resolvedOptions();
   } catch {
     throw new AppError("VALIDATION_FAILED", "Invalid IANA timezone");
   }

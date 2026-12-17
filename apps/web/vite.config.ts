@@ -4,6 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+import { injectDocumentLanguage } from "./src/lib/document-shell";
+
 /**
  * The document shell owns the values that must exist before React mounts:
  * language/direction, the product title and the synchronous theme prepaint
@@ -14,10 +16,7 @@ function documentShell(): Plugin {
   return {
     name: "saas-document-shell",
     transformIndexHtml(html) {
-      const withLanguage = html.replace(
-        /<html[^>]*>/u,
-        `<html lang="${site.languages.default}" dir="${site.languages.direction}">`,
-      );
+      const withLanguage = injectDocumentLanguage(html);
       return {
         html: withLanguage,
         tags: [
