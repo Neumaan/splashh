@@ -69,14 +69,20 @@ function buildClaimSlugHandler(deps: RpcDeps) {
     if (!local.valid) {
       throw new AppError("VALIDATION_FAILED", `Invalid slug: ${local.reason}`);
     }
+    const title = input.title.trim();
+    if (title.length === 0) {
+      throw new AppError("VALIDATION_FAILED", "Invalid page title");
+    }
     const claimed = await claimInitialPageSlug(ctx.db, {
       userId: ctx.state.id,
       slug,
+      title,
       now: ctx.now,
     });
     if (!claimed.ok) {
       throw new AppError("CONFLICT", `Slug unavailable: ${claimed.reason}`);
     }
+    deps.analytics?.trackPageCreated(ctx.state.id, claimed.pageId);
     deps.analytics?.trackOnboardingStepCompleted(ctx.state.id, "slug", false);
     const refreshed = await requireActiveSession(deps, context);
     return {

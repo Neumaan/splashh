@@ -25,15 +25,16 @@ function navItem(overrides: Partial<AppNavItem> = {}): AppNavItem {
 }
 
 describe("navigation registry", () => {
-  it("shows only the implemented M0 destinations for each role", () => {
+  it("shows only the implemented destinations for each role", () => {
     expect(
       visibleNavGroups("creator").map((group) =>
         group.items.map((item) => item.id),
       ),
-    ).toEqual([["home"]]);
+    ).toEqual([["home", "pages"]]);
     expect(APP_ACCOUNT_ITEMS.map((item) => item.id)).toEqual(["settings"]);
     expect(visibleNavGroups("admin")[0]?.items.map((item) => item.id)).toEqual([
       "home",
+      "pages",
     ]);
   });
 
@@ -89,8 +90,13 @@ describe("navigation registry", () => {
     ];
     const hrefs = items.map((item) => item.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
+    const knownRoutes = [
+      routes.app.home(),
+      routes.app.settings(),
+      routes.app.pages(),
+    ];
     for (const href of hrefs) {
-      expect([routes.app.home(), routes.app.settings()]).toContain(href);
+      expect(knownRoutes).toContain(href);
     }
   });
 

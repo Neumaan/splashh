@@ -30,6 +30,9 @@ const lazyForgotPasswordPage = async () => ({
 const lazyOnboardingPage = async () => ({
   Component: (await import("./pages/onboarding")).OnboardingPage,
 });
+const lazyPagesPage = async () => ({
+  Component: (await import("./pages/pages")).PagesPage,
+});
 const lazyReactivatePage = async () => ({
   Component: (await import("./pages/reactivate")).ReactivatePage,
 });
@@ -82,6 +85,10 @@ const ONBOARDING_HANDLE = {
   title: (translator) => translator.format("onboarding.title"),
 } satisfies AppRouteHandle;
 
+const PAGES_HANDLE = {
+  title: (translator) => translator.format("pages.documentTitle"),
+} satisfies AppRouteHandle;
+
 const NOT_FOUND_HANDLE = {
   title: (translator) => translator.format("shell.pageNotFoundTitle"),
 } satisfies AppRouteHandle;
@@ -112,6 +119,11 @@ const router = createBrowserRouter([
             path: routes.app.settings(),
             lazy: lazySettingsPage,
             handle: SETTINGS_HANDLE,
+          },
+          {
+            path: routes.app.pages(),
+            lazy: lazyPagesPage,
+            handle: PAGES_HANDLE,
           },
         ],
       },

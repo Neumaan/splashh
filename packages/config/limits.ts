@@ -103,6 +103,8 @@ export const limits = {
   // D237: at most this many visible pinned blocks lead the render.
   pinnedBlocks: 3,
   text: { pageTitle: 60, linkTitle: 80, bio: 160, buttonLabel: 40 },
+  // D234: Pages list batch size and the owner-scoped search input cap.
+  pages: { batchSize: 20, searchMaxChars: 100 },
   // D232: the page-editor recovery bounds. The pending-input entry count has
   // no decided value; 200 covers two fields per block at the 100-block cap
   // and is recorded as an open item against T06.04.

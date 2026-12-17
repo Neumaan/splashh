@@ -62,6 +62,13 @@ function buildSession(overrides: Partial<SessionView> = {}): SessionView {
   };
 }
 
+function toRecord(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(value));
+}
+
 function renderOnboarding(session: SessionView): void {
   const client = new QueryClient({
     defaultOptions: {
@@ -127,7 +134,7 @@ describe("OnboardingPage UI", () => {
     const input = screen.getByLabelText(enCatalog.onboarding.slugLabel);
     await user.type(input, "123");
 
-    const expectedInvalidMessage = enCatalog.onboarding.slugInvalid
+    const expectedInvalidMessage = enCatalog.slug.invalid
       .replace("{minLength}", String(SLUG_MIN_LENGTH))
       .replace("{maxLength}", String(SLUG_MAX_LENGTH));
     expect(screen.getByText(expectedInvalidMessage)).toBeVisible();
@@ -150,9 +157,10 @@ describe("OnboardingPage UI", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("checks slug availability and advances to theme on claim", async () => {
+  it("checks slug availability and claims title and slug together", async () => {
     const updatedSession = buildSession({ onboardingStep: "theme" });
-    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const claimBodies: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url =
         typeof input === "string"
           ? input
@@ -160,50 +168,49 @@ describe("OnboardingPage UI", () => {
             ? input.url
             : input.toString();
       if (url.endsWith("/slug/checkAvailability")) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ json: { available: true } }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          }),
-        );
-      }
-      if (url.endsWith("/onboarding/claimSlug")) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              json: {
-                pageId: "01950000-0000-7000-8000-000000000099",
-                slug: "meera-iyer",
-                session: updatedSession,
-              },
-            }),
-            {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            },
-          ),
-        );
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({ json: updatedSession }), {
+        return new Response(JSON.stringify({ json: { available: true } }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        }),
-      );
+        });
+      }
+      if (url.endsWith("/onboarding/claimSlug")) {
+        const raw = input instanceof Request ? await input.clone().text() : "";
+        const parsed: unknown = JSON.parse(raw);
+        claimBodies.push(toRecord(toRecord(parsed)["json"]));
+        return new Response(
+          JSON.stringify({
+            json: {
+              pageId: "01950000-0000-7000-8000-000000000099",
+              slug: "meera-iyer",
+              session: updatedSession,
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      }
+      return new Response(JSON.stringify({ json: updatedSession }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     });
 
     const user = userEvent.setup();
     renderOnboarding(buildSession({ onboardingStep: "slug" }));
 
     await user.type(
+      screen.getByLabelText(enCatalog.onboarding.titleFieldLabel),
+      "Meera's Studio",
+    );
+    await user.type(
       screen.getByLabelText(enCatalog.onboarding.slugLabel),
       "meera-iyer",
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText(enCatalog.onboarding.slugAvailable),
-      ).toBeVisible();
+      expect(screen.getByText(enCatalog.slug.available)).toBeVisible();
     });
     const claimButton = screen.getByRole("button", {
       name: enCatalog.onboarding.slugClaimButton,
@@ -219,6 +226,54 @@ describe("OnboardingPage UI", () => {
         }),
       ).toBeVisible();
     });
+    expect(claimBodies).toHaveLength(1);
+    expect(claimBodies[0]).toMatchObject({
+      title: "Meera's Studio",
+      slug: "meera-iyer",
+    });
+  });
+
+  it("requires a page title before claiming and never calls the API without one", async () => {
+    const calledPaths: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof Request
+            ? input.url
+            : input.toString();
+      calledPaths.push(url);
+      return Promise.resolve(
+        new Response(JSON.stringify({ json: { available: true } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    });
+
+    const user = userEvent.setup();
+    renderOnboarding(buildSession({ onboardingStep: "slug" }));
+
+    await user.type(
+      screen.getByLabelText(enCatalog.onboarding.slugLabel),
+      "meera-iyer",
+    );
+    await waitFor(() => {
+      expect(screen.getByText(enCatalog.slug.available)).toBeVisible();
+    });
+
+    await user.click(
+      screen.getByRole("button", {
+        name: enCatalog.onboarding.slugClaimButton,
+      }),
+    );
+
+    expect(
+      await screen.findByText(enCatalog.onboarding.titleRequiredError),
+    ).toBeVisible();
+    expect(
+      calledPaths.some((path) => path.endsWith("/onboarding/claimSlug")),
+    ).toBe(false);
   });
 
   it("links back to dashboard when onboarding is already completed", () => {

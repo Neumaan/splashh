@@ -18,6 +18,8 @@ import {
  *   `ambiguous`.
  * - A read is present, absent, read-failed or not-configured; a failed read
  *   never looks like an absent draft.
+ * - A delete removes the owner-and-page key, or reports not-configured and
+ *   failed outcomes explicitly (T06.02 permanent page deletion).
  */
 
 const OWNER = "owner-1";
@@ -60,7 +62,11 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
       .mockResolvedValue({ status: "written", etag: "etag-1" });
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional, getObjectConditional: vi.fn() },
+      {
+        putObjectConditional,
+        getObjectConditional: vi.fn(),
+        deleteObject: vi.fn(),
+      },
     );
 
     const result = await storage.saveDraftBackup({
@@ -84,7 +90,11 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
       .mockResolvedValue({ status: "written", etag: "etag-2" });
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional, getObjectConditional: vi.fn() },
+      {
+        putObjectConditional,
+        getObjectConditional: vi.fn(),
+        deleteObject: vi.fn(),
+      },
     );
 
     const result = await storage.saveDraftBackup({
@@ -110,7 +120,7 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
     const getObjectConditional = vi.fn();
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional, getObjectConditional },
+      { putObjectConditional, getObjectConditional, deleteObject: vi.fn() },
     );
 
     await expect(
@@ -135,7 +145,7 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
     });
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional, getObjectConditional },
+      { putObjectConditional, getObjectConditional, deleteObject: vi.fn() },
     );
 
     const result = await storage.saveDraftBackup({
@@ -167,6 +177,7 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
           .fn()
           .mockResolvedValue({ status: "transport-failed" }),
         getObjectConditional: differingRead,
+        deleteObject: vi.fn(),
       },
     );
     await expect(
@@ -181,6 +192,7 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
           .fn()
           .mockResolvedValue({ status: "transport-failed" }),
         getObjectConditional: absentRead,
+        deleteObject: vi.fn(),
       },
     );
     await expect(
@@ -201,6 +213,7 @@ describe("saveDraftBackup — conditional writes (D231)", () => {
           .fn()
           .mockResolvedValue({ status: "transport-failed" }),
         getObjectConditional: failedRead,
+        deleteObject: vi.fn(),
       },
     );
     await expect(
@@ -220,7 +233,11 @@ describe("readDraftBackup", () => {
       .mockResolvedValue({ status: "present", bytes: BODY, etag: "etag-1" });
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional: vi.fn(), getObjectConditional },
+      {
+        putObjectConditional: vi.fn(),
+        getObjectConditional,
+        deleteObject: vi.fn(),
+      },
     );
 
     await expect(
@@ -238,7 +255,11 @@ describe("readDraftBackup", () => {
       .mockResolvedValue({ status: "absent" });
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional: vi.fn(), getObjectConditional },
+      {
+        putObjectConditional: vi.fn(),
+        getObjectConditional,
+        deleteObject: vi.fn(),
+      },
     );
 
     await expect(
@@ -252,11 +273,62 @@ describe("readDraftBackup", () => {
       .mockResolvedValue({ status: "transport-failed" });
     const storage = createDraftBackupStorage(
       { R2_DRAFTS_BUCKET: "splashh-drafts" },
-      { putObjectConditional: vi.fn(), getObjectConditional },
+      {
+        putObjectConditional: vi.fn(),
+        getObjectConditional,
+        deleteObject: vi.fn(),
+      },
     );
 
     await expect(
       storage.readDraftBackup({ ownerId: OWNER, pageId: PAGE }),
     ).resolves.toStrictEqual({ status: "read-failed" });
+  });
+});
+
+describe("deleteDraftBackup", () => {
+  it("deletes the owner-and-page key from the drafts bucket", async () => {
+    const deleteObject = vi.fn().mockResolvedValue({ status: "deleted" });
+    const storage = createDraftBackupStorage(
+      { R2_DRAFTS_BUCKET: "splashh-drafts" },
+      {
+        putObjectConditional: vi.fn(),
+        getObjectConditional: vi.fn(),
+        deleteObject,
+      },
+    );
+
+    await expect(
+      storage.deleteDraftBackup({ ownerId: OWNER, pageId: PAGE }),
+    ).resolves.toStrictEqual({ status: "deleted" });
+    expect(deleteObject).toHaveBeenCalledWith({
+      bucket: "splashh-drafts",
+      key: "drafts/owner-1/page-1.json",
+    });
+  });
+
+  it("reports not-configured when the drafts bucket is absent", async () => {
+    const storage = createDraftBackupStorage({});
+    await expect(
+      storage.deleteDraftBackup({ ownerId: OWNER, pageId: PAGE }),
+    ).resolves.toStrictEqual({ status: "not-configured" });
+  });
+
+  it("reports failed when the transport fails", async () => {
+    const deleteObject = vi
+      .fn()
+      .mockResolvedValue({ status: "transport-failed" });
+    const storage = createDraftBackupStorage(
+      { R2_DRAFTS_BUCKET: "splashh-drafts" },
+      {
+        putObjectConditional: vi.fn(),
+        getObjectConditional: vi.fn(),
+        deleteObject,
+      },
+    );
+
+    await expect(
+      storage.deleteDraftBackup({ ownerId: OWNER, pageId: PAGE }),
+    ).resolves.toStrictEqual({ status: "failed" });
   });
 });

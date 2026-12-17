@@ -1,6 +1,6 @@
 import type { Role } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
-import { House, User, type Icon } from "@saas/ui/icons";
+import { House, Stack, User, type Icon } from "@saas/ui/icons";
 
 import type { WebMessageKey } from "./i18n";
 
@@ -35,6 +35,13 @@ export const APP_NAV_GROUPS: readonly AppNavGroup[] = [
         href: routes.app.home(),
         labelKey: "nav.home",
         icon: House,
+        roles: ALL_ROLES,
+      },
+      {
+        id: "pages",
+        href: routes.app.pages(),
+        labelKey: "nav.pages",
+        icon: Stack,
         roles: ALL_ROLES,
       },
     ],

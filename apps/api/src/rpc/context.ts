@@ -17,6 +17,7 @@ import type { LimiterCheck } from "@saas/security";
 
 import type { AuthHookEnv } from "../auth/hooks";
 import type { AnalyticsTracker } from "../observability/posthog";
+import type { DraftBackupStorage } from "../storage/r2-drafts";
 import type { ExportStorage } from "../storage/r2-exports";
 
 const SECONDS_PER_MINUTE = 60;
@@ -47,6 +48,7 @@ export interface RpcDeps {
   readonly cachePurger?: { purgeSlug(slug: string): Promise<void> } | undefined;
   readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
   readonly slugLimiter?: LimiterCheck | undefined;
+  readonly draftBackupStorage?: DraftBackupStorage | undefined;
   readonly logger?:
     { info(v: unknown): void; warn(v: unknown): void } | undefined;
 }

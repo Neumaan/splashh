@@ -72,8 +72,16 @@ export {
   type RenameSlugResult,
 } from "./lib/slugs";
 export {
+  createOwnedPage,
+  deleteOwnedPagePermanently,
+  duplicateOwnedPage,
   findOwnedPageById,
+  listOwnedPages,
   updateOwnedPageTitle,
+  type CreateOwnedPageResult,
+  type DuplicateOwnedPageResult,
+  type ListOwnedPagesInput,
+  type ListOwnedPagesResult,
   type PageLifecycleStatus,
   type PageMetadata,
   type UpdateOwnedPageTitleResult,
