@@ -3,16 +3,17 @@ import { site } from "@saas/config/site";
 import { routes } from "@saas/config/routes";
 
 import { marketingFormatters, marketingTranslator } from "../lib/i18n";
+import { resolveVerifiedLegalIdentity } from "../lib/legal";
 import { FOOTER_PRODUCT_ITEMS, FOOTER_SUPPORT_ITEMS } from "../lib/navigation";
 
 const translator = marketingTranslator;
 const currentYear = marketingFormatters.formatNumber(new Date().getFullYear(), {
   useGrouping: false,
 });
-const legalIdentity = site.legalIdentity.verified ? site.legalIdentity : null;
+const legalIdentity = resolveVerifiedLegalIdentity(site.legalIdentity);
 ---
 
-<footer class="border-t border-line bg-surface">
+<footer data-site-footer class="border-t border-line bg-surface">
   <div class="mx-auto grid max-w-[var(--spacing-marketing)] gap-8 px-5 py-10 sm:grid-cols-2 lg:grid-cols-3">
     <div>
       <a
