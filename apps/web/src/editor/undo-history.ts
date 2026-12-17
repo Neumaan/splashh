@@ -20,12 +20,6 @@ export interface UndoHistoryEntry<T> {
   readonly at: number;
 }
 
-/** The serialized history, for persisting across a reload inside a session. */
-export interface SerializedUndoHistory<T> {
-  readonly entries: readonly UndoHistoryEntry<T>[];
-  readonly redo: readonly UndoHistoryEntry<T>[];
-}
-
 export interface BoundedUndoHistoryOptions {
   readonly limit?: number;
   readonly typingGroupMs?: number;
@@ -49,33 +43,8 @@ function resolveOptions(options: BoundedUndoHistoryOptions): ResolvedOptions {
 }
 
 /** Keeps the most recent `limit` entries (D232's action bound). */
-function boundedBy<T>(
-  limit: number,
-  entries: readonly T[],
-): readonly T[] {
+function boundedBy<T>(limit: number, entries: readonly T[]): readonly T[] {
   return entries.length > limit ? entries.slice(-limit) : entries;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function parseEntryList(value: unknown): readonly unknown[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  for (const item of value) {
-    if (
-      !isRecord(item) ||
-      !("state" in item) ||
-      typeof item["target"] !== "string" ||
-      typeof item["at"] !== "number" ||
-      !Number.isFinite(item["at"])
-    ) {
-      return undefined;
-    }
-  }
-  return value;
 }
 
 /**
@@ -146,10 +115,10 @@ export class BoundedUndoHistory<T> {
       at: last.at,
     };
     return {
-      history: this.#with(
-        this.#entries.slice(0, -1),
-        [...this.#redoEntries, redoEntry],
-      ),
+      history: this.#with(this.#entries.slice(0, -1), [
+        ...this.#redoEntries,
+        redoEntry,
+      ]),
       state: last.state,
     };
   }
@@ -169,7 +138,10 @@ export class BoundedUndoHistory<T> {
       at: last.at,
     };
     return {
-      history: this.#with([...this.#entries, entry], this.#redoEntries.slice(0, -1)),
+      history: this.#with(
+        [...this.#entries, entry],
+        this.#redoEntries.slice(0, -1),
+      ),
       state: last.state,
     };
   }
@@ -180,33 +152,5 @@ export class BoundedUndoHistory<T> {
 
   canRedo(): boolean {
     return this.#redoEntries.length > 0;
-  }
-
-  serialize(): SerializedUndoHistory<T> {
-    return { entries: [...this.#entries], redo: [...this.#redoEntries] };
-  }
-
-  /**
-   * Restores a serialized history. A malformed payload yields a fresh, empty
-   * history — restarting the editing session starts fresh (D232). The state
-   * payload is trusted to be the caller's `T`, like any other store boundary.
-   */
-  static deserialize<T>(
-    serialized: unknown,
-    options: BoundedUndoHistoryOptions = {},
-  ): BoundedUndoHistory<T> {
-    if (!isRecord(serialized)) {
-      return new BoundedUndoHistory<T>(options);
-    }
-    const entries = parseEntryList(serialized["entries"]);
-    const redo = parseEntryList(serialized["redo"]);
-    if (entries === undefined || redo === undefined) {
-      return new BoundedUndoHistory<T>(options);
-    }
-    return new BoundedUndoHistory<T>(
-      options,
-      entries as readonly UndoHistoryEntry<T>[],
-      redo as readonly UndoHistoryEntry<T>[],
-    );
   }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BoundedUndoHistory } from "./undo-history";
 import {
@@ -19,10 +19,7 @@ import {
  */
 
 /** The local-vs-remote revision state the editor reports (D231). */
-export type EditorStatus =
-  | "confirmed-local"
-  | "confirmed-remote"
-  | "conflict";
+export type EditorStatus = "confirmed-local" | "confirmed-remote" | "conflict";
 
 /**
  * Why editing is read-only. A conflict is not here: the local working copy
@@ -35,6 +32,8 @@ export interface UseEditorStateOptions<T> {
   readonly pageId: string;
   /** The confirmed state loaded before any local copy is adopted. */
   readonly initial: T;
+  /** Narrows a stored working copy's document back to the editor state. */
+  readonly isDocument: (value: unknown) => value is T;
   /** The storage port; defaults to the browser localStorage adapter. */
   readonly storage?: WorkingCopyStorage | undefined;
 }
@@ -47,14 +46,14 @@ export interface UseEditorStateResult<T> {
   readonly canRedo: boolean;
   readonly readOnly: boolean;
   readonly readOnlyReason: EditorReadOnlyReason | null;
-  applyPageState(next: T): void;
-  applyTyping(target: string, next: T): void;
-  stagePendingInput(entry: PendingInputEntry): void;
-  undo(): void;
-  redo(): void;
-  confirmRemoteRevision(revision: number): void;
-  reportConflict(): void;
-  setReadOnly(reason: EditorReadOnlyReason | null): void;
+  readonly applyPageState: (next: T) => void;
+  readonly applyTyping: (target: string, next: T) => void;
+  readonly stagePendingInput: (entry: PendingInputEntry) => void;
+  readonly undo: () => void;
+  readonly redo: () => void;
+  readonly confirmRemoteRevision: (revision: number) => void;
+  readonly reportConflict: () => void;
+  readonly setReadOnly: (reason: EditorReadOnlyReason | null) => void;
 }
 
 const PAGE_STATE_TARGET = "page";
@@ -96,6 +95,119 @@ function persistCore<T>(
   return { ...next, status: "confirmed-local" };
 }
 
+function createInitialCore<T>(initial: T): EditorCore<T> {
+  return {
+    pageState: initial,
+    pending: [],
+    status: "confirmed-remote",
+    readOnlyReason: null,
+    revision: 0,
+    confirmedRemoteRevision: 0,
+    history: new BoundedUndoHistory<T>(),
+  };
+}
+
+/** Adopts a stored working copy on mount; unreadable bytes make the session
+ * read-only instead of silently discarding work (D231). */
+function adoptStoredWorkingCopy<T>(
+  copy: WorkingCopyWindow,
+  isDocument: (value: unknown) => value is T,
+  update: (updater: (core: EditorCore<T>) => EditorCore<T>) => void,
+): void {
+  const read = readWorkingCopy<T>(copy.storage, copy, isDocument);
+  if (read.status === "present") {
+    const entry = read.entry;
+    update((core) => ({
+      ...core,
+      pageState: entry.document,
+      pending: entry.pending,
+      revision: entry.revision,
+      confirmedRemoteRevision: entry.confirmedRemoteRevision,
+      status: "confirmed-local",
+    }));
+  } else if (read.status === "unreadable") {
+    update((core) => ({ ...core, readOnlyReason: "unreadable-store" }));
+  }
+}
+
+interface EditActions<T> {
+  readonly applyEdit: (target: string, next: T) => void;
+  readonly stagePendingInput: (entry: PendingInputEntry) => void;
+  readonly stepHistory: (step: "undo" | "redo") => void;
+}
+
+interface StatusActions {
+  readonly confirmRemoteRevision: (revision: number) => void;
+  readonly reportConflict: () => void;
+  readonly setReadOnly: (reason: EditorReadOnlyReason | null) => void;
+}
+
+function createEditActions<T>(
+  copy: WorkingCopyWindow,
+  update: (updater: (core: EditorCore<T>) => EditorCore<T>) => void,
+): EditActions<T> {
+  const applyEdit = (target: string, next: T): void => {
+    update((core) => {
+      const history = core.history.record(core.pageState, {
+        target,
+        at: Date.now(),
+      });
+      return persistCore(copy, core, {
+        ...core,
+        pageState: next,
+        revision: core.revision + 1,
+        history,
+      });
+    });
+  };
+  const stagePendingInput = (entry: PendingInputEntry): void => {
+    update((core) =>
+      persistCore(copy, core, {
+        ...core,
+        pending: mergePendingInput(core.pending, entry),
+        revision: core.revision + 1,
+      }),
+    );
+  };
+  const stepHistory = (step: "undo" | "redo"): void => {
+    update((core) => {
+      const stepped =
+        step === "undo"
+          ? core.history.undo(core.pageState)
+          : core.history.redo(core.pageState);
+      if (stepped.state === null) {
+        return core;
+      }
+      return persistCore(copy, core, {
+        ...core,
+        pageState: stepped.state,
+        revision: core.revision + 1,
+        history: stepped.history,
+      });
+    });
+  };
+  return { applyEdit, stagePendingInput, stepHistory };
+}
+
+function createStatusActions<T>(
+  update: (updater: (core: EditorCore<T>) => EditorCore<T>) => void,
+): StatusActions {
+  const confirmRemoteRevision = (revision: number): void => {
+    update((core) => ({
+      ...core,
+      status: "confirmed-remote",
+      confirmedRemoteRevision: revision,
+    }));
+  };
+  const reportConflict = (): void => {
+    update((core) => ({ ...core, status: "conflict" }));
+  };
+  const setReadOnly = (reason: EditorReadOnlyReason | null): void => {
+    update((core) => ({ ...core, readOnlyReason: reason }));
+  };
+  return { confirmRemoteRevision, reportConflict, setReadOnly };
+}
+
 /**
  * Holds the editor core for one owner/page session. The core lives in a ref
  * updated synchronously (localStorage writes are synchronous, D232's
@@ -109,15 +221,7 @@ export function useEditorState<T>(
   const copyRef = useRef<WorkingCopyWindow | null>(null);
   const [, setRenderTick] = useState(0);
 
-  coreRef.current ??= {
-    pageState: options.initial,
-    pending: [],
-    status: "confirmed-remote",
-    readOnlyReason: null,
-    revision: 0,
-    confirmedRemoteRevision: 0,
-    history: new BoundedUndoHistory<T>(),
-  };
+  coreRef.current ??= createInitialCore(options.initial);
   copyRef.current ??= {
     storage: options.storage ?? browserStorage,
     ownerId: options.ownerId,
@@ -125,104 +229,28 @@ export function useEditorState<T>(
   };
   const copy = copyRef.current;
 
-  const update = useCallback((updater: (core: EditorCore<T>) => EditorCore<T>) => {
-    const current = coreRef.current;
-    if (current !== null) {
-      coreRef.current = updater(current);
-      setRenderTick((tick) => tick + 1);
-    }
-  }, []);
+  const update = useCallback(
+    (updater: (core: EditorCore<T>) => EditorCore<T>) => {
+      const current = coreRef.current;
+      if (current !== null) {
+        coreRef.current = updater(current);
+        setRenderTick((tick) => tick + 1);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    const read = readWorkingCopy<T>(copy.storage, copy);
-    if (read.status === "present") {
-      const entry = read.entry;
-      update((core) => ({
-        ...core,
-        pageState: entry.document,
-        pending: entry.pending,
-        revision: entry.revision,
-        confirmedRemoteRevision: entry.confirmedRemoteRevision,
-        status: "confirmed-local",
-      }));
-    } else if (read.status === "unreadable") {
-      update((core) => ({ ...core, readOnlyReason: "unreadable-store" }));
-    }
+    // Mount-only adoption: the stored copy belongs to the session, and the
+    // caller's document guard is stable for the editing session's lifetime.
+    adoptStoredWorkingCopy(copy, options.isDocument, update);
   }, [copy, update]);
 
-  const applyEdit = useCallback(
-    (target: string, next: T) => {
-      update((core) => {
-        const history = core.history.record(core.pageState, {
-          target,
-          at: Date.now(),
-        });
-        return persistCore(copy, core, {
-          ...core,
-          pageState: next,
-          revision: core.revision + 1,
-          history,
-        });
-      });
-    },
+  const editActions = useMemo(
+    () => createEditActions<T>(copy, update),
     [copy, update],
   );
-
-  const stagePendingInput = useCallback(
-    (entry: PendingInputEntry) => {
-      update((core) =>
-        persistCore(copy, core, {
-          ...core,
-          pending: mergePendingInput(core.pending, entry),
-          revision: core.revision + 1,
-        }),
-      );
-    },
-    [copy, update],
-  );
-
-  const stepHistory = useCallback(
-    (step: "undo" | "redo") => {
-      update((core) => {
-        const stepped =
-          step === "undo"
-            ? core.history.undo(core.pageState)
-            : core.history.redo(core.pageState);
-        if (stepped.state === null) {
-          return core;
-        }
-        return persistCore(copy, core, {
-          ...core,
-          pageState: stepped.state,
-          revision: core.revision + 1,
-          history: stepped.history,
-        });
-      });
-    },
-    [copy, update],
-  );
-
-  const confirmRemoteRevision = useCallback(
-    (revision: number) => {
-      update((core) => ({
-        ...core,
-        status: "confirmed-remote",
-        confirmedRemoteRevision: revision,
-      }));
-    },
-    [update],
-  );
-
-  const reportConflict = useCallback(() => {
-    update((core) => ({ ...core, status: "conflict" }));
-  }, [update]);
-
-  const setReadOnly = useCallback(
-    (reason: EditorReadOnlyReason | null) => {
-      update((core) => ({ ...core, readOnlyReason: reason }));
-    },
-    [update],
-  );
+  const statusActions = useMemo(() => createStatusActions<T>(update), [update]);
 
   const core = coreRef.current;
   return {
@@ -233,13 +261,13 @@ export function useEditorState<T>(
     canRedo: core.history.canRedo(),
     readOnly: core.readOnlyReason !== null,
     readOnlyReason: core.readOnlyReason,
-    applyPageState: (next: T) => applyEdit(PAGE_STATE_TARGET, next),
-    applyTyping: applyEdit,
-    stagePendingInput,
-    undo: () => stepHistory("undo"),
-    redo: () => stepHistory("redo"),
-    confirmRemoteRevision,
-    reportConflict,
-    setReadOnly,
+    applyPageState: (next: T) => editActions.applyEdit(PAGE_STATE_TARGET, next),
+    applyTyping: editActions.applyEdit,
+    stagePendingInput: editActions.stagePendingInput,
+    undo: () => editActions.stepHistory("undo"),
+    redo: () => editActions.stepHistory("redo"),
+    confirmRemoteRevision: statusActions.confirmRemoteRevision,
+    reportConflict: statusActions.reportConflict,
+    setReadOnly: statusActions.setReadOnly,
   };
 }

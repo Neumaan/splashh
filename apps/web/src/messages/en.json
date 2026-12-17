@@ -277,5 +277,12 @@
     "settingsLink": "Account settings",
     "emptyModulesTitle": "No page tools enabled yet",
     "emptyModulesDescription": "Your account is active. Page editing and publishing tools appear here as they launch."
+  },
+  "editor": {
+    "preview": {
+      "frameTitle": "Page preview",
+      "exit": "Exit preview",
+      "exitHint": "Press Escape or choose Exit preview to return to editing."
+    }
   }
 }

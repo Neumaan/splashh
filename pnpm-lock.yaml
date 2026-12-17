@@ -485,6 +485,9 @@ importers:
       '@saas/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@saas/page-renderer':
+        specifier: workspace:*
+        version: link:../../packages/page-renderer
       '@saas/ui':
         specifier: workspace:*
         version: link:../../packages/ui

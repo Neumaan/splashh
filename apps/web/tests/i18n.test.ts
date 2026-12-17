@@ -8,8 +8,8 @@
  * 2. Every `ErrorCode` from `@saas/errors` plus `rateLimitedWithRetry`,
  *    `quotaExceededDetails`, `validationSummary`, and `unknown` exist in `errors.*`.
  * 3. Required `feedback.*` keys and future-screen namespaces (`common`, `nav`,
- *    `shell`, `auth`, `consent`, `reactivate`, `onboarding`, `settings`, `home`)
- *    exist without hardcoded product names, URLs, or numeric limits.
+ *    `shell`, `auth`, `consent`, `reactivate`, `onboarding`, `settings`, `home`,
+ *    `editor`) exist without hardcoded product names, URLs, or numeric limits.
  * 4. `WebI18nProvider`, `useWebI18n`, `WebRichText`, and `createWebTranslator`
  *    format ICU messages and reject raw HTML interpolation.
  */
@@ -82,6 +82,7 @@ const REQUIRED_NAMESPACES = [
   "onboarding",
   "settings",
   "home",
+  "editor",
 ] as const;
 
 describe("apps/web English JSON catalog", () => {

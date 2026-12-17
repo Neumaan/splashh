@@ -62,7 +62,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function parsePending(value: unknown): readonly PendingInputEntry[] | undefined {
+function parsePending(
+  value: unknown,
+): readonly PendingInputEntry[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
@@ -124,14 +126,15 @@ function parseEnvelope(value: unknown): StoredEnvelope | undefined {
 }
 
 /**
- * Reads the working copy. The stored envelope is validated; the `document`
- * payload is trusted to be the caller's `T` — the same trust boundary
- * localStorage itself has. Unreadable bytes are reported, never treated as an
- * absent draft (D231).
+ * Reads the working copy. The stored envelope is validated, and the
+ * `document` payload must pass the caller's type guard — the caller knows what
+ * its page state looks like. Unreadable bytes or a document that fails the
+ * guard are reported as unreadable, never treated as an absent draft (D231).
  */
 export function readWorkingCopy<T>(
   storage: WorkingCopyStorage,
   ref: WorkingCopyRef,
+  isDocument: (value: unknown) => value is T,
 ): WorkingCopyReadResult<T> {
   const raw = storage.getItem(workingCopyKey(ref.ownerId, ref.pageId));
   if (raw === null) {
@@ -147,13 +150,17 @@ export function readWorkingCopy<T>(
   if (envelope === undefined) {
     return { status: "unreadable" };
   }
+  const document = envelope.document;
+  if (!isDocument(document)) {
+    return { status: "unreadable" };
+  }
   return {
     status: "present",
     entry: {
       revision: envelope.revision,
       confirmedRemoteRevision: envelope.confirmedRemoteRevision,
       savedAt: envelope.savedAt,
-      document: envelope.document as T,
+      document,
       pending: envelope.pending,
     },
   };
@@ -227,10 +234,7 @@ export function requiresExplicitDiscard(
 }
 
 export type ReconcileOutcome =
-  | "local-ahead"
-  | "in-sync"
-  | "local-behind"
-  | "conflict";
+  "local-ahead" | "in-sync" | "local-behind" | "conflict";
 
 export interface ReconcileInput<T> {
   readonly local: WorkingCopyEntry<T> | undefined;
@@ -269,7 +273,7 @@ export function reconcileWorkingCopy<T>(
 
 function resolveDefaultStorage(): Storage | undefined {
   try {
-    return globalThis.localStorage ?? undefined;
+    return globalThis.localStorage;
   } catch {
     return undefined;
   }
