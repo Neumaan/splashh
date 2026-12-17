@@ -1,3 +1,4 @@
+import { limits } from "@saas/config/limits";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
@@ -31,7 +32,12 @@ export const slugCheckOutputSchema = z.strictObject({
 });
 export type SlugCheckOutput = z.infer<typeof slugCheckOutputSchema>;
 
+/**
+ * D234 collects the page title together with the slug, so the onboarding
+ * claim carries both and they are stored atomically with the page row.
+ */
 export const claimSlugInputSchema = z.strictObject({
+  title: z.string().trim().min(1).max(limits.text.pageTitle),
   slug: z.string().trim().min(1).max(MAX_SLUG_INPUT_LENGTH),
 });
 export type ClaimSlugInput = z.infer<typeof claimSlugInputSchema>;
