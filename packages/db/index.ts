@@ -72,6 +72,13 @@ export {
   type RenameSlugResult,
 } from "./lib/slugs";
 export {
+  findOwnedPageById,
+  updateOwnedPageTitle,
+  type PageLifecycleStatus,
+  type PageMetadata,
+  type UpdateOwnedPageTitleResult,
+} from "./lib/pages";
+export {
   claimExpiredDeletions,
   createDataExportWithThrottle,
   createReauthChallenge,

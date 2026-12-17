@@ -496,6 +496,20 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the D233 page-document content contract bounds", () => {
+    expect(limits.content).toStrictEqual({
+      documentJsonKib: 256,
+      nodesPerBlock: 1000,
+      destinationChars: 2048,
+      linksPerPlacement: 20,
+      displayName: 80,
+      header: 120,
+      textBlock: 10_000,
+      imageAlt: 300,
+      imageCaption: 500,
+    });
+  });
+
   it("holds new-account sending, pause, grace and export values", () => {
     expect(limits.newAccount).toStrictEqual({
       marketingEmailsPerDay: 50,
@@ -528,6 +542,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.budget.upstash.rateLimitChecks,
       limits.budget.inngest.executionsPerMonth,
       ...Object.values(limits.text),
+      ...Object.values(limits.content),
       limits.ops.retention.webhookEventsDays,
       limits.ops.retention.auditLogDays,
       limits.ops.retention.renderLogsDays,

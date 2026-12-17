@@ -6,9 +6,9 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Implemented for M0 (`system.info`) and Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`). `stub: false`.
+Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`) and Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block and destination validators, T06.01/D233–D235). `stub: false`.
 
-Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle.
+Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle. The single sanctioned `z.looseObject` is `futurePageDocumentSchema`, which preserves unknown future versions verbatim (D233).
 
 Relations go in refs, identity goes in brands:
 
@@ -36,8 +36,27 @@ const window = z
 The browser-safe contract: `system.info` returns `{ version, commit }`, the
 `AppClient` shape and the closed `ErrorCode` union. No Node or Fastify import.
 
+## Page document contract
+
+`pageDocumentSchema` is the persistence/transport entry point: the union of the
+strict v1 draft and the future-version schema. Draft and publish schemas share
+their field validators; publish adds completeness (a required public display
+name, complete block data, zero body blocks allowed). Every bound comes from
+`@saas/config/limits` (`limits.content.*`, `limits.blocksPerPage`,
+`limits.text.*`), and documents are capped at `limits.content.documentJsonKib`
+KiB of UTF-8 JSON excluding the request envelope. The eight M1 block types are
+`link`, `header`, `text`, `divider`, `image`, `social-icons`, `video` and
+`music`; the shared `linkDestinationSchema` accepts absolute https/http URLs
+without embedded credentials, single-recipient `mailto:` and normalized
+`tel:+1234567890123` destinations (D235).
+
 ## Entry points
 
 | Export path          | File       |
 | -------------------- | ---------- |
 | `@saas/api-contract` | `index.ts` |
+
+## Config keys
+
+None. This package reads no environment variables; its page document bounds
+are product limits imported from `@saas/config/limits`.

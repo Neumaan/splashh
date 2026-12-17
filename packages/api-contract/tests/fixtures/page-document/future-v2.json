@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 2,
+  "profile": {
+    "displayName": "Asha Brown",
+    "theme": "forest"
+  },
+  "blocks": [
+    {
+      "id": "b01",
+      "kind": "marquee",
+      "options": { "speed": 3 }
+    }
+  ],
+  "meta": {
+    "origin": "spec-6",
+    "flags": [true, false]
+  }
+}

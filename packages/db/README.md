@@ -4,12 +4,13 @@ Neon Postgres schema, Drizzle models and query helpers. Imported by `apps/api` a
 
 ## Status
 
-M0 platform (`job_runs`, `settings`, `webhook_events`) and Spec 4 account/auth/slug lifecycle (`user`, `session`, `account`, `verification`, `two_factor`, `pages`, `slug_claims`, `data_exports`, `reauth_challenges`) are implemented with generated SQL migrations in `drizzle/` (`0000_platform.sql`, `0001_auth_accounts.sql`). `pnpm test:db` requires `TEST_DATABASE_URL` and never skips. `pingDb` is the ownerless readiness probe the API passes through its injected port.
+M0 platform (`job_runs`, `settings`, `webhook_events`) and Spec 4 account/auth/slug lifecycle (`user`, `session`, `account`, `verification`, `two_factor`, `pages`, `slug_claims`, `data_exports`, `reauth_challenges`) are implemented with generated SQL migrations in `drizzle/` (`0000_platform.sql`, `0001_auth_accounts.sql`). Spec 6 adds page lifecycle metadata in `0002_page_lifecycle.sql` (`pages.title`, `pages.status` with the `page_lifecycle_status` enum and the live ⇒ `published_at` check) plus the owner-scoped `findOwnedPageById` and `updateOwnedPageTitle` helpers in `lib/pages.ts` (T06.01, D234). `pnpm test:db` requires `TEST_DATABASE_URL` and never skips. `pingDb` is the ownerless readiness probe the API passes through its injected port.
 
 ## Facts
 
 - **IDs are UUIDv7** from the Postgres 18 column default `uuidv7()`. Application code never generates them.
 - **`user` → 1:N `page`.** There is no `creator` table.
+- **`pages` carries management metadata only.** Title, slug, status and `published_at` describe the page; the working draft and published document content live outside Postgres (D231), so no content columns exist here.
 - **Auth tables are private.** The Better Auth schema module is imported by the auth package, not by route code.
 - **Docker Postgres 18 locally**, not a Neon branch (D34).
 - **Constraints live in the schema.** Use `check()` for row invariants and a partial unique index for "unique among live rows"; a validation-only guard in `apps/api` is not sufficient.

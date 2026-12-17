@@ -2,12 +2,14 @@
 
 ## What this package owns
 
-The oRPC and Zod contract: route shape, request schemas and declared response schemas.
+The oRPC and Zod contract: route shape, request schemas and declared response schemas, plus the versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union schemas, the eight-block catalog, and the shared destination, text, placement and visibility validators).
 
 ## What it must never do
 
-- **Schemas, not interfaces.** Zod gives the runtime check and the type; a hand-written type that drifts is a bug.
-- **`z.strictObject`, never `z.object`.** Unknown keys are rejected, not stripped, so a client cannot smuggle `role: "admin"` past validation. A test scans this package and fails on `z.object(`.
+- **Schemas, not interfaces.** Zod gives the runtime check and the type; a hand-written type that drifts is a bug. (The recursive text-list types are the documented zod exception: recursion needs an explicit interface.)
+- **`z.strictObject`, never `z.object`.** Unknown keys are rejected, not stripped, so a client cannot smuggle `role: "admin"` past validation. A test scans this package and fails on `z.object(`. The one sanctioned `z.looseObject` is `futurePageDocumentSchema` (D233 future-version preservation); introduce another only with a decision.
+- **Draft and publish share field validators.** Draft data fields are the publish validators made optional; a present value must satisfy the publish bound in both contexts (D233).
+- **Bounds live in `@saas/config`.** Every page document and block limit is read from `@saas/config/limits`, never written as a literal here.
 - **Refine the relation, brand the identity.** Cross-field rules use `.refine()` / `.superRefine()` on the schema; IDs use `.brand<"...">()`. A bare `string` is not a `UserId`, and a brand is compile-time only — the runtime check still runs.
 - **One route, one entry.** Keep method, path, request and every response shape together.
 - **No server imports.** Nothing from `@saas/db`, `@saas/auth`, `@saas/email` or `@saas/security` — this bundle ships to the browser.

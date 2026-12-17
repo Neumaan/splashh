@@ -307,6 +307,18 @@ export interface Limits {
     readonly bio: number;
     readonly buttonLabel: number;
   };
+  /** D233: bounds of the versioned page document contract. */
+  readonly content: {
+    readonly documentJsonKib: number;
+    readonly nodesPerBlock: number;
+    readonly destinationChars: number;
+    readonly linksPerPlacement: number;
+    readonly displayName: number;
+    readonly header: number;
+    readonly textBlock: number;
+    readonly imageAlt: number;
+    readonly imageCaption: number;
+  };
   readonly newAccount: {
     readonly marketingEmailsPerDay: number;
     readonly firstDays: number;
