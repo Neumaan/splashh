@@ -1,7 +1,9 @@
+import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
+import { BadRequestError } from "@saas/errors";
 
 import { marketingFormatters, marketingTranslator } from "./i18n";
-import { assertNonEmpty } from "./validation";
+import { assertBoundedText, assertMaxLength } from "./validation";
 
 /**
  * Legal and contact template contracts (T05.14, D219, D220, D224, D225, D226).
@@ -29,8 +31,31 @@ const LEGAL_DOCUMENT_KIND_SET: ReadonlySet<string> = new Set(
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const SECTION_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
-const WHITESPACE_PATTERN = /\s+/gu;
+// oxlint-disable-next-line eslint/no-control-regex -- C0 controls and DEL must be stripped before URL scheme detection (root Rule 8)
+const CONTROL_OR_WHITESPACE_PATTERN = /[\s\u0000-\u001f\u007f]+/gu;
 const UNSAFE_URL_SCHEMES = ["javascript:", "data:", "vbscript:"] as const;
+const LEGAL_SECTION_ANCHOR_PREFIX = "legal-section-";
+const LEGAL_SECTION_HEADING_PREFIX = "legal-heading-";
+
+/** Fixed heading ids stay namespaced away from section anchors and layout ids. */
+export const LEGAL_RELATED_HEADING_ID = "legal-related-heading";
+export const LEGAL_SUPPORT_HEADING_ID = "legal-support-heading";
+
+/**
+ * Maximum lengths reuse config-owned text/ops ceilings rather than inventing
+ * template-specific numbers (D226, root Rule 8).
+ */
+const FIELD_LIMITS = {
+  title: limits.text.pageTitle,
+  summary: limits.text.bio,
+  version: limits.text.buttonLabel,
+  sectionId: limits.text.linkTitle,
+  heading: limits.text.linkTitle,
+  paragraph: limits.ops.errorMaxChars,
+  bullet: limits.ops.errorMaxChars,
+  linkLabel: limits.text.linkTitle,
+  href: limits.ops.errorMaxChars,
+} as const;
 
 export interface LegalLink {
   readonly label: string;
@@ -70,17 +95,12 @@ export interface ContactPageInput {
   readonly headline: string;
   readonly summary: string;
   readonly sections: readonly LegalSection[];
-  readonly legalIdentity?: LegalIdentityInput | undefined;
 }
 
 export interface SupportContactViewModel {
   readonly supportEmail: string;
   readonly supportEmailHref: string;
   readonly legalIdentity: VerifiedLegalIdentity | null;
-}
-
-export interface LegalViewModelOptions {
-  readonly legalIdentity?: LegalIdentityInput | undefined;
 }
 
 export interface LegalDocumentViewModel {
@@ -113,6 +133,15 @@ export function isLegalDocumentKind(value: string): value is LegalDocumentKind {
   return LEGAL_DOCUMENT_KIND_SET.has(value);
 }
 
+/** Prefixed section ids cannot collide with layout ids such as `main-content`. */
+export function legalSectionAnchorId(sectionId: string): string {
+  return `${LEGAL_SECTION_ANCHOR_PREFIX}${sectionId}`;
+}
+
+export function legalSectionHeadingId(sectionId: string): string {
+  return `${LEGAL_SECTION_HEADING_PREFIX}${sectionId}`;
+}
+
 function isValidIsoDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value);
   if (match === null) {
@@ -140,7 +169,9 @@ function isValidIsoDate(value: string): boolean {
 }
 
 function isSafeHref(href: string): boolean {
-  const normalized = href.trim().replace(WHITESPACE_PATTERN, "").toLowerCase();
+  const normalized = href
+    .replace(CONTROL_OR_WHITESPACE_PATTERN, "")
+    .toLowerCase();
   return !UNSAFE_URL_SCHEMES.some((scheme) => normalized.startsWith(scheme));
 }
 
@@ -152,15 +183,21 @@ function validateLinkList(
   const seenHrefs = new Set<string>();
   for (const [index, link] of links.entries()) {
     const itemSubject = `${subject}[${String(index)}]`;
-    assertNonEmpty(link.label, `${itemSubject}.label`);
-    assertNonEmpty(link.href, `${itemSubject}.href`);
+    assertBoundedText(
+      link.label,
+      FIELD_LIMITS.linkLabel,
+      `${itemSubject}.label`,
+    );
+    assertBoundedText(link.href, FIELD_LIMITS.href, `${itemSubject}.href`);
     if (!isSafeHref(link.href)) {
-      throw new Error(`${itemSubject}.href uses an unsafe URL scheme.`);
+      throw new BadRequestError(
+        `${itemSubject}.href uses an unsafe URL scheme.`,
+      );
     }
     if (requireUniqueHrefs) {
       const normalizedHref = link.href.trim();
       if (seenHrefs.has(normalizedHref)) {
-        throw new Error(
+        throw new BadRequestError(
           `${subject} contains duplicate href "${normalizedHref}".`,
         );
       }
@@ -176,30 +213,38 @@ function validateSection(
   seenIds: Set<string>,
 ): void {
   const prefix = `${subject} sections[${String(index)}]`;
+  assertMaxLength(section.id, FIELD_LIMITS.sectionId, `${prefix}.id`);
   if (!SECTION_ID_PATTERN.test(section.id)) {
-    throw new Error(`${prefix}.id must be a safe kebab-case identifier.`);
+    throw new BadRequestError(
+      `${prefix}.id must be a safe kebab-case identifier.`,
+    );
   }
   if (seenIds.has(section.id)) {
-    throw new Error(
+    throw new BadRequestError(
       `${subject} contains duplicate section id "${section.id}".`,
     );
   }
   seenIds.add(section.id);
-  assertNonEmpty(section.heading, `${prefix}.heading`);
+  assertBoundedText(section.heading, FIELD_LIMITS.heading, `${prefix}.heading`);
   if (section.paragraphs.length === 0) {
-    throw new Error(
+    throw new BadRequestError(
       `${prefix}.paragraphs must contain at least one paragraph.`,
     );
   }
   for (const [paragraphIndex, paragraph] of section.paragraphs.entries()) {
-    assertNonEmpty(
+    assertBoundedText(
       paragraph,
+      FIELD_LIMITS.paragraph,
       `${prefix}.paragraphs[${String(paragraphIndex)}]`,
     );
   }
   if (section.bullets !== undefined) {
     for (const [bulletIndex, bullet] of section.bullets.entries()) {
-      assertNonEmpty(bullet, `${prefix}.bullets[${String(bulletIndex)}]`);
+      assertBoundedText(
+        bullet,
+        FIELD_LIMITS.bullet,
+        `${prefix}.bullets[${String(bulletIndex)}]`,
+      );
     }
   }
   if (section.links !== undefined) {
@@ -212,7 +257,9 @@ function validateSections(
   subject: string,
 ): void {
   if (sections.length === 0) {
-    throw new Error(`${subject} sections must contain at least one section.`);
+    throw new BadRequestError(
+      `${subject} sections must contain at least one section.`,
+    );
   }
   const seenIds = new Set<string>();
   for (const [index, section] of sections.entries()) {
@@ -222,15 +269,23 @@ function validateSections(
 
 export function validateLegalDocument(document: LegalDocument): void {
   if (!isLegalDocumentKind(document.kind)) {
-    throw new Error(
+    throw new BadRequestError(
       `Legal document kind "${String(document.kind)}" is not supported.`,
     );
   }
-  assertNonEmpty(document.title, "Legal document title");
-  assertNonEmpty(document.summary, "Legal document summary");
-  assertNonEmpty(document.version, "Legal document version");
+  assertBoundedText(document.title, FIELD_LIMITS.title, "Legal document title");
+  assertBoundedText(
+    document.summary,
+    FIELD_LIMITS.summary,
+    "Legal document summary",
+  );
+  assertBoundedText(
+    document.version,
+    FIELD_LIMITS.version,
+    "Legal document version",
+  );
   if (!isValidIsoDate(document.effectiveDate)) {
-    throw new Error(
+    throw new BadRequestError(
       "Legal document effectiveDate must be a valid YYYY-MM-DD calendar date.",
     );
   }
@@ -264,14 +319,12 @@ export function resolveVerifiedLegalIdentity(
 }
 
 function buildSupportContact(
-  legalIdentity: LegalIdentityInput | undefined,
+  legalIdentity: LegalIdentityInput,
 ): SupportContactViewModel {
   return {
     supportEmail: site.supportEmail,
     supportEmailHref: `mailto:${site.supportEmail}`,
-    legalIdentity: resolveVerifiedLegalIdentity(
-      legalIdentity ?? site.legalIdentity,
-    ),
+    legalIdentity: resolveVerifiedLegalIdentity(legalIdentity),
   };
 }
 
@@ -286,7 +339,7 @@ function formatEffectiveDate(effectiveDate: string): string {
 
 export function buildLegalDocumentViewModel(
   document: LegalDocument,
-  options: LegalViewModelOptions = {},
+  legalIdentity: LegalIdentityInput = site.legalIdentity,
 ): LegalDocumentViewModel {
   validateLegalDocument(document);
   const translator = marketingTranslator;
@@ -308,21 +361,22 @@ export function buildLegalDocumentViewModel(
     supportHeading: translator.format("legal.supportHeading"),
     sections: document.sections,
     relatedLinks: document.relatedLinks ?? [],
-    contact: buildSupportContact(options.legalIdentity),
+    contact: buildSupportContact(legalIdentity),
   };
 }
 
 export function buildContactViewModel(
   input: ContactPageInput,
+  legalIdentity: LegalIdentityInput = site.legalIdentity,
 ): ContactViewModel {
-  assertNonEmpty(input.headline, "Contact headline");
-  assertNonEmpty(input.summary, "Contact summary");
+  assertBoundedText(input.headline, FIELD_LIMITS.title, "Contact headline");
+  assertBoundedText(input.summary, FIELD_LIMITS.summary, "Contact summary");
   validateSections(input.sections, "Contact");
   return {
     headline: input.headline,
     summary: input.summary,
     supportHeading: marketingTranslator.format("contact.supportHeading"),
-    ...buildSupportContact(input.legalIdentity),
+    ...buildSupportContact(legalIdentity),
     sections: input.sections,
   };
 }

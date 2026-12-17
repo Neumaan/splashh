@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
+import { AppError, BadRequestError } from "@saas/errors";
 import {
   assert,
   constantFrom,
@@ -19,6 +21,10 @@ import {
   buildLegalDocumentViewModel,
   isLegalDocumentKind,
   LEGAL_DOCUMENT_KINDS,
+  LEGAL_RELATED_HEADING_ID,
+  LEGAL_SUPPORT_HEADING_ID,
+  legalSectionAnchorId,
+  legalSectionHeadingId,
   resolveVerifiedLegalIdentity,
   validateLegalDocument,
   type ContactPageInput,
@@ -186,28 +192,25 @@ describe("legal document view model", () => {
     expect(viewModel.versionLabel).toBe("Version 3.0");
   });
 
-  it("omits unverified or incomplete identity and renders a verified override", () => {
+  it("omits unverified or incomplete identity and renders a verified identity supplied by a test", () => {
     const unverified = buildLegalDocumentViewModel(buildDocument(), {
-      legalIdentity: {
-        verified: false,
-        legalName: "Fixture Legal Entity LLC",
-        postalAddress: "100 Fixture Avenue, Test City",
-      },
+      verified: false,
+      legalName: "Fixture Legal Entity LLC",
+      postalAddress: "100 Fixture Avenue, Test City",
     });
     expect(unverified.contact.legalIdentity).toBeNull();
 
     const incomplete = buildLegalDocumentViewModel(buildDocument(), {
-      legalIdentity: {
-        verified: true,
-        legalName: "   ",
-        postalAddress: "100 Fixture Avenue, Test City",
-      },
+      verified: true,
+      legalName: "   ",
+      postalAddress: "100 Fixture Avenue, Test City",
     });
     expect(incomplete.contact.legalIdentity).toBeNull();
 
-    const verified = buildLegalDocumentViewModel(buildDocument(), {
-      legalIdentity: VERIFIED_IDENTITY,
-    });
+    const verified = buildLegalDocumentViewModel(
+      buildDocument(),
+      VERIFIED_IDENTITY,
+    );
     expect(verified.contact.legalIdentity).toStrictEqual({
       legalName: "Fixture Legal Entity LLC",
       postalAddress: "100 Fixture Avenue, Test City",
@@ -338,7 +341,12 @@ describe("legal document validation", () => {
       "javascript:alert(1)",
       " JavaScript:alert(1)",
       "java\tscript:alert(1)",
-      "data:text/html,example",
+      "java\nscript:alert(1)",
+      "\u0001javascript:alert(1)",
+      "\u0000javascript:alert(1)",
+      "\u0000\u0007JaVaScRiPt:alert(1)",
+      "java\u007fscript:alert(1)",
+      "\u001fdata:text/html,example",
       "vbscript:msgbox(1)",
     ]) {
       const sectionDocument = buildDocument({
@@ -397,6 +405,150 @@ describe("legal document validation", () => {
         buildDocument({ effectiveDate: "2026-02-30" }),
       ),
     ).toThrow(/effectiveDate/iu);
+  });
+
+  it("rejects over-length title, summary, version, related links and section fields using config limits", () => {
+    const overTitle = "a".repeat(limits.text.pageTitle + 1);
+    expect(() =>
+      validateLegalDocument(buildDocument({ title: overTitle })),
+    ).toThrow(/title/iu);
+    const overSummary = "a".repeat(limits.text.bio + 1);
+    expect(() =>
+      validateLegalDocument(buildDocument({ summary: overSummary })),
+    ).toThrow(/summary/iu);
+    const overVersion = "a".repeat(limits.text.buttonLabel + 1);
+    expect(() =>
+      validateLegalDocument(buildDocument({ version: overVersion })),
+    ).toThrow(/version/iu);
+
+    const overSectionId = "a".repeat(limits.text.linkTitle + 1);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          sections: [{ ...SAMPLE_SECTION, id: overSectionId }],
+        }),
+      ),
+    ).toThrow(/id/iu);
+    const overHeading = "a".repeat(limits.text.linkTitle + 1);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          sections: [{ ...SAMPLE_SECTION, heading: overHeading }],
+        }),
+      ),
+    ).toThrow(/heading/iu);
+    const overParagraph = "a".repeat(limits.ops.errorMaxChars + 1);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          sections: [{ ...SAMPLE_SECTION, paragraphs: [overParagraph] }],
+        }),
+      ),
+    ).toThrow(/paragraph/iu);
+    const overBullet = "a".repeat(limits.ops.errorMaxChars + 1);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          sections: [{ ...SAMPLE_SECTION, bullets: [overBullet] }],
+        }),
+      ),
+    ).toThrow(/bullet/iu);
+    const overLabel = "a".repeat(limits.text.linkTitle + 1);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          sections: [
+            {
+              ...SAMPLE_SECTION,
+              links: [{ label: overLabel, href: "/privacy/" }],
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/label/iu);
+    const overHref = `/${"a".repeat(limits.ops.errorMaxChars)}`;
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          sections: [
+            {
+              ...SAMPLE_SECTION,
+              links: [{ label: "Privacy notice", href: overHref }],
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/href/iu);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          relatedLinks: [{ label: overLabel, href: "/privacy/" }],
+        }),
+      ),
+    ).toThrow(/label/iu);
+    expect(() =>
+      validateLegalDocument(
+        buildDocument({
+          relatedLinks: [{ label: "Privacy notice", href: overHref }],
+        }),
+      ),
+    ).toThrow(/href/iu);
+  });
+
+  it("throws shared BadRequestError and AppError subclasses for validation failures", () => {
+    let caught: unknown;
+    try {
+      validateLegalDocument(buildDocument({ title: "  " }));
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(BadRequestError);
+    expect(caught).toBeInstanceOf(AppError);
+    expect(caught).toMatchObject({ code: "VALIDATION_FAILED" });
+
+    let unsafeCaught: unknown;
+    try {
+      validateLegalDocument(
+        buildDocument({
+          relatedLinks: [
+            { label: "Unsafe", href: "\u0001javascript:alert(1)" },
+          ],
+        }),
+      );
+    } catch (error) {
+      unsafeCaught = error;
+    }
+    expect(unsafeCaught).toBeInstanceOf(BadRequestError);
+    expect(unsafeCaught).toBeInstanceOf(AppError);
+  });
+});
+
+describe("collision-safe generated ids", () => {
+  it("prefixes section anchors and headings so caller ids cannot collide with layout or fixed ids", () => {
+    expect(legalSectionAnchorId("main-content")).toBe(
+      "legal-section-main-content",
+    );
+    expect(legalSectionHeadingId("main-content")).toBe(
+      "legal-heading-main-content",
+    );
+    expect(legalSectionAnchorId("support-contact-heading")).toBe(
+      "legal-section-support-contact-heading",
+    );
+    expect(legalSectionHeadingId("support-contact-heading")).toBe(
+      "legal-heading-support-contact-heading",
+    );
+
+    const generated = new Set([
+      legalSectionAnchorId("main-content"),
+      legalSectionHeadingId("main-content"),
+      legalSectionAnchorId("support-contact-heading"),
+      legalSectionHeadingId("support-contact-heading"),
+      LEGAL_RELATED_HEADING_ID,
+      LEGAL_SUPPORT_HEADING_ID,
+      "main-content",
+      "support-contact-heading",
+    ]);
+    expect(generated.size).toBe(8);
   });
 });
 
@@ -473,15 +625,33 @@ describe("contact view model", () => {
     expect(viewModel.sections).toHaveLength(1);
   });
 
-  it("renders a verified caller-supplied identity override", () => {
+  it("renders a verified identity supplied directly by a test", () => {
     const viewModel = buildContactViewModel(
-      buildContactInput({ legalIdentity: VERIFIED_IDENTITY }),
+      buildContactInput(),
+      VERIFIED_IDENTITY,
     );
 
     expect(viewModel.legalIdentity).toStrictEqual({
       legalName: "Fixture Legal Entity LLC",
       postalAddress: "100 Fixture Avenue, Test City",
     });
+  });
+
+  it("rejects over-length contact headline and summary using config limits", () => {
+    expect(() =>
+      buildContactViewModel(
+        buildContactInput({
+          headline: "a".repeat(limits.text.pageTitle + 1),
+        }),
+      ),
+    ).toThrow(/headline/iu);
+    expect(() =>
+      buildContactViewModel(
+        buildContactInput({
+          summary: "a".repeat(limits.text.bio + 1),
+        }),
+      ),
+    ).toThrow(/summary/iu);
   });
 
   it("rejects blank contact copy, empty sections, duplicate ids and blank section fields", () => {

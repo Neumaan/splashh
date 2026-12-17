@@ -1,6 +1,10 @@
 ---
-import { marketingTranslator } from "../lib/i18n";
-import type { VerifiedLegalIdentity } from "../lib/legal";
+import {
+  LEGAL_SUPPORT_HEADING_ID,
+  type VerifiedLegalIdentity,
+} from "../lib/legal";
+
+import TextLink from "./TextLink.astro";
 
 /**
  * Shared contact/support surface for legal and contact templates (T05.14).
@@ -25,26 +29,20 @@ const {
   class: className,
 } = Astro.props;
 
-const translator = marketingTranslator;
 const classes = ["mx-auto max-w-[65ch]", className]
   .filter((value) => value !== undefined && value.length > 0)
   .join(" ");
 ---
 
-<section aria-labelledby="support-contact-heading" class={classes}>
+<section aria-labelledby={LEGAL_SUPPORT_HEADING_ID} class={classes}>
   <h2
-    id="support-contact-heading"
+    id={LEGAL_SUPPORT_HEADING_ID}
     class="font-heading text-h2 font-bold text-ink"
   >
     {heading}
   </h2>
   <p class="mt-3 text-body text-muted">
-    <a
-      href={supportEmailHref}
-      class="inline-flex min-h-target min-w-target items-center rounded-sm font-medium text-forest underline hover:text-ink"
-    >
-      {supportEmail}
-    </a>
+    <TextLink href={supportEmailHref}>{supportEmail}</TextLink>
   </p>
   {legalIdentity !== null && (
     <address class="mt-6 text-body not-italic text-ink-2">

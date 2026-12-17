@@ -29,35 +29,37 @@ body {
 }
 
 /*
- * Print styles for the marketing surface (T05.14): hide the shell chrome and
- * render long-form content black-on-white regardless of the active theme.
+ * Print styles for legal/contact document surfaces (T05.14): only pages that
+ * render a `data-print-surface` article hide the shell chrome and render
+ * fixed token-backed black-on-white content regardless of the active theme.
+ * Unrelated marketing pages keep their normal print output.
  */
 @media print {
-  [data-site-header],
-  [data-site-footer],
-  [data-skip-link] {
+  html:has([data-print-surface]),
+  body:has([data-print-surface]) {
+    background: var(--color-print-bg) !important;
+    color: var(--color-print-ink) !important;
+  }
+
+  html:has([data-print-surface]) [data-site-header],
+  html:has([data-print-surface]) [data-site-footer],
+  html:has([data-print-surface]) [data-skip-link] {
     display: none !important;
   }
 
-  html,
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  main,
-  main * {
+  [data-print-surface],
+  [data-print-surface] * {
     background-color: transparent !important;
-    color: #000000 !important;
+    color: var(--color-print-ink) !important;
   }
 
-  h1,
-  h2,
-  h3 {
+  [data-print-surface] h1,
+  [data-print-surface] h2,
+  [data-print-surface] h3 {
     break-after: avoid;
   }
 
-  nav {
+  [data-print-surface] nav {
     break-inside: avoid;
   }
 }

@@ -1,10 +1,16 @@
 ---
-import type { LegalSection } from "../lib/legal";
+import {
+  legalSectionAnchorId,
+  legalSectionHeadingId,
+  type LegalSection,
+} from "../lib/legal";
+
+import TextLink from "./TextLink.astro";
 
 /**
  * Shared long-form legal/contact section renderer (T05.14). Section ids are
- * validated kebab-case anchors so the table of contents can target headings
- * without a client script.
+ * validated kebab-case anchors and every generated DOM id is prefixed so it
+ * cannot collide with layout ids or fixed headings.
  */
 
 interface Props {
@@ -17,12 +23,12 @@ const { sections } = Astro.props;
 <div class="mt-10 flex flex-col gap-10">
   {sections.map((section) => (
     <section
-      id={section.id}
-      aria-labelledby={`${section.id}-heading`}
+      id={legalSectionAnchorId(section.id)}
+      aria-labelledby={legalSectionHeadingId(section.id)}
       class="scroll-mt-6"
     >
       <h2
-        id={`${section.id}-heading`}
+        id={legalSectionHeadingId(section.id)}
         class="font-heading text-h2 font-bold text-ink"
       >
         {section.heading}
@@ -43,12 +49,7 @@ const { sections } = Astro.props;
         <ul class="mt-4 flex flex-col gap-1">
           {section.links.map((link) => (
             <li>
-              <a
-                href={link.href}
-                class="inline-flex min-h-target min-w-target items-center rounded-sm text-body font-medium text-forest underline hover:text-ink"
-              >
-                {link.label}
-              </a>
+              <TextLink href={link.href}>{link.label}</TextLink>
             </li>
           ))}
         </ul>

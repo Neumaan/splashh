@@ -1,0 +1,99 @@
+---
+import LegalSectionList from "./LegalSectionList.astro";
+import SupportContact from "./SupportContact.astro";
+import TextLink from "./TextLink.astro";
+import {
+  LEGAL_RELATED_HEADING_ID,
+  legalSectionAnchorId,
+  type LegalDocumentViewModel,
+} from "../lib/legal";
+
+/**
+ * Presentational long-text legal document view (T05.14, D219, D220, D224,
+ * D225, D226). Renders an already-validated view model; `LegalDocument.astro`
+ * is the production wrapper and the isolated fixture verified route uses this
+ * view directly with a test-only identity for presentational evidence.
+ */
+
+interface Props {
+  readonly viewModel: LegalDocumentViewModel;
+}
+
+const { viewModel } = Astro.props;
+---
+
+<article
+  data-print-surface
+  class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16"
+>
+  <div class="mx-auto max-w-[65ch]">
+    <header class="border-b border-line pb-8">
+      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+        {viewModel.title}
+      </h1>
+      <p class="mt-4 text-body-lg text-muted">{viewModel.summary}</p>
+      <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-help text-muted">
+        <p class="flex flex-wrap items-baseline gap-2">
+          <span class="font-semibold text-ink-2">
+            {viewModel.effectiveLabel}
+          </span>
+          <time datetime={viewModel.effectiveDate}>
+            {viewModel.effectiveDateLabel}
+          </time>
+        </p>
+        <p>{viewModel.versionLabel}</p>
+      </div>
+    </header>
+
+    <nav
+      aria-label={viewModel.tocNavLabel}
+      class="mt-8 rounded-lg border border-line bg-surface p-5"
+    >
+      <h2 class="font-heading text-card font-semibold text-ink">
+        {viewModel.tocHeading}
+      </h2>
+      <ol class="mt-3 flex flex-col gap-1">
+        {viewModel.sections.map((section) => (
+          <li>
+            <TextLink href={`#${legalSectionAnchorId(section.id)}`}>
+              {section.heading}
+            </TextLink>
+          </li>
+        ))}
+      </ol>
+    </nav>
+
+    <LegalSectionList sections={viewModel.sections} />
+
+    {viewModel.relatedLinks.length > 0 && (
+      <section
+        aria-labelledby={LEGAL_RELATED_HEADING_ID}
+        class="mt-12 border-t border-line pt-8"
+      >
+        <h2
+          id={LEGAL_RELATED_HEADING_ID}
+          class="font-heading text-h2 font-bold text-ink"
+        >
+          {viewModel.relatedHeading}
+        </h2>
+        <nav aria-label={viewModel.relatedNavLabel} class="mt-3">
+          <ul class="flex flex-col gap-1">
+            {viewModel.relatedLinks.map((link) => (
+              <li>
+                <TextLink href={link.href}>{link.label}</TextLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </section>
+    )}
+  </div>
+
+  <SupportContact
+    class="mt-12 border-t border-line pt-8"
+    heading={viewModel.supportHeading}
+    supportEmail={viewModel.contact.supportEmail}
+    supportEmailHref={viewModel.contact.supportEmailHref}
+    legalIdentity={viewModel.contact.legalIdentity}
+  />
+</article>

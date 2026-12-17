@@ -125,28 +125,42 @@ test("legal table of contents links target matching section headings and navigat
   const targets = await links.evaluateAll((anchors) =>
     anchors.map((anchor) => {
       const href = anchor.getAttribute("href") ?? "";
-      const id = href.startsWith("#") ? href.slice(1) : "";
+      const sectionId = href.startsWith("#") ? href.slice(1) : "";
+      const headingId = sectionId.replace("legal-section-", "legal-heading-");
       return {
         href,
-        section: document.getElementById(id)?.tagName ?? "",
-        heading: document.getElementById(`${id}-heading`)?.tagName ?? "",
+        section:
+          sectionId.length === 0
+            ? ""
+            : (document.getElementById(sectionId)?.tagName ?? ""),
+        heading:
+          headingId.length === 0
+            ? ""
+            : (document.getElementById(headingId)?.tagName ?? ""),
       };
     }),
   );
 
   expect(targets.length).toBeGreaterThan(1);
   for (const target of targets) {
-    expect(target.href.startsWith("#")).toBe(true);
+    expect(target.href.startsWith("#legal-section-")).toBe(true);
     expect(target.section).toBe("SECTION");
     expect(target.heading).toBe("H2");
   }
 
   const lastLink = links.last();
-  await expect(lastLink).toHaveAttribute("href", "#contact-and-notices");
+  await expect(lastLink).toHaveAttribute(
+    "href",
+    "#legal-section-contact-and-notices",
+  );
   await lastLink.click();
-  await expect(page).toHaveURL(`${FIXTURE_ORIGIN}/terms/#contact-and-notices`);
+  await expect(page).toHaveURL(
+    `${FIXTURE_ORIGIN}/terms/#legal-section-contact-and-notices`,
+  );
   await expect(
-    page.locator("#contact-and-notices").getByRole("heading", { level: 2 }),
+    page
+      .locator("#legal-section-contact-and-notices")
+      .getByRole("heading", { level: 2 }),
   ).toBeInViewport();
 });
 
@@ -338,7 +352,7 @@ test("legal links support keyboard activation and 44px targets under forced colo
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  for (const path of ["/terms/", "/contact/"] as const) {
+  for (const path of [...FIXTURE_ROUTE_PATHS, "/verified/"] as const) {
     test(`${path} reflows with enlarged text and passes axe in ${colorScheme}`, async ({
       page,
     }) => {
