@@ -1,6 +1,6 @@
 # T06.01 — Page data and schema
 
-Status: ready-for-agent
+Status: closed
 Category: enhancement
 Blocked by: T03.01, T02.01 and the Spec 4 slug/ownership handoff
 Milestone: M1
@@ -31,11 +31,11 @@ Spec 4 supplies a page identity row and transactional slug claims. The plan and 
 
 ## What remains
 
-- [ ] Keep stable page identity, owner and unique slug. Add management title and integrate lifecycle and published metadata through the owning migration and snapshot contract.
-- [ ] Use one strict discriminated block catalog and shared field validators for draft and publish schemas. Keep schema version, draft revision and publish history distinct.
-- [ ] Enforce D233 document bytes and field bounds in both contexts. Preserve unknown future schema versions and add migration fixtures with each actual change.
-- [ ] Keep working-draft JSON out of Postgres. Use server queries scoped by authenticated owner and page.
-- [ ] Update README, AGENTS and glossary for every touched app/package.
+- [x] Keep stable page identity, owner and unique slug. Add management title and integrate lifecycle and published metadata through the owning migration and snapshot contract.
+- [x] Use one strict discriminated block catalog and shared field validators for draft and publish schemas. Keep schema version, draft revision and publish history distinct.
+- [x] Enforce D233 document bytes and field bounds in both contexts. Preserve unknown future schema versions and add migration fixtures with each actual change.
+- [x] Keep working-draft JSON out of Postgres. Use server queries scoped by authenticated owner and page.
+- [x] Update README, AGENTS and glossary for every touched app/package.
 
 ## Decisions that bind this ticket
 
@@ -43,8 +43,8 @@ Use D191, D231, D233–D234. Apply the inherited pins and cross-cutting safeguar
 
 ## Acceptance criteria
 
-- [ ] An invalid document reports the relevant fields while a safe incomplete block persists as a draft.
-- [ ] Page metadata and document contracts handle legacy slug-only rows. Owner isolation and size bounds are enforced at the API.
+- [x] An invalid document reports the relevant fields while a safe incomplete block persists as a draft.
+- [x] Page metadata and document contracts handle legacy slug-only rows. Owner isolation and size bounds are enforced at the API.
 
 ## Test requirements
 
@@ -67,3 +67,15 @@ Record the delivered outcome, affected entry points, dependency and decision ref
 Public snapshot mechanics belong to Spec 7. T08.09 owns Publish and Spec 8 owns later history operations.
 
 ## Comments
+
+## Comments
+
+**Final report — T06.01 (branch `spec6/t0601`, merged into `ben-spec6`)**
+
+- **Delivered:** `@saas/api-contract` owns the versioned page document contract (`lib/page-document.ts`, root-exported): strict v1 draft/publish schemas sharing one field-validator core, 8 block types (`link`, `header`, `text`, `divider`, `image`, `social-icons`, `video`, `music`) with a common envelope (`id`, `placement.alignment`, `visibility` with `hidden`/`pinned`/`startsAt`/`endsAt`), the D235 shared destination validator (`https`/`http` without credentials, single-recipient `mailto:`, `tel:+` 7–15 digits), future-version passthrough (loose, byte-capped), and 256 KiB UTF-8 document byte caps. `@saas/config` gains `limits.content.*`, `limits.blocksPerPage`, `limits.text.pageTitle` (D233/D234; no literals in contract code). `@saas/db` adds `pages.title` (null for legacy slug-only rows) and `pages.status` (`page_lifecycle_status`: `unpublished`/`live`, `live ⇒ published_at NOT NULL`) via hand-authored migration `drizzle/0002_page_lifecycle.sql` (+ journal/snapshot), and owner-scoped `findOwnedPageById` / `updateOwnedPageTitle` helpers exporting `PageMetadata`. No draft JSON in Postgres (D231).
+- **Affected entry points:** `@saas/api-contract` root exports (page document schema family + types), `@saas/db` root exports (`PageMetadata`, page helpers). README/AGENTS/GLOSSARY updated for both; `GLOSSARY-MAP.md` relationships updated; `@saas/config` limits + invariants tests extended.
+- **Decisions applied:** D191, D231, D233, D234 (binding text in the working decision log).
+- **Tests:** `packages/api-contract/tests/page-document.test.ts` — table-driven draft/publish validation, safe-partial drafts, invalid-field reporting, future-version preservation, byte caps, destination shapes, nesting depth and node/character limits; fast-check property tests for byte caps, node counting, destination forms. `packages/db/tests/pages-schema.test.ts` (unit-runnable). `packages/db/tests/pages.db.test.ts` — owner isolation, legacy title-null rows, rename lifecycle; **could not run** (no Postgres in this sandbox), written to the repo's db-test pattern.
+- **Checks:** typecheck (config, api-contract, db) ✓; `pnpm lint` ✓ (0 warnings, 0 errors); `pnpm test` ✓ — only the pre-existing knip guardrail fixture fails (knip cannot run in this environment; recorded, not chased); `pnpm format:check`, `syncpack:lint`, `peers check`, `lint:urls`, `lint:structural`, `lint:boundaries`, `lint:duplication` all ✓. **Could not run:** `pnpm test:db`, integration project, mutation suite, `pnpm knip`, and the full `pnpm verify` (its knip and e2e steps) — sandbox has no Docker/Postgres/Redis/Inngest.
+- **Remaining release prerequisites:** none for this slice; live snapshot/publish integration belongs to Spec 7 / T08.09 per the ticket's out-of-scope.
+- **Handoff:** T06.04 builds `@saas/page-renderer` against `pageDocumentV1DraftSchema` / `pageDocumentV1PublishSchema` and the editor consumes `PageMetadata`; all product limits now live in `@saas/config`.

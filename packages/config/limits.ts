@@ -101,6 +101,19 @@ export const limits = {
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,
   text: { pageTitle: 60, linkTitle: 80, bio: 160, buttonLabel: 40 },
+  // D233: the page-document content contract bounds. The 256 KiB cap covers
+  // the serialized document itself, excluding any request envelope.
+  content: {
+    documentJsonKib: 256,
+    nodesPerBlock: 1000,
+    destinationChars: 2048,
+    linksPerPlacement: 20,
+    displayName: 80,
+    header: 120,
+    textBlock: 10_000,
+    imageAlt: 300,
+    imageCaption: 500,
+  },
   newAccount: { marketingEmailsPerDay: 50, firstDays: 7 },
   pause: { bounceRatePercent: 10, minSends: 100, window: "utc-calendar-month" },
   deletionGraceDays: 14,

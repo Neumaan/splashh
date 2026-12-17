@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "profile": {
+    "displayName": "Asha Brown",
+    "bio": "Sound designer and field recordist."
+  },
+  "blocks": [
+    {
+      "id": "01980200-0000-7000-8000-000000000001",
+      "placement": { "alignment": "center" },
+      "visibility": { "hidden": false, "pinned": true },
+      "type": "link",
+      "data": {
+        "title": "Latest album",
+        "destination": "https://asha.example/album"
+      }
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000002",
+      "placement": { "alignment": "left" },
+      "visibility": {},
+      "type": "header",
+      "data": {
+        "text": "Selected work"
+      }
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000003",
+      "placement": {},
+      "visibility": {},
+      "type": "text",
+      "data": {
+        "nodes": [
+          {
+            "type": "paragraph",
+            "children": [
+              { "type": "text", "value": "I record " },
+              {
+                "type": "link",
+                "destination": "https://asha.example/field-notes",
+                "label": "field notes"
+              },
+              { "type": "text", "value": " across seasons.", "italic": true }
+            ]
+          },
+          {
+            "type": "list",
+            "ordered": true,
+            "items": [
+              {
+                "children": [
+                  { "type": "text", "value": "Rural soundscapes", "bold": true }
+                ]
+              },
+              {
+                "children": [{ "type": "text", "value": "City ambiences" }],
+                "sublist": {
+                  "type": "list",
+                  "ordered": false,
+                  "items": [
+                    {
+                      "children": [{ "type": "text", "value": "Rush hour" }]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000004",
+      "placement": {},
+      "visibility": {},
+      "type": "divider",
+      "data": {}
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000005",
+      "placement": { "alignment": "right" },
+      "visibility": {},
+      "type": "image",
+      "data": {
+        "assetId": "01980200-0000-7000-8000-0000000000ff",
+        "alt": "A lapel microphone clipped to a canvas jacket",
+        "caption": "Studio, 2026"
+      }
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000006",
+      "placement": {},
+      "visibility": {},
+      "type": "social-icons",
+      "data": {
+        "items": [
+          {
+            "network": "instagram",
+            "url": "https://instagram.com/asha"
+          },
+          {
+            "network": "email",
+            "url": "mailto:hello@asha.example"
+          }
+        ]
+      }
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000007",
+      "placement": {},
+      "visibility": {
+        "startsAt": "2027-01-01T09:00:00Z",
+        "endsAt": "2027-02-01T09:00:00Z"
+      },
+      "type": "video",
+      "data": {
+        "url": "https://www.youtube.com/watch?v=01980200"
+      }
+    },
+    {
+      "id": "01980200-0000-7000-8000-000000000008",
+      "placement": {},
+      "visibility": {},
+      "type": "music",
+      "data": {
+        "url": "https://open.spotify.com/track/01980200"
+      }
+    }
+  ]
+}

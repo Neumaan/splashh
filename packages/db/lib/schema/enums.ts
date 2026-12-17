@@ -32,6 +32,12 @@ export const slugClaimStatus = pgEnum("slug_claim_status", [
   "cooldown",
 ]);
 
+/** Spec 6 page lifecycle (D234): unpublished by default, live while published. */
+export const pageLifecycleStatus = pgEnum("page_lifecycle_status", [
+  "unpublished",
+  "live",
+]);
+
 export const exportStatus = pgEnum("export_status", [
   "pending",
   "processing",
