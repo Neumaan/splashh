@@ -309,6 +309,11 @@ export interface Limits {
     readonly bio: number;
     readonly buttonLabel: number;
   };
+  /** D234: Pages management batch size and search input cap. */
+  readonly pages: {
+    readonly batchSize: number;
+    readonly searchMaxChars: number;
+  };
   /** D232: page-editor undo history and local recovery bounds. */
   readonly editor: {
     readonly undoActions: number;

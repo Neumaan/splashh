@@ -85,46 +85,80 @@ async function upsertActiveClaim(
 }
 
 /**
- * Creates the creator's page row and atomically claims or reclaims the slug
- * in one transaction so concurrent claims have exactly one winner (D191).
+ * Creates a page row and its active slug claim in one transaction body so the
+ * row and the claim commit together or not at all (D191, D234). Shared by the
+ * onboarding claim, `createOwnedPage` and `duplicateOwnedPage`.
+ */
+export async function insertPageRowWithClaim(
+  tx: DbTx,
+  input: {
+    readonly userId: string;
+    readonly slug: string;
+    readonly title: string | null;
+    readonly now: Date;
+  },
+): Promise<ClaimSlugResult> {
+  await lockSlugsInOrder(tx, [input.slug]);
+  const currentStatus = await checkSlugStatus(tx, input.slug, input.now);
+  if (currentStatus !== "available") {
+    return { ok: false, reason: currentStatus };
+  }
+
+  const [page] = await tx
+    .insert(schema.pages)
+    .values({
+      userId: input.userId,
+      slug: input.slug,
+      title: input.title,
+      createdAt: input.now,
+      updatedAt: input.now,
+    })
+    .returning({ id: schema.pages.id });
+  if (page === undefined) {
+    throw new Error("Expected page insert to return id");
+  }
+
+  const claimed = await upsertActiveClaim(tx, {
+    slug: input.slug,
+    pageId: page.id,
+    userId: input.userId,
+    now: input.now,
+  });
+  if (!claimed) {
+    await tx.delete(schema.pages).where(eq(schema.pages.id, page.id));
+    const status = await checkSlugStatus(tx, input.slug, input.now);
+    return {
+      ok: false,
+      reason: status === "cooldown" ? "cooldown" : "taken",
+    };
+  }
+  return { ok: true, pageId: page.id, slug: input.slug };
+}
+
+/**
+ * Creates the creator's first page row and atomically claims or reclaims the
+ * slug in one transaction so concurrent claims have exactly one winner (D191).
+ * D234 collects the page title together with the slug, so the claim now stores
+ * the management title on the row; a legacy claim without one keeps `null`.
  */
 export function claimInitialPageSlug(
   db: Db,
-  input: { readonly userId: string; readonly slug: string; readonly now: Date },
+  input: {
+    readonly userId: string;
+    readonly slug: string;
+    readonly title?: string | undefined;
+    readonly now: Date;
+  },
 ): Promise<ClaimSlugResult> {
   return db.transaction(async (tx) => {
-    await lockSlugsInOrder(tx, [input.slug]);
-    const currentStatus = await checkSlugStatus(tx, input.slug, input.now);
-    if (currentStatus !== "available") {
-      return { ok: false, reason: currentStatus };
-    }
-
-    const [page] = await tx
-      .insert(schema.pages)
-      .values({
-        userId: input.userId,
-        slug: input.slug,
-        createdAt: input.now,
-        updatedAt: input.now,
-      })
-      .returning({ id: schema.pages.id });
-    if (page === undefined) {
-      throw new Error("Expected page insert to return id");
-    }
-
-    const claimed = await upsertActiveClaim(tx, {
-      slug: input.slug,
-      pageId: page.id,
+    const claimed = await insertPageRowWithClaim(tx, {
       userId: input.userId,
+      slug: input.slug,
+      title: input.title ?? null,
       now: input.now,
     });
-    if (!claimed) {
-      await tx.delete(schema.pages).where(eq(schema.pages.id, page.id));
-      const status = await checkSlugStatus(tx, input.slug, input.now);
-      return {
-        ok: false,
-        reason: status === "cooldown" ? "cooldown" : "taken",
-      };
+    if (!claimed.ok) {
+      return claimed;
     }
 
     await tx
@@ -137,11 +171,11 @@ export function claimInitialPageSlug(
         ),
       );
 
-    return { ok: true, pageId: page.id, slug: input.slug };
+    return claimed;
   });
 }
 
-async function findOwnedPage(
+export async function findOwnedPage(
   tx: DbTx,
   pageId: string,
   userId: string,
