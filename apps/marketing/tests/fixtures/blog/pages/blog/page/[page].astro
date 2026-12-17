@@ -1,0 +1,86 @@
+---
+import { getCollection } from "astro:content";
+
+import BlogIndex from "../../../../../../src/components/BlogIndex.astro";
+import BaseLayout from "../../../../../../src/layouts/BaseLayout.astro";
+import {
+  buildBlogCategories,
+  buildBlogPaginationLinks,
+  paginateBlogPosts,
+  selectPublishedBlogPosts,
+  toBlogPost,
+} from "../../../../../../src/lib/blog";
+import {
+  formatDocumentTitle,
+  marketingFormatters,
+  marketingTranslator,
+} from "../../../../../../src/lib/i18n";
+import {
+  FIXTURE_NOW,
+  FIXTURE_PAGE_SIZE,
+  FIXTURE_PATHS,
+  fixtureCardEntry,
+  fixtureCategoryLinks,
+  fixtureRssTitle,
+} from "../../../blog-fixture";
+import messages from "../../../messages.json";
+
+export async function getStaticPaths() {
+  const entries = await getCollection("blog");
+  const published = selectPublishedBlogPosts(
+    entries.map((entry) => toBlogPost(entry)),
+    { now: FIXTURE_NOW },
+  );
+  const totalPages = Math.max(
+    1,
+    Math.ceil(published.length / FIXTURE_PAGE_SIZE),
+  );
+  const pages: number[] = [];
+  for (let page = 2; page <= totalPages; page += 1) {
+    pages.push(page);
+  }
+  return pages.map((page) => ({
+    params: { page: String(page) },
+    props: { page },
+  }));
+}
+
+const { page: currentPage } = Astro.props;
+const entries = await getCollection("blog");
+const posts = entries.map((entry) => toBlogPost(entry));
+const published = selectPublishedBlogPosts(posts, { now: FIXTURE_NOW });
+const categories = buildBlogCategories(published, { now: FIXTURE_NOW });
+const page = paginateBlogPosts(published, {
+  page: currentPage,
+  pageSize: FIXTURE_PAGE_SIZE,
+});
+const pagination = buildBlogPaginationLinks({
+  currentPage,
+  totalPages: page.totalPages,
+  hrefForPage: FIXTURE_PATHS.page,
+});
+const cardEntries = page.items.map((post) =>
+  fixtureCardEntry(post, categories),
+);
+const rssTitle = fixtureRssTitle();
+const rssHref = FIXTURE_PATHS.rss;
+const pageNumber = marketingFormatters.formatNumber(currentPage, {
+  useGrouping: false,
+});
+const title = marketingTranslator.format("blog.pageTitle", {
+  page: pageNumber,
+});
+---
+
+<BaseLayout
+  title={formatDocumentTitle(title)}
+  description={messages.index.description}
+  rss={{ href: rssHref, title: rssTitle }}
+>
+  <BlogIndex
+    entries={cardEntries}
+    pagination={pagination}
+    categories={fixtureCategoryLinks(categories)}
+    rssHref={rssHref}
+  />
+</BaseLayout>

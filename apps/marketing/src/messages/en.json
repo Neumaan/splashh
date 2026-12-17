@@ -111,5 +111,33 @@
       "legalNavLabel": "Legal",
       "reportLabel": "Report this page"
     }
+  },
+  "blog": {
+    "indexHeading": "Blog",
+    "pageTitle": "Blog — page {page}",
+    "postsHeading": "Posts",
+    "categoriesHeading": "Categories",
+    "categoriesNavLabel": "Blog categories",
+    "categoryLabel": "Category",
+    "topicsLabel": "Topics",
+    "publishedLabel": "Published",
+    "updatedLabel": "Updated",
+    "readingTime": "{minutes} min read",
+    "byAuthor": "By {author}",
+    "tocHeading": "Table of contents",
+    "shareHeading": "Share this post",
+    "breadcrumbLabel": "Breadcrumb",
+    "blogLabel": "Blog",
+    "rssFeedTitle": "{productName} blog RSS feed",
+    "rssLinkLabel": "RSS feed",
+    "relatedHeading": "Related posts",
+    "relatedNavLabel": "Related posts",
+    "paginationLabel": "Blog pages",
+    "previousLabel": "Previous",
+    "nextLabel": "Next",
+    "pageLabel": "Page {page}",
+    "pageStatus": "Page {page} of {totalPages}",
+    "emptyState": "No posts have been published yet.",
+    "categoryEmptyState": "No posts have been published in this category yet."
   }
 }

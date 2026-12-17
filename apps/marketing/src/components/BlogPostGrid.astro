@@ -1,0 +1,29 @@
+---
+import BlogPostCard from "./BlogPostCard.astro";
+import type { BlogPost } from "../lib/blog";
+import { marketingTranslator } from "../lib/i18n";
+
+interface Props {
+  readonly entries: readonly {
+    readonly post: BlogPost;
+    readonly href: string;
+    readonly categoryHref?: string | undefined;
+  }[];
+  readonly emptyMessageKey: "blog.emptyState" | "blog.categoryEmptyState";
+}
+
+const { entries, emptyMessageKey } = Astro.props;
+const translator = marketingTranslator;
+---
+
+{entries.length === 0 ? (
+  <p class="mt-6 text-body text-muted">{translator.format(emptyMessageKey)}</p>
+) : (
+  <ul class="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    {entries.map(({ post, href, categoryHref }) => (
+      <li class="min-w-0">
+        <BlogPostCard post={post} href={href} categoryHref={categoryHref} />
+      </li>
+    ))}
+  </ul>
+)}

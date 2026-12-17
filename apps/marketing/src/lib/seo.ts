@@ -12,6 +12,27 @@ export type MarketingImageAsset = NonNullable<
 
 export type MarketingPageType = "website" | "article";
 
+export interface MarketingArticleSeoInput {
+  readonly publishedAt?: Date | undefined;
+  readonly updatedAt?: Date | undefined;
+  readonly category?: string | undefined;
+  readonly topics?: readonly string[] | undefined;
+  readonly author?: string | undefined;
+}
+
+interface MarketingArticleSeo {
+  readonly publishedTime: string | null;
+  readonly modifiedTime: string | null;
+  readonly section: string | null;
+  readonly tags: readonly string[];
+  readonly author: string | null;
+}
+
+export interface MarketingRssLink {
+  readonly href: string;
+  readonly title: string;
+}
+
 export interface MarketingSeoInput {
   readonly title: string;
   readonly description: string;
@@ -20,6 +41,7 @@ export interface MarketingSeoInput {
   readonly image?: MarketingImageAsset | null | undefined;
   readonly noindex?: boolean | undefined;
   readonly type?: MarketingPageType | undefined;
+  readonly article?: MarketingArticleSeoInput | undefined;
 }
 
 export interface MarketingSeoOptions {
@@ -62,6 +84,7 @@ export interface MarketingSeo {
   readonly organizationSchema: OrganizationSchema | null;
   readonly jsonLd: string | null;
   readonly hreflang: readonly HreflangLink[];
+  readonly article: MarketingArticleSeo | null;
 }
 
 const SLASHES_AT_END = /\/+$/u;
@@ -126,6 +149,35 @@ export function toJsonLd(schema: OrganizationSchema): string {
   return JSON.stringify(schema).replace(/</gu, "\\u003c");
 }
 
+function normalizeOptionalText(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : null;
+}
+
+function toIsoDate(value: Date | undefined): string | null {
+  if (value === undefined || Number.isNaN(value.getTime())) {
+    return null;
+  }
+  return value.toISOString();
+}
+
+function buildArticleSeo(
+  input: MarketingArticleSeoInput | undefined,
+): MarketingArticleSeo | null {
+  if (input === undefined) {
+    return null;
+  }
+  return {
+    publishedTime: toIsoDate(input.publishedAt),
+    modifiedTime: toIsoDate(input.updatedAt),
+    section: normalizeOptionalText(input.category),
+    tags: (input.topics ?? [])
+      .map((topic) => topic.trim())
+      .filter((topic) => topic.length > 0),
+    author: normalizeOptionalText(input.author),
+  };
+}
+
 export function buildMarketingSeo(
   input: MarketingSeoInput,
   options: MarketingSeoOptions = site,
@@ -153,6 +205,7 @@ export function buildMarketingSeo(
     organizationSchema,
     jsonLd: organizationSchema === null ? null : toJsonLd(organizationSchema),
     hreflang: buildHreflang(),
+    article: buildArticleSeo(input.article),
   };
 }
 

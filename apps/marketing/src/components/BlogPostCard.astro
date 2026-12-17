@@ -1,0 +1,85 @@
+---
+import { formatBlogDate, type BlogPost } from "../lib/blog";
+import { marketingTranslator } from "../lib/i18n";
+
+/**
+ * Shared blog post card (T05.13, D219, D226). All structural labels come from
+ * the marketing catalog; title, description, dates and category come from the
+ * caller-supplied post, and destinations are explicit props.
+ */
+
+const CARD_HEADING_LEVEL = 2;
+const CARD_SUBHEADING_LEVEL = 3;
+
+type CardHeadingLevel =
+  typeof CARD_HEADING_LEVEL | typeof CARD_SUBHEADING_LEVEL;
+
+interface Props {
+  readonly post: BlogPost;
+  readonly href: string;
+  readonly categoryHref?: string | undefined;
+  readonly headingLevel?: CardHeadingLevel | undefined;
+}
+
+const {
+  post,
+  href,
+  categoryHref,
+  headingLevel = CARD_HEADING_LEVEL,
+} = Astro.props;
+const Heading = headingLevel === CARD_SUBHEADING_LEVEL ? "h3" : "h2";
+const translator = marketingTranslator;
+---
+
+<article class="flex min-w-0 flex-col rounded-lg border border-line bg-card p-5">
+  {post.cover !== undefined && (
+    <img
+      src={post.cover.src}
+      alt={post.cover.alt}
+      width={post.cover.width}
+      height={post.cover.height}
+      loading="lazy"
+      decoding="async"
+      class="mb-4 h-auto w-full rounded-md border border-line object-cover"
+    />
+  )}
+
+  {post.category !== undefined && (
+    <p class="flex flex-wrap items-center gap-x-2 text-overline font-semibold uppercase tracking-wider text-muted-2">
+      <span>{translator.format("blog.categoryLabel")}</span>
+      {categoryHref === undefined ? (
+        <span class="text-ink-2">{post.category}</span>
+      ) : (
+        <a
+          href={categoryHref}
+          class="inline-flex min-h-target min-w-target items-center rounded-sm text-overline font-semibold uppercase tracking-wider text-forest underline hover:text-ink"
+        >
+          {post.category}
+        </a>
+      )}
+    </p>
+  )}
+
+  <Heading class="mt-2 font-heading text-card font-bold text-ink">
+    <a
+      href={href}
+      class="inline-flex min-h-target min-w-target items-center rounded-sm text-ink underline hover:text-forest"
+    >
+      {post.title}
+    </a>
+  </Heading>
+
+  <p class="mt-2 text-body text-muted">{post.description}</p>
+
+  <p class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-help text-muted">
+    <span>
+      {translator.format("blog.publishedLabel")}{" "}
+      <time datetime={post.publishedAt.toISOString()}>
+        {formatBlogDate(post.publishedAt)}
+      </time>
+    </span>
+    {post.author !== undefined && (
+      <span>{translator.format("blog.byAuthor", { author: post.author })}</span>
+    )}
+  </p>
+</article>

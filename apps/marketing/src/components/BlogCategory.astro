@@ -1,0 +1,85 @@
+---
+import BlogCategories from "./BlogCategories.astro";
+import BlogPagination from "./BlogPagination.astro";
+import BlogPostGrid from "./BlogPostGrid.astro";
+import type { BlogPaginationLinks, BlogPost } from "../lib/blog";
+import { marketingTranslator } from "../lib/i18n";
+
+interface Props {
+  readonly categoryName: string;
+  readonly categorySlug: string;
+  readonly entries: readonly {
+    readonly post: BlogPost;
+    readonly href: string;
+    readonly categoryHref?: string | undefined;
+  }[];
+  readonly blogHref: string;
+  readonly categories?: readonly {
+    readonly name: string;
+    readonly slug: string;
+    readonly href: string;
+  }[];
+  readonly pagination?: BlogPaginationLinks | undefined;
+}
+
+const {
+  categoryName,
+  categorySlug,
+  entries,
+  blogHref,
+  categories = [],
+  pagination,
+} = Astro.props;
+const translator = marketingTranslator;
+---
+
+<section class="border-b border-line bg-lime-tint">
+  <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16">
+    <nav
+      aria-label={translator.format("blog.breadcrumbLabel")}
+      data-print-hide
+      class="mb-6"
+    >
+      <ol class="flex flex-wrap items-center gap-2 text-help text-muted">
+        <li>
+          <a
+            href={blogHref}
+            class="inline-flex min-h-target min-w-target items-center rounded-sm font-medium text-ink-2 underline hover:text-ink"
+          >
+            {translator.format("blog.blogLabel")}
+          </a>
+        </li>
+        <li aria-hidden="true">/</li>
+        <li>
+          <span aria-current="page" class="font-semibold text-ink">
+            {categoryName}
+          </span>
+        </li>
+      </ol>
+    </nav>
+
+    <p class="text-overline font-semibold uppercase tracking-wider text-muted-2">
+      {translator.format("blog.categoryLabel")}
+    </p>
+    <h1 class="mt-1 font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+      {categoryName}
+    </h1>
+  </div>
+</section>
+
+<BlogCategories categories={categories} currentSlug={categorySlug} />
+
+<section
+  aria-labelledby="blog-category-posts-heading"
+  class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12"
+>
+  <h2
+    id="blog-category-posts-heading"
+    class="font-heading text-h2 font-bold text-ink"
+  >
+    {translator.format("blog.postsHeading")}
+  </h2>
+  <BlogPostGrid entries={entries} emptyMessageKey="blog.categoryEmptyState" />
+</section>
+
+{pagination !== undefined && <BlogPagination pagination={pagination} />}

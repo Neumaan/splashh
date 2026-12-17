@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-label="Fixture cover illustration">
+  <rect width="800" height="450" fill="#f1f8e6" />
+  <rect x="60" y="70" width="680" height="310" rx="24" fill="#ffffff" stroke="#0f5a3f" stroke-width="4" />
+  <rect x="110" y="120" width="260" height="26" rx="13" fill="#0f5a3f" />
+  <rect x="110" y="172" width="460" height="18" rx="9" fill="#c6f26b" />
+  <rect x="110" y="212" width="380" height="18" rx="9" fill="#e9f7d2" />
+  <rect x="110" y="252" width="540" height="18" rx="9" fill="#e9f7d2" />
+  <circle cx="650" cy="300" r="40" fill="#0f5a3f" />
+</svg>

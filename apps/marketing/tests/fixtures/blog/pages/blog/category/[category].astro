@@ -1,0 +1,63 @@
+---
+import { getCollection } from "astro:content";
+
+import BlogCategory from "../../../../../../src/components/BlogCategory.astro";
+import BaseLayout from "../../../../../../src/layouts/BaseLayout.astro";
+import {
+  buildBlogCategories,
+  selectPublishedBlogPosts,
+  toBlogPost,
+} from "../../../../../../src/lib/blog";
+import {
+  formatDocumentTitle,
+  marketingTranslator,
+} from "../../../../../../src/lib/i18n";
+import {
+  FIXTURE_NOW,
+  FIXTURE_PATHS,
+  fixtureCardEntry,
+  fixtureCategoryLinks,
+  fixtureRssTitle,
+} from "../../../blog-fixture";
+import messages from "../../../messages.json";
+
+export async function getStaticPaths() {
+  const entries = await getCollection("blog");
+  const published = selectPublishedBlogPosts(
+    entries.map((entry) => toBlogPost(entry)),
+    { now: FIXTURE_NOW },
+  );
+  const categories = buildBlogCategories(published, { now: FIXTURE_NOW });
+  return categories.map((category) => ({
+    params: { category: category.slug },
+    props: { category },
+  }));
+}
+
+const { category } = Astro.props;
+const entries = await getCollection("blog");
+const published = selectPublishedBlogPosts(
+  entries.map((entry) => toBlogPost(entry)),
+  { now: FIXTURE_NOW },
+);
+const categories = buildBlogCategories(published, { now: FIXTURE_NOW });
+const cardEntries = category.posts.map((post) =>
+  fixtureCardEntry(post, categories),
+);
+const rssTitle = fixtureRssTitle();
+const heading = marketingTranslator.format("blog.categoryLabel");
+---
+
+<BaseLayout
+  title={formatDocumentTitle(`${heading}: ${category.name}`)}
+  description={messages.category.description}
+  rss={{ href: FIXTURE_PATHS.rss, title: rssTitle }}
+>
+  <BlogCategory
+    categoryName={category.name}
+    categorySlug={category.slug}
+    entries={cardEntries}
+    blogHref={FIXTURE_PATHS.index}
+    categories={fixtureCategoryLinks(categories)}
+  />
+</BaseLayout>

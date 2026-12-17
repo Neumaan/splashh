@@ -1,0 +1,56 @@
+---
+import { getCollection } from "astro:content";
+
+import BlogIndex from "../../../../../src/components/BlogIndex.astro";
+import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
+import {
+  buildBlogCategories,
+  buildBlogPaginationLinks,
+  paginateBlogPosts,
+  selectPublishedBlogPosts,
+  toBlogPost,
+} from "../../../../../src/lib/blog";
+import { formatDocumentTitle } from "../../../../../src/lib/i18n";
+import {
+  FIXTURE_NOW,
+  FIXTURE_PAGE_SIZE,
+  FIXTURE_PATHS,
+  fixtureCardEntry,
+  fixtureCategoryLinks,
+  fixtureRssTitle,
+} from "../../blog-fixture";
+import messages from "../../messages.json";
+
+const entries = await getCollection("blog");
+const posts = entries.map((entry) => toBlogPost(entry));
+const published = selectPublishedBlogPosts(posts, { now: FIXTURE_NOW });
+const categories = buildBlogCategories(published, { now: FIXTURE_NOW });
+const page = paginateBlogPosts(published, {
+  page: 1,
+  pageSize: FIXTURE_PAGE_SIZE,
+});
+const pagination = buildBlogPaginationLinks({
+  currentPage: 1,
+  totalPages: page.totalPages,
+  hrefForPage: FIXTURE_PATHS.page,
+});
+const cardEntries = page.items.map((post) =>
+  fixtureCardEntry(post, categories),
+);
+const rssTitle = fixtureRssTitle();
+const rssHref = FIXTURE_PATHS.rss;
+---
+
+<BaseLayout
+  title={formatDocumentTitle(messages.index.title)}
+  description={messages.index.description}
+  rss={{ href: rssHref, title: rssTitle }}
+>
+  <BlogIndex
+    entries={cardEntries}
+    pagination={pagination}
+    categories={fixtureCategoryLinks(categories)}
+    rssHref={rssHref}
+    intro={messages.index.intro}
+  />
+</BaseLayout>

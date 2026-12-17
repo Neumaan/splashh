@@ -1,0 +1,63 @@
+---
+import BlogCategories from "./BlogCategories.astro";
+import BlogPagination from "./BlogPagination.astro";
+import BlogPostGrid from "./BlogPostGrid.astro";
+import type { BlogPaginationLinks, BlogPost } from "../lib/blog";
+import { marketingTranslator } from "../lib/i18n";
+
+interface Props {
+  readonly entries: readonly {
+    readonly post: BlogPost;
+    readonly href: string;
+    readonly categoryHref?: string | undefined;
+  }[];
+  readonly pagination: BlogPaginationLinks;
+  readonly categories?: readonly {
+    readonly name: string;
+    readonly slug: string;
+    readonly href: string;
+  }[];
+  readonly rssHref?: string | undefined;
+  readonly intro?: string | undefined;
+}
+
+const { entries, pagination, categories = [], rssHref, intro } = Astro.props;
+const translator = marketingTranslator;
+---
+
+<section class="border-b border-line bg-lime-tint">
+  <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12 sm:py-16">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0">
+        <h1 class="font-heading text-h1 font-bold tracking-tight text-ink sm:text-display sm:leading-tight">
+          {translator.format("blog.indexHeading")}
+        </h1>
+        {intro !== undefined && intro.trim().length > 0 && (
+          <p class="mt-3 max-w-2xl text-body-lg text-muted">{intro}</p>
+        )}
+      </div>
+      {rssHref !== undefined && (
+        <a
+          href={rssHref}
+          class="inline-flex min-h-target min-w-target items-center rounded-pill border border-control-border px-4 text-control font-semibold text-ink hover:bg-nav-active"
+        >
+          {translator.format("blog.rssLinkLabel")}
+        </a>
+      )}
+    </div>
+  </div>
+</section>
+
+<BlogCategories categories={categories} />
+
+<section
+  aria-labelledby="blog-posts-heading"
+  class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-12"
+>
+  <h2 id="blog-posts-heading" class="font-heading text-h2 font-bold text-ink">
+    {translator.format("blog.postsHeading")}
+  </h2>
+  <BlogPostGrid entries={entries} emptyMessageKey="blog.emptyState" />
+</section>
+
+<BlogPagination pagination={pagination} />
