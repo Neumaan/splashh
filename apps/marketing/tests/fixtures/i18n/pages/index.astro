@@ -1,0 +1,55 @@
+---
+import { createFormatters } from "@saas/i18n";
+
+import FixtureMessage from "../components/FixtureMessage.astro";
+import {
+  FIXTURE_PRODUCT_NAME,
+  FIXTURE_SCRIPT_LIKE_PRODUCT_NAME,
+  createFixtureEnglishTranslator,
+  createFixturePseudoTranslator,
+} from "../catalog";
+
+// Test-only fixture page: per-render translators avoid any global request locale.
+const englishTranslator = createFixtureEnglishTranslator();
+const pseudoTranslator = createFixturePseudoTranslator();
+const formatters = createFormatters({ locale: "en-US", timeZone: "UTC" });
+---
+
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <title>{englishTranslator.format("fixture.pageTitle")}</title>
+  </head>
+  <body>
+    <main data-fixture="i18n-astro">
+      <FixtureMessage
+        translator={englishTranslator}
+        variant="english-plural"
+        name="Meera"
+        productName={FIXTURE_PRODUCT_NAME}
+        count={2}
+      />
+      <FixtureMessage
+        translator={englishTranslator}
+        variant="english-escaped"
+        name="Meera"
+        productName={FIXTURE_SCRIPT_LIKE_PRODUCT_NAME}
+        count={1}
+      />
+      <FixtureMessage
+        translator={pseudoTranslator}
+        variant="pseudo"
+        name="Meera"
+        productName={FIXTURE_PRODUCT_NAME}
+        count={2}
+      />
+      <p data-formatter="number">{formatters.formatNumber(12480)}</p>
+      <p data-formatter="date">
+        {formatters.formatDate("2026-12-15T01:30:00.000Z", {
+          timeZone: "Asia/Kolkata",
+        })}
+      </p>
+      <p data-formatter="plural">{formatters.formatPluralCategory(2)}</p>
+    </main>
+  </body>
+</html>

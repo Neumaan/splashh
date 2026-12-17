@@ -1,0 +1,50 @@
+---
+import type { Translator } from "@saas/i18n";
+
+import type { FixtureI18nCatalog } from "../catalog";
+
+interface FixtureRichSlot {
+  readonly name: "terms";
+  readonly text: string;
+}
+
+interface Props {
+  readonly translator: Translator<FixtureI18nCatalog>;
+  readonly variant: string;
+  readonly name: string;
+  readonly productName: string;
+  readonly count: number;
+}
+
+const { translator, variant, name, productName, count } = Astro.props;
+const segments = translator.rich<FixtureRichSlot>(
+  "fixture.consent",
+  { productName },
+  {
+    terms: (children) => ({
+      name: "terms",
+      text: children
+        .map((child) => (typeof child === "string" ? child : child.text))
+        .join(""),
+    }),
+  },
+);
+---
+
+<article data-fixture-message={variant} data-locale={translator.locale}>
+  <p data-message="greeting">
+    {translator.format("fixture.greeting", { name })}
+  </p>
+  <p data-message="subscribers">
+    {translator.format("fixture.subscribers", { count })}
+  </p>
+  <p data-message="consent">
+    {segments.map((segment) =>
+      typeof segment === "string" ? (
+        segment
+      ) : (
+        <a href="/fixture-terms">{segment.text}</a>
+      ),
+    )}
+  </p>
+</article>
