@@ -194,6 +194,7 @@ describe("routes — D79, D95, D96, D185", () => {
         reactivate: "/reactivate",
         onboarding: "/onboarding",
         settings: "/settings",
+        pages: "/pages",
       },
       api: {
         health: "/health",
@@ -214,6 +215,7 @@ describe("routes — D79, D95, D96, D185", () => {
     expect(routes.app.reactivate()).toBe("/reactivate");
     expect(routes.app.onboarding()).toBe("/onboarding");
     expect(routes.app.settings()).toBe("/settings");
+    expect(routes.app.pages()).toBe("/pages");
     expect(routes.api.health()).toBe("/health");
     expect(routes.api.rpc()).toBe("/api/rpc");
     expect(routes.api.auth()).toBe("/api/auth");

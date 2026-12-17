@@ -6,12 +6,21 @@ It owns the Better Auth handler, the oRPC procedure implementations, the Inngest
 
 ## Status
 
-Fastify with Better Auth (`/api/auth/*`), oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export functions) and the two signed webhook routes.
+Fastify with Better Auth (`/api/auth/*`), oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export functions) and the two signed webhook routes.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
 and the database tests, not a mounted route (D154). `buildApp(deps).readiness()`
 runs it on the app's injected ports.
+
+Spec 6 T06.02 (D234) mounts the pages management RPC in `src/rpc/pages-handlers.ts`:
+the owner-scoped `pages.list` (search + keyset cursor), atomic title+slug claims
+for `pages.create` / `pages.duplicate` (the duplicate copies the source's current
+working draft through the draft backup seam and rolls the copy back if the claim
+refuses), the dashboard-only `pages.renameTitle`, and `pages.delete` after the
+typed current-slug confirmation, which also removes the page's draft backup and
+purges its public URL. The PostHog port emits `page_created`, `page_duplicated`,
+`page_renamed` and `page_deleted` after successful operations (D240).
 
 Private R2 storage lives in `src/storage/`: `r2-exports.ts` (the Spec 4 export
 ZIP adapter) and the T06.04 draft seams — `r2-client.ts` (the shared

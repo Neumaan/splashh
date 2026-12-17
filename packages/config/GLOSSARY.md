@@ -29,11 +29,12 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Legal identity**     | `site.legalIdentity`: operator-verified legal name and postal address. Empty and `verified: false` until O-S5-03 signs it off.                                                                                       |
 | **Performance budget** | `limits.budgets`: initial cold-route transfer ceilings for dashboard JS, marketing JS, CSS, and fonts (`D223`).                                                                                                      |
 | **Content limit**      | `limits.content` / `limits.blocksPerPage` / `limits.text`: the page document contract bounds — document KiB, node counts, destination and text lengths, display name, header, alt and caption caps (`D160`, `D233`). |
+| **Pages bounds**       | `limits.pages`: the Pages list batch size (20 rows) and the owner-scoped search input cap (100 characters, D234).                                                                                                    |
 | **UI defaults**        | `defaults.ui`: default color mode (`system`) and off-screen confirmation toast timeout (`8000` ms, `D212`).                                                                                                          |
 
 ## Status
 
-Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140 and the Spec 6 page-document content bounds of D233, are encoded in the five root entries and pinned by the invariant, route-on-disk and product-name tests.
+Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233 and the Pages management batch/search bounds of D234, are encoded in the five root entries and pinned by the invariant, route-on-disk and product-name tests.
 
 ## Boundaries
 
