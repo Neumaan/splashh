@@ -206,10 +206,17 @@ export function DirtyWorkProvider({
 }
 
 /**
+ * Reads the active `DirtyWorkProvider` coordinator, or `null` outside one.
+ */
+export function useOptionalDirtyWork(): DirtyWorkContextValue | null {
+  return useContext(DirtyWorkContext);
+}
+
+/**
  * Reads the active `DirtyWorkProvider` coordinator.
  */
 export function useDirtyWork(): DirtyWorkContextValue {
-  const context = useContext(DirtyWorkContext);
+  const context = useOptionalDirtyWork();
   if (context === null) {
     throw new Error("useDirtyWork must be used within a DirtyWorkProvider.");
   }

@@ -24,6 +24,9 @@ import { DEV_GALLERY_COPY } from "../src/lib/dev-gallery-copy";
 
 const WEB_ROOT = resolve(import.meta.dirname, "..");
 const REPO_ROOT = resolve(WEB_ROOT, "../..");
+// Run Vite through the current Node binary: the `node_modules/.bin` shims are
+// POSIX shell scripts (and Windows cannot spawn `.cmd` shims without a shell),
+// so a direct Node invocation is the only cross-platform launcher.
 const VITE_BIN = join(WEB_ROOT, "node_modules/vite/bin/vite.js");
 const GZIP_LEVEL = 9;
 

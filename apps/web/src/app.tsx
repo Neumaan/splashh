@@ -10,8 +10,11 @@ import {
   type AppRouteHandle,
 } from "./components/app-shell";
 import { ProtectedRoute } from "./components/auth-guard";
+import { PwaNotices } from "./components/pwa-notices";
 import { ToastHost } from "./components/toast-host";
+import { DirtyWorkProvider } from "./lib/dirty-work";
 import { WebI18nProvider } from "./lib/i18n";
+import { PwaProvider } from "./lib/pwa";
 import { ThemeProvider } from "./lib/theme";
 import { HomePage } from "./pages/home";
 
@@ -177,8 +180,13 @@ export function App() {
     <WebI18nProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <RouterProvider router={router} />
-          <ToastHost />
+          <DirtyWorkProvider>
+            <PwaProvider>
+              <RouterProvider router={router} />
+              <PwaNotices />
+              <ToastHost />
+            </PwaProvider>
+          </DirtyWorkProvider>
         </ThemeProvider>
       </QueryClientProvider>
     </WebI18nProvider>

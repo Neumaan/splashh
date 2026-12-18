@@ -22,6 +22,13 @@ describe("config types", () => {
     expectTypeOf(validateSlug("asha")).toEqualTypeOf<SlugValidation>();
   });
 
+  it("keeps the PWA display mode and paths as literals", () => {
+    expectTypeOf(site.pwa.display).toEqualTypeOf<"standalone">();
+    expectTypeOf(
+      site.pwa.manifestPath,
+    ).toEqualTypeOf<"/manifest.webmanifest">();
+  });
+
   it("keeps the memory store and lifetime retention as literals", () => {
     expectTypeOf(limits.rate.redirect.store).toEqualTypeOf<"memory">();
     expectTypeOf(defaults.analyticsRetentionDays).toEqualTypeOf<null>();
