@@ -21,7 +21,7 @@ import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import { ERROR_CODES, type ErrorCode } from "@saas/errors";
-import { createFormatters, validateCatalog } from "@saas/i18n";
+import { createFormatters, isValidTimeZone, validateCatalog } from "@saas/i18n";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createElement, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +29,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 expect.extend(jestDomMatchers);
 
 import { browserTimezone } from "../src/lib/client";
+import { injectDocumentLanguage } from "../src/lib/document-shell";
 import {
   WebI18nProvider,
   WebRichText,
@@ -285,12 +286,15 @@ describe("T05.16 English-only config, document shell, and unprefixed routes pari
     );
 
     expect(indexHtmlSource).toContain("<html>");
-    expect(viteConfigSource).toContain("site.languages.default");
-    expect(viteConfigSource).toContain("site.languages.direction");
+    expect(indexHtmlSource).not.toMatch(/<html[^>]*\b(?:lang|dir)=/iu);
+    expect(viteConfigSource).toContain("injectDocumentLanguage");
+    expect(injectDocumentLanguage(indexHtmlSource)).toContain(
+      '<html lang="en" dir="ltr">',
+    );
   });
 
-  it("normalizes browserTimezone() and falls back to UTC on Intl error", () => {
-    expect(browserTimezone().length).toBeGreaterThan(0);
+  it("resolves browserTimezone() to a valid IANA zone and falls back to UTC on Intl error", () => {
+    expect(isValidTimeZone(browserTimezone())).toBe(true);
 
     vi.spyOn(Intl, "DateTimeFormat").mockImplementationOnce(() => {
       throw new RangeError("Unsupported timezone");

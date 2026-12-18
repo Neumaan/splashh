@@ -28,6 +28,12 @@ Shared ICU message formatting, catalog validation, fallback resolution, and `Int
 
 Reads `@saas/config/site` (`site.languages`). No environment variables.
 
+## Language and timezone policy (T05.16)
+
+- Runtime policy is English-only: `en`, `["en"]`, formatting locale `en-US`, direction `ltr`. No language switcher, multilingual promise, RTL UI, localized route prefix or alternate `hreflang` URL ships while only English is supported (`D207`).
+- Pseudo-locales (`toPseudoLocale`, `createPseudoCatalog`) and second-language/RTL catalogs stay dev/test fixtures; adding a language extends a caller-supplied `LanguagePolicy` without mutating runtime `site.languages`.
+- Every formatter takes explicit locale and IANA timezone inputs. `isValidTimeZone` and `normalizeTimeZone` validate against the configured formatting locale and fall back safely to `UTC`, so server and client output agree when callers pass the account timezone from the session.
+
 ## Boundary
 
 - No build step (`exports` points at TypeScript source).

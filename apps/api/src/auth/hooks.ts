@@ -174,11 +174,14 @@ async function checkEmailRateLimit(
   });
 }
 
+function signUpTimezone(body: unknown): string {
+  return assertValidTimezone(stringProp(body, "timezone") ?? "UTC");
+}
+
 function validateSignUpConsent(body: unknown): void {
   const ageConfirmed = booleanProp(body, "ageConfirmed");
   const termsAccepted = booleanProp(body, "termsAccepted");
   const termsVersion = stringProp(body, "termsVersion");
-  const timezone = stringProp(body, "timezone") ?? "UTC";
   if (
     ageConfirmed !== true ||
     termsAccepted !== true ||
@@ -186,7 +189,7 @@ function validateSignUpConsent(body: unknown): void {
   ) {
     throw new AppError("VALIDATION_FAILED", "Legal consent required");
   }
-  assertValidTimezone(timezone);
+  signUpTimezone(body);
 }
 
 /**
@@ -244,7 +247,7 @@ export async function recordEmailSignUpConsent(
     userId: user.id,
     termsVersion:
       stringProp(body, "termsVersion") ?? defaults.legal.termsVersion,
-    timezone: stringProp(body, "timezone") ?? "UTC",
+    timezone: signUpTimezone(body),
     now,
   });
 }

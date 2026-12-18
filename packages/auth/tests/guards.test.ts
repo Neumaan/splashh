@@ -10,8 +10,8 @@
  *   from `lastVerifiedAt` (never extending via rolling refreshes).
  * - `assertAutoLinkAllowed` refuses auto-linking Google onto an unverified
  *   email+password account (`D197`) and allows verified targets.
- * - `assertValidTimezone` accepts valid IANA zones (`Asia/Kolkata`, `UTC`) and
- *   rejects unknown zone names.
+ * - `assertValidTimezone` accepts valid IANA zones (`Asia/Kolkata`, `UTC`),
+ *   returns the trimmed normalized zone, and rejects unknown zone names.
  */
 import { AppError } from "@saas/errors";
 import { describe, expect, it } from "vitest";
@@ -157,9 +157,10 @@ describe("Google pre-hijack protection (D197)", () => {
 
 describe("IANA timezone validation", () => {
   it("accepts canonical IANA zones and rejects unknown ones", () => {
-    expect(() => assertValidTimezone("UTC")).not.toThrow();
-    expect(() => assertValidTimezone("Asia/Kolkata")).not.toThrow();
-    expect(() => assertValidTimezone("America/New_York")).not.toThrow();
+    expect(assertValidTimezone("UTC")).toBe("UTC");
+    expect(assertValidTimezone("Asia/Kolkata")).toBe("Asia/Kolkata");
+    expect(assertValidTimezone("America/New_York")).toBe("America/New_York");
+    expect(assertValidTimezone("  Asia/Kolkata  ")).toBe("Asia/Kolkata");
     try {
       assertValidTimezone("Mars/Olympus_Mons");
       expect.unreachable();
@@ -171,6 +172,7 @@ describe("IANA timezone validation", () => {
       });
     }
     expect(() => assertValidTimezone("")).toThrow(AppError);
+    expect(() => assertValidTimezone("   ")).toThrow(AppError);
   });
 });
 
