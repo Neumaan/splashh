@@ -25,6 +25,14 @@ export interface SiteImageAsset {
   readonly height: number;
 }
 
+export interface SitePwaIcon {
+  /** Approved exported icon path; `pwaIcons` stays empty until O-S5-02 lands. */
+  readonly src: string;
+  readonly sizes: string;
+  readonly type: string;
+  readonly purpose?: "any" | "maskable" | "monochrome" | "any maskable";
+}
+
 export interface SiteAssets {
   /** Approved brand artwork; `null` until O-S5-02 is signed off. */
   readonly wordmark: SiteImageAsset | null;
@@ -33,6 +41,22 @@ export interface SiteAssets {
   readonly defaultOgImage: SiteImageAsset | null;
   readonly favicon: string | null;
   readonly appleTouchIcon: string | null;
+  readonly pwaIcons: readonly SitePwaIcon[];
+}
+
+export interface SitePwa {
+  readonly manifestPath: string;
+  readonly serviceWorkerPath: string;
+  readonly offlineFallbackPath: string;
+  readonly scope: string;
+  readonly startUrl: string;
+  readonly display: "standalone" | "minimal-ui" | "fullscreen";
+  readonly cacheNamePrefix: string;
+  readonly updateChannelName: string;
+  readonly clientLockPrefix: string;
+  /** Token names resolved from `@saas/ui/tokens.css` at build time. */
+  readonly themeColorToken: string;
+  readonly backgroundColorToken: string;
 }
 
 export interface SiteLegalIdentity {
@@ -64,6 +88,7 @@ export interface Site {
   }[];
   readonly tagline: string;
   readonly assets: SiteAssets;
+  readonly pwa: SitePwa;
   readonly legalIdentity: SiteLegalIdentity;
   readonly emailSenders: {
     readonly transactional: string;

@@ -81,6 +81,7 @@ const REQUIRED_NAMESPACES = [
   "reactivate",
   "onboarding",
   "settings",
+  "pwa",
   "home",
 ] as const;
 

@@ -1,8 +1,18 @@
+import { readFileSync } from "node:fs";
+
 import { site } from "@saas/config/site";
 import { getThemePrepaintScript } from "@saas/ui/theme";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+
+import { createPwaPlugin } from "./pwa/plugin.ts";
+import enCatalog from "./src/messages/en.json" with { type: "json" };
+
+const tokensCss = readFileSync(
+  new URL("../../packages/ui/tokens.css", import.meta.url),
+  "utf8",
+);
 
 /**
  * The document shell owns the values that must exist before React mounts:
@@ -38,7 +48,12 @@ function documentShell(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [documentShell(), tailwindcss(), react()],
+  plugins: [
+    documentShell(),
+    createPwaPlugin({ site, tokensCss, catalog: enCatalog }),
+    tailwindcss(),
+    react(),
+  ],
   build: {
     target: "es2022",
     sourcemap: true,
