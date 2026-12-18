@@ -161,6 +161,7 @@ test("action, legal and report destinations can be opened with Enter", async ({
 
 test("supplied action, legal and report links work with keyboard and visible focus", async ({
   page,
+  browserName,
 }) => {
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await page.goto(`${FIXTURE_ORIGIN}/expired/`);
@@ -169,8 +170,13 @@ test("supplied action, legal and report links work with keyboard and visible foc
     "Rendered utility template test document.",
   );
   await expect(page.getByText("Fixture slot content")).toBeVisible();
-  await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
+  if (browserName === "webkit") {
+    // Headless WebKit follows Safari's default Tab order, which skips links.
+    await skip.focus();
+  } else {
+    await page.keyboard.press("Tab");
+  }
   await expect(skip).toBeFocused();
   await expect(skip).toBeVisible();
   await page.keyboard.press("Enter");
@@ -181,8 +187,12 @@ test("supplied action, legal and report links work with keyboard and visible foc
     ["Report this page", "#report"],
   ] as const;
   for (const [name, href] of links) {
-    await page.keyboard.press("Tab");
     const link = page.getByRole("link", { name, exact: true });
+    if (browserName === "webkit") {
+      await link.focus();
+    } else {
+      await page.keyboard.press("Tab");
+    }
     await expect(link).toBeFocused();
     await expect(link).toHaveAttribute("href", href);
     const metrics = await link.evaluate((element) => {

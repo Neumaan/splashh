@@ -1,4 +1,5 @@
 import { limits } from "@saas/config/limits";
+import { site } from "@saas/config/site";
 import { AppError } from "@saas/errors";
 
 import {
@@ -80,12 +81,16 @@ export function assertPasswordSignUpEmailAvailable(
   }
 }
 
-export function assertValidTimezone(timezone: string): void {
+export function assertValidTimezone(timezone: string): string {
+  const normalized = timezone.trim();
   try {
-    Intl.DateTimeFormat(undefined, { timeZone: timezone }).resolvedOptions();
+    Intl.DateTimeFormat(site.languages.formattingLocale, {
+      timeZone: normalized,
+    }).resolvedOptions();
   } catch {
     throw new AppError("VALIDATION_FAILED", "Invalid IANA timezone");
   }
+  return normalized;
 }
 
 const JWT_SEGMENT_COUNT = 3;

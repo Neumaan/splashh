@@ -1,0 +1,25 @@
+---
+import LegalDocumentView from "../../../../src/components/LegalDocumentView.astro";
+import BaseLayout from "../../../../src/layouts/BaseLayout.astro";
+import { formatDocumentTitle } from "../../../../src/lib/i18n";
+import { buildLegalDocumentViewModel } from "../../../../src/lib/legal";
+import {
+  FIXTURE_VERIFIED_IDENTITY,
+  FIXTURE_VERIFIED_TITLE,
+  findFixtureDocument,
+} from "../catalog";
+
+const document = findFixtureDocument("terms");
+const viewModel = buildLegalDocumentViewModel(
+  document,
+  FIXTURE_VERIFIED_IDENTITY,
+);
+---
+
+<BaseLayout
+  title={formatDocumentTitle(FIXTURE_VERIFIED_TITLE)}
+  description={document.summary}
+  noindex
+>
+  <LegalDocumentView viewModel={viewModel} />
+</BaseLayout>

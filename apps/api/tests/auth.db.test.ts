@@ -273,4 +273,117 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     });
     expect(adminDisableAttempt.statusCode).toBe(401);
   });
+
+  it("persists trimmed account timezone from padded email sign-up input", async () => {
+    const app = buildRealAuthApp();
+    const signUp = await app.inject({
+      method: "POST",
+      url: "/api/auth/sign-up/email",
+      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
+      payload: {
+        name: "Asha",
+        email: "asha-tz@example.com",
+        password: "my-unique-passphrase-2026",
+        ageConfirmed: true,
+        termsAccepted: true,
+        termsVersion: defaults.legal.termsVersion,
+        timezone: "  Asia/Kolkata  ",
+      },
+    });
+    expect(signUp.statusCode).toBe(200);
+
+    const users = await db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, "asha-tz@example.com"));
+    expect(users[0]?.timezone).toBe("Asia/Kolkata");
+
+    const cookie = cookieHeaderFrom(signUp.headers);
+    const sessionRes = await app.inject({
+      method: "POST",
+      url: "/api/rpc/auth/session",
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: { json: {}, meta: [] },
+    });
+    expect(sessionRes.statusCode).toBe(200);
+    expect(sessionRes.json()).toMatchObject({
+      json: { timezone: "Asia/Kolkata" },
+    });
+  });
+
+  it("persists trimmed account timezone from padded completeConsent and updateProfile inputs", async () => {
+    const app = buildRealAuthApp();
+    const signUp = await app.inject({
+      method: "POST",
+      url: "/api/auth/sign-up/email",
+      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
+      payload: {
+        name: "Asha",
+        email: "asha-consent-tz@example.com",
+        password: "my-unique-passphrase-2026",
+        ageConfirmed: true,
+        termsAccepted: true,
+        termsVersion: defaults.legal.termsVersion,
+        timezone: "UTC",
+      },
+    });
+    expect(signUp.statusCode).toBe(200);
+    const cookie = cookieHeaderFrom(signUp.headers);
+
+    await db
+      .update(schema.user)
+      .set({ ageConfirmedAt: null, termsAcceptedAt: null, termsVersion: null })
+      .where(eq(schema.user.email, "asha-consent-tz@example.com"));
+
+    const consentRes = await app.inject({
+      method: "POST",
+      url: "/api/rpc/auth/consent/complete",
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: {
+        json: {
+          ageConfirmed: true,
+          termsAccepted: true,
+          termsVersion: defaults.legal.termsVersion,
+          timezone: "  America/New_York  ",
+        },
+        meta: [],
+      },
+    });
+    expect(consentRes.statusCode).toBe(200);
+    expect(consentRes.json()).toMatchObject({
+      json: { timezone: "America/New_York" },
+    });
+
+    const profileRes = await app.inject({
+      method: "POST",
+      url: "/api/rpc/account/updateProfile",
+      headers: {
+        origin: APP_ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: {
+        json: { name: "Asha Verma", timezone: "  Asia/Kolkata  " },
+        meta: [],
+      },
+    });
+    expect(profileRes.statusCode).toBe(200);
+    expect(profileRes.json()).toMatchObject({
+      json: { name: "Asha Verma", timezone: "Asia/Kolkata" },
+    });
+
+    const users = await db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, "asha-consent-tz@example.com"));
+    expect(users[0]?.timezone).toBe("Asia/Kolkata");
+  });
 });

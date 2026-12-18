@@ -252,6 +252,28 @@
     "freshnessCodeLabel": "Verification code",
     "freshnessVerifyButton": "Verify and continue"
   },
+  "pwa": {
+    "updateTitle": "Update available",
+    "updateDescription": "A new version of {productName} is ready. Update when your open tabs have no unsaved changes.",
+    "updateNow": "Update now",
+    "updateLater": "Later",
+    "updateWaitingTitle": "Waiting for other tabs",
+    "updateWaitingDescription": "Save or finish changes in every open tab, or close them, to continue the update.",
+    "updateApplying": "Updating...",
+    "updateApplyingDescription": "The page will reload when the update is ready.",
+    "updateFailedTitle": "Update could not be applied",
+    "updateFailedDescription": "Try again later. The current version stays usable.",
+    "installTitle": "Install {productName}",
+    "installDescription": "Install the dashboard for quicker access. The website keeps working without installation.",
+    "installAction": "Install app",
+    "installLater": "Not now",
+    "iosInstallTitle": "Add {productName} to Home Screen",
+    "iosInstallDescription": "In Safari, tap Share, then Add to Home Screen.",
+    "offlineDocumentTitle": "You are offline",
+    "offlineTitle": "You are offline",
+    "offlineDescription": "Reconnect to the internet to load {productName}. Saved work is not affected.",
+    "offlineRetry": "Try again"
+  },
   "home": {
     "title": "Welcome to {productName}",
     "greeting": "Signed in as {email}",

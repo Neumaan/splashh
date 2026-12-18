@@ -1,5 +1,7 @@
 import type { Site, SiteAssets, SiteLegalIdentity } from "./lib/types";
 
+export type { Site, SiteAssets, SitePwa, SitePwaIcon } from "./lib/types";
+
 /**
  * Product identity and stable URLs (D95, D108, D117, D156-D158).
  * The single PRODUCT_NAME feeds the interface, both email senders and the
@@ -42,7 +44,23 @@ export const site = {
     defaultOgImage: null,
     favicon: null,
     appleTouchIcon: null,
+    pwaIcons: [],
   }),
+  // D214/D215, D226: paths, install metadata, cache/update names and the
+  // token mapping for manifest colors live here; no component hardcodes them.
+  pwa: {
+    manifestPath: "/manifest.webmanifest",
+    serviceWorkerPath: "/sw.js",
+    offlineFallbackPath: "/offline.html",
+    scope: "/",
+    startUrl: "/",
+    display: "standalone",
+    cacheNamePrefix: "splashh-public-shell",
+    updateChannelName: "splashh-pwa-update",
+    clientLockPrefix: "splashh-pwa-client",
+    themeColorToken: "--color-forest",
+    backgroundColorToken: "--color-bg",
+  },
   // O-S5-03: the M8 footer and applicable email surfaces render these only
   // after the operator verifies the real legal identity.
   legalIdentity: defineLegalIdentity({

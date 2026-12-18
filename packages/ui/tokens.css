@@ -70,6 +70,10 @@
   --text-h1: 32px;
   --text-display: 48px;
 
+  /* Print — fixed black-on-white output regardless of active theme */
+  --color-print-bg: #ffffff;
+  --color-print-ink: #000000;
+
   /* Layout dimensions */
   --spacing-target: 44px;
   --spacing-target-public: 48px;

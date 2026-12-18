@@ -1,6 +1,6 @@
 # `@saas/config`
 
-The single source of truth for anything a product decision can change: site metadata, plans, routes, limits and defaults.
+The single source of truth for anything a product decision can change: site metadata, PWA policy, plans, routes, limits and defaults.
 
 ## Status
 
@@ -12,7 +12,7 @@ Five independent root entry points, implementation in `lib/`, no aggregate barre
 
 | Entry         | Owns                                                                                                                                                                                                         | Decisions                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `site.ts`     | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages, approved brand assets, verified legal identity                                  | D95, D108, D117, D156-D158, D220                                    |
+| `site.ts`     | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages, approved brand assets, PWA policy (`site.pwa`), verified legal identity         | D95, D108, D117, D156-D158, D214, D215, D220, D226                  |
 | `plans.ts`    | The `pro` plan, intervals, Dodo product-id env names, quotas, `entitlementsFor`                                                                                                                              | D75, D76, D97, D98, D109, D115                                      |
 | `routes.ts`   | Typed route builders by surface, slug rules, reserved slugs                                                                                                                                                  | D79, D95, D96                                                       |
 | `limits.ts`   | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits, page-document content bounds (D233), Pages management batch and search bounds (D234) | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162, D233, D234 |
@@ -22,7 +22,7 @@ Quotas and rate limits are different types in different files: a quota is a plan
 
 Static product flags live in `defaults.flags`. Runtime operational switches (for example pausing sending) belong to the Spec 3 `settings` table; this package does not create it (D135).
 
-`site.assets` and `site.legalIdentity` are deliberately empty/null until the reviewed artwork (O-S5-02) and the operator-verified legal name and postal address (O-S5-03) exist. Consumers must branch on `null`/`verified` and omit the surface; no placeholder image, invented address or unverified legal text is allowed (D220).
+`site.assets` and `site.legalIdentity` are deliberately empty/null until the reviewed artwork (O-S5-02) and the operator-verified legal name and postal address (O-S5-03) exist. Consumers must branch on `null`/`verified` and omit the surface; no placeholder image, invented address or unverified legal text is allowed (D220). `site.pwa` owns the manifest, service-worker and offline-fallback paths, scope, start URL, display mode, cache/update/lock names and the token names mapped to manifest colors; `site.assets.pwaIcons` stays empty until approved icons land (O-S5-02), and generated manifests omit the icon list until then.
 
 ## Boundary
 
@@ -47,3 +47,4 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 - `tests/routes.test.ts` — every declared route has a file on disk.
 - `tests/product-name.test.ts` — builds a consumer with esbuild against a copied `site.ts`, changes only the product name and greps the built output.
 - `tests/types.test.ts` — `expect-type` pins for the public signatures.
+- `tests/pwa.test.ts` ? PWA paths/values, root-relative non-API paths, and empty `pwaIcons` policy until O-S5-02.

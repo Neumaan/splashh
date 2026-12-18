@@ -1,0 +1,40 @@
+---
+import { marketingTranslator } from "../lib/i18n";
+
+interface Props {
+  readonly categories: readonly {
+    readonly name: string;
+    readonly slug: string;
+    readonly href: string;
+  }[];
+  readonly currentSlug?: string | undefined;
+}
+
+const { categories, currentSlug } = Astro.props;
+const translator = marketingTranslator;
+---
+
+{categories.length > 0 && (
+  <nav
+    aria-label={translator.format("blog.categoriesNavLabel")}
+    data-print-hide
+    class="mx-auto max-w-[var(--spacing-marketing)] px-5 pt-8"
+  >
+    <h2 class="font-heading text-h2 font-bold text-ink">
+      {translator.format("blog.categoriesHeading")}
+    </h2>
+    <ul class="mt-3 flex flex-wrap gap-2">
+      {categories.map((category) => (
+        <li>
+          <a
+            href={category.href}
+            aria-current={category.slug === currentSlug ? "page" : undefined}
+            class="inline-flex min-h-target min-w-target items-center rounded-pill border border-control-border px-4 text-control font-semibold text-ink hover:bg-nav-active aria-[current=page]:bg-ink aria-[current=page]:text-on-ink"
+          >
+            {category.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}

@@ -48,6 +48,7 @@ pnpm --filter @saas/api dev
 - Only this app touches Neon (D3a). The Workers never hold a database credential.
 - Every query scopes by `userId` in the `where` clause; there is no RLS.
 - Webhooks verify HMAC over the raw body before parsing (`fastify-raw-body` per route).
+- Account timezone writes validate through `@saas/auth` `assertValidTimezone` and persist the returned trimmed IANA zone: raw `/api/auth/sign-up/email` consent recording, `completeConsent`, and `updateProfile` all store the normalized zone.
 - `/health` answers without a database query, so the keep-warm ping costs almost nothing.
 
 ## Entry points

@@ -25,6 +25,9 @@ import { buildMarketingSeo } from "../src/lib/seo";
 const BASE_LAYOUT_PATH = fileURLToPath(
   new URL("../src/layouts/BaseLayout.astro", import.meta.url),
 );
+const UTILITY_LAYOUT_PATH = fileURLToPath(
+  new URL("../src/layouts/UtilityLayout.astro", import.meta.url),
+);
 const SITE_HEADER_PATH = fileURLToPath(
   new URL("../src/components/SiteHeader.astro", import.meta.url),
 );
@@ -58,7 +61,7 @@ describe("marketing catalog and title pattern", () => {
 });
 
 describe("T05.16 English-only marketing shell, unprefixed routes, and Intl formatting", () => {
-  it("wires BaseLayout <html lang dir> to config and omits language switchers", () => {
+  it("wires BaseLayout and UtilityLayout <html lang dir> to config and omits language switchers", () => {
     expect(site.languages).toStrictEqual({
       default: "en",
       supported: ["en"],
@@ -67,6 +70,7 @@ describe("T05.16 English-only marketing shell, unprefixed routes, and Intl forma
     });
 
     const baseLayout = readFileSync(BASE_LAYOUT_PATH, "utf8");
+    const utilityLayout = readFileSync(UTILITY_LAYOUT_PATH, "utf8");
     const header = readFileSync(SITE_HEADER_PATH, "utf8");
     const footer = readFileSync(SITE_FOOTER_PATH, "utf8");
 
@@ -74,6 +78,12 @@ describe("T05.16 English-only marketing shell, unprefixed routes, and Intl forma
       "<html lang={site.languages.default} dir={site.languages.direction}>",
     );
     expect(baseLayout).not.toMatch(
+      /language-switch|locale-switch|hreflang|<select/iu,
+    );
+    expect(utilityLayout).toContain(
+      "<html lang={site.languages.default} dir={site.languages.direction}>",
+    );
+    expect(utilityLayout).not.toMatch(
       /language-switch|locale-switch|hreflang|<select/iu,
     );
     expect(header).not.toMatch(/language-switch|locale-switch|<select/iu);

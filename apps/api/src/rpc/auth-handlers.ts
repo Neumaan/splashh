@@ -69,11 +69,11 @@ function buildConsentHandlers(deps: RpcDeps) {
         if (input.termsVersion !== defaults.legal.termsVersion) {
           throw new AppError("VALIDATION_FAILED", "Outdated terms version");
         }
-        assertValidTimezone(input.timezone);
+        const timezone = assertValidTimezone(input.timezone);
         const updated = await completeUserConsent(ctx.db, {
           userId: ctx.state.id,
           termsVersion: input.termsVersion,
-          timezone: input.timezone,
+          timezone,
           now: ctx.now,
         });
         if (updated === undefined) {

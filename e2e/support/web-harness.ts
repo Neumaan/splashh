@@ -15,6 +15,8 @@ const MIME_TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".png": "image/png",
   ".svg": "image/svg+xml",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
@@ -72,7 +74,17 @@ export function buildCompletedSession(
   });
 }
 
-export function startWebDistServer(): Promise<{
+export interface WebDistServerOptions {
+  /**
+   * Test-only response overrides keyed by URL pathname. A function is read on
+   * each request so an update test can publish a new release of one file.
+   */
+  readonly overrides?: Readonly<Record<string, string | (() => string)>>;
+}
+
+export function startWebDistServer(
+  options: WebDistServerOptions = {},
+): Promise<{
   server: Server;
   baseUrl: string;
 }> {
@@ -86,6 +98,17 @@ export function startWebDistServer(): Promise<{
       const pathname = decodeURIComponent(
         new URL(req.url ?? "/", FALLBACK_ORIGIN).pathname,
       );
+      const override = options.overrides?.[pathname];
+      if (override !== undefined) {
+        const body = typeof override === "function" ? override() : override;
+        res.writeHead(HTTP_OK, {
+          "content-type":
+            MIME_TYPES[extname(pathname)] ?? "application/octet-stream",
+          "cache-control": "no-store",
+        });
+        res.end(body);
+        return;
+      }
       const candidate = resolve(WEB_DIST_DIR, `.${pathname}`);
       const isFile = existsSync(candidate) && statSync(candidate).isFile();
       const target = isFile ? candidate : join(WEB_DIST_DIR, "index.html");

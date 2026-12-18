@@ -35,7 +35,11 @@ import {
 } from "react-router";
 
 import { authHttp } from "../lib/client";
-import { DirtyWorkProvider, useDirtyWork } from "../lib/dirty-work";
+import {
+  DirtyWorkProvider,
+  useDirtyWork,
+  useOptionalDirtyWork,
+} from "../lib/dirty-work";
 import {
   WebI18nProvider,
   useOptionalWebI18n,
@@ -337,6 +341,18 @@ function AuthenticatedShell({
   );
 }
 
+function DirtyWorkBoundary({
+  children,
+}: {
+  readonly children: ReactNode;
+}): ReactElement {
+  const existing = useOptionalDirtyWork();
+  if (existing !== null) {
+    return <>{children}</>;
+  }
+  return <DirtyWorkProvider>{children}</DirtyWorkProvider>;
+}
+
 /**
  * Wraps authenticated routes in the shared shell and the dirty-work coordinator
  * (D213, D214). The caller supplies the already-guarded session.
@@ -361,9 +377,9 @@ export function AppShell({
         : {})}
       timeZone={session.timezone}
     >
-      <DirtyWorkProvider>
+      <DirtyWorkBoundary>
         <AuthenticatedShell session={session}>{children}</AuthenticatedShell>
-      </DirtyWorkProvider>
+      </DirtyWorkBoundary>
     </WebI18nProvider>
   );
 }

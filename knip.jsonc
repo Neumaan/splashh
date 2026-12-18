@@ -8,6 +8,13 @@
   ],
   // gitleaks is a binary installed on the machine, not a package dependency.
   "ignoreBinaries": ["gitleaks"],
+  // Exported symbols used inside their own module (and by Astro components,
+  // which Knip does not traverse) are implementation details, not dead API.
+  "ignoreExportsUsedInFile": true,
+  // Astro components consume this helper; Knip does not follow `.astro` imports.
+  "ignoreIssues": {
+    "apps/marketing/src/lib/utility.ts": ["exports"],
+  },
   "workspaces": {
     ".": {
       "entry": [],
@@ -37,5 +44,8 @@
     "unresolved": "error",
     "exports": "error",
     "types": "error",
+    // Shared UI aliases (Sheet/Drawer, Dialog/Sheet titles) and page modules
+    // exposing both a named component and a default export are intentional.
+    "duplicates": "off",
   },
 }

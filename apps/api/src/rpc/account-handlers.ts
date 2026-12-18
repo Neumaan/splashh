@@ -28,11 +28,11 @@ function buildProfileHandlers(deps: RpcDeps) {
     updateProfile: base.account.updateProfile.handler(
       async ({ input, context }) => {
         const ctx = await requireActiveSession(deps, context);
-        assertValidTimezone(input.timezone);
+        const timezone = assertValidTimezone(input.timezone);
         const updated = await updateUserProfile(ctx.db, {
           userId: ctx.state.id,
           name: input.name,
-          timezone: input.timezone,
+          timezone,
           now: ctx.now,
         });
         if (updated === undefined) {

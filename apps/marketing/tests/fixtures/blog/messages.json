@@ -1,0 +1,14 @@
+{
+  "index": {
+    "title": "Blog",
+    "description": "Fixture blog index verifying the shared T05.13 blog templates.",
+    "intro": "Fixture posts exercise pagination, categories, related posts, RSS, and print/prose treatment."
+  },
+  "category": {
+    "description": "Fixture category page verifying the shared T05.13 blog category template."
+  },
+  "rss": {
+    "description": "Fixture updates & notes about <blog> templates."
+  },
+  "shareEmail": "Share by email"
+}
