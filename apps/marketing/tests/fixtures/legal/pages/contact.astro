@@ -1,0 +1,17 @@
+---
+import ContactPage from "../../../../src/components/ContactPage.astro";
+import BaseLayout from "../../../../src/layouts/BaseLayout.astro";
+import { formatDocumentTitle } from "../../../../src/lib/i18n";
+import { FIXTURE_CONTACT } from "../catalog";
+---
+
+<BaseLayout
+  title={formatDocumentTitle(FIXTURE_CONTACT.headline)}
+  description={FIXTURE_CONTACT.summary}
+>
+  <ContactPage
+    headline={FIXTURE_CONTACT.headline}
+    summary={FIXTURE_CONTACT.summary}
+    sections={FIXTURE_CONTACT.sections}
+  />
+</BaseLayout>

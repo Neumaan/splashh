@@ -1,0 +1,53 @@
+---
+import {
+  LEGAL_SUPPORT_HEADING_ID,
+  type VerifiedLegalIdentity,
+} from "../lib/legal";
+
+import TextLink from "./TextLink.astro";
+
+/**
+ * Shared contact/support surface for legal and contact templates (T05.14).
+ * The email address comes from `@saas/config/site`; verified legal identity
+ * renders only from an operator-verified record, so unverified config omits
+ * the address block entirely.
+ */
+
+interface Props {
+  readonly heading: string;
+  readonly supportEmail: string;
+  readonly supportEmailHref: string;
+  readonly legalIdentity: VerifiedLegalIdentity | null;
+  readonly class?: string | undefined;
+}
+
+const {
+  heading,
+  supportEmail,
+  supportEmailHref,
+  legalIdentity,
+  class: className,
+} = Astro.props;
+
+const classes = ["mx-auto max-w-[65ch]", className]
+  .filter((value) => value !== undefined && value.length > 0)
+  .join(" ");
+---
+
+<section aria-labelledby={LEGAL_SUPPORT_HEADING_ID} class={classes}>
+  <h2
+    id={LEGAL_SUPPORT_HEADING_ID}
+    class="font-heading text-h2 font-bold text-ink"
+  >
+    {heading}
+  </h2>
+  <p class="mt-3 text-body text-muted">
+    <TextLink href={supportEmailHref}>{supportEmail}</TextLink>
+  </p>
+  {legalIdentity !== null && (
+    <address class="mt-6 text-body not-italic text-ink-2">
+      <span class="block">{legalIdentity.legalName}</span>
+      <span class="block">{legalIdentity.postalAddress}</span>
+    </address>
+  )}
+</section>

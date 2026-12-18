@@ -1,0 +1,84 @@
+---
+import { getCollection, render } from "astro:content";
+
+import BlogPost from "../../../../../src/components/BlogPost.astro";
+import BaseLayout from "../../../../../src/layouts/BaseLayout.astro";
+import {
+  buildBlogCategories,
+  estimateBlogReadingMinutes,
+  selectPublishedBlogPosts,
+  selectRelatedBlogPosts,
+  toBlogPost,
+} from "../../../../../src/lib/blog";
+import { formatDocumentTitle } from "../../../../../src/lib/i18n";
+import {
+  FIXTURE_NOW,
+  FIXTURE_PATHS,
+  FIXTURE_WORDS_PER_MINUTE,
+  fixtureCardEntry,
+  fixtureCategoryHref,
+  fixtureRssTitle,
+  fixtureShareLinks,
+} from "../../blog-fixture";
+import messages from "../../messages.json";
+
+export async function getStaticPaths() {
+  const entries = await getCollection("blog");
+  const posts = entries.map((entry) => toBlogPost(entry));
+  const published = selectPublishedBlogPosts(posts, { now: FIXTURE_NOW });
+  return published.flatMap((post) => {
+    const entry = entries.find((candidate) => candidate.id === post.slug);
+    if (entry === undefined) {
+      return [];
+    }
+    return [{ params: { slug: post.slug }, props: { entry, post } }];
+  });
+}
+
+const { entry, post } = Astro.props;
+const { Content, headings } = await render(entry);
+const readingMinutes = estimateBlogReadingMinutes(entry.body, {
+  wordsPerMinute: FIXTURE_WORDS_PER_MINUTE,
+});
+const shareLinks = fixtureShareLinks(post, messages.shareEmail);
+const entries = await getCollection("blog");
+const posts = entries.map((candidate) => toBlogPost(candidate));
+const published = selectPublishedBlogPosts(posts, { now: FIXTURE_NOW });
+const categories = buildBlogCategories(published, { now: FIXTURE_NOW });
+const relatedPosts = selectRelatedBlogPosts(post, published, {
+  now: FIXTURE_NOW,
+  limit: 2,
+});
+const relatedEntries = relatedPosts.map((related) =>
+  fixtureCardEntry(related, categories),
+);
+const categoryHref = fixtureCategoryHref(post, categories);
+const rssTitle = fixtureRssTitle();
+---
+
+<BaseLayout
+  title={formatDocumentTitle(post.title)}
+  description={post.description}
+  image={post.cover}
+  type="article"
+  article={{
+    publishedAt: post.publishedAt,
+    updatedAt: post.updatedAt,
+    category: post.category,
+    topics: post.topics,
+    author: post.author,
+  }}
+  rss={{ href: FIXTURE_PATHS.rss, title: rssTitle }}
+>
+  <BlogPost
+    post={post}
+    blogHref={FIXTURE_PATHS.index}
+    categoryHref={categoryHref}
+    headings={headings}
+    readingMinutes={readingMinutes ?? undefined}
+    shareLinks={shareLinks}
+    relatedEntries={relatedEntries}
+  >
+    <Content />
+  </BlogPost>
+</BaseLayout>

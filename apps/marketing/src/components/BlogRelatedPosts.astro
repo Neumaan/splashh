@@ -1,0 +1,47 @@
+---
+import BlogPostCard from "./BlogPostCard.astro";
+import type { BlogPost } from "../lib/blog";
+import { marketingTranslator } from "../lib/i18n";
+
+interface Props {
+  readonly entries: readonly {
+    readonly post: BlogPost;
+    readonly href: string;
+    readonly categoryHref?: string | undefined;
+  }[];
+}
+
+const { entries } = Astro.props;
+const translator = marketingTranslator;
+---
+
+{entries.length > 0 && (
+  <section
+    aria-labelledby="blog-related-heading"
+    data-print-hide
+    class="border-t border-line bg-surface"
+  >
+    <div class="mx-auto max-w-[var(--spacing-marketing)] px-5 py-14">
+      <h2
+        id="blog-related-heading"
+        class="font-heading text-h2 font-bold text-ink"
+      >
+        {translator.format("blog.relatedHeading")}
+      </h2>
+      <nav aria-label={translator.format("blog.relatedNavLabel")} class="mt-6">
+        <ul class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {entries.map(({ post, href, categoryHref }) => (
+            <li class="min-w-0">
+              <BlogPostCard
+                post={post}
+                href={href}
+                categoryHref={categoryHref}
+                headingLevel={3}
+              />
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  </section>
+)}

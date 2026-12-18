@@ -11,9 +11,12 @@ import SkipLink from "../components/SkipLink.astro";
 import { loadMarketingEnv } from "../env";
 import {
   buildMarketingSeo,
+  type MarketingArticleSeoInput,
   type MarketingImageAsset,
   type MarketingPageType,
+  type MarketingRssLink,
 } from "../lib/seo";
+import { assertNonEmpty } from "../lib/validation";
 
 interface Props {
   /** Full document title; pages use `formatDocumentTitle` for the suffix. */
@@ -24,6 +27,8 @@ interface Props {
   readonly image?: MarketingImageAsset | null | undefined;
   readonly noindex?: boolean | undefined;
   readonly type?: MarketingPageType | undefined;
+  readonly article?: MarketingArticleSeoInput | undefined;
+  readonly rss?: MarketingRssLink | undefined;
 }
 
 const {
@@ -32,7 +37,14 @@ const {
   image,
   noindex = false,
   type = "website",
+  article,
+  rss,
 } = Astro.props;
+
+if (rss !== undefined) {
+  assertNonEmpty(rss.href, "RSS link href");
+  assertNonEmpty(rss.title, "RSS link title");
+}
 
 const seo = buildMarketingSeo({
   title,
@@ -41,6 +53,7 @@ const seo = buildMarketingSeo({
   image,
   noindex,
   type,
+  article,
 });
 const marketingEnv = loadMarketingEnv();
 const themePrepaintScript = getThemePrepaintScript();
@@ -82,6 +95,37 @@ const themePrepaintScript = getThemePrepaintScript();
       <meta name="twitter:description" content={seo.description} />
       {seo.imageUrl !== null && (
         <meta name="twitter:image" content={seo.imageUrl} />
+      )}
+
+      {seo.article !== null && seo.article.publishedTime !== null && (
+        <meta
+          property="article:published_time"
+          content={seo.article.publishedTime}
+        />
+      )}
+      {seo.article !== null && seo.article.modifiedTime !== null && (
+        <meta
+          property="article:modified_time"
+          content={seo.article.modifiedTime}
+        />
+      )}
+      {seo.article !== null && seo.article.section !== null && (
+        <meta property="article:section" content={seo.article.section} />
+      )}
+      {seo.article !== null &&
+        seo.article.tags.map((tag) => (
+          <meta property="article:tag" content={tag} />
+        ))}
+      {seo.article !== null && seo.article.author !== null && (
+        <meta property="article:author" content={seo.article.author} />
+      )}
+      {rss !== undefined && (
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title={rss.title}
+          href={rss.href}
+        />
       )}
 
       {seo.jsonLd !== null && (

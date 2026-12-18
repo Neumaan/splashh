@@ -118,5 +118,3 @@ export function webCatalogValidator(
 ): void {
   assertValidCatalog(enCatalog, catalogs);
 }
-
-export { enCatalog as webEnglishCatalog };

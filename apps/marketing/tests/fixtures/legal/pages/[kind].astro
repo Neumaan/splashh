@@ -1,0 +1,22 @@
+---
+import LegalDocument from "../../../../src/components/LegalDocument.astro";
+import BaseLayout from "../../../../src/layouts/BaseLayout.astro";
+import { formatDocumentTitle } from "../../../../src/lib/i18n";
+import { FIXTURE_DOCUMENTS } from "../catalog";
+
+export function getStaticPaths() {
+  return FIXTURE_DOCUMENTS.map((document) => ({
+    params: { kind: document.kind },
+    props: { document },
+  }));
+}
+
+const { document } = Astro.props;
+---
+
+<BaseLayout
+  title={formatDocumentTitle(document.title)}
+  description={document.summary}
+>
+  <LegalDocument document={document} />
+</BaseLayout>

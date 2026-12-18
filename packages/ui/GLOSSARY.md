@@ -14,6 +14,7 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Resolved mode**    | The concrete `"light"` or `"dark"` color mode applied to `document.documentElement` via `data-theme` and `color-scheme` before first paint.     |
 | **Control border**   | `--color-control-border`, the WCAG `>= 3.0:1` border token for inputs, pills, and secondary buttons (`#8A867C` light, `#8F8D82` dark).          |
 | **Dark notebook**    | The intentional warm charcoal/olive-slate dark token palette (`#141512` canvas, `#1B1C18` surface, `#232520` card), pending `O-S5-01` sign-off. |
+| **Print tokens**     | Fixed `--color-print-bg` (`#FFFFFF`) and `--color-print-ink` (`#000000`) tokens for black-on-white printed output in both themes.               |
 
 ## Boundaries
 
