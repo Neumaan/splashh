@@ -3,21 +3,23 @@
 The phase-one words refined inside this package's boundary. Shared terms keep
 the root meaning; renderer-specific terms are defined here.
 
-| Term                | Meaning                                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Creator             | A user who publishes a page and its blocks. `user` is the database table; there is no `creator` table.                                                  |
-| Visitor             | An anonymous person viewing a public creator page.                                                                                                      |
-| Page                | One creator-owned page with a slug and a set of blocks.                                                                                                 |
-| Block               | A typed unit of content on a page; one of the eight M1 types from D229.                                                                                 |
-| Renderable document | The strict v1 draft or v1 publish document from `@saas/api-contract`, as accepted by `PageRenderer`.                                                    |
-| Renderable block    | A block whose data is publish-complete: drafts missing required values are filtered out by `renderableBlocks` (preview renders validated content only). |
-| Visible block       | A renderable block that passes the D237 filter at the chosen instant: not manually hidden, inside its schedule window (start inclusive, end exclusive). |
-| Pinned block        | A visible block promoted to the front of the render, up to `limits.pinnedBlocks` of them, stably in saved order (D237).                                 |
-| Link mode           | `"inert"` renders anchors without `href` (editor preview, no navigation); `"enabled"` renders real anchors (public host).                               |
-| Width mode          | The requested rendering viewport: `fluid` (host container), `phone` or `desktop` (fixed frames) — equal data, time and viewport produce equal markup.   |
-| Renderer labels     | Host-supplied catalog strings (`RendererLabels`): social-network labels plus the video and music placeholder labels; no literals live here.             |
-| Media presentation  | The host seam (`MediaPresentation`) that turns an image `assetId` into a src/srcSet; `undefined` renders the local placeholder.                         |
-| Provider link       | The persistent anchor to the provider share URL rendered beside a video or music placeholder; never an iframe and never activated here.                 |
+| Term                | Meaning                                                                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Creator             | A user who publishes a page and its blocks. `user` is the database table; there is no `creator` table.                                                                 |
+| Visitor             | An anonymous person viewing a public creator page.                                                                                                                     |
+| Page                | One creator-owned page with a slug and a set of blocks.                                                                                                                |
+| Block               | A typed unit of content on a page; one of the eight M1 types from D229.                                                                                                |
+| Renderable document | The strict v1 draft or v1 publish document from `@saas/api-contract`, as accepted by `PageRenderer`.                                                                   |
+| Renderable block    | A block whose data is publish-complete: drafts missing required values are filtered out by `renderableBlocks` (preview renders validated content only).                |
+| Visible block       | A renderable block that passes the D237 filter at the chosen instant: not manually hidden, inside its schedule window (start inclusive, end exclusive).                |
+| Pinned block        | A visible block promoted to the front of the render, up to `limits.pinnedBlocks` of them, stably in saved order (D237).                                                |
+| Link mode           | `"inert"` renders anchors without `href` (editor preview, no navigation); `"enabled"` renders real anchors (public host).                                              |
+| Width mode          | The requested rendering viewport: `fluid` (host container), `phone` or `desktop` (fixed frames) — equal data, time and viewport produce equal markup.                  |
+| Renderer labels     | Host-supplied catalog strings (`RendererLabels`): social-network labels plus the video and music placeholder labels; no literals live here.                            |
+| Media presentation  | The host seam (`MediaPresentation`) that turns an image `assetId` into a src/srcSet; `undefined` renders the local placeholder.                                        |
+| Provider link       | The persistent anchor to the provider share URL rendered beside a video or music placeholder; never an iframe and never activated here.                                |
+| Image crop          | A per-placement ratio (`original`, `1:1`, `4:5`, `16:9`) mapped to an `spr-image-crop-*` class, with an optional 0–1 focal point rendered as `object-position` (D238). |
+| Social icon link    | A `social-icons` item rendered as a labelled anchor with the network glyph and host-supplied network label; email/phone are public links (D235).                       |
 
 | Template term  | Meaning                                                                                             |
 | -------------- | --------------------------------------------------------------------------------------------------- |

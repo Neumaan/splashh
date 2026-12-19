@@ -1,4 +1,5 @@
 import { limits } from "@saas/config/limits";
+import { socialNetworkPolicy } from "@saas/config/social";
 import { z } from "zod";
 
 /**
@@ -12,6 +13,8 @@ export const PAGE_DOCUMENT_SCHEMA_VERSION = 1;
 
 /** D233: the outer list is level one; two more levels may nest inside it. */
 const LIST_NESTING_LEVELS = 3;
+/** The maximum list depth, exported so editor forms share the schema bound. */
+export const TEXT_LIST_MAX_DEPTH = LIST_NESTING_LEVELS;
 const TEL_MIN_DIGITS = 7;
 const TEL_MAX_DIGITS = 15;
 const TEL_PREFIX = "tel:+";
@@ -70,6 +73,44 @@ function isNormalizedTelDestination(value: string): boolean {
 }
 
 /**
+ * Normalizes explicit email input to a single-recipient `mailto:` destination.
+ * Surrounding whitespace and a leading `mailto:` are tolerated; headers,
+ * queries, fragments and multiple recipients are not.
+ */
+export function normalizeEmailDestination(
+  value: string,
+): LinkDestination | undefined {
+  const trimmed = value.trim();
+  const withoutScheme = trimmed.startsWith(MAILTO_PREFIX)
+    ? trimmed.slice(MAILTO_PREFIX.length)
+    : trimmed;
+  const destination = `${MAILTO_PREFIX}${withoutScheme}`;
+  return destination.length <= limits.content.destinationChars &&
+    isSingleRecipientMailto(destination)
+    ? destination
+    : undefined;
+}
+
+/**
+ * Normalizes explicit international phone input to `tel:+` plus 7 to 15
+ * digits. Spaces, parentheses, dots, hyphens and slashes are tolerated; a
+ * leading plus is required so the country code is explicit.
+ */
+export function normalizePhoneDestination(
+  value: string,
+): LinkDestination | undefined {
+  const compact = value.trim().replace(/[\s()./-]/gu, "");
+  if (!compact.startsWith("+")) {
+    return undefined;
+  }
+  const destination = `${TEL_PREFIX}${compact.slice(1)}`;
+  return destination.length <= limits.content.destinationChars &&
+    isNormalizedTelDestination(destination)
+    ? destination
+    : undefined;
+}
+
+/**
  * The shared LinkDestination: an absolute https/http URL without embedded
  * credentials, a single-recipient `mailto:`, or a normalized `tel:` number.
  */
@@ -105,6 +146,74 @@ export const socialNetworkSchema = z.enum([
   "phone",
 ]);
 export type SocialNetwork = z.infer<typeof socialNetworkSchema>;
+
+function matchesNetworkHost(hostname: string, hosts: readonly string[]) {
+  return hosts.some(
+    (host) => hostname === host || hostname.endsWith(`.${host}`),
+  );
+}
+
+/**
+ * D235: a named network takes a full web URL on that network's hosts; Website
+ * takes any well-formed web URL; Email takes one `mailto:` recipient; Phone
+ * takes one normalized international `tel:` number.
+ */
+function isSocialDestination(network: SocialNetwork, value: string): boolean {
+  const policy = socialNetworkPolicy[network];
+  if (policy.kind === "email") {
+    return isSingleRecipientMailto(value);
+  }
+  if (policy.kind === "phone") {
+    return isNormalizedTelDestination(value);
+  }
+  if (!isWebDestinationUrl(value)) {
+    return false;
+  }
+  if (policy.hosts.length === 0) {
+    return true;
+  }
+  const url = parseAbsoluteUrl(value);
+  return url !== undefined && matchesNetworkHost(url.hostname, policy.hosts);
+}
+
+function checkSocialDestination(
+  item: {
+    readonly network?: SocialNetwork | undefined;
+    readonly url?: LinkDestination | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (item.network === undefined || item.url === undefined) {
+    return;
+  }
+  if (!isSocialDestination(item.network, item.url)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["url"],
+      message: `url must be a full ${item.network} destination for the selected network`,
+    });
+  }
+}
+
+export const socialItemSchema = z
+  .strictObject({
+    network: socialNetworkSchema,
+    url: linkDestinationSchema,
+  })
+  .superRefine(checkSocialDestination);
+export type SocialItem = z.infer<typeof socialItemSchema>;
+
+/**
+ * D233: drafts allow a missing value on a placement item while present values
+ * still satisfy the publish validators, so a newly added network or a chosen
+ * network whose destination is unfinished can autosave until Publish.
+ */
+const socialItemDraftSchema = z
+  .strictObject({
+    network: socialNetworkSchema.optional(),
+    url: linkDestinationSchema.optional(),
+  })
+  .superRefine(checkSocialDestination);
 
 /** Provider share URLs are https only (D236); parsing arrives with T06.07. */
 const shareUrlSchema = z
@@ -219,6 +328,41 @@ function listNodeStats(list: TextListNode, depth: number): TextTreeStats {
   return { nodeCount, listDepth };
 }
 
+function inlineRunChars(run: InlineRunNode): number {
+  return run.type === "text" ? run.value.length : run.label.length;
+}
+
+function listVisibleChars(list: TextListNode): number {
+  let chars = 0;
+  for (const item of list.items) {
+    for (const run of item.children) {
+      chars += inlineRunChars(run);
+    }
+    if (item.sublist !== undefined) {
+      chars += listVisibleChars(item.sublist);
+    }
+  }
+  return chars;
+}
+
+/**
+ * D233: user-visible characters are counted across prose and link labels, not
+ * markup. The whole text block shares one `limits.content.textBlock` budget.
+ */
+export function countVisibleTextCharacters(nodes: readonly TextNode[]): number {
+  let chars = 0;
+  for (const node of nodes) {
+    if (node.type === "paragraph") {
+      for (const run of node.children) {
+        chars += inlineRunChars(run);
+      }
+    } else {
+      chars += listVisibleChars(node);
+    }
+  }
+  return chars;
+}
+
 function textTreeStats(nodes: readonly TextNode[]): TextTreeStats {
   let nodeCount = 0;
   let listDepth = 0;
@@ -232,6 +376,11 @@ function textTreeStats(nodes: readonly TextNode[]): TextTreeStats {
     }
   }
   return { nodeCount, listDepth };
+}
+
+/** D233: all recursively counted nodes across the text block's tree. */
+export function countTextNodes(nodes: readonly TextNode[]): number {
+  return textTreeStats(nodes).nodeCount;
 }
 
 /**
@@ -253,6 +402,12 @@ function checkTextNodes(
     ctx.addIssue({
       code: "custom",
       message: `lists nest deeper than the allowed ${LIST_NESTING_LEVELS} levels`,
+    });
+  }
+  if (countVisibleTextCharacters(nodes) > limits.content.textBlock) {
+    ctx.addIssue({
+      code: "custom",
+      message: `text exceeds the per-block visible character cap (${limits.content.textBlock})`,
     });
   }
 }
@@ -278,20 +433,80 @@ const textBlockDataSchema = z.strictObject({
 
 const dividerBlockDataSchema = z.strictObject({});
 
-const imageBlockDataSchema = z.strictObject({
+/** D238: each image placement stores its own role, alt, caption and crop. */
+export const imageRoleSchema = z.enum(["meaningful", "decorative"]);
+export type ImageRole = z.infer<typeof imageRoleSchema>;
+
+export const imageCropRatioSchema = z.enum(["original", "1:1", "4:5", "16:9"]);
+export type ImageCropRatio = z.infer<typeof imageCropRatioSchema>;
+
+export const imageFocalPointSchema = z.strictObject({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+});
+export type ImageFocalPoint = z.infer<typeof imageFocalPointSchema>;
+
+export const imageCropSchema = z.strictObject({
+  ratio: imageCropRatioSchema,
+  focalPoint: imageFocalPointSchema.optional(),
+});
+export type ImageCrop = z.infer<typeof imageCropSchema>;
+
+const imageBlockDataBaseSchema = z.strictObject({
   assetId: z.uuid(),
-  alt: z.string().trim().min(1).max(limits.content.imageAlt),
+  role: imageRoleSchema.optional(),
+  alt: z.string().trim().max(limits.content.imageAlt),
   caption: z.string().trim().max(limits.content.imageCaption).optional(),
+  crop: imageCropSchema.optional(),
+  /** D235: a linked image shares the Link destination rules. */
+  destination: linkDestinationSchema.optional(),
 });
 
+/**
+ * D238: meaningful placements need nonblank alt at Publish; the decorative
+ * option renders `alt=""` and therefore stores an empty alt. A meaningful
+ * placement with no alt field stays a safe draft but fails Publish.
+ */
+function checkImageAlt(
+  data: {
+    readonly role?: ImageRole | undefined;
+    readonly alt?: string | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.alt === undefined) {
+    return;
+  }
+  const decorative = data.role === "decorative";
+  if (decorative && data.alt !== "") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["alt"],
+      message: "decorative images must have an empty alt",
+    });
+  }
+  if (!decorative && data.alt.trim().length === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["alt"],
+      message: "meaningful images require nonblank alt text",
+    });
+  }
+}
+
+const imageBlockDataSchema =
+  imageBlockDataBaseSchema.superRefine(checkImageAlt);
+const imageBlockDataDraftSchema = imageBlockDataBaseSchema
+  .partial()
+  .superRefine(checkImageAlt);
+
 const socialIconsBlockDataSchema = z.strictObject({
+  items: z.array(socialItemSchema).min(1).max(limits.content.linksPerPlacement),
+});
+
+const socialIconsBlockDataDraftSchema = z.strictObject({
   items: z
-    .array(
-      z.strictObject({
-        network: socialNetworkSchema,
-        url: linkDestinationSchema,
-      }),
-    )
+    .array(socialItemDraftSchema)
     .min(1)
     .max(limits.content.linksPerPlacement),
 });
@@ -376,11 +591,11 @@ const dividerBlockDraftSchema = blockEnvelopeSchema.extend({
 });
 const imageBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("image"),
-  data: imageBlockDataSchema.partial(),
+  data: imageBlockDataDraftSchema,
 });
 const socialIconsBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("social-icons"),
-  data: socialIconsBlockDataSchema.partial(),
+  data: socialIconsBlockDataDraftSchema.partial(),
 });
 const videoBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("video"),

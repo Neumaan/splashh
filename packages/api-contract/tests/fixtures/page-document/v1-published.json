@@ -83,8 +83,14 @@
       "type": "image",
       "data": {
         "assetId": "01980200-0000-7000-8000-0000000000ff",
+        "role": "meaningful",
         "alt": "A lapel microphone clipped to a canvas jacket",
-        "caption": "Studio, 2026"
+        "caption": "Studio, 2026",
+        "crop": {
+          "ratio": "4:5",
+          "focalPoint": { "x": 0.5, "y": 0.4 }
+        },
+        "destination": "https://asha.example/studio"
       }
     },
     {

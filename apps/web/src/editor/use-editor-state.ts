@@ -49,6 +49,7 @@ export interface UseEditorStateResult<T> {
   readonly applyPageState: (next: T) => void;
   readonly applyTyping: (target: string, next: T) => void;
   readonly stagePendingInput: (entry: PendingInputEntry) => void;
+  readonly clearPendingInput: (blockId: string, field?: string) => void;
   readonly undo: () => void;
   readonly redo: () => void;
   readonly confirmRemoteRevision: (revision: number) => void;
@@ -133,6 +134,7 @@ function adoptStoredWorkingCopy<T>(
 interface EditActions<T> {
   readonly applyEdit: (target: string, next: T) => void;
   readonly stagePendingInput: (entry: PendingInputEntry) => void;
+  readonly clearPendingInput: (blockId: string, field?: string) => void;
   readonly stepHistory: (step: "undo" | "redo") => void;
 }
 
@@ -140,6 +142,63 @@ interface StatusActions {
   readonly confirmRemoteRevision: (revision: number) => void;
   readonly reportConflict: () => void;
   readonly setReadOnly: (reason: EditorReadOnlyReason | null) => void;
+}
+
+function createPendingActions<T>(
+  copy: WorkingCopyWindow,
+  update: (updater: (core: EditorCore<T>) => EditorCore<T>) => void,
+): Pick<EditActions<T>, "stagePendingInput" | "clearPendingInput"> {
+  const stagePendingInput = (entry: PendingInputEntry): void => {
+    update((core) =>
+      persistCore(copy, core, {
+        ...core,
+        pending: mergePendingInput(core.pending, entry),
+        revision: core.revision + 1,
+      }),
+    );
+  };
+  const clearPendingInput = (blockId: string, field?: string): void => {
+    update((core) => {
+      const nextPending =
+        field === undefined
+          ? core.pending.filter((entry) => entry.blockId !== blockId)
+          : core.pending.filter(
+              (entry) => entry.blockId !== blockId || entry.field !== field,
+            );
+      if (nextPending.length === core.pending.length) {
+        return core;
+      }
+      return persistCore(copy, core, {
+        ...core,
+        pending: nextPending,
+        revision: core.revision + 1,
+      });
+    });
+  };
+  return { stagePendingInput, clearPendingInput };
+}
+
+function createHistoryAction<T>(
+  copy: WorkingCopyWindow,
+  update: (updater: (core: EditorCore<T>) => EditorCore<T>) => void,
+): EditActions<T>["stepHistory"] {
+  return (step) => {
+    update((core) => {
+      const stepped =
+        step === "undo"
+          ? core.history.undo(core.pageState)
+          : core.history.redo(core.pageState);
+      if (stepped.state === null) {
+        return core;
+      }
+      return persistCore(copy, core, {
+        ...core,
+        pageState: stepped.state,
+        revision: core.revision + 1,
+        history: stepped.history,
+      });
+    });
+  };
 }
 
 function createEditActions<T>(
@@ -160,33 +219,11 @@ function createEditActions<T>(
       });
     });
   };
-  const stagePendingInput = (entry: PendingInputEntry): void => {
-    update((core) =>
-      persistCore(copy, core, {
-        ...core,
-        pending: mergePendingInput(core.pending, entry),
-        revision: core.revision + 1,
-      }),
-    );
+  return {
+    applyEdit,
+    ...createPendingActions(copy, update),
+    stepHistory: createHistoryAction(copy, update),
   };
-  const stepHistory = (step: "undo" | "redo"): void => {
-    update((core) => {
-      const stepped =
-        step === "undo"
-          ? core.history.undo(core.pageState)
-          : core.history.redo(core.pageState);
-      if (stepped.state === null) {
-        return core;
-      }
-      return persistCore(copy, core, {
-        ...core,
-        pageState: stepped.state,
-        revision: core.revision + 1,
-        history: stepped.history,
-      });
-    });
-  };
-  return { applyEdit, stagePendingInput, stepHistory };
 }
 
 function createStatusActions<T>(
@@ -264,6 +301,7 @@ export function useEditorState<T>(
     applyPageState: (next: T) => editActions.applyEdit(PAGE_STATE_TARGET, next),
     applyTyping: editActions.applyEdit,
     stagePendingInput: editActions.stagePendingInput,
+    clearPendingInput: editActions.clearPendingInput,
     undo: () => editActions.stepHistory("undo"),
     redo: () => editActions.stepHistory("redo"),
     confirmRemoteRevision: statusActions.confirmRemoteRevision,

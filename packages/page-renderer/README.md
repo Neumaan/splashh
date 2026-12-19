@@ -9,8 +9,12 @@ markup.
 
 Implemented for T06.04 (`stub: false`): the `PageRenderer` props entry, the
 per-type `BlockContent`, the D237 visibility seam v1 (`renderableBlocks`,
-`visibleBlocks`) and the scoped stylesheet. Block-type refinements arrive with
-their owning tickets (T06.05–T06.07, T06.10, T06.13).
+`visibleBlocks`) and the scoped stylesheet. T06.06 adds the Header (`h2` with
+placement alignment), structured Text (paragraphs, marks, inline links and
+nested ordered/unordered lists), Divider, Image (crop/focal point, caption,
+optional link, meaningful/decorative alt) and Social icons (network icons with
+accessible labels and public contact links) output and scoped styles.
+Remaining block-type refinements arrive with their owning tickets (T06.05–T06.07, T06.10, T06.13).
 
 ## Entry points
 
@@ -45,7 +49,16 @@ that lead the render, D237) and reads no `process.env` or
 
 - The profile display name is the `h1` and a Header block is an `h2` (D234);
   a draft without a display name renders no `h1` because preview renders
-  validated content only.
+  validated content only. Header alignment comes from `placement.alignment`
+  (`spr-align-left|center|right`).
+- Structured Text renders bold/italic runs, inline links and lists up to the
+  contract's three levels; Divider renders a base `<hr class="spr-divider">`.
+- Image placements resolve their asset through `MediaPresentation`, apply the
+  per-placement crop class and focal-point `object-position`, wrap a linked
+  image in an anchor and render decorative images with `alt=""` (D238).
+- Social icons render each network's `@saas/ui/icons` glyph with the
+  host-supplied label as both accessible name and visible label; email and
+  phone entries are ordinary public links (D235).
 - `links="inert"` renders anchors without `href` (the editor preview);
   `links="enabled"` renders real anchors (the public host, Spec 7).
 - Video and music render a local placeholder plus a persistent provider link,

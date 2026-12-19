@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /// <reference types="@testing-library/jest-dom/vitest" />
 /**
- * Behaviors under test — Pages management screen (T06.02, D76, D191, D212, D234):
+ * Behaviors under test â€” Pages management screen (T06.02, D76, D191, D212, D234):
  *
  * 1. The owner-scoped list renders each row's title, current address and
  *    lifecycle status, and walks further batches through the cursor "Load
@@ -195,8 +195,10 @@ function listPagesResult(
   body: Record<string, unknown>,
 ): { pages: PageSummary[]; nextCursor: string | null } {
   const search =
-    typeof body.search === "string" ? body.search.trim().toLowerCase() : "";
-  const isSecondBatch = body.cursor === NEXT_CURSOR;
+    typeof body["search"] === "string"
+      ? body["search"].trim().toLowerCase()
+      : "";
+  const isSecondBatch = body["cursor"] === NEXT_CURSOR;
   const matches = pages.filter((page) => {
     if (search.length === 0) {
       return true;
@@ -222,26 +224,26 @@ function installPagesApiHandlers(options: {
   const handlers: Record<string, EndpointHandler> = {
     [LIST_PATH]: (body) => jsonRpcResponse(listPagesResult(pages, body)),
     [`${routes.api.rpc()}/slug/checkAvailability`]: (body) => {
-      const slug = typeof body.slug === "string" ? body.slug : "";
+      const slug = typeof body["slug"] === "string" ? body["slug"] : "";
       const taken = pages.some((page) => page.slug === slug);
       return jsonRpcResponse(
         taken ? { available: false, reason: "taken" } : { available: true },
       );
     },
     [RENAME_PATH]: (body) => {
-      const target = pages.find((page) => page.id === body.pageId);
+      const target = pages.find((page) => page.id === body["pageId"]);
       if (target === undefined) {
         return orpcErrorResponse("NOT_FOUND", 404, "Page not found");
       }
-      target.title = typeof body.title === "string" ? body.title : null;
+      target.title = typeof body["title"] === "string" ? body["title"] : null;
       target.updatedAt = "2026-12-15T10:00:00.000Z";
       return jsonRpcResponse(target);
     },
     [CREATE_PATH]: (body) => {
       const created = buildPage({
         id: "01950000-0000-7000-8000-000000000099",
-        slug: String(body.slug),
-        title: String(body.title),
+        slug: String(body["slug"]),
+        title: String(body["title"]),
         updatedAt: "2026-12-16T10:00:00.000Z",
       });
       pages.unshift(created);
@@ -250,15 +252,15 @@ function installPagesApiHandlers(options: {
     [DUPLICATE_PATH]: (body) => {
       const copy = buildPage({
         id: "01950000-0000-7000-8000-000000000098",
-        slug: String(body.slug),
-        title: String(body.title),
+        slug: String(body["slug"]),
+        title: String(body["title"]),
         updatedAt: "2026-12-16T10:00:00.000Z",
       });
       pages.unshift(copy);
       return jsonRpcResponse(copy);
     },
     [DELETE_PATH]: (body) => {
-      const index = pages.findIndex((page) => page.id === body.pageId);
+      const index = pages.findIndex((page) => page.id === body["pageId"]);
       if (index >= 0) {
         pages.splice(index, 1);
       }
@@ -282,7 +284,9 @@ function installPagesApiHandlers(options: {
 function renderPages(options: { readonly seed?: () => PageSummary[] }): {
   readonly calls: RecordedRequest[];
 } {
-  const { calls } = installPagesApiHandlers({ seed: options.seed });
+  const { calls } = installPagesApiHandlers(
+    options.seed === undefined ? {} : { seed: options.seed },
+  );
   const session = buildSession();
   const queryClient = createAppQueryClient({
     defaultOptions: {
@@ -417,8 +421,8 @@ describe("PagesPage search", () => {
     ).toBeNull();
 
     const afterSearch = callsTo(calls, LIST_PATH).at(-1);
-    expect(afterSearch?.body.search).toBe("live");
-    expect(afterSearch?.body.cursor).toBeUndefined();
+    expect(afterSearch?.body["search"]).toBe("live");
+    expect(afterSearch?.body["cursor"]).toBeUndefined();
   });
 });
 

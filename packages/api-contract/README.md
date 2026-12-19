@@ -6,7 +6,7 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block and destination validators, T06.01/D233–D235), and the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212). `stub: false`.
+Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block and destination validators, T06.01/D233–D235), and the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), and T06.06 refines the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items). `stub: false`.
 
 Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle. The single sanctioned `z.looseObject` is `futurePageDocumentSchema`, which preserves unknown future versions verbatim (D233).
 
@@ -48,7 +48,15 @@ KiB of UTF-8 JSON excluding the request envelope. The eight M1 block types are
 `link`, `header`, `text`, `divider`, `image`, `social-icons`, `video` and
 `music`; the shared `linkDestinationSchema` accepts absolute https/http URLs
 without embedded credentials, single-recipient `mailto:` and normalized
-`tel:+1234567890123` destinations (D235).
+`tel:+1234567890123` destinations (D235). Named social networks restrict that
+destination to the hosts and address kinds in `@saas/config/social`
+(`socialNetworkPolicy`, D235); email and phone inputs normalize to
+`mailto:`/`tel:+` through `normalizeEmailDestination` and
+`normalizePhoneDestination`. Image placements carry an explicit
+`meaningful`/`decorative` role, per-placement crop ratio with optional focal
+point, caption and optional link destination; a meaningful image without alt
+stays a valid draft and fails Publish, while a decorative image stores
+`alt: ""` (D238).
 
 ## Entry points
 

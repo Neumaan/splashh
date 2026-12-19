@@ -1,4 +1,21 @@
-import type { BlockPublish } from "@saas/api-contract";
+import type { BlockPublish, SocialNetwork } from "@saas/api-contract";
+import {
+  Envelope,
+  FacebookLogo,
+  GithubLogo,
+  Globe,
+  InstagramLogo,
+  LinkedinLogo,
+  Phone,
+  SpotifyLogo,
+  ThreadsLogo,
+  TiktokLogo,
+  UiIcon,
+  XLogo,
+  YoutubeLogo,
+  type Icon,
+} from "@saas/ui/icons";
+import type { CSSProperties } from "react";
 import { TextNodes } from "./text.tsx";
 import type { LinkMode, MediaPresentation, RendererLabels } from "./props.ts";
 
@@ -21,6 +38,28 @@ type TextBlockModel = Extract<BlockPublish, { type: "text" }>;
 type ImageBlockModel = Extract<BlockPublish, { type: "image" }>;
 type SocialIconsBlockModel = Extract<BlockPublish, { type: "social-icons" }>;
 type EmbedBlockModel = Extract<BlockPublish, { type: "video" | "music" }>;
+
+const SOCIAL_ICONS: Record<SocialNetwork, Icon> = {
+  instagram: InstagramLogo,
+  youtube: YoutubeLogo,
+  tiktok: TiktokLogo,
+  linkedin: LinkedinLogo,
+  x: XLogo,
+  facebook: FacebookLogo,
+  threads: ThreadsLogo,
+  github: GithubLogo,
+  spotify: SpotifyLogo,
+  website: Globe,
+  email: Envelope,
+  phone: Phone,
+};
+
+const IMAGE_CROP_CLASSES = {
+  original: "",
+  "1:1": "spr-image-crop-square",
+  "4:5": "spr-image-crop-portrait",
+  "16:9": "spr-image-crop-landscape",
+} as const;
 
 function LinkBlock({
   block,
@@ -57,34 +96,87 @@ function DividerBlock() {
   return <hr className="spr-divider" />;
 }
 
+const PERCENT_MAX = 100;
+
+function imageCropClassOf(block: ImageBlockModel): string {
+  const ratio = block.data.crop?.ratio;
+  return ratio === undefined ? "" : IMAGE_CROP_CLASSES[ratio];
+}
+
+function imageFocalStyle(block: ImageBlockModel): CSSProperties | undefined {
+  const focal = block.data.crop?.focalPoint;
+  if (focal === undefined) {
+    return undefined;
+  }
+  return {
+    objectPosition: `${Math.round(focal.x * PERCENT_MAX)}% ${Math.round(focal.y * PERCENT_MAX)}%`,
+  };
+}
+
+function ImageMedia({
+  block,
+  source,
+}: {
+  block: ImageBlockModel;
+  source: ReturnType<MediaPresentation["imageSource"]> | undefined;
+}) {
+  const decorative = block.data.role === "decorative";
+  const alt = decorative ? "" : block.data.alt;
+  const cropClass = imageCropClassOf(block);
+  const focalStyle = imageFocalStyle(block);
+  if (source === undefined) {
+    // Decorative fallback stays hidden; meaningful fallback announces alt.
+    return (
+      <p
+        className={`spr-image-fallback ${cropClass}`.trim()}
+        role={decorative ? undefined : "img"}
+        aria-label={decorative ? undefined : alt}
+        aria-hidden={decorative ? true : undefined}
+        style={focalStyle}
+      >
+        {decorative ? null : alt}
+      </p>
+    );
+  }
+  return (
+    <img
+      className={`spr-image-img ${cropClass}`.trim()}
+      src={source.src}
+      srcSet={source.srcSet}
+      sizes={source.sizes}
+      width={source.width}
+      height={source.height}
+      alt={alt}
+      style={focalStyle}
+    />
+  );
+}
+
 function ImageBlock({
   block,
+  links,
   media,
 }: {
   block: ImageBlockModel;
+  links: LinkMode;
   media: MediaPresentation | undefined;
 }) {
   const source = media?.imageSource(block.data.assetId);
+  const decorative = block.data.role === "decorative";
+  const destination = block.data.destination;
+  const mediaNode = <ImageMedia block={block} source={source} />;
   return (
     <figure className="spr-image">
-      {source === undefined ? (
-        <p
-          className="spr-image-fallback"
-          role="img"
-          aria-label={block.data.alt}
-        >
-          {block.data.alt}
-        </p>
+      {destination === undefined ? (
+        mediaNode
       ) : (
-        <img
-          className="spr-image-img"
-          src={source.src}
-          srcSet={source.srcSet}
-          sizes={source.sizes}
-          width={source.width}
-          height={source.height}
-          alt={block.data.alt}
-        />
+        <a
+          className="spr-image-link"
+          href={links === "inert" ? undefined : destination}
+          aria-label={decorative ? destination : undefined}
+        >
+          {mediaNode}
+        </a>
       )}
       {block.data.caption === undefined ? null : (
         <figcaption className="spr-image-caption">
@@ -106,16 +198,25 @@ function SocialIconsBlock({
 }) {
   return (
     <ul className="spr-socials">
-      {block.data.items.map((item, index) => (
-        <li key={index} className="spr-social">
-          <a
-            className="spr-social-link"
-            href={links === "inert" ? undefined : item.url}
-          >
-            {labels.socialNetworks[item.network]}
-          </a>
-        </li>
-      ))}
+      {block.data.items.map((item, index) => {
+        const label = labels.socialNetworks[item.network];
+        return (
+          <li key={index} className="spr-social">
+            <a
+              className="spr-social-link"
+              href={links === "inert" ? undefined : item.url}
+              aria-label={label}
+            >
+              <UiIcon
+                icon={SOCIAL_ICONS[item.network]}
+                size={18}
+                aria-hidden="true"
+              />
+              <span className="spr-social-label">{label}</span>
+            </a>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -161,7 +262,7 @@ export function BlockContent({
     case "divider":
       return <DividerBlock />;
     case "image":
-      return <ImageBlock block={block} media={media} />;
+      return <ImageBlock block={block} links={links} media={media} />;
     case "social-icons":
       return <SocialIconsBlock block={block} links={links} labels={labels} />;
     case "video":

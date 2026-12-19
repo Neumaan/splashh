@@ -1,14 +1,14 @@
 # `@saas/config`
 
-The single source of truth for anything a product decision can change: site metadata, PWA policy, plans, routes, limits and defaults.
+The single source of truth for anything a product decision can change: site metadata, PWA policy, plans, routes, limits, defaults and social network policy.
 
 ## Status
 
-Live. The settled Spec 2 decisions are encoded as typed values with Vitest invariants (D76-D118, D156-D162). A change ships as a config pull request, `pnpm verify` and a deploy (D80).
+Live. The settled Spec 2 decisions are encoded as typed values with Vitest invariants (D76-D118, D156-D162), alongside the Spec 6 social network host policy (D235). A change ships as a config pull request, `pnpm verify` and a deploy (D80).
 
 ## Design
 
-Five independent root entry points, implementation in `lib/`, no aggregate barrel (D78, D39, D43). Marketing bundles the entries it needs, so importing `site` must not drag in plan quotas. Validation is `as const satisfies` plus the invariant suite — there is no runtime validator and no runtime dependency (D80).
+Six independent root entry points, implementation in `lib/`, no aggregate barrel (D78, D39, D43). Marketing bundles the entries it needs, so importing `site` must not drag in plan quotas. Validation is `as const satisfies` plus the invariant suite — there is no runtime validator and no runtime dependency (D80).
 
 | Entry         | Owns                                                                                                                                                                                                         | Decisions                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
@@ -17,6 +17,7 @@ Five independent root entry points, implementation in `lib/`, no aggregate barre
 | `routes.ts`   | Typed route builders by surface, slug rules, reserved slugs                                                                                                                                                  | D79, D95, D96                                                       |
 | `limits.ts`   | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits, page-document content bounds (D233), Pages management batch and search bounds (D234) | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162, D233, D234 |
 | `defaults.ts` | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                                                                                                            | D77, D98, D99, D117, D135                                           |
+| `social.ts`   | Social/contact network address kinds and allowed hosts (`socialNetworkPolicy`) for destination validation                                                                                                    | D235                                                                |
 
 Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`). `plans.ts` also exports the `Plan` type so consumers import the config-owned shape instead of re-declaring it.
 
@@ -40,6 +41,7 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 | `@saas/config/routes`   | `routes.ts`   |
 | `@saas/config/limits`   | `limits.ts`   |
 | `@saas/config/defaults` | `defaults.ts` |
+| `@saas/config/social`   | `social.ts`   |
 
 ## Tests
 
@@ -48,3 +50,4 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 - `tests/product-name.test.ts` — builds a consumer with esbuild against a copied `site.ts`, changes only the product name and greps the built output.
 - `tests/types.test.ts` — `expect-type` pins for the public signatures.
 - `tests/pwa.test.ts` ? PWA paths/values, root-relative non-API paths, and empty `pwaIcons` policy until O-S5-02.
+- `tests/social.test.ts` — the twelve D235 networks, their decided hosts and address kinds.

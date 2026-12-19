@@ -4,7 +4,7 @@ Shared design system: Tailwind v4 tokens, self-hosted fonts, WCAG 2.1 contrast h
 
 ## Status
 
-Active (`"stub": false`). `T05.01` (tokens, fonts, contrast, theme preference) and `T05.02` (M0 primitives, shell/header, and `@saas/ui/icons`) are delivered. Per `D211`, specialized primitives (`Table`/`Pagination`, `TagInput`, `FileDropzone`, `CSSEditor`, `DatePicker`, `Chart`) arrive with their first consuming feature tickets (`T06.02`, `T06.03`, `T06.11`, `T08.07`, `T12.08`, `T14.06`). `package.json` declares `"sideEffects": false`, so route-level code splitting can drop primitives a route never imports and keep the cold dashboard bundle inside `D223`.
+Active (`"stub": false`). `T05.01` (tokens, fonts, contrast, theme preference) and `T05.02` (M0 primitives, shell/header, and `@saas/ui/icons`) are delivered. Per `D211`, specialized primitives (`Table`/`Pagination`, `TagInput`, `FileDropzone`, `CSSEditor`, `DatePicker`, `Chart`) arrive with their first consuming feature tickets (`T06.02`, `T06.03`, `T06.11`, `T08.07`, `T12.08`, `T14.06`). `package.json` declares `"sideEffects": false`, so route-level code splitting can drop primitives a route never imports and keep the cold dashboard bundle inside `D223`. T06.06 adds the social/contact network glyphs (Instagram, YouTube, TikTok, LinkedIn, X, Facebook, Threads, GitHub, Spotify, Website, Email, Phone, plus the shared Link glyph) to the single `@saas/ui/icons` entry for the editor forms and page renderer.
 
 ## Boundary
 

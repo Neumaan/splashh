@@ -209,6 +209,82 @@ describe("useEditorState — edits, undo/redo and persistence", () => {
     ]);
     expect(current().status).toBe("confirmed-local");
   });
+
+  it("clears one pending field or a whole block and persists the change", () => {
+    const storage = memoryStorage();
+    renderEditor(buildOptions({ storage }));
+    act(() => {
+      current().stagePendingInput({ blockId: "b1", field: "title", value: "" });
+      current().stagePendingInput({ blockId: "b1", field: "alt", value: "x" });
+      current().stagePendingInput({
+        blockId: "b2",
+        field: "title",
+        value: "y",
+      });
+    });
+    expect(current().pending).toHaveLength(3);
+
+    act(() => {
+      current().clearPendingInput("b1", "title");
+    });
+    expect(current().pending).toStrictEqual([
+      { blockId: "b1", field: "alt", value: "x" },
+      { blockId: "b2", field: "title", value: "y" },
+    ]);
+    const afterField = readWorkingCopy(
+      storage,
+      { ownerId: OWNER_ID, pageId: PAGE_ID },
+      isPageState,
+    );
+    expect(afterField.status).toBe("present");
+    expect(
+      afterField.status === "present" ? afterField.entry.pending : [],
+    ).toStrictEqual([
+      { blockId: "b1", field: "alt", value: "x" },
+      { blockId: "b2", field: "title", value: "y" },
+    ]);
+
+    act(() => {
+      current().clearPendingInput("b1");
+    });
+    expect(current().pending).toStrictEqual([
+      { blockId: "b2", field: "title", value: "y" },
+    ]);
+  });
+
+  it("leaves state untouched when no pending entry matches", () => {
+    const storage = memoryStorage();
+    renderEditor(buildOptions({ storage }));
+    act(() => {
+      current().stagePendingInput({
+        blockId: "b1",
+        field: "title",
+        value: "x",
+      });
+    });
+    const before = readWorkingCopy(
+      storage,
+      { ownerId: OWNER_ID, pageId: PAGE_ID },
+      isPageState,
+    );
+    expect(before.status).toBe("present");
+    act(() => {
+      current().clearPendingInput("missing", "field");
+      current().clearPendingInput("b1", "missing");
+    });
+    expect(current().pending).toStrictEqual([
+      { blockId: "b1", field: "title", value: "x" },
+    ]);
+    const after = readWorkingCopy(
+      storage,
+      { ownerId: OWNER_ID, pageId: PAGE_ID },
+      isPageState,
+    );
+    expect(after.status).toBe("present");
+    expect(after.status === "present" ? after.entry.revision : -1).toBe(
+      before.status === "present" ? before.entry.revision : -2,
+    );
+  });
 });
 
 describe("useEditorState — typing coalescing (D232)", () => {
