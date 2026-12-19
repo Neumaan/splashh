@@ -9,7 +9,8 @@
     "./plans": "./plans.ts",
     "./routes": "./routes.ts",
     "./limits": "./limits.ts",
-    "./defaults": "./defaults.ts"
+    "./defaults": "./defaults.ts",
+    "./link-visuals": "./link-visuals.ts"
   },
   "types": "./index.ts",
   "scripts": {

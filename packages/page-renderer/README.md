@@ -7,10 +7,13 @@ markup.
 
 ## Status
 
-Implemented for T06.04 (`stub: false`): the `PageRenderer` props entry, the
-per-type `BlockContent`, the D237 visibility seam v1 (`renderableBlocks`,
-`visibleBlocks`) and the scoped stylesheet. Block-type refinements arrive with
-their owning tickets (T06.05–T06.07, T06.10, T06.13).
+Implemented for T06.04 and the T06.05 Link slice (`stub: false`): the
+`PageRenderer` props entry, the per-type `BlockContent` (Link blocks with a
+curated Phosphor icon or ready thumbnail, Highlight, accessible web-only Open
+in new tab, linked images and inline links), the D237 visibility seam v1
+(`renderableBlocks`, `visibleBlocks`) and the scoped stylesheet. Remaining
+block-type refinements arrive with their owning tickets (T06.06–T06.07,
+T06.10, T06.13).
 
 ## Entry points
 
@@ -48,6 +51,17 @@ that lead the render, D237) and reads no `process.env` or
   validated content only.
 - `links="inert"` renders anchors without `href` (the editor preview);
   `links="enabled"` renders real anchors (the public host, Spec 7).
+- A Link block renders its decorative visual `aria-hidden` — either the curated
+  Phosphor icon mapped by `@saas/ui/icons` or a ready thumbnail resolved
+  through `MediaPresentation.imageSource` (with a local fallback when
+  unresolved) — beside the visible link title. Highlight adds
+  `spr-link-highlight`; Open in new tab adds `target="_blank"` and
+  `rel="noopener noreferrer"` only when enabled and the destination is a web
+  URL, and appends the visually hidden `RendererLabels.opensInNewTab` text
+  (D235). Inert mode omits `href`, `target` and `rel`.
+- An Image block with a destination wraps the image in a linked anchor using
+  the same `LinkMode` rule, so preview cannot navigate; inline text links
+  follow the same inert/enabled switch.
 - Video and music render a local placeholder plus a persistent provider link,
   never a provider iframe or activation (D20, D236).
 - `visibleBlocks` is the D237 seam v1: hidden and out-of-window blocks are

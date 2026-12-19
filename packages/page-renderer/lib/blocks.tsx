@@ -1,4 +1,5 @@
-import type { BlockPublish } from "@saas/api-contract";
+import { linkDestinationKind, type BlockPublish } from "@saas/api-contract";
+import { ArrowUpRight, UiIcon, curatedLinkIcons } from "@saas/ui/icons";
 import { TextNodes } from "./text.tsx";
 import type { LinkMode, MediaPresentation, RendererLabels } from "./props.ts";
 
@@ -22,19 +23,97 @@ type ImageBlockModel = Extract<BlockPublish, { type: "image" }>;
 type SocialIconsBlockModel = Extract<BlockPublish, { type: "social-icons" }>;
 type EmbedBlockModel = Extract<BlockPublish, { type: "video" | "music" }>;
 
+/** Decorative Link visual (D235): curated Phosphor icon or ready thumbnail. */
+function LinkVisual({
+  block,
+  media,
+}: {
+  readonly block: LinkBlockModel;
+  readonly media: MediaPresentation | undefined;
+}) {
+  if (block.data.icon !== undefined) {
+    const Icon = curatedLinkIcons[block.data.icon];
+    return (
+      <span className="spr-link-visual" aria-hidden="true">
+        <UiIcon icon={Icon} size={20} />
+      </span>
+    );
+  }
+  if (block.data.thumbnailAssetId !== undefined) {
+    const source = media?.imageSource(block.data.thumbnailAssetId);
+    if (source === undefined) {
+      return (
+        <span
+          className="spr-link-visual spr-link-thumb-fallback"
+          aria-hidden="true"
+        />
+      );
+    }
+    return (
+      <span className="spr-link-visual" aria-hidden="true">
+        <img
+          className="spr-link-thumb"
+          src={source.src}
+          srcSet={source.srcSet}
+          sizes={source.sizes}
+          width={source.width}
+          height={source.height}
+          alt=""
+          aria-hidden="true"
+        />
+      </span>
+    );
+  }
+  return null;
+}
+
 function LinkBlock({
   block,
   links,
+  media,
+  labels,
 }: {
   block: LinkBlockModel;
   links: LinkMode;
+  media: MediaPresentation | undefined;
+  labels: RendererLabels;
 }) {
+  const {
+    title,
+    destination,
+    highlight,
+    openInNewTab,
+    icon,
+    thumbnailAssetId,
+  } = block.data;
+  // D235: new-tab behavior exists only for valid web destinations; the
+  // publish contract already rejects other combinations, and the renderer
+  // never emits `target` in inert preview mode.
+  const newTab = openInNewTab && linkDestinationKind(destination) === "web";
+  const navigates = links === "enabled";
+  const hasVisual = icon !== undefined || thumbnailAssetId !== undefined;
+  const className = [
+    "spr-link",
+    highlight ? "spr-link-highlight" : "",
+    hasVisual ? "spr-link-has-visual" : "",
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
   return (
     <a
-      className="spr-link"
-      href={links === "inert" ? undefined : block.data.destination}
+      className={className}
+      href={navigates ? destination : undefined}
+      target={navigates && newTab ? "_blank" : undefined}
+      rel={navigates && newTab ? "noopener noreferrer" : undefined}
     >
-      {block.data.title}
+      <LinkVisual block={block} media={media} />
+      <span className="spr-link-title">{title}</span>
+      {newTab ? (
+        <span className="spr-link-new-tab">
+          <UiIcon icon={ArrowUpRight} size={14} aria-hidden="true" />
+          <span className="spr-visually-hidden">{labels.opensInNewTab}</span>
+        </span>
+      ) : null}
     </a>
   );
 }
@@ -59,32 +138,41 @@ function DividerBlock() {
 
 function ImageBlock({
   block,
+  links,
   media,
 }: {
   block: ImageBlockModel;
+  links: LinkMode;
   media: MediaPresentation | undefined;
 }) {
   const source = media?.imageSource(block.data.assetId);
+  const image =
+    source === undefined ? (
+      <p className="spr-image-fallback" role="img" aria-label={block.data.alt}>
+        {block.data.alt}
+      </p>
+    ) : (
+      <img
+        className="spr-image-img"
+        src={source.src}
+        srcSet={source.srcSet}
+        sizes={source.sizes}
+        width={source.width}
+        height={source.height}
+        alt={block.data.alt}
+      />
+    );
   return (
     <figure className="spr-image">
-      {source === undefined ? (
-        <p
-          className="spr-image-fallback"
-          role="img"
-          aria-label={block.data.alt}
-        >
-          {block.data.alt}
-        </p>
+      {block.data.destination === undefined ? (
+        image
       ) : (
-        <img
-          className="spr-image-img"
-          src={source.src}
-          srcSet={source.srcSet}
-          sizes={source.sizes}
-          width={source.width}
-          height={source.height}
-          alt={block.data.alt}
-        />
+        <a
+          className="spr-image-link"
+          href={links === "inert" ? undefined : block.data.destination}
+        >
+          {image}
+        </a>
       )}
       {block.data.caption === undefined ? null : (
         <figcaption className="spr-image-caption">
@@ -153,7 +241,9 @@ export function BlockContent({
 }: BlockContentProps) {
   switch (block.type) {
     case "link":
-      return <LinkBlock block={block} links={links} />;
+      return (
+        <LinkBlock block={block} links={links} media={media} labels={labels} />
+      );
     case "header":
       return <HeaderBlock block={block} />;
     case "text":
@@ -161,7 +251,7 @@ export function BlockContent({
     case "divider":
       return <DividerBlock />;
     case "image":
-      return <ImageBlock block={block} media={media} />;
+      return <ImageBlock block={block} links={links} media={media} />;
     case "social-icons":
       return <SocialIconsBlock block={block} links={links} labels={labels} />;
     case "video":

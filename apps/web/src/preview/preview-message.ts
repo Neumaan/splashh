@@ -26,6 +26,7 @@ const previewMessageSchema = z.object({
     socialNetworks: socialLabelsSchema,
     video: z.string(),
     music: z.string(),
+    opensInNewTab: z.string(),
   }),
 });
 
@@ -73,6 +74,7 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
       socialNetworks,
       video: labels.video,
       music: labels.music,
+      opensInNewTab: labels.opensInNewTab,
     },
   };
   return message;

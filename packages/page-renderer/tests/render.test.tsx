@@ -1,4 +1,7 @@
 // @vitest-environment node
+import type { LinkIcon, PageDocumentV1Publish } from "@saas/api-contract";
+import { linkIconKeys } from "@saas/config/link-visuals";
+import { curatedLinkIcons } from "@saas/ui/icons";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -9,6 +12,7 @@ import {
   RENDERER_LABELS,
   RENDER_NOW,
   SAFE_DRAFT_DOCUMENT,
+  THUMBNAIL_ASSET,
 } from "./fixtures.ts";
 
 /**
@@ -170,6 +174,171 @@ describe("PageRenderer — media presentation (D238)", () => {
       'aria-label="A lapel microphone clipped to a canvas jacket"',
     );
     expect(markup).not.toContain("media.example");
+  });
+});
+
+function imageDocument(destination?: string): PageDocumentV1Publish {
+  return {
+    schemaVersion: 1,
+    profile: { displayName: "Asha Brown" },
+    blocks: [
+      {
+        id: "01980200-0000-7000-8000-0000000000a5",
+        placement: {},
+        visibility: { hidden: false, pinned: false },
+        type: "image",
+        data: {
+          assetId: "01980200-0000-7000-8000-0000000000ff",
+          alt: "A lapel microphone clipped to a canvas jacket",
+          ...(destination === undefined ? {} : { destination }),
+        },
+      },
+    ],
+  };
+}
+
+describe("PageRenderer — link block (D235, T06.05)", () => {
+  interface LinkOverrides {
+    readonly icon?: LinkIcon;
+    readonly thumbnailAssetId?: string;
+    readonly destination?: string;
+    readonly highlight?: boolean;
+    readonly openInNewTab?: boolean;
+  }
+
+  function linkDocument(overrides: LinkOverrides = {}): PageDocumentV1Publish {
+    return {
+      schemaVersion: 1,
+      profile: { displayName: "Asha Brown" },
+      blocks: [
+        {
+          id: "01980200-0000-7000-8000-000000000010",
+          placement: { alignment: "center" },
+          visibility: { hidden: false, pinned: false },
+          type: "link",
+          data: {
+            title: "Newsletter",
+            destination:
+              overrides.destination ?? "https://asha.example/newsletter",
+            ...(overrides.icon === undefined ? {} : { icon: overrides.icon }),
+            ...(overrides.thumbnailAssetId === undefined
+              ? {}
+              : { thumbnailAssetId: overrides.thumbnailAssetId }),
+            highlight: overrides.highlight ?? false,
+            openInNewTab: overrides.openInNewTab ?? false,
+          },
+        },
+      ],
+    };
+  }
+
+  it("maps every curated icon key to a defined Phosphor icon", () => {
+    expect(Object.keys(curatedLinkIcons).toSorted()).toEqual(
+      [...linkIconKeys].toSorted(),
+    );
+    for (const key of linkIconKeys) {
+      expect(curatedLinkIcons[key]).toBeDefined();
+    }
+  });
+
+  it("renders a decorative icon visual beside visible link text", () => {
+    const markup = renderMarkup(
+      linkDocument({ icon: "envelope", destination: "mailto:hi@asha.example" }),
+      { links: "enabled" },
+    );
+    expect(markup).toContain("spr-link-has-visual");
+    expect(markup).toContain(
+      '<span class="spr-link-visual" aria-hidden="true"><svg',
+    );
+    expect(markup).toContain('<span class="spr-link-title">Newsletter</span>');
+    expect(markup).not.toContain("spr-link-thumb");
+    expect(markup).toContain('href="mailto:hi@asha.example"');
+  });
+
+  it("renders a ready thumbnail through the media seam and a local fallback without it", () => {
+    const document = linkDocument({ thumbnailAssetId: THUMBNAIL_ASSET });
+    const withMedia = renderMarkup(document, {
+      media: MEDIA_PRESENTATION,
+      links: "enabled",
+    });
+    expect(withMedia).toContain(
+      '<span class="spr-link-visual" aria-hidden="true">',
+    );
+    expect(withMedia).toContain('<img class="spr-link-thumb"');
+    expect(withMedia).toContain('src="https://media.example/thumb-96.webp"');
+    expect(withMedia).toContain('alt=""');
+    expect(withMedia).not.toContain("spr-link-thumb-fallback");
+    expect(withMedia).not.toContain("<svg");
+
+    const withoutMedia = renderMarkup(document);
+    expect(withoutMedia).toContain(
+      '<span class="spr-link-visual spr-link-thumb-fallback" aria-hidden="true"></span>',
+    );
+    expect(withoutMedia).not.toContain("media.example");
+  });
+
+  it("applies the highlight modifier and keeps new-tab off by default", () => {
+    const plain = renderMarkup(linkDocument(), { links: "enabled" });
+    expect(plain).toContain('<a class="spr-link"');
+    expect(plain).not.toContain("spr-link-highlight");
+    expect(plain).not.toContain('target="_blank"');
+    expect(plain).not.toContain("Opens in a new tab");
+
+    const highlighted = renderMarkup(linkDocument({ highlight: true }), {
+      links: "enabled",
+    });
+    expect(highlighted).toContain("spr-link spr-link-highlight");
+  });
+
+  it("opens a web link in a new tab with rel and an accessible indication", () => {
+    const markup = renderMarkup(linkDocument({ openInNewTab: true }), {
+      links: "enabled",
+    });
+    expect(markup).toContain('href="https://asha.example/newsletter"');
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain('rel="noopener noreferrer"');
+    expect(markup).toContain('class="spr-link-new-tab"');
+    expect(markup).toContain(
+      '<span class="spr-visually-hidden">Opens in a new tab</span>',
+    );
+  });
+
+  it("keeps inert preview visuals while disabling navigation and target", () => {
+    const markup = renderMarkup(
+      linkDocument({
+        icon: "calendar",
+        highlight: true,
+        openInNewTab: true,
+      }),
+      { media: MEDIA_PRESENTATION },
+    );
+    expect(markup).toContain("spr-link spr-link-highlight spr-link-has-visual");
+    expect(markup).toContain("spr-link-visual");
+    expect(markup).toContain("Newsletter");
+    expect(markup).toContain('<span class="spr-link-new-tab">');
+    expect(markup).not.toContain("href=");
+    expect(markup).not.toContain('target="_blank"');
+    expect(markup).not.toContain("rel=");
+  });
+
+  it("links an image block only when a destination is present", () => {
+    const unlinked = renderMarkup(imageDocument(), {
+      media: MEDIA_PRESENTATION,
+      links: "enabled",
+    });
+    expect(unlinked).not.toContain("spr-image-link");
+
+    const linked = imageDocument("mailto:hello@asha.example");
+    const enabled = renderMarkup(linked, {
+      media: MEDIA_PRESENTATION,
+      links: "enabled",
+    });
+    expect(enabled).toContain('<a class="spr-image-link"');
+    expect(enabled).toContain('href="mailto:hello@asha.example"');
+
+    const inert = renderMarkup(linked, { media: MEDIA_PRESENTATION });
+    expect(inert).toContain('<a class="spr-image-link"');
+    expect(inert).not.toContain("href=");
   });
 });
 

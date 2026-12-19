@@ -47,6 +47,7 @@ const LABELS: RendererLabels = {
   socialNetworks: NETWORK_LABELS,
   video: "Video placeholder",
   music: "Music placeholder",
+  opensInNewTab: "Opens in a new tab",
 };
 
 const DRAFT: PageDocumentV1Draft = {

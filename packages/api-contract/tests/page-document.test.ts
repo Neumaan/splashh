@@ -11,6 +11,7 @@ import {
   blockPublishSchema,
   blockVisibilitySchema,
   futurePageDocumentSchema,
+  linkDestinationKind,
   linkDestinationSchema,
   pageDocumentPublishSchema,
   pageDocumentSchema,
@@ -105,6 +106,30 @@ function publishDocument(blocks: readonly unknown[]): Record<string, unknown> {
   };
 }
 
+function publishedLink(data: unknown) {
+  const result = blockPublishSchema.safeParse(block("link", data));
+  if (!result.success || result.data.type !== "link") {
+    throw new Error("expected a valid published link block");
+  }
+  return result.data;
+}
+
+function draftedLink(data: unknown) {
+  const result = blockDraftSchema.safeParse(block("link", data));
+  if (!result.success || result.data.type !== "link") {
+    throw new Error("expected a valid draft link block");
+  }
+  return result.data;
+}
+
+function parsesInBothContexts(type: string, data: unknown): boolean {
+  const envelope = block(type, data);
+  return (
+    blockPublishSchema.safeParse(envelope).success &&
+    blockDraftSchema.safeParse(envelope).success
+  );
+}
+
 function draftWithRuns(
   fullRuns: number,
   lastLength: number,
@@ -146,12 +171,46 @@ const publishBlockCases: ReadonlyArray<readonly [string, unknown]> = [
     "link",
     { title: "Latest album", destination: "https://asha.example/album" },
   ],
+  [
+    "link",
+    {
+      title: "Email us",
+      destination: "mailto:hello@asha.example",
+      icon: "envelope",
+    },
+  ],
+  [
+    "link",
+    {
+      title: "Portfolio",
+      destination: "https://asha.example/portfolio",
+      thumbnailAssetId: ASSET_ID,
+      highlight: true,
+    },
+  ],
+  [
+    "link",
+    {
+      title: "Shop",
+      destination: "http://shop.example/",
+      openInNewTab: true,
+    },
+  ],
   ["header", { text: "Selected work" }],
   ["text", { nodes: [paragraph([run("Hello")])] }],
   ["divider", {}],
   [
     "image",
     { assetId: ASSET_ID, alt: "A microphone", caption: "Studio, 2026" },
+  ],
+  [
+    "image",
+    {
+      assetId: ASSET_ID,
+      alt: "A microphone",
+      caption: "Studio, 2027",
+      destination: "tel:+1234567890123",
+    },
   ],
   [
     "social-icons",
@@ -179,6 +238,63 @@ const invalidBlockDataCases: ReadonlyArray<readonly [string, unknown]> = [
   [
     "link",
     { title: "Album", destination: "https://user:secret@asha.example/album" },
+  ],
+  [
+    "link",
+    {
+      title: "Album",
+      destination: "https://asha.example/album",
+      icon: "rocket",
+    },
+  ],
+  [
+    "link",
+    {
+      title: "Album",
+      destination: "https://asha.example/album",
+      icon: "link",
+      thumbnailAssetId: ASSET_ID,
+    },
+  ],
+  [
+    "link",
+    {
+      title: "Album",
+      destination: "https://asha.example/album",
+      thumbnailAssetId: "not-a-uuid",
+    },
+  ],
+  [
+    "link",
+    {
+      title: "Email",
+      destination: "mailto:hello@asha.example",
+      openInNewTab: true,
+    },
+  ],
+  [
+    "link",
+    {
+      title: "Call",
+      destination: "tel:+1234567890123",
+      openInNewTab: true,
+    },
+  ],
+  [
+    "image",
+    {
+      assetId: ASSET_ID,
+      alt: "A microphone",
+      destination: "javascript:alert(1)",
+    },
+  ],
+  [
+    "image",
+    {
+      assetId: ASSET_ID,
+      alt: "A microphone",
+      destination: "https://user:secret@asha.example/photo.webp",
+    },
   ],
   ["header", { text: "" }],
   ["header", { text: "h".repeat(limits.content.header + 1) }],
@@ -404,6 +520,188 @@ describe("link destinations (D235)", () => {
     const long = `https://asha.example/${"a".repeat(limits.content.destinationChars)}`;
     expect(linkDestinationSchema.safeParse(long).success).toBe(false);
   });
+
+  it("classifies valid destinations and never classifies an invalid one", () => {
+    expect(linkDestinationKind("https://asha.example/album")).toBe("web");
+    expect(linkDestinationKind("http://asha.example")).toBe("web");
+    expect(linkDestinationKind("mailto:hello@asha.example")).toBe("email");
+    expect(linkDestinationKind("tel:+1234567890123")).toBe("phone");
+    expect(linkDestinationKind("https:asha.example")).toBeNull();
+    expect(linkDestinationKind("javascript:alert(1)")).toBeNull();
+
+    fc.assert(
+      fc.property(fc.string({ maxLength: 48 }), (candidate) => {
+        const accepted = linkDestinationSchema.safeParse(candidate).success;
+        expect(linkDestinationKind(candidate) !== null).toBe(accepted);
+      }),
+    );
+  });
+});
+
+describe("link block fields (D235, T06.05)", () => {
+  it("defaults highlight and open-in-new-tab off", () => {
+    const published = publishedLink({
+      title: "Latest album",
+      destination: "https://asha.example/album",
+    });
+    expect(published.data.highlight).toBe(false);
+    expect(published.data.openInNewTab).toBe(false);
+
+    const draft = draftedLink({});
+    expect(draft.data.highlight).toBe(false);
+    expect(draft.data.openInNewTab).toBe(false);
+    expect(draft.data.title).toBeUndefined();
+    expect(draft.data.destination).toBeUndefined();
+  });
+
+  it("accepts one visual: a curated icon or a ready thumbnail", () => {
+    const icon = publishedLink({
+      title: "Email",
+      destination: "mailto:hello@asha.example",
+      icon: "envelope",
+    });
+    expect(icon.data.icon).toBe("envelope");
+    expect(icon.data.thumbnailAssetId).toBeUndefined();
+
+    const thumbnail = draftedLink({
+      title: "Work",
+      destination: "https://asha.example/work",
+      thumbnailAssetId: ASSET_ID,
+    });
+    expect(thumbnail.data.thumbnailAssetId).toBe(ASSET_ID);
+    expect(thumbnail.data.icon).toBeUndefined();
+  });
+
+  it("refuses both visuals and reports the conflicting field", () => {
+    const both = blockPublishSchema.safeParse(
+      block("link", {
+        title: "Work",
+        destination: "https://asha.example/work",
+        icon: "link",
+        thumbnailAssetId: ASSET_ID,
+      }),
+    );
+    expect(both.success).toBe(false);
+    if (!both.success) {
+      expect(both.error.issues[0]?.path).toEqual(["data", "thumbnailAssetId"]);
+    }
+
+    const unknownIcon = blockPublishSchema.safeParse(
+      block("link", {
+        title: "Work",
+        destination: "https://asha.example/work",
+        icon: "rocket",
+      }),
+    );
+    expect(unknownIcon.success).toBe(false);
+    if (!unknownIcon.success) {
+      expect(unknownIcon.error.issues[0]?.path).toEqual(["data", "icon"]);
+    }
+  });
+
+  it("offers open-in-new-tab only for web destinations", () => {
+    const web = publishedLink({
+      title: "Shop",
+      destination: "http://shop.example/",
+      openInNewTab: true,
+    });
+    expect(web.data.openInNewTab).toBe(true);
+
+    for (const destination of [
+      "mailto:hello@asha.example",
+      "tel:+1234567890",
+    ]) {
+      const result = blockPublishSchema.safeParse(
+        block("link", { title: "Contact", destination, openInNewTab: true }),
+      );
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.map((issue) => issue.path)).toContainEqual([
+          "data",
+          "openInNewTab",
+        ]);
+      }
+      const draft = blockDraftSchema.safeParse(
+        block("link", { title: "Contact", destination, openInNewTab: true }),
+      );
+      expect(draft.success).toBe(false);
+    }
+
+    expect(
+      blockDraftSchema.safeParse(block("link", { openInNewTab: true })).success,
+    ).toBe(true);
+    expect(
+      publishedLink({
+        title: "Contact",
+        destination: "mailto:hello@asha.example",
+        openInNewTab: false,
+      }).data.openInNewTab,
+    ).toBe(false);
+  });
+});
+
+function textLinkBlock(destination: string): Record<string, unknown> {
+  return block("text", {
+    nodes: [paragraph([{ type: "link", destination, label: "Read more" }])],
+  });
+}
+
+describe("four-scheme destinations across linked surfaces (D235)", () => {
+  const validDestinations = [
+    "https://asha.example/album",
+    "http://asha.example/album",
+    "mailto:hello@asha.example",
+    "tel:+1234567890123",
+  ];
+  const invalidDestinations = [
+    "javascript:alert(1)",
+    "https:asha.example",
+    "ftp://asha.example/album",
+    "https://user:secret@asha.example/album",
+    "mailto:hello@asha.example?subject=hi",
+    "mailto:hello@asha.example,ben@example.com",
+    "tel:+123456",
+    "tel:+1234567890123456",
+    "tel:1234567890123",
+  ];
+
+  it.each(validDestinations)(
+    "accepts %s on Link, linked images and inline links in both contexts",
+    (destination) => {
+      expect(parsesInBothContexts("link", { title: "Read", destination })).toBe(
+        true,
+      );
+      expect(
+        parsesInBothContexts("image", {
+          assetId: ASSET_ID,
+          alt: "A microphone",
+          destination,
+        }),
+      ).toBe(true);
+      const text = textLinkBlock(destination);
+      expect(blockPublishSchema.safeParse(text).success).toBe(true);
+      expect(blockDraftSchema.safeParse(text).success).toBe(true);
+    },
+  );
+
+  it.each(invalidDestinations)(
+    "rejects %s on Link, linked images and inline links in both contexts",
+    (destination) => {
+      expect(parsesInBothContexts("link", { title: "Read", destination })).toBe(
+        false,
+      );
+      expect(
+        parsesInBothContexts("image", {
+          assetId: ASSET_ID,
+          alt: "A microphone",
+          destination,
+        }),
+      ).toBe(false);
+      const text = textLinkBlock(destination);
+      expect(blockPublishSchema.safeParse(text).success).toBe(false);
+      expect(blockDraftSchema.safeParse(text).success).toBe(false);
+    },
+  );
 });
 
 describe("page documents", () => {

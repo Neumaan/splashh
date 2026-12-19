@@ -4,14 +4,14 @@ Shared design system: Tailwind v4 tokens, self-hosted fonts, WCAG 2.1 contrast h
 
 ## Status
 
-Active (`"stub": false`). `T05.01` (tokens, fonts, contrast, theme preference) and `T05.02` (M0 primitives, shell/header, and `@saas/ui/icons`) are delivered. Per `D211`, specialized primitives (`Table`/`Pagination`, `TagInput`, `FileDropzone`, `CSSEditor`, `DatePicker`, `Chart`) arrive with their first consuming feature tickets (`T06.02`, `T06.03`, `T06.11`, `T08.07`, `T12.08`, `T14.06`). `package.json` declares `"sideEffects": false`, so route-level code splitting can drop primitives a route never imports and keep the cold dashboard bundle inside `D223`.
+Active (`"stub": false`). `T05.01` (tokens, fonts, contrast, theme preference) and `T05.02` (M0 primitives, shell/header, and `@saas/ui/icons`) are delivered; `T06.05` adds the curated `curatedLinkIcons` map on `@saas/ui/icons` keyed by `@saas/config/link-visuals` for Link blocks. Per `D211`, specialized primitives (`Table`/`Pagination`, `TagInput`, `FileDropzone`, `CSSEditor`, `DatePicker`, `Chart`) arrive with their first consuming feature tickets (`T06.02`, `T06.03`, `T06.11`, `T08.07`, `T12.08`, `T14.06`). `package.json` declares `"sideEffects": false`, so route-level code splitting can drop primitives a route never imports and keep the cold dashboard bundle inside `D223`.
 
 ## Boundary
 
 - Consumed by `apps/web` and `apps/marketing`; imports nothing app-specific.
 - No data fetching, no router imports, no session access, no hardcoded user-facing English strings.
 - Source-only export, no build step (D8).
-- Single icon entry: all icons come from `@saas/ui/icons` (`@phosphor-icons/react`), never direct consumer imports from `@phosphor-icons/react`.
+- Single icon entry: all icons come from `@saas/ui/icons` (`@phosphor-icons/react`), never direct consumer imports from `@phosphor-icons/react`. The exhaustive `curatedLinkIcons` map gives every `LinkIconKey` from `@saas/config/link-visuals` one Phosphor component, shared by the renderer and editor.
 - Reads theme policy from `@saas/config/site` (`site.theme`) and toast duration from `@saas/config/defaults` (`defaults.ui.toastDurationMs`).
 
 ## Entry points
