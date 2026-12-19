@@ -1,6 +1,6 @@
 # T06.05 — Link block
 
-Status: ready-for-agent
+Status: closed
 Category: enhancement
 Blocked by: T06.01, T06.03–04. Thumbnail integration requires T06.11.
 Milestone: M1
@@ -31,11 +31,11 @@ Config supplies the 80-character Link title ceiling and `@saas/ui/icons` is the 
 
 ## What remains
 
-- [ ] Require title and destination at Publish. Allow one curated Phosphor icon or ready thumbnail, and decorative visuals with visible link text.
-- [ ] Default Highlight and Open in new tab off. Offer the latter for web destinations and indicate it accessibly.
-- [ ] Apply the four-scheme validator to Link, linked images and inline links, with the restricted email and phone shapes. Preserve invalid partial input through the local buffer.
-- [ ] Expose the typed handoff for Spec 7 public tracking, redirect identities, link checks, optional unfurls and QR. Keep direct contact links separate from redirect handling.
-- [ ] Update README, AGENTS and glossary for every touched app/package.
+- [x] Require title and destination at Publish. Allow one curated Phosphor icon or ready thumbnail, and decorative visuals with visible link text.
+- [x] Default Highlight and Open in new tab off. Offer the latter for web destinations and indicate it accessibly.
+- [x] Apply the four-scheme validator to Link, linked images and inline links, with the restricted email and phone shapes. Preserve invalid partial input through the local buffer.
+- [x] Expose the typed handoff for Spec 7 public tracking, redirect identities, link checks, optional unfurls and QR. Keep direct contact links separate from redirect handling.
+- [x] Update README, AGENTS and glossary for every touched app/package.
 
 ## Decisions that bind this ticket
 
@@ -43,8 +43,8 @@ Use D160, D233, D235, D238. Apply the inherited pins and cross-cutting safeguard
 
 ## Acceptance criteria
 
-- [ ] The editor validates accepted schemes, reports malformed destinations and shows the selected visual correctly.
-- [ ] Preview retains visual fidelity while disabling navigation. The Spec 7 handoff distinguishes tracked web destinations from direct contact targets.
+- [x] The editor validates accepted schemes, reports malformed destinations and shows the selected visual correctly.
+- [x] Preview retains visual fidelity while disabling navigation. The Spec 7 handoff distinguishes tracked web destinations from direct contact targets.
 
 ## Test requirements
 
@@ -67,3 +67,12 @@ Record the delivered outcome, affected entry points, dependency and decision ref
 Live redirects, unfurls and QR are Spec 7 work. Theme options belong to Spec 8.
 
 ## Comments
+
+**Final report — T06.05 Link block (branch `spec6/t0605`)**
+
+- **Delivered:** A self-contained Link block vertical slice. `@saas/config` gains the `./link-visuals` root entry (`linkIconKeys`: `link`, `globe`, `envelope`, `share-network`, `calendar`, `credit-card`, `chart-bar`, `file-text`, `image`, `users`, `house`, `question`; `LinkIconKey`). `@saas/ui/icons` maps every key exhaustively through `curatedLinkIcons`. `@saas/api-contract` extends `lib/page-document.ts` so Publish requires Link `title` and `destination`, allows one curated `icon` or ready `thumbnailAssetId` exclusively in draft and publish, defaults `highlight` and `openInNewTab` off, and rejects `openInNewTab: true` for non-web destinations; linked images accept the shared optional `destination`; inline links reuse the four-scheme validator; `linkDestinationKind` classifies `web`/`email`/`phone`. `lib/link-handoff.ts` exposes the typed Spec 7 handoff (`linkHandoffSchema`, `linkBlockHandoff`) separating tracked web redirect identities (link check required, optional unfurl, link-short-URL QR) from direct untracked email/phone targets. `@saas/page-renderer` renders a Link block with its decorative visual (curated icon or ready thumbnail through `MediaPresentation`, local fallback when unresolved), visible title, Highlight, web-only accessible `opensInNewTab` indication and inert/enabled anchors, plus linked image anchors and inline links. `apps/web` adds the standalone `src/editor/link-fields.tsx` (required title/destination, curated icon or UUID thumbnail visual exclusive, default-off Highlight, web-only Open in new tab that clears when the destination leaves web, pending staging for invalid partial input, read-only disabling) matching T06.03 inspector callbacks, the `editor.inspector.*` catalog copy, and `labels.opensInNewTab` in the preview message protocol. README, AGENTS and GLOSSARY updated for `packages/config`, `@saas/ui`, `@saas/api-contract`, `@saas/page-renderer` and `apps/web`.
+- **Affected entry points:** `@saas/config/link-visuals`; `@saas/ui/icons`; `@saas/api-contract` root (`lib/page-document.ts`, `lib/link-handoff.ts`); `@saas/page-renderer` root + `./styles.css`; `apps/web` `src/editor/link-fields.tsx`, `src/preview/preview-message.ts`, `src/messages/en.json`.
+- **Decisions applied:** D160 (link title 80-character ceiling), D233 (strict draft/publish shared validators), D235 (required title/destination, curated icon or ready thumbnail decorative visual, default-off Highlight and web-only new-tab with accessible indication, four-scheme destinations, tracked web vs direct untracked contact links), D238 (media presentation seam for ready thumbnail).
+- **Tests:** `packages/api-contract/tests/page-document.test.ts` (four-scheme destinations on Link, linked images and inline links; icon/thumbnail exclusivity; web-only new-tab; host/credential rejections), `packages/api-contract/tests/link-handoff.test.ts` (web redirect vs direct contact handoff and kind/destination cross-check), `packages/page-renderer/tests/render.test.tsx` (curated icon mapping, decorative visuals, Highlight/new-tab classes, accessible new-tab text, inert mode, linked image anchors), `packages/ui/tests/guardrails.test.ts`, `apps/web/tests/link-fields.test.tsx` (7 tests covering validation, partial pending input, exclusive visual and selected status, default-off/web-only new-tab, clearing on destination change, read-only), `apps/web/tests/i18n.test.ts`, and the preview entry/frame suites. Also repaired pre-existing branch-merge drift in `apps/web/tests/pages.test.tsx` typecheck and `e2e/auth.spec.ts` (T06.02's onboarding title/slug button and the `Pages` primary nav link) with no product-code change.
+- **Checks:** `pnpm verify` passed all 13 steps (format, syncpack, peers, typecheck, lint, hardcoded URLs, structural, boundaries, duplication, knip, unit tests, build, Playwright e2e).
+- **Integration handoff and remaining prerequisites:** T06.03's editor shell and block inspector are not present on `ben-spec6` yet, so `LinkFields` ships standalone against the documented `onBlockInspector` callback shape and is mounted when T06.03 integrates; T06.11's media picker supplies a ready `thumbnailAssetId`; Spec 7 consumes `linkBlockHandoff` for public tracking and keeps email/phone direct; O-S6-03 rendered-state visual review remains open for the milestone gate.

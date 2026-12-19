@@ -2,7 +2,7 @@
 
 ## What this package owns
 
-The oRPC and Zod contract: route shape, request schemas and declared response schemas, plus the versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union schemas, the eight-block catalog, and the shared destination, text, placement and visibility validators) and the pages management contract (`lib/pages-management.ts`: the owner-scoped list with search and cursor batches, atomic title+slug create/duplicate claims, the dashboard-only rename, and the typed current-slug deletion, T06.02/D234).
+The oRPC and Zod contract: route shape, request schemas and declared response schemas, plus the versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union schemas, the eight-block catalog, the shared destination, text, placement and visibility validators, Link block fields with icon/thumbnail exclusivity and web-only new-tab refinement, and linked image destinations) and the pages management contract (`lib/pages-management.ts`: the owner-scoped list with search and cursor batches, atomic title+slug create/duplicate claims, the dashboard-only rename, and the typed current-slug deletion, T06.02/D234). `lib/link-handoff.ts` owns the typed Spec 7 handoff that separates tracked web destinations from direct untracked email and phone targets (T06.05/D235).
 
 ## What it must never do
 
@@ -15,3 +15,4 @@ The oRPC and Zod contract: route shape, request schemas and declared response sc
 - **No server imports.** Nothing from `@saas/db`, `@saas/auth`, `@saas/email` or `@saas/security` — this bundle ships to the browser.
 - **No business logic.** Validation and shape only; behaviour lives in `apps/api`.
 - **Status codes are part of the contract.** Declare the error responses, do not leave them implicit. Every code in the shared union is in the procedure's `.errors()` map with `errorEnvelopeSchema` as its data; the API owns the numeric status (D132).
+- **Link visuals stay exclusive and new-tab stays web-only.** Both draft and publish Link data share the refinement rejecting an icon plus a thumbnail and accepting `openInNewTab: true` only for web destinations (D235). The renderer and editor consume these validators instead of re-deriving scheme policy; Spec 7 consumes `linkBlockHandoff` rather than classifying destinations itself.

@@ -1,4 +1,17 @@
 import type { Icon, IconProps } from "@phosphor-icons/react/lib";
+import { Calendar } from "@phosphor-icons/react/Calendar";
+import { ChartBar } from "@phosphor-icons/react/ChartBar";
+import { CreditCard } from "@phosphor-icons/react/CreditCard";
+import { Envelope } from "@phosphor-icons/react/Envelope";
+import { FileText } from "@phosphor-icons/react/FileText";
+import { Globe } from "@phosphor-icons/react/Globe";
+import { House } from "@phosphor-icons/react/House";
+import { Image } from "@phosphor-icons/react/Image";
+import { Link } from "@phosphor-icons/react/Link";
+import { Question } from "@phosphor-icons/react/Question";
+import { ShareNetwork } from "@phosphor-icons/react/ShareNetwork";
+import { Users } from "@phosphor-icons/react/Users";
+import type { LinkIconKey } from "@saas/config/link-visuals";
 import { createElement, type ReactElement } from "react";
 
 const DEFAULT_ICON_SIZE = 20;
@@ -60,6 +73,26 @@ export { Warning } from "@phosphor-icons/react/Warning";
 export { WarningCircle } from "@phosphor-icons/react/WarningCircle";
 export { X } from "@phosphor-icons/react/X";
 export type { Icon, IconProps, IconWeight } from "@phosphor-icons/react/lib";
+
+/**
+ * The curated Link visual palette (D235, T06.05): one Phosphor component per
+ * product icon key. The exhaustive Record makes a config key addition a type
+ * error until it is mapped here, and every consumer renders the same visual.
+ */
+export const curatedLinkIcons: Record<LinkIconKey, Icon> = {
+  link: Link,
+  globe: Globe,
+  envelope: Envelope,
+  "share-network": ShareNetwork,
+  calendar: Calendar,
+  "credit-card": CreditCard,
+  "chart-bar": ChartBar,
+  "file-text": FileText,
+  image: Image,
+  users: Users,
+  house: House,
+  question: Question,
+};
 
 export interface UiIconProps extends IconProps {
   readonly icon: Icon;

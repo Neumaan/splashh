@@ -17,7 +17,12 @@ export const PUBLISHED_BLOCKS: BlockPublish[] = [
     placement: { alignment: "center" },
     visibility: { hidden: false, pinned: true },
     type: "link",
-    data: { title: "Latest album", destination: "https://asha.example/album" },
+    data: {
+      title: "Latest album",
+      destination: "https://asha.example/album",
+      highlight: false,
+      openInNewTab: false,
+    },
   },
   {
     id: "01980200-0000-7000-8000-000000000002",
@@ -186,10 +191,23 @@ export const RENDERER_LABELS: RendererLabels = {
   socialNetworks: NETWORK_LABELS,
   video: "Video placeholder",
   music: "Music placeholder",
+  opensInNewTab: "Opens in a new tab",
 };
+
+const THUMBNAIL_ASSET_ID = "01980200-0000-7000-8000-0000000000aa";
 
 export const MEDIA_PRESENTATION: MediaPresentation = {
   imageSource(assetId: string) {
+    if (assetId === THUMBNAIL_ASSET_ID) {
+      return {
+        src: "https://media.example/thumb-96.webp",
+        srcSet:
+          "https://media.example/thumb-96.webp 96w, https://media.example/thumb-192.webp 192w",
+        sizes: "32px",
+        width: 96,
+        height: 96,
+      };
+    }
     if (assetId !== "01980200-0000-7000-8000-0000000000ff") {
       return undefined;
     }
@@ -203,5 +221,7 @@ export const MEDIA_PRESENTATION: MediaPresentation = {
     };
   },
 };
+
+export const THUMBNAIL_ASSET = THUMBNAIL_ASSET_ID;
 
 export const RENDER_NOW: Date = new Date("2027-01-15T12:00:00Z");

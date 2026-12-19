@@ -1,4 +1,5 @@
 import { limits } from "@saas/config/limits";
+import { linkIconKeys } from "@saas/config/link-visuals";
 import { z } from "zod";
 
 /**
@@ -33,6 +34,9 @@ function parseAbsoluteUrl(value: string): URL | undefined {
 
 /** Absolute https/http URL without embedded credentials (D235). */
 function isWebDestinationUrl(value: string): boolean {
+  if (!value.startsWith("https://") && !value.startsWith("http://")) {
+    return false;
+  }
   const url = parseAbsoluteUrl(value);
   return (
     url !== undefined &&
@@ -87,6 +91,34 @@ export const linkDestinationSchema = z
     },
   );
 export type LinkDestination = z.infer<typeof linkDestinationSchema>;
+
+/** The D235 destination kind: web links get tracked, contact links stay direct. */
+export const linkTargetKindSchema = z.enum(["web", "email", "phone"]);
+export type LinkTargetKind = z.infer<typeof linkTargetKindSchema>;
+
+/**
+ * Classifies a destination using the same four-scheme rules as
+ * `linkDestinationSchema` (D235). Returns `null` for anything invalid so
+ * callers can branch on the validated kind instead of re-deriving schemes.
+ */
+export function linkDestinationKind(
+  destination: string,
+): LinkTargetKind | null {
+  if (isWebDestinationUrl(destination)) {
+    return "web";
+  }
+  if (isSingleRecipientMailto(destination)) {
+    return "email";
+  }
+  if (isNormalizedTelDestination(destination)) {
+    return "phone";
+  }
+  return null;
+}
+
+/** Curated Phosphor visuals for a Link block (D235, T06.05). */
+export const linkIconSchema = z.enum(linkIconKeys);
+export type LinkIcon = z.infer<typeof linkIconSchema>;
 
 // --- social networks and share URLs (D235, D236) -----------------------------
 
@@ -263,10 +295,61 @@ export const textNodesSchema = z
 
 // --- per-type block data (D229: the eight M1 types) --------------------------
 
-const linkBlockDataSchema = z.strictObject({
+interface LinkBlockDataShape {
+  readonly title?: string | undefined;
+  readonly destination?: string | undefined;
+  readonly icon?: LinkIcon | undefined;
+  readonly thumbnailAssetId?: string | undefined;
+  readonly highlight?: boolean | undefined;
+  readonly openInNewTab?: boolean | undefined;
+}
+
+/**
+ * D235 cross-field rules shared by draft and publish: one visual only (a
+ * curated icon or a ready thumbnail), and Open in new tab only for web
+ * destinations. Highlight and Open in new tab default off.
+ */
+function refineLinkBlockData(
+  data: LinkBlockDataShape,
+  ctx: z.RefinementCtx,
+): void {
+  if (data.icon !== undefined && data.thumbnailAssetId !== undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["thumbnailAssetId"],
+      message:
+        "a Link block shows either an icon or a ready thumbnail, not both",
+    });
+  }
+  if (
+    data.openInNewTab === true &&
+    data.destination !== undefined &&
+    !isWebDestinationUrl(data.destination)
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["openInNewTab"],
+      message: "open in new tab is only available for http(s) web destinations",
+    });
+  }
+}
+
+// Link block has payload fields next to the envelope, so it is defined with a
+// separate object for draft and publish.
+const linkBlockDataFields = z.strictObject({
   title: z.string().trim().min(1).max(limits.text.linkTitle),
   destination: linkDestinationSchema,
+  icon: linkIconSchema.optional(),
+  thumbnailAssetId: z.uuid().optional(),
+  highlight: z.boolean().default(false),
+  openInNewTab: z.boolean().default(false),
 });
+
+const linkBlockDataSchema =
+  linkBlockDataFields.superRefine(refineLinkBlockData);
+const linkBlockDraftDataSchema = linkBlockDataFields
+  .partial()
+  .superRefine(refineLinkBlockData);
 
 const headerBlockDataSchema = z.strictObject({
   text: z.string().trim().min(1).max(limits.content.header),
@@ -282,6 +365,8 @@ const imageBlockDataSchema = z.strictObject({
   assetId: z.uuid(),
   alt: z.string().trim().min(1).max(limits.content.imageAlt),
   caption: z.string().trim().max(limits.content.imageCaption).optional(),
+  // D235: a linked image accepts the same four-scheme destination form.
+  destination: linkDestinationSchema.optional(),
 });
 
 const socialIconsBlockDataSchema = z.strictObject({
@@ -360,7 +445,7 @@ export type BlockType = BlockPublish["type"];
 
 const linkBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("link"),
-  data: linkBlockDataSchema.partial(),
+  data: linkBlockDraftDataSchema,
 });
 const headerBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("header"),

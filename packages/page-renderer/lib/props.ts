@@ -34,6 +34,8 @@ export interface RendererLabels {
   readonly socialNetworks: Record<SocialNetwork, string>;
   readonly video: string;
   readonly music: string;
+  /** Accessible indication that a Link opens in a new tab (D235). */
+  readonly opensInNewTab: string;
 }
 
 /** One resolvable image source produced by the host's media presentation. */

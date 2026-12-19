@@ -14,3 +14,4 @@ Every product decision that can change: site metadata, plans, routes, limits, de
 - **No invented brand or legal values.** `site.assets` and `site.legalIdentity` stay null/unverified until O-S5-02 and O-S5-03 are resolved; consumers omit the surface instead of rendering a placeholder.
 - **Keep PWA policy here.** Paths, scope, start URL, display mode, cache/update/lock names and token mappings live in `site.pwa`; approved icon references live in `site.assets.pwaIcons` and stay empty until O-S5-02. No app hardcodes them, and no placeholder icon, color or copy is added here.
 - **Name things once.** When a term is settled, add it to `GLOSSARY.md`.
+- **Curated Link visuals stay here.** `link-visuals.ts` is the single `linkIconKeys` allow-list; components and renderers map every key to `@saas/ui/icons`, never invent a second icon list.

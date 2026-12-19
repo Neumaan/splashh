@@ -6,9 +6,11 @@ The shared creator-page renderer for the editor preview and the public host
 ## What this package owns
 
 The pure rendering of one creator page: the `PageRenderer` props entry
-(profile `h1` + visible blocks in an `<ol>`), the per-type `BlockContent`,
-the D237 visibility seam v1 (`renderableBlocks`, `visibleBlocks`), the
-`RendererLabels` / `MediaPresentation` host seams, and the scoped
+(profile `h1` + visible blocks in an `<ol>`), the per-type `BlockContent`
+(including the T06.05 Link visual/title, Highlight, web-only new-tab
+indication and linked image anchors), the D237 visibility seam v1
+(`renderableBlocks`, `visibleBlocks`), the `RendererLabels` (including
+`opensInNewTab`) / `MediaPresentation` host seams, and the scoped
 `spr-`-prefixed stylesheet plus its entry point. Zod schemas and inferred
 document types stay in `@saas/api-contract` (T06.01).
 
@@ -19,8 +21,14 @@ document types stay in `@saas/api-contract` (T06.01).
 - No provider iframes or activation controls: video and music render a local
   placeholder and a persistent provider link; activation is the visitor
   host's post-consent concern (D236).
-- No user-facing literals: every string arrives through `RendererLabels`, and
-  every media reference through `MediaPresentation` (D208, D238).
+- No user-facing literals: every string arrives through `RendererLabels`,
+  including the Link new-tab indication `opensInNewTab`, and every media
+  reference (image and Link thumbnail) through `MediaPresentation` (D208,
+  D235, D238).
+- No re-derived link policy: destination validation, destination kind and
+  web-only new-tab rules come from `@saas/api-contract`; the curated icon
+  palette comes from `@saas/ui/icons` keyed by `@saas/config/link-visuals`.
+  Inert mode never emits `href`, `target` or `rel`.
 - No imports from `@saas/db`, `@saas/auth`, `@saas/security` or any other
   server-side package: this package ships in the browser bundle.
 - No re-declared contract: document shapes and bounds come from

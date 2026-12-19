@@ -40,6 +40,7 @@ const LABELS: RendererLabels = {
   socialNetworks: NETWORK_LABELS,
   video: "Video placeholder",
   music: "Music placeholder",
+  opensInNewTab: "Opens in a new tab",
 };
 
 const DRAFT: PageDocumentV1Draft = {
@@ -175,9 +176,57 @@ describe("PreviewApp — ignored messages (D230)", () => {
           socialNetworks: incomplete,
           video: "Video placeholder",
           music: "Music placeholder",
+          opensInNewTab: "Opens in a new tab",
         },
       }),
     );
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("ignores labels missing the new-tab indication", () => {
+    render(<PreviewApp />);
+    postMessage(
+      buildMessage({
+        labels: {
+          socialNetworks: NETWORK_LABELS,
+          video: "Video placeholder",
+          music: "Music placeholder",
+        },
+      }),
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("renders the new-tab indication from the message without enabling navigation", () => {
+    const newTabDraft: PageDocumentV1Draft = {
+      schemaVersion: 1,
+      profile: { displayName: "Asha Brown" },
+      blocks: [
+        {
+          id: "01980100-0000-7000-8000-000000000002",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "link",
+          data: {
+            title: "Newsletter",
+            destination: "https://asha.example/newsletter",
+            icon: "envelope",
+            highlight: true,
+            openInNewTab: true,
+          },
+        },
+      ],
+    };
+    render(<PreviewApp />);
+    postMessage(buildMessage({ document: newTabDraft }));
+    expect(screen.getByText("Opens in a new tab")).toHaveClass(
+      "spr-visually-hidden",
+    );
+    const anchor = screen.getByText("Newsletter").closest("a");
+    expect(anchor).not.toBeNull();
+    expect(anchor).toHaveAttribute("class");
+    expect(anchor).not.toHaveAttribute("href");
+    expect(anchor).not.toHaveAttribute("target");
+    expect(anchor).not.toHaveAttribute("rel");
   });
 });
