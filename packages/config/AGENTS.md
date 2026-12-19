@@ -2,7 +2,7 @@
 
 ## What this package owns
 
-Every product decision that can change: site metadata, plans, routes, limits, defaults and PWA policy.
+Every product decision that can change: site metadata, plans, routes, limits, defaults, PWA policy and the social network destination policy.
 
 ## What it must never do
 

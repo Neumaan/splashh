@@ -7,13 +7,16 @@ markup.
 
 ## Status
 
-Implemented for T06.04 and the T06.05 Link slice (`stub: false`): the
-`PageRenderer` props entry, the per-type `BlockContent` (Link blocks with a
-curated Phosphor icon or ready thumbnail, Highlight, accessible web-only Open
-in new tab, linked images and inline links), the D237 visibility seam v1
-(`renderableBlocks`, `visibleBlocks`) and the scoped stylesheet. Remaining
-block-type refinements arrive with their owning tickets (T06.06–T06.07,
-T06.10, T06.13).
+Implemented for T06.04, the T06.05 Link slice and the T06.06 content/social
+slice (`stub: false`): the `PageRenderer` props entry, the per-type
+`BlockContent` (Link blocks with a curated Phosphor icon or ready thumbnail,
+Highlight, accessible web-only Open in new tab, linked images and inline
+links; Header with placement alignment; structured Text with nested lists;
+Divider; Image crop/focal point, caption, optional link and meaningful/
+decorative alt; Social icons with network glyphs and accessible labels), the
+D237 visibility seam v1 (`renderableBlocks`, `visibleBlocks`) and the scoped
+stylesheet. Remaining block-type refinements arrive with their owning tickets
+(T06.07, T06.10, T06.13).
 
 ## Entry points
 
@@ -48,7 +51,10 @@ that lead the render, D237) and reads no `process.env` or
 
 - The profile display name is the `h1` and a Header block is an `h2` (D234);
   a draft without a display name renders no `h1` because preview renders
-  validated content only.
+  validated content only. Header alignment comes from `placement.alignment`
+  (`spr-align-left|center|right`).
+- Structured Text renders bold/italic runs, inline links and lists up to the
+  contract's three levels; Divider renders a base `<hr class="spr-divider">`.
 - `links="inert"` renders anchors without `href` (the editor preview);
   `links="enabled"` renders real anchors (the public host, Spec 7).
 - A Link block renders its decorative visual `aria-hidden` — either the curated
@@ -61,7 +67,13 @@ that lead the render, D237) and reads no `process.env` or
   (D235). Inert mode omits `href`, `target` and `rel`.
 - An Image block with a destination wraps the image in a linked anchor using
   the same `LinkMode` rule, so preview cannot navigate; inline text links
-  follow the same inert/enabled switch.
+  follow the same inert/enabled switch. Image placements resolve their asset
+  through `MediaPresentation`, apply the per-placement crop class and
+  focal-point `object-position`, and render decorative images with `alt=""`
+  (D238).
+- Social icons render each network's `@saas/ui/icons` glyph with the
+  host-supplied label as both accessible name and visible label; email and
+  phone entries are ordinary public links (D235).
 - Video and music render a local placeholder plus a persistent provider link,
   never a provider iframe or activation (D20, D236).
 - `visibleBlocks` is the D237 seam v1: hidden and out-of-window blocks are

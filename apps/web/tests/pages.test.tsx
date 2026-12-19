@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /// <reference types="@testing-library/jest-dom/vitest" />
 /**
- * Behaviors under test — Pages management screen (T06.02, D76, D191, D212, D234):
+ * Behaviors under test â€” Pages management screen (T06.02, D76, D191, D212, D234):
  *
  * 1. The owner-scoped list renders each row's title, current address and
  *    lifecycle status, and walks further batches through the cursor "Load
@@ -284,7 +284,9 @@ function installPagesApiHandlers(options: {
 function renderPages(options: { readonly seed?: () => PageSummary[] }): {
   readonly calls: RecordedRequest[];
 } {
-  const { calls } = installPagesApiHandlers({ seed: options.seed });
+  const { calls } = installPagesApiHandlers(
+    options.seed === undefined ? {} : { seed: options.seed },
+  );
   const session = buildSession();
   const queryClient = createAppQueryClient({
     defaultOptions: {

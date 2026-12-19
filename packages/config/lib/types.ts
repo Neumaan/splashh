@@ -1,6 +1,7 @@
 /**
- * Shapes for the five config entries. These are types only — config has no
- * runtime validator (D80) and no runtime dependency at all.
+ * Shapes for the shared config entries. These are types only — config has no
+ * runtime validator (D80) and no runtime dependency at all. Social network
+ * policy types live beside their values in `social.ts`.
  */
 
 export type PlanId = "pro";

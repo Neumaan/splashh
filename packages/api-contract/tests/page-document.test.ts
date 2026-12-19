@@ -10,9 +10,15 @@ import {
   blockPlacementSchema,
   blockPublishSchema,
   blockVisibilitySchema,
+  countVisibleTextCharacters,
   futurePageDocumentSchema,
+  imageCropSchema,
+  imageFocalPointSchema,
+  imageRoleSchema,
   linkDestinationKind,
   linkDestinationSchema,
+  normalizeEmailDestination,
+  normalizePhoneDestination,
   pageDocumentPublishSchema,
   pageDocumentSchema,
   pageDocumentV1DraftSchema,
@@ -34,7 +40,6 @@ import {
  */
 
 const CAP_BYTES = limits.content.documentJsonKib * limits.budgets.kibBytes;
-const RUN_VALUE = "a".repeat(limits.content.textBlock);
 const BLOCK_ID = "01980300-0000-7000-8000-000000000001";
 const ASSET_ID = "01980300-0000-7000-8000-0000000000ff";
 const MAX_BLOCKS = limits.blocksPerPage;
@@ -46,42 +51,45 @@ type RunInput =
       readonly destination: string;
       readonly label: string;
     };
-type NodeInput =
-  | { readonly type: "paragraph"; readonly children: RunInput[] }
-  | {
-      readonly type: "list";
-      readonly ordered: boolean;
-      readonly items: ListItemInput[];
-    };
+type ParagraphInput = {
+  readonly type: "paragraph";
+  readonly children: RunInput[];
+};
+type ListInput = {
+  readonly type: "list";
+  readonly ordered: boolean;
+  readonly items: ListItemInput[];
+};
+type NodeInput = ParagraphInput | ListInput;
 type ListItemInput = {
   readonly children: RunInput[];
-  readonly sublist?: NodeInput | undefined;
+  readonly sublist?: ListInput | undefined;
 };
 
 function run(value: string): RunInput {
   return { type: "text", value };
 }
 
-function paragraph(children: readonly RunInput[]): NodeInput {
+function paragraph(children: readonly RunInput[]): ParagraphInput {
   return { type: "paragraph", children: [...children] };
 }
 
 function listItem(
   children: readonly RunInput[],
-  sublist?: NodeInput,
+  sublist?: ListInput,
 ): ListItemInput {
   return sublist === undefined
     ? { children: [...children] }
     : { children: [...children], sublist };
 }
 
-function list(items: readonly ListItemInput[], ordered = false): NodeInput {
+function list(items: readonly ListItemInput[], ordered = false): ListInput {
   return { type: "list", ordered, items: [...items] };
 }
 
 /** A list nested `depth` levels deep, the outer list being level one. */
-function listToDepth(depth: number): NodeInput {
-  let node: NodeInput = list([listItem([run("leaf")])]);
+function listToDepth(depth: number): ListInput {
+  let node: ListInput = list([listItem([run("leaf")])]);
   for (let level = 1; level < depth; level += 1) {
     node = list([listItem([run(`level ${level + 1}`)], node)]);
   }
@@ -130,15 +138,25 @@ function parsesInBothContexts(type: string, data: unknown): boolean {
   );
 }
 
-function draftWithRuns(
-  fullRuns: number,
+function textBlockOfLength(length: number): Record<string, unknown> {
+  return block("text", {
+    nodes: [paragraph([run("a".repeat(length))])],
+  });
+}
+
+function draftWithTextBlocks(
+  fullBlocks: number,
   lastLength: number,
 ): Record<string, unknown> {
-  const runs = Array.from({ length: fullRuns }, () => run(RUN_VALUE));
-  runs.push(run("a".repeat(lastLength)));
+  const blocks = Array.from({ length: fullBlocks }, () =>
+    textBlockOfLength(limits.content.textBlock),
+  );
+  if (lastLength > 0) {
+    blocks.push(textBlockOfLength(lastLength));
+  }
   return {
     schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
-    blocks: [block("text", { nodes: [paragraph(runs)] })],
+    blocks,
   };
 }
 
@@ -146,16 +164,16 @@ function jsonBytes(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-/** A one-block text draft whose serialized JSON is exactly `target` bytes. */
+/** A text draft whose serialized JSON is exactly `target` bytes. */
 function textDraftOfExactBytes(target: number): Record<string, unknown> {
-  let fullRuns = 1;
-  let lastLength = target - jsonBytes(draftWithRuns(fullRuns, 1)) + 1;
+  let fullBlocks = 0;
+  let lastLength = target - jsonBytes(draftWithTextBlocks(fullBlocks, 1)) + 1;
   while (lastLength > limits.content.textBlock) {
-    fullRuns += 1;
-    lastLength = target - jsonBytes(draftWithRuns(fullRuns, 1)) + 1;
+    fullBlocks += 1;
+    lastLength = target - jsonBytes(draftWithTextBlocks(fullBlocks, 1)) + 1;
   }
   expect(lastLength).toBeGreaterThanOrEqual(1);
-  return draftWithRuns(fullRuns, lastLength);
+  return draftWithTextBlocks(fullBlocks, lastLength);
 }
 
 function paragraphs(count: number): NodeInput[] {
@@ -213,11 +231,26 @@ const publishBlockCases: ReadonlyArray<readonly [string, unknown]> = [
     },
   ],
   [
+    "image",
+    {
+      assetId: ASSET_ID,
+      role: "decorative",
+      alt: "",
+      crop: {
+        ratio: "4:5",
+        focalPoint: { x: 0.5, y: 0.25 },
+      },
+      destination: "https://asha.example/microphone",
+    },
+  ],
+  [
     "social-icons",
     {
       items: [
         { network: "instagram", url: "https://instagram.com/asha" },
         { network: "email", url: "mailto:hello@asha.example" },
+        { network: "phone", url: "tel:+12345678901" },
+        { network: "website", url: "http://asha.example" },
       ],
     },
   ],
@@ -318,7 +351,56 @@ const invalidBlockDataCases: ReadonlyArray<readonly [string, unknown]> = [
       caption: "c".repeat(limits.content.imageCaption + 1),
     },
   ],
+  [
+    "image",
+    {
+      assetId: ASSET_ID,
+      role: "decorative",
+      alt: "A microphone",
+    },
+  ],
+  [
+    "image",
+    {
+      assetId: ASSET_ID,
+      alt: "A microphone",
+      crop: { ratio: "4:5", focalPoint: { x: 1.5, y: 0.5 } },
+    },
+  ],
+  [
+    "image",
+    {
+      assetId: ASSET_ID,
+      alt: "A microphone",
+      destination: "javascript:alert(1)",
+    },
+  ],
   ["social-icons", { items: [] }],
+  [
+    "social-icons",
+    { items: [{ network: "instagram", url: "https://asha.example/asha" }] },
+  ],
+  [
+    "social-icons",
+    {
+      items: [
+        { network: "instagram", url: "https://instagram.com.evil.test/a" },
+      ],
+    },
+  ],
+  [
+    "social-icons",
+    { items: [{ network: "website", url: "mailto:hello@asha.example" }] },
+  ],
+  [
+    "social-icons",
+    { items: [{ network: "website", url: "tel:+12345678901" }] },
+  ],
+  [
+    "social-icons",
+    { items: [{ network: "email", url: "https://asha.example" }] },
+  ],
+  ["social-icons", { items: [{ network: "phone", url: "tel:+123 456 789" }] }],
   [
     "social-icons",
     {
@@ -467,6 +549,34 @@ describe("structured text bounds", () => {
     expect(blockDraftSchema.safeParse(block("text", {})).success).toBe(true);
   });
 
+  it("caps the sum of visible text and link-label characters per block", () => {
+    expect(limits.content.textBlock).toBeGreaterThan(limits.text.linkTitle);
+    const atCap = paragraph([
+      run("a".repeat(limits.content.textBlock - 5)),
+      {
+        type: "link",
+        destination: "https://asha.example",
+        label: "abcde",
+      },
+    ]);
+    expect(countVisibleTextCharacters([atCap])).toBe(limits.content.textBlock);
+    expect(textNodesSchema.safeParse([atCap]).success).toBe(true);
+
+    const half = Math.floor(limits.content.textBlock / 2);
+    const first = paragraph([run("a".repeat(half))]);
+    const second = paragraph([
+      run("b".repeat(limits.content.textBlock - half)),
+    ]);
+    const overSecond = paragraph([
+      run("b".repeat(limits.content.textBlock - half + 1)),
+    ]);
+    expect(textNodesSchema.safeParse([first, second]).success).toBe(true);
+    expect(textNodesSchema.safeParse([first, overSecond]).success).toBe(false);
+    expect(countVisibleTextCharacters([first, overSecond])).toBe(
+      limits.content.textBlock + 1,
+    );
+  });
+
   it("keeps every inline run bounded", () => {
     const overLength = [
       paragraph([run("x".repeat(limits.content.textBlock + 1))]),
@@ -482,6 +592,154 @@ describe("structured text bounds", () => {
       ]),
     ];
     expect(textNodesSchema.safeParse(inlineLink).success).toBe(false);
+  });
+});
+
+describe("image placements (D235, D238)", () => {
+  it("allows a meaningful image with missing alt as a safe draft but not publish", () => {
+    const draftEnvelope = block("image", { assetId: ASSET_ID });
+    expect(blockDraftSchema.safeParse(draftEnvelope).success).toBe(true);
+    expect(blockPublishSchema.safeParse(draftEnvelope).success).toBe(false);
+  });
+
+  it("accepts decorative empty alt and refuses non-empty decorative alt", () => {
+    expect(
+      blockPublishSchema.safeParse(
+        block("image", { assetId: ASSET_ID, role: "decorative", alt: "" }),
+      ).success,
+    ).toBe(true);
+    expect(
+      blockPublishSchema.safeParse(
+        block("image", {
+          assetId: ASSET_ID,
+          role: "decorative",
+          alt: "Unused",
+        }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("models role, crop ratios and bounded focal points", () => {
+    expect(imageRoleSchema.options).toEqual(["meaningful", "decorative"]);
+    for (const ratio of ["original", "1:1", "4:5", "16:9"] as const) {
+      expect(imageCropSchema.safeParse({ ratio }).success).toBe(true);
+    }
+    expect(imageCropSchema.safeParse({ ratio: "3:2" }).success).toBe(false);
+    expect(imageFocalPointSchema.safeParse({ x: 0, y: 1 }).success).toBe(true);
+    expect(imageFocalPointSchema.safeParse({ x: 0, y: 1.1 }).success).toBe(
+      false,
+    );
+    expect(
+      imageFocalPointSchema.safeParse({ x: 0.5, y: 0.5, z: 1 }).success,
+    ).toBe(false);
+  });
+
+  it("accepts an optional shared destination on a linked image", () => {
+    for (const destination of [
+      "https://asha.example/album",
+      "mailto:hello@asha.example",
+      "tel:+12345678901",
+    ]) {
+      expect(
+        blockPublishSchema.safeParse(
+          block("image", {
+            assetId: ASSET_ID,
+            alt: "A microphone",
+            destination,
+          }),
+        ).success,
+      ).toBe(true);
+    }
+  });
+});
+
+describe("social icons destinations (D235)", () => {
+  it("validates each named network against its own hosts", () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["instagram", "https://www.instagram.com/asha"],
+      ["youtube", "https://youtube.com/@asha"],
+      ["tiktok", "https://www.tiktok.com/@asha"],
+      ["linkedin", "https://www.linkedin.com/in/asha"],
+      ["x", "https://x.com/asha"],
+      ["facebook", "https://www.facebook.com/asha"],
+      ["threads", "https://www.threads.net/@asha"],
+      ["github", "https://github.com/asha"],
+      ["spotify", "https://open.spotify.com/artist/asha"],
+    ];
+    for (const [network, url] of cases) {
+      expect(
+        blockPublishSchema.safeParse(
+          block("social-icons", { items: [{ network, url }] }),
+        ).success,
+      ).toBe(true);
+      expect(
+        blockPublishSchema.safeParse(
+          block("social-icons", {
+            items: [{ network, url: "https://elsewhere.example/asha" }],
+          }),
+        ).success,
+      ).toBe(false);
+    }
+  });
+
+  it("normalizes explicit email and phone input from tolerated formatting", () => {
+    expect(normalizeEmailDestination(" hello@asha.example ")).toBe(
+      "mailto:hello@asha.example",
+    );
+    expect(normalizeEmailDestination("mailto:hello@asha.example")).toBe(
+      "mailto:hello@asha.example",
+    );
+    expect(normalizeEmailDestination("hello@asha.example?subject=hi")).toBe(
+      undefined,
+    );
+    expect(normalizeEmailDestination("a@asha.example,b@asha.example")).toBe(
+      undefined,
+    );
+    expect(normalizePhoneDestination("+1 (234) 567-8901")).toBe(
+      "tel:+12345678901",
+    );
+    expect(normalizePhoneDestination("+44.20.7946.0958")).toBe(
+      "tel:+442079460958",
+    );
+    expect(normalizePhoneDestination("1234567890")).toBe(undefined);
+    expect(normalizePhoneDestination("+12 34")).toBe(undefined);
+  });
+
+  it("keeps an unfinished social placement draftable but not publishable", () => {
+    const newItem = block("social-icons", {
+      items: [{ network: "instagram" }],
+    });
+    expect(blockDraftSchema.safeParse(newItem).success).toBe(true);
+    expect(blockPublishSchema.safeParse(newItem).success).toBe(false);
+
+    const invalidPair = block("social-icons", {
+      items: [{ network: "instagram", url: "https://elsewhere.example/asha" }],
+    });
+    expect(blockDraftSchema.safeParse(invalidPair).success).toBe(false);
+  });
+
+  it("keeps independent ordered placements", () => {
+    const first = blockPublishSchema.safeParse(
+      block("social-icons", {
+        items: [
+          { network: "github", url: "https://github.com/asha" },
+          { network: "website", url: "https://asha.example" },
+        ],
+      }),
+    );
+    const second = blockPublishSchema.safeParse(
+      block("social-icons", {
+        items: [{ network: "email", url: "mailto:hello@asha.example" }],
+      }),
+    );
+    expect(first.success && first.data.type === "social-icons").toBe(true);
+    expect(second.success && second.data.type === "social-icons").toBe(true);
+    if (first.success && first.data.type === "social-icons") {
+      expect(first.data.data.items.map((item) => item.network)).toEqual([
+        "github",
+        "website",
+      ]);
+    }
   });
 });
 
@@ -912,11 +1170,11 @@ describe("future version preservation (D233)", () => {
 
 describe("document byte cap (D233)", () => {
   it("enforces the cap on the draft context", () => {
-    const small = draftWithRuns(10, 100);
+    const small = draftWithTextBlocks(10, 100);
     expect(jsonBytes(small)).toBeLessThan(CAP_BYTES);
     expect(pageDocumentV1DraftSchema.safeParse(small).success).toBe(true);
 
-    const large = draftWithRuns(40, 100);
+    const large = draftWithTextBlocks(40, 100);
     expect(jsonBytes(large)).toBeGreaterThan(CAP_BYTES);
     expect(pageDocumentV1DraftSchema.safeParse(large).success).toBe(false);
   });
@@ -933,8 +1191,8 @@ describe("document byte cap (D233)", () => {
 
   it("accepts a document exactly when its bytes fit the cap", () => {
     fc.assert(
-      fc.property(fc.integer({ min: 20, max: 40 }), (fullRuns) => {
-        const document = draftWithRuns(fullRuns, 100);
+      fc.property(fc.integer({ min: 20, max: 40 }), (fullBlocks) => {
+        const document = draftWithTextBlocks(fullBlocks, 100);
         const withinCap = jsonBytes(document) <= CAP_BYTES;
         expect(pageDocumentV1DraftSchema.safeParse(document).success).toBe(
           withinCap,

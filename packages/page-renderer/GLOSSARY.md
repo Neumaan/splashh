@@ -20,6 +20,8 @@ the root meaning; renderer-specific terms are defined here.
 | Curated link icon   | One curated Phosphor visual keyed by `@saas/config/link-visuals` and mapped in `@saas/ui/icons` (`curatedLinkIcons`); rendered decorative (`aria-hidden`) beside the visible Link title (D235). |
 | Link thumbnail      | A ready uploaded image `thumbnailAssetId` on a Link block, resolved through `MediaPresentation.imageSource` and exclusive with the curated icon (D235).                                         |
 | Linked image        | An Image block carrying a shared destination; it renders inside an anchor whose `href` follows `LinkMode` so inert preview cannot navigate (D235).                                              |
+| Image crop          | A per-placement ratio (`original`, `1:1`, `4:5`, `16:9`) mapped to an `spr-image-crop-*` class, with an optional 0–1 focal point rendered as `object-position` (D238).                          |
+| Social icon link    | A `social-icons` item rendered as a labelled anchor with the network glyph and host-supplied network label; email/phone are public links (D235).                                                |
 | Provider link       | The persistent anchor to the provider share URL rendered beside a video or music placeholder; never an iframe and never activated here.                                                         |
 
 | Template term  | Meaning                                                                                             |

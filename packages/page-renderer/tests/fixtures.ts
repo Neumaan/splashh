@@ -101,8 +101,14 @@ export const PUBLISHED_BLOCKS: BlockPublish[] = [
     type: "image",
     data: {
       assetId: "01980200-0000-7000-8000-0000000000ff",
+      role: "meaningful",
       alt: "A lapel microphone clipped to a canvas jacket",
       caption: "Studio, 2027",
+      crop: {
+        ratio: "4:5",
+        focalPoint: { x: 0.5, y: 0.25 },
+      },
+      destination: "https://asha.example/lapel",
     },
   },
   {
@@ -113,7 +119,17 @@ export const PUBLISHED_BLOCKS: BlockPublish[] = [
     data: {
       items: [
         { network: "instagram", url: "https://instagram.com/asha" },
+        { network: "youtube", url: "https://youtube.com/@asha" },
+        { network: "tiktok", url: "https://tiktok.com/@asha" },
+        { network: "linkedin", url: "https://linkedin.com/in/asha" },
+        { network: "x", url: "https://x.com/asha" },
+        { network: "facebook", url: "https://facebook.com/asha" },
+        { network: "threads", url: "https://threads.net/@asha" },
+        { network: "github", url: "https://github.com/asha" },
+        { network: "spotify", url: "https://open.spotify.com/artist/asha" },
+        { network: "website", url: "https://asha.example" },
         { network: "email", url: "mailto:hello@asha.example" },
+        { network: "phone", url: "tel:+12345678901" },
       ],
     },
   },

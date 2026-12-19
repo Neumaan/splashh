@@ -1,5 +1,9 @@
 // @vitest-environment node
-import type { LinkIcon, PageDocumentV1Publish } from "@saas/api-contract";
+import type {
+  BlockPublish,
+  LinkIcon,
+  PageDocumentV1Publish,
+} from "@saas/api-contract";
 import { linkIconKeys } from "@saas/config/link-visuals";
 import { curatedLinkIcons } from "@saas/ui/icons";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -71,7 +75,7 @@ describe("PageRenderer — structure", () => {
     expect(markup).toContain('<h2 class="spr-header">Selected work</h2>');
     expect(markup).toContain('<p class="spr-paragraph">');
     expect(markup).toContain('class="spr-divider"');
-    expect(markup).toContain('<img class="spr-image-img"');
+    expect(markup).toContain('<img class="spr-image-img');
     expect(markup).toContain('<figcaption class="spr-image-caption">');
     expect(markup).toContain('<ul class="spr-socials">');
     expect(markup).toContain('class="spr-embed spr-embed-video"');
@@ -124,8 +128,10 @@ describe("PageRenderer — link modes (D230)", () => {
     });
     expect(markup).toContain('href="https://asha.example/album"');
     expect(markup).toContain('href="https://asha.example/field-notes"');
+    expect(markup).toContain('href="https://asha.example/lapel"');
     expect(markup).toContain('href="https://instagram.com/asha"');
     expect(markup).toContain('href="mailto:hello@asha.example"');
+    expect(markup).toContain('href="tel:+12345678901"');
     expect(markup).toContain('href="https://www.youtube.com/watch?v=01980200"');
     expect(markup).toContain('href="https://open.spotify.com/track/01980200"');
   });
@@ -168,7 +174,7 @@ describe("PageRenderer — media presentation (D238)", () => {
 
   it("renders the local fallback without a media seam", () => {
     const markup = renderMarkup(PUBLISHED_DOCUMENT);
-    expect(markup).toContain('class="spr-image-fallback"');
+    expect(markup).toContain('class="spr-image-fallback');
     expect(markup).toContain('role="img"');
     expect(markup).toContain(
       'aria-label="A lapel microphone clipped to a canvas jacket"',
@@ -339,6 +345,128 @@ describe("PageRenderer — link block (D235, T06.05)", () => {
     const inert = renderMarkup(linked, { media: MEDIA_PRESENTATION });
     expect(inert).toContain('<a class="spr-image-link"');
     expect(inert).not.toContain("href=");
+  });
+});
+
+function documentWith(block: BlockPublish): RenderablePageDocument {
+  return { ...PUBLISHED_DOCUMENT, blocks: [block] };
+}
+
+describe("PageRenderer — content blocks (D234, D235, D238)", () => {
+  const baseEnvelope = {
+    id: "01980200-0000-7000-8000-0000000000aa",
+    placement: { alignment: "center" as const },
+    visibility: { hidden: false, pinned: false },
+  };
+
+  it("renders Header as an h2 that inherits the block alignment", () => {
+    const markup = renderMarkup(
+      documentWith({
+        ...baseEnvelope,
+        placement: { alignment: "right" },
+        type: "header",
+        data: { text: "Section" },
+      }),
+    );
+    expect(markup).toContain(
+      '<li class="spr-block spr-block-header spr-align-right"',
+    );
+    expect(markup).toContain('<h2 class="spr-header">Section</h2>');
+  });
+
+  it("renders Divider as a base horizontal rule", () => {
+    const markup = renderMarkup(
+      documentWith({
+        ...baseEnvelope,
+        type: "divider",
+        data: {},
+      }),
+    );
+    expect(markup).toContain('<hr class="spr-divider"/>');
+  });
+
+  it("renders decorative images with empty alt and no fallback announcement", () => {
+    const markup = renderMarkup(
+      documentWith({
+        ...baseEnvelope,
+        type: "image",
+        data: {
+          assetId: "01980200-0000-7000-8000-0000000000ff",
+          role: "decorative",
+          alt: "",
+        },
+      }),
+      { media: MEDIA_PRESENTATION },
+    );
+    expect(markup).toContain('alt=""');
+    expect(markup).not.toContain("A lapel microphone");
+
+    const fallbackMarkup = renderMarkup(
+      documentWith({
+        ...baseEnvelope,
+        type: "image",
+        data: {
+          assetId: "01980200-0000-7000-8000-0000000000ff",
+          role: "decorative",
+          alt: "",
+        },
+      }),
+    );
+    expect(fallbackMarkup).toContain('class="spr-image-fallback"');
+    expect(fallbackMarkup).toContain('aria-hidden="true"');
+    expect(fallbackMarkup).not.toContain('role="img"');
+  });
+
+  it("applies the placement crop ratio and focal point to the image", () => {
+    const markup = renderMarkup(
+      documentWith({
+        ...baseEnvelope,
+        type: "image",
+        data: {
+          assetId: "01980200-0000-7000-8000-0000000000ff",
+          role: "meaningful",
+          alt: "A lapel microphone",
+          crop: { ratio: "16:9", focalPoint: { x: 0.25, y: 0.75 } },
+        },
+      }),
+      { media: MEDIA_PRESENTATION },
+    );
+    expect(markup).toContain("spr-image-crop-landscape");
+    expect(markup).toContain("object-position:25% 75%");
+  });
+
+  it("wraps a linked image in an inert or enabled anchor", () => {
+    const linked = documentWith({
+      ...baseEnvelope,
+      type: "image",
+      data: {
+        assetId: "01980200-0000-7000-8000-0000000000ff",
+        role: "meaningful",
+        alt: "A lapel microphone",
+        destination: "https://asha.example/lapel",
+      },
+    });
+    expect(renderMarkup(linked, { media: MEDIA_PRESENTATION })).not.toContain(
+      "href=",
+    );
+    expect(
+      renderMarkup(linked, { media: MEDIA_PRESENTATION, links: "enabled" }),
+    ).toContain('href="https://asha.example/lapel"');
+  });
+
+  it("renders social icons with icons, accessible names and independent order", () => {
+    const markup = renderMarkup(PUBLISHED_DOCUMENT, {
+      media: MEDIA_PRESENTATION,
+      links: "enabled",
+    });
+    expect(markup).toContain('aria-label="Instagram"');
+    expect(markup).toContain("spr-social-label");
+    expect(markup).toContain("Instagram");
+    expect(markup).toContain("Phone");
+    expect(markup).toContain('href="tel:+12345678901"');
+    expect(markup).toContain('href="https://github.com/asha"');
+    expect(markup).toContain("<svg");
+    expect(markup.indexOf("Instagram")).toBeLessThan(markup.indexOf("Phone"));
   });
 });
 

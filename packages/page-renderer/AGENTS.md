@@ -8,7 +8,8 @@ The shared creator-page renderer for the editor preview and the public host
 The pure rendering of one creator page: the `PageRenderer` props entry
 (profile `h1` + visible blocks in an `<ol>`), the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
-indication and linked image anchors), the D237 visibility seam v1
+indication and linked image anchors, plus the T06.06 Header, Text, Divider,
+Image and Social icons output), the D237 visibility seam v1
 (`renderableBlocks`, `visibleBlocks`), the `RendererLabels` (including
 `opensInNewTab`) / `MediaPresentation` host seams, and the scoped
 `spr-`-prefixed stylesheet plus its entry point. Zod schemas and inferred
