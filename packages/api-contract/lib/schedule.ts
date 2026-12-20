@@ -1,3 +1,4 @@
+import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
 
 /**
@@ -19,11 +20,8 @@ export type ScheduleParseResult =
     }
   | { readonly ok: false; readonly reason: ScheduleParseFailure };
 
-export const MAX_TIMEZONE_LENGTH = 100;
-const MAX_SCHEDULE_INPUT_LENGTH = 64;
-
 const DATE_TIME_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,3}))?$/u;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/u;
 const OFFSET_PATTERN = /(Z|[+-]\d{2}:\d{2})$/u;
 const OFFSET_TOKEN_PATTERN = /^([+-])(\d{2}):(\d{2})$/u;
 
@@ -76,7 +74,10 @@ function pad2(value: number): string {
  */
 export function isValidTimeZone(value: string): boolean {
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_TIMEZONE_LENGTH) {
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > limits.schedule.timeZoneMaxChars
+  ) {
     return false;
   }
   if (trimmed.startsWith("+") || trimmed.startsWith("-")) {
@@ -321,9 +322,9 @@ export function parseScheduleInstant(
 ): ScheduleParseResult {
   const zone = timeZone.trim();
   if (
-    raw.length > MAX_SCHEDULE_INPUT_LENGTH ||
+    raw.length > limits.schedule.inputMaxChars ||
     zone.length === 0 ||
-    zone.length > MAX_TIMEZONE_LENGTH ||
+    zone.length > limits.schedule.timeZoneMaxChars ||
     !isValidTimeZone(zone)
   ) {
     return { ok: false, reason: "invalid" };
@@ -345,10 +346,28 @@ export function parseScheduleInstant(
   return localInstant(parts, zone);
 }
 
+function formatEditingValue(
+  parts: Omit<DateParts, "millisecond">,
+  millisecond: number,
+): string {
+  const year = String(parts.year).padStart(YEAR_DIGITS, "0");
+  const minuteValue = `${year}-${pad2(parts.month)}-${pad2(parts.day)}T${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  if (parts.second === 0 && millisecond === 0) {
+    return minuteValue;
+  }
+  const secondValue = `${minuteValue}:${pad2(parts.second)}`;
+  if (millisecond === 0) {
+    return secondValue;
+  }
+  return `${secondValue}.${String(millisecond).padStart(FRACTION_DIGITS, "0")}`;
+}
+
 /**
  * Formats a stored UTC instant as the creator-zone local editing value
- * `YYYY-MM-DDTHH:mm`. Unparseable instants and invalid zones are returned
- * unchanged so editing never loses the stored value.
+ * `YYYY-MM-DDTHH:mm`, adding `:ss` and `.SSS` only when the stored instant has
+ * sub-minute precision so an edit round trip is lossless. Unparseable instants
+ * and invalid zones are returned unchanged so editing never loses the stored
+ * value.
  */
 export function formatScheduleForZone(
   instant: string,
@@ -359,10 +378,10 @@ export function formatScheduleForZone(
   if (Number.isNaN(ms) || !isValidTimeZone(zone)) {
     return instant;
   }
-  const parts = zonedParts(ms, zone);
+  const millisecond = ((ms % MS_PER_SECOND) + MS_PER_SECOND) % MS_PER_SECOND;
+  const parts = zonedParts(ms - millisecond, zone);
   if (parts === undefined) {
     return instant;
   }
-  const year = String(parts.year).padStart(YEAR_DIGITS, "0");
-  return `${year}-${pad2(parts.month)}-${pad2(parts.day)}T${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  return formatEditingValue(parts, millisecond);
 }

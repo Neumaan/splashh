@@ -79,7 +79,10 @@ canonical UTC instant while returning the preserved zone; invalid input and
 invalid/offset zone identifiers return `invalid`, DST gaps return `nonexistent`
 and DST overlaps return `ambiguous` until the caller supplies an explicit
 offset. `formatScheduleForZone` renders a stored instant as the creator-zone
-`YYYY-MM-DDTHH:mm` editing value, leaving unparseable input unchanged.
+`YYYY-MM-DDTHH:mm` editing value, adding `:ss` and `.SSS` only when the stored
+instant has sub-minute precision, and leaving unparseable input unchanged. The
+schedule input and creator-zone identifier caps live in
+`limits.schedule` (`@saas/config/limits`).
 
 ## Entry points
 

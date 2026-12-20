@@ -3,7 +3,7 @@ import { linkIconKeys } from "@saas/config/link-visuals";
 import { socialNetworkPolicy } from "@saas/config/social";
 import { z } from "zod";
 
-import { isValidTimeZone, MAX_TIMEZONE_LENGTH } from "./schedule";
+import { isValidTimeZone } from "./schedule";
 
 /**
  * The versioned page document contract (D233, D234, T06.01): a strict draft
@@ -280,7 +280,7 @@ const scheduleTimeZoneSchema = z
   .string()
   .trim()
   .min(1)
-  .max(MAX_TIMEZONE_LENGTH)
+  .max(limits.schedule.timeZoneMaxChars)
   .refine(isValidTimeZone, {
     message: "timeZone must be a valid IANA time zone",
   });

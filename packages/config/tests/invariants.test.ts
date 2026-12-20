@@ -528,6 +528,13 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the D237 schedule input and creator-zone bounds", () => {
+    expect(limits.schedule).toStrictEqual({
+      timeZoneMaxChars: 100,
+      inputMaxChars: 64,
+    });
+  });
+
   it("holds new-account sending, pause, grace and export values", () => {
     expect(limits.newAccount).toStrictEqual({
       marketingEmailsPerDay: 50,
@@ -566,6 +573,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       ...Object.values(limits.text),
       ...Object.values(limits.content),
       ...Object.values(limits.pages),
+      ...Object.values(limits.schedule),
       limits.ops.retention.webhookEventsDays,
       limits.ops.retention.auditLogDays,
       limits.ops.retention.renderLogsDays,

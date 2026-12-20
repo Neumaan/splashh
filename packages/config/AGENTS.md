@@ -15,3 +15,4 @@ Every product decision that can change: site metadata, plans, routes, limits, de
 - **Keep PWA policy here.** Paths, scope, start URL, display mode, cache/update/lock names and token mappings live in `site.pwa`; approved icon references live in `site.assets.pwaIcons` and stay empty until O-S5-02. No app hardcodes them, and no placeholder icon, color or copy is added here.
 - **Name things once.** When a term is settled, add it to `GLOSSARY.md`.
 - **Curated Link visuals stay here.** `link-visuals.ts` is the single `linkIconKeys` allow-list; components and renderers map every key to `@saas/ui/icons`, never invent a second icon list.
+- **Schedule input bounds stay here.** `limits.schedule` holds the D237 schedule input and creator-zone identifier caps; the contract and editor read them instead of writing literals.

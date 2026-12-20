@@ -340,6 +340,11 @@ export interface Limits {
     readonly batchSize: number;
     readonly searchMaxChars: number;
   };
+  /** D237: page-builder schedule input and creator-zone bounds. */
+  readonly schedule: {
+    readonly timeZoneMaxChars: number;
+    readonly inputMaxChars: number;
+  };
   /** D232: page-editor undo history and local recovery bounds. */
   readonly editor: {
     readonly undoActions: number;

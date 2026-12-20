@@ -108,6 +108,9 @@ describe("parseScheduleInstant — absolute and creator-zone conversion (D237)",
     "2027-03-01T24:00",
     "2027-03-01T09:60",
     "2027-03-01T09:00:60",
+    "2027-03-01T09:00.5",
+    "2027-03-01T09:00:00.",
+    "2027-03-01T09:00:00.1234",
     "2027-03-01 09:00",
     "2027-03-01T09:00+15:00",
     "2027-03-01T09:00+14:01",
@@ -217,6 +220,24 @@ describe("formatScheduleForZone — creator-zone editing value (D237)", () => {
     );
   });
 
+  it("preserves sub-minute precision when formatting stored instants", () => {
+    expect(formatScheduleForZone("2027-03-01T14:00:30.000Z", NEW_YORK)).toBe(
+      "2027-03-01T09:00:30",
+    );
+    expect(formatScheduleForZone("2027-03-01T14:00:30.500Z", NEW_YORK)).toBe(
+      "2027-03-01T09:00:30.500",
+    );
+    expect(formatScheduleForZone("2027-03-01T14:00:00.005Z", NEW_YORK)).toBe(
+      "2027-03-01T09:00:00.005",
+    );
+    const parsed = parseScheduleInstant("2027-03-01T09:00:30.500", NEW_YORK);
+    expect(parsed).toEqual({
+      ok: true,
+      instant: "2027-03-01T14:00:30.500Z",
+      timeZone: NEW_YORK,
+    });
+  });
+
   it("leaves unparseable instants and invalid zones unchanged", () => {
     expect(formatScheduleForZone("not-a-date", NEW_YORK)).toBe("not-a-date");
     expect(formatScheduleForZone("2027-03-01T14:00:00.000Z", "Not/AZone")).toBe(
@@ -263,16 +284,23 @@ const LAST_MINUTE = Date.UTC(2028, 11, 31, 23, 59) / MINUTE_MS;
 const minuteAlignedInstant = fc
   .integer({ min: FIRST_MINUTE, max: LAST_MINUTE })
   .map((minute) => new Date(minute * MINUTE_MS).toISOString());
+const FIRST_INSTANT_MS = Date.UTC(2027, 0, 1);
+const LAST_INSTANT_MS = Date.UTC(2028, 11, 31, 23, 59, 59, 999);
+const preciseInstant = fc
+  .integer({ min: FIRST_INSTANT_MS, max: LAST_INSTANT_MS })
+  .map((instantMs) => new Date(instantMs).toISOString());
 
 describe("schedule conversion — properties (D237)", () => {
-  it("round-trips minute-aligned instants through a zone unless the local time is ambiguous", () => {
+  it("round-trips any stored instant through a zone unless the local time is ambiguous", () => {
     fc.assert(
       fc.property(
-        minuteAlignedInstant,
+        preciseInstant,
         fc.constantFrom(...PROPERTY_ZONES),
         (instant, zone) => {
           const local = formatScheduleForZone(instant, zone);
-          expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u);
+          expect(local).toMatch(
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?)?$/u,
+          );
           const parsed = parseScheduleInstant(local, zone);
           if (parsed.ok) {
             expect(parsed.instant).toBe(instant);
