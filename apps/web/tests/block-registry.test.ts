@@ -1,4 +1,9 @@
-import { blockDraftSchema, type BlockType } from "@saas/api-contract";
+import {
+  blockDraftSchema,
+  blockDraftSchemas,
+  blockPublishSchemas,
+  type BlockType,
+} from "@saas/api-contract";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -22,7 +27,7 @@ const EXPECTED_TYPES: readonly BlockType[] = [
   "music",
 ];
 
-describe("block-registry (D229, T06.03)", () => {
+describe("block-registry (D229, T06.03, T06.09)", () => {
   it("registers the exact eight approved M1 core block types", () => {
     expect(CORE_BLOCK_TYPES).toEqual(EXPECTED_TYPES);
     expect(listRegisteredBlockTypes()).toEqual(EXPECTED_TYPES);
@@ -35,6 +40,43 @@ describe("block-registry (D229, T06.03)", () => {
       );
       expect(typeof entry.createDefault).toBe("function");
       expect(typeof entry.render).toBe("function");
+    }
+  });
+
+  it("requires schema, validation, inspector and renderer capabilities for every registration", () => {
+    for (const type of EXPECTED_TYPES) {
+      const entry = getBlockRegistryEntry(type);
+      expect(entry.schema).toBe(blockDraftSchemas[type]);
+      expect(entry.validation).toBe(blockPublishSchemas[type]);
+      expect(["fields", "note", "custom"]).toContain(entry.inspector.kind);
+      expect(Array.isArray(entry.inspector.fields)).toBe(true);
+      if (entry.inspector.kind === "note") {
+        expect(entry.inspector.noteKey).toBeTypeOf("string");
+      }
+      if (entry.inspector.kind === "custom") {
+        expect(typeof entry.inspector.component).toBe("function");
+      }
+      expect(typeof entry.render).toBe("function");
+    }
+  });
+
+  it("rejects unsupported growth types during draft validation", () => {
+    for (const type of [
+      "contact",
+      "newsletter",
+      "quiz",
+      "booking",
+      "product",
+    ]) {
+      expect(
+        validateBlockDraft({
+          id: "01950000-0000-7000-8000-000000000099",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type,
+          data: {},
+        }).success,
+      ).toBe(false);
     }
   });
 

@@ -1,6 +1,6 @@
 # T06.09 — Growth block boundaries
 
-Status: ready-for-agent
+Status: done
 Category: enhancement
 Blocked by: T06.01, T06.03 and T06.12
 Milestone: M1
@@ -31,10 +31,10 @@ D229 settles registry visibility and the owning Specs 10–12. The corresponding
 
 ## What remains
 
-- [ ] Define registration requirements for schema, inspector, validation and renderer. Only active implemented types appear in the picker.
-- [ ] Document the Newsletter, Quiz and Booking handoffs to Specs 10, 11 and 12. Their owners add actual reference schemas, pickers and runtime behavior.
-- [ ] Prevent unsupported or unconfigured types from entering a publishable document. Preserve unknown future versions under D233.
-- [ ] Update README, AGENTS and glossary for every touched app/package.
+- [x] Define registration requirements for schema, inspector, validation and renderer. Only active implemented types appear in the picker.
+- [x] Document the Newsletter, Quiz and Booking handoffs to Specs 10, 11 and 12. Their owners add actual reference schemas, pickers and runtime behavior.
+- [x] Prevent unsupported or unconfigured types from entering a publishable document. Preserve unknown future versions under D233.
+- [x] Update README, AGENTS and glossary for every touched app/package.
 
 ## Decisions that bind this ticket
 
@@ -42,8 +42,8 @@ Use D229. Apply the inherited pins and cross-cutting safeguards in [Spec 6 §6](
 
 ## Acceptance criteria
 
-- [ ] The M1 builder advertises only the eight supported types. There are no unusable growth slots or public actions.
-- [ ] The typed registration handoff lets the owning specs add complete functionality.
+- [x] The M1 builder advertises only the eight supported types. There are no unusable growth slots or public actions.
+- [x] The typed registration handoff lets the owning specs add complete functionality.
 
 ## Test requirements
 
@@ -66,3 +66,31 @@ Record the delivered outcome, affected entry points, dependency and decision ref
 Growth services, forms/quiz/event pickers and actual block schemas belong to Specs 10–12.
 
 ## Comments
+
+### Final report (T06.09)
+
+**Delivered outcome.** Added the typed block-registration boundary and strict contract seam for growth blocks under D229 and D233:
+
+- `apps/web/src/editor/block-registration.ts` defines `BlockRegistryEntry<T>` with four required capabilities: `schema` (draft validation from `blockDraftSchemas`), `validation` (publish validation from `blockPublishSchemas`), `inspector` (`fields`, `note`, or `custom` component registration), and `render` (shared `BlockContent` renderer entry). `BlockRegistryEntry<T>` is indexed by `BlockType`, so adding a contract type without a complete registration is a type error.
+- `apps/web/src/editor/block-registry.ts` registers only the eight M1 core types with all four capabilities. `BlockPicker` maps `listRegisteredBlockTypes()` from the registry, so only active complete registrations are advertised; growth types never appear. `isBlockPublishComplete` validates through the per-type publish schema, and `validateBlockDraft`/`createBlockDraft` reject unsupported types. The Social icons custom inspector moved to `src/editor/social-icons-inspector.tsx` and is wired through the registry's `inspector.kind: "custom"` capability; `BlockInspector` dispatches inspector capability rather than type-specific branches.
+- `packages/api-contract/lib/page-document.ts` adds and exports `blockPublishSchemas` (per-type strict publish validators for the eight core types). `blockPublishSchema` is built from that exact map, so an unconfigured or unsupported type cannot parse in v1 drafts or `pageDocumentV1PublishSchema`. `futurePageDocumentSchema` / `pageDocumentSchema` still preserve unknown future-version documents with growth blocks verbatim (D233).
+- Handoffs for T06.08 Contact, Spec 10 Newsletter, Spec 11 Quizzes and Spec 12 Booking are documented in `apps/web/README.md` with the complete-slice registration path each owner must follow. Contract and registry rules are documented in `apps/web/AGENTS.md`, `apps/web/GLOSSARY.md`, `packages/api-contract/README.md`, `packages/api-contract/AGENTS.md` and `packages/api-contract/GLOSSARY.md`.
+
+**Affected entry points.** `@saas/api-contract` root (`blockPublishSchemas`, plus existing `blockDraftSchemas`/`blockPublishSchema`); `apps/web` `src/editor/block-registration.ts`, `src/editor/block-registry.ts`, `src/editor/block-inspector.tsx`, `src/editor/social-icons-inspector.tsx`, `src/editor/block-picker.tsx` (consumed registry output; no behavior change needed).
+
+**Decisions.** D229, D233 (and inherited pins from Spec 6 §6). No new open decisions were required.
+
+**Tests.** Added/updated Vitest coverage:
+
+- `apps/web/tests/block-registry.test.ts`: exact eight core types, four required capabilities per registration, schema/validation parity with contract maps, unsupported/growth draft rejection.
+- `apps/web/tests/block-picker.test.tsx`: real `BlockPicker` renders exactly the registry-driven eight core buttons with their labels, no Contact/Newsletter/Quiz/Booking controls, and dispatches each registered type to `onAdd`.
+- `apps/web/tests/editor-workspace.test.tsx`: real workspace picker test now also asserts no Quiz control.
+- `packages/api-contract/tests/page-document.test.ts`: per-type draft/publish map key parity with the exact eight core types, strict per-type publish rejection of unconfigured data, rejection of Contact/Newsletter/Quiz/Booking and other unsupported types from v1 draft and publish documents, and verbatim preservation of unknown future-version documents carrying Newsletter/Quiz/Booking blocks.
+
+Targeted run: 8 files / 202 tests passed (page-document, strict-objects, block-registry, block-picker, editor-workspace, editor-workspace-editing, link-fields, content-fields); `i18n.test.ts` passed in the full unit suite below.
+
+**`pnpm verify` result.** Passed all 13 steps: format:check, syncpack:lint, peers check, typecheck, lint, lint:urls, lint:structural, lint:boundaries, lint:duplication, knip, unit tests (140 files / 1646 tests passed), build, and Playwright e2e (343 passed, 10 skipped).
+
+**Visual/device evidence.** No visual/rendered-device review applies to this boundary-only ticket; the real jsdom picker render test covers the absence of growth slots. Existing e2e suite passed.
+
+**Remaining release prerequisites and handoff.** T06.12 validation/publish handoff is not implemented in this branch; when it lands it must consume `blockPublishSchemas` / `pageDocumentV1PublishSchema` (and the web `isBlockPublishComplete`) so field errors and publish readiness reject incomplete or unconfigured blocks. Specs 10–12 and T06.08 must add their contract schema pair, web registration/inspector, `@saas/page-renderer` `BlockContent` case, and owning service/runtime together — never a production placeholder. Unknown future-version documents continue to round-trip unchanged until a future schema version owns them (D233).

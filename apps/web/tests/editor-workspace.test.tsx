@@ -112,6 +112,9 @@ describe("EditorWorkspace (D229–D232, D237, T06.03)", () => {
     expect(
       within(picker).queryByRole("button", { name: /booking/i }),
     ).not.toBeInTheDocument();
+    expect(
+      within(picker).queryByRole("button", { name: /quiz/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("supports adding, reordering by keyboard with announcements, duplicating, removing, and undo/redo", async () => {

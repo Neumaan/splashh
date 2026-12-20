@@ -646,15 +646,34 @@ const musicBlockPublishSchema = blockEnvelopeSchema.extend({
   data: musicBlockDataSchema,
 });
 
+/**
+ * Per-type publish/validation schemas for the block registry (D229, T06.09).
+ * A future block type joins this map only when its editor, draft/publish
+ * validation, service and public renderer ship together; the strict publish
+ * document union below is built from these exact complete schemas. Unknown
+ * growth types are therefore rejected from v1 drafts and publishable
+ * documents until an owning spec completes their registration.
+ */
+export const blockPublishSchemas = {
+  link: linkBlockPublishSchema,
+  header: headerBlockPublishSchema,
+  text: textBlockPublishSchema,
+  divider: dividerBlockPublishSchema,
+  image: imageBlockPublishSchema,
+  "social-icons": socialIconsBlockPublishSchema,
+  video: videoBlockPublishSchema,
+  music: musicBlockPublishSchema,
+} as const;
+
 export const blockPublishSchema = z.discriminatedUnion("type", [
-  linkBlockPublishSchema,
-  headerBlockPublishSchema,
-  textBlockPublishSchema,
-  dividerBlockPublishSchema,
-  imageBlockPublishSchema,
-  socialIconsBlockPublishSchema,
-  videoBlockPublishSchema,
-  musicBlockPublishSchema,
+  blockPublishSchemas.link,
+  blockPublishSchemas.header,
+  blockPublishSchemas.text,
+  blockPublishSchemas.divider,
+  blockPublishSchemas.image,
+  blockPublishSchemas["social-icons"],
+  blockPublishSchemas.video,
+  blockPublishSchemas.music,
 ]);
 export type BlockPublish = z.infer<typeof blockPublishSchema>;
 export type BlockType = BlockPublish["type"];

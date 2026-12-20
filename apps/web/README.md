@@ -87,6 +87,43 @@ contact disclosure (D235, D238). Tests: `tests/content-fields.test.tsx` and
 
 Copy lives under the `editor` namespace of `src/messages/en.json`. `page_draft_saved` is captured by the API only after a successful confirmed backup (D240).
 
+## Block registration boundaries and growth handoffs (T06.09)
+
+`src/editor/block-registration.ts` defines the typed `BlockRegistryEntry<T>`
+requirements: a strict draft **schema** from `@saas/api-contract`
+(`blockDraftSchemas`), a strict publish **validation** schema
+(`blockPublishSchemas`), an **inspector** registration (`fields` metadata, a
+`note` such as Divider, or a `custom` component such as
+`social-icons-inspector.tsx`), and a **renderer** entry delegating to
+`@saas/page-renderer`'s `BlockContent`. `src/editor/block-registry.ts` registers
+only the eight D229 core types; `listRegisteredBlockTypes()` derives the
+picker's catalog from the registry, so incomplete or unregistered types never
+appear. `isBlockPublishComplete` validates through the per-type publish schema,
+and `validateBlockDraft`/`createBlockDraft` reject unsupported types. At the
+contract seam, strict v1 draft and publish documents reject any type absent
+from the eight-type maps, while `futurePageDocumentSchema` preserves unknown
+future-version documents carrying future blocks verbatim (D233).
+`tests/block-picker.test.tsx`, `tests/block-registry.test.ts` and
+`packages/api-contract/tests/page-document.test.ts` cover the real
+registry-driven picker, the four registration requirements, unsupported-type
+rejection and future-version round-trips.
+
+The picker stays at eight core types throughout M1. Future owners extend the
+same seam in one complete slice (no production slots or dead controls, D229):
+
+| Owner (milestone)                             | Handoff: add all together                                                                                                                                                                                                                                                         |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **T06.08 Contact form** (M3)                  | Add `contact` draft and publish schemas in `@saas/api-contract`, the registry entry with schema/validation/inspector/renderer, the public `BlockContent` case, and the verified-recipient Messaging submission path.                                                              |
+| **Spec 10 Newsletter** (M3/M4, NWS-01–NWS-15) | Add `newsletter` to `blockDraftSchemas` and `blockPublishSchemas`, register it in `apps/web/src/editor/block-registry.ts` with its inspector and renderer, add its `@saas/page-renderer` `BlockContent` case, and ship the list/signup service, API and public behavior together. |
+| **Spec 11 Quizzes** (M5, QZ-01–QZ-09)         | Add `quiz` to both contract maps, register its form/schema/inspector/renderer, extend `BlockContent`, and ship the quiz definition, scoring and public runtime together.                                                                                                          |
+| **Spec 12 Booking** (M6, BKG-01–BKG-12)       | Add `booking` to both contract maps, register its form/schema/inspector/renderer, extend `BlockContent`, and ship availability and booking service/runtime together.                                                                                                              |
+
+Each owner keeps reference schemas, pickers and runtime behavior in their own
+spec; T06.09 supplies only the boundary. T06.12 later owns the full
+readiness/field-error handoff and must consume the same strict publish schemas
+(`blockPublishSchemas` / `pageDocumentV1PublishSchema`) when growth blocks
+arrive.
+
 ## Entry points
 
 | Export path | File           |
