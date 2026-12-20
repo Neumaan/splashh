@@ -8,7 +8,8 @@ markup.
 ## Status
 
 Implemented for T06.04, the T06.05 Link slice, the T06.06 content/social
-slice and the T06.10 D237 visibility rules (`stub: false`): the `PageRenderer`
+slice, the T06.07 Video/Music presentation slice and the T06.10 D237
+visibility rules (`stub: false`): the `PageRenderer`
 props entry, the per-type `BlockContent` (Link blocks with a curated Phosphor
 icon or ready thumbnail, Highlight, accessible web-only Open in new tab, linked
 images and inline links; Header with placement alignment; structured Text with
@@ -16,8 +17,7 @@ nested lists; Divider; Image crop/focal point, caption, optional link and
 meaningful/decorative alt; Social icons with network glyphs and accessible
 labels), the visibility and next-transition handoff (`renderableBlocks`,
 `visibleBlocks`, `nextVisibilityTransition`) and the scoped stylesheet.
-Remaining block-type refinements arrive with their owning tickets (T06.07,
-T06.13).
+Remaining block-type refinements arrive with their owning tickets (T06.13).
 
 ## Entry points
 
@@ -75,8 +75,11 @@ that lead the render, D237) and reads no `process.env` or
 - Social icons render each network's `@saas/ui/icons` glyph with the
   host-supplied label as both accessible name and visible label; email and
   phone entries are ordinary public links (D235).
-- Video and music render a local placeholder plus a persistent provider link,
-  never a provider iframe or activation (D20, D236).
+- Video and music parse their share URL through `parseProviderShareUrl` and
+  render a group with an accessible provider-specific title from
+  `RendererLabels.embedTitles` (falling back to the kind label), a local
+  placeholder and the canonical persistent provider link (without `href` in
+  inert mode); never a provider iframe, script or activation (D20, D236).
 - `renderableBlocks` keeps publish-complete blocks only for preview, and
   `visibleBlocks` applies D237 at the chosen instant: manual hide wins, the
   window is start-inclusive and end-exclusive, expired blocks remain in the

@@ -36,6 +36,10 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Draft backup input**  | `pages.saveDraft` carries the validated draft document and optional last confirmed `baseEtag`; pending invalid input is never part of the contract payload (D232, T06.03).                                                                                                                                                      |
 | **Draft backup result** | `pages.getDraft` returns `present` (document + etag), `absent`, or `unavailable`; `pages.saveDraft` returns `saved` (etag + verified flag), `conflict`, or `unavailable` (not-configured/ambiguous) (D231).                                                                                                                     |
 
+| **Provider share URL** | An exact D236 HTTPS provider link accepted by `parseProviderShareUrl` (YouTube/Vimeo for Video; Spotify/Apple Music/SoundCloud for Music); tracking parameters and playlist context are stripped while Vimeo privacy hashes and Apple Music track selectors stay (T06.07). |
+| **Provider embed** | The parser output `{ kind, provider, canonicalUrl, embedUrl }`: the canonical persistent provider link plus the official iframe URL derived only from parsed identifiers on the configured embed origin (D236, T06.07). |
+| **Embed handoff** | `embedBlockHandoff` output for a publish-complete Video or Music block: `kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"`, `networkBeforeActivation: "none"`; re-parses the canonical URL and cross-checks provider, embed URL and frame origin (T06.07). |
+
 ## Boundaries
 
 - Imported by `apps/api`, `apps/web` and `apps/marketing`; the only channel types cross the API boundary through.

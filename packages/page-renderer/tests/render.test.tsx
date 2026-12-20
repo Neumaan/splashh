@@ -132,26 +132,86 @@ describe("PageRenderer — link modes (D230)", () => {
     expect(markup).toContain('href="https://instagram.com/asha"');
     expect(markup).toContain('href="mailto:hello@asha.example"');
     expect(markup).toContain('href="tel:+12345678901"');
-    expect(markup).toContain('href="https://www.youtube.com/watch?v=01980200"');
-    expect(markup).toContain('href="https://open.spotify.com/track/01980200"');
+    expect(markup).toContain(
+      'href="https://www.youtube.com/watch?v=01980200abc"',
+    );
+    expect(markup).toContain(
+      'href="https://open.spotify.com/track/0198020012345678901234"',
+    );
   });
 });
 
 describe("PageRenderer — provider embeds (D20, D236)", () => {
-  it("renders placeholders with provider links and no iframes", () => {
+  it("renders accessible placeholders with canonical provider links and no iframes", () => {
     const markup = renderMarkup(PUBLISHED_DOCUMENT, {
       media: MEDIA_PRESENTATION,
     });
     expect(markup).toContain(
-      '<p class="spr-embed-placeholder">Video placeholder</p>',
+      '<div class="spr-embed spr-embed-video" role="group" aria-label="YouTube video" data-provider="youtube">',
     );
     expect(markup).toContain(
-      '<p class="spr-embed-placeholder">Music placeholder</p>',
+      '<p class="spr-embed-placeholder">YouTube video</p>',
     );
-    expect(markup).toContain("https://www.youtube.com/watch?v=01980200");
-    expect(markup).toContain("https://open.spotify.com/track/01980200");
+    expect(markup).toContain(
+      '<div class="spr-embed spr-embed-music" role="group" aria-label="Spotify track" data-provider="spotify">',
+    );
+    expect(markup).toContain(
+      '<p class="spr-embed-placeholder">Spotify track</p>',
+    );
+    expect(markup).toContain("https://www.youtube.com/watch?v=01980200abc");
+    expect(markup).toContain(
+      "https://open.spotify.com/track/0198020012345678901234",
+    );
     expect(markup).not.toContain("<iframe");
-    expect(markup).not.toContain("embed?uri=");
+    expect(markup).not.toContain("youtube.com/embed");
+    expect(markup).not.toContain("open.spotify.com/embed");
+  });
+
+  it("strips tracking and playlist context from the persistent provider link", () => {
+    const document: PageDocumentV1Publish = {
+      schemaVersion: 1,
+      profile: { displayName: "Asha Brown" },
+      blocks: [
+        {
+          id: "01980200-0000-7000-8000-000000000021",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "video",
+          data: {
+            url: "https://www.youtube.com/watch?v=01980200abc&list=PL123&si=tracking",
+          },
+        },
+        {
+          id: "01980200-0000-7000-8000-000000000022",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "music",
+          data: {
+            url: "https://music.apple.com/us/album/some-album/1440857781?i=1440857782&uo=4",
+          },
+        },
+      ],
+    };
+    const markup = renderMarkup(document, { links: "enabled" });
+    expect(markup).toContain(
+      'href="https://www.youtube.com/watch?v=01980200abc"',
+    );
+    expect(markup).toContain(
+      'href="https://music.apple.com/us/album/some-album/1440857781?i=1440857782"',
+    );
+    expect(markup).not.toContain("list=PL123");
+    expect(markup).not.toContain("si=tracking");
+    expect(markup).not.toContain("uo=4");
+    expect(markup).toContain("Apple Music track");
+    expect(markup).not.toContain("<iframe");
+  });
+
+  it("keeps the provider link inert in preview mode", () => {
+    const markup = renderMarkup(PUBLISHED_DOCUMENT);
+    expect(markup).toContain('<a class="spr-embed-link">');
+    expect(markup).not.toContain("href=");
+    expect(markup).not.toContain('target="_blank"');
+    expect(markup).not.toContain("rel=");
   });
 });
 

@@ -18,3 +18,4 @@ The page-document content bounds (D233), Pages management bounds (D234) and edit
 - **Name things once.** When a term is settled, add it to `GLOSSARY.md`.
 - **Curated Link visuals stay here.** `link-visuals.ts` is the single `linkIconKeys` allow-list; components and renderers map every key to `@saas/ui/icons`, never invent a second icon list.
 - **Schedule input bounds stay here.** `limits.schedule` holds the D237 schedule input and creator-zone identifier caps; the contract and editor read them instead of writing literals.
+- **Provider-embed policy stays here.** `provider-embeds.ts` is the single D236 allow-list of approved HTTPS share hosts, canonical origins, official embed origins and derived frame origins; the parser, handoff, CSP consumers and public-host activation read it instead of hardcoding provider hosts or iframe URLs (T06.07).

@@ -143,14 +143,14 @@ export const PUBLISHED_BLOCKS: BlockPublish[] = [
       endsAt: "2027-02-01T00:00:00Z",
     },
     type: "video",
-    data: { url: "https://www.youtube.com/watch?v=01980200" },
+    data: { url: "https://www.youtube.com/watch?v=01980200abc" },
   },
   {
     id: "01980200-0000-7000-8000-000000000008",
     placement: {},
     visibility: { hidden: false, pinned: false },
     type: "music",
-    data: { url: "https://open.spotify.com/track/01980200" },
+    data: { url: "https://open.spotify.com/track/0198020012345678901234" },
   },
 ];
 
@@ -207,6 +207,13 @@ export const RENDERER_LABELS: RendererLabels = {
   socialNetworks: NETWORK_LABELS,
   video: "Video placeholder",
   music: "Music placeholder",
+  embedTitles: {
+    youtube: "YouTube video",
+    vimeo: "Vimeo video",
+    spotify: "Spotify track",
+    "apple-music": "Apple Music track",
+    soundcloud: "SoundCloud track",
+  },
   opensInNewTab: "Opens in a new tab",
 };
 

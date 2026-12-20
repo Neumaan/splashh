@@ -40,6 +40,13 @@ const LABELS: RendererLabels = {
   socialNetworks: NETWORK_LABELS,
   video: "Video placeholder",
   music: "Music placeholder",
+  embedTitles: {
+    youtube: "YouTube video",
+    vimeo: "Vimeo video",
+    spotify: "Spotify track",
+    "apple-music": "Apple Music track",
+    soundcloud: "SoundCloud track",
+  },
   opensInNewTab: "Opens in a new tab",
 };
 
@@ -176,6 +183,7 @@ describe("PreviewApp — ignored messages (D230)", () => {
           socialNetworks: incomplete,
           video: "Video placeholder",
           music: "Music placeholder",
+          embedTitles: LABELS.embedTitles,
           opensInNewTab: "Opens in a new tab",
         },
       }),
@@ -191,10 +199,57 @@ describe("PreviewApp — ignored messages (D230)", () => {
           socialNetworks: NETWORK_LABELS,
           video: "Video placeholder",
           music: "Music placeholder",
+          embedTitles: LABELS.embedTitles,
         },
       }),
     );
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("ignores labels missing an embed provider title", () => {
+    render(<PreviewApp />);
+    const incomplete: Partial<Record<keyof typeof LABELS.embedTitles, string>> =
+      {
+        ...LABELS.embedTitles,
+      };
+    delete incomplete["youtube"];
+    postMessage(
+      buildMessage({
+        labels: {
+          ...LABELS,
+          embedTitles: incomplete,
+        },
+      }),
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("renders an inert Video block with its accessible provider title", () => {
+    const embedDraft: PageDocumentV1Draft = {
+      schemaVersion: 1,
+      profile: { displayName: "Asha Brown" },
+      blocks: [
+        {
+          id: "01980100-0000-7000-8000-000000000003",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "video",
+          data: {
+            url: "https://www.youtube.com/watch?v=01980100abc&list=PL123",
+          },
+        },
+      ],
+    };
+    render(<PreviewApp />);
+    postMessage(buildMessage({ document: embedDraft }));
+    expect(
+      screen.getByRole("group", { name: "YouTube video" }),
+    ).toBeInTheDocument();
+    const link = screen.getByText(
+      "https://www.youtube.com/watch?v=01980100abc",
+    );
+    expect(link.closest("a")).not.toHaveAttribute("href");
+    expect(document.querySelector("iframe")).toBeNull();
   });
 
   it("renders the new-tab indication from the message without enabling navigation", () => {

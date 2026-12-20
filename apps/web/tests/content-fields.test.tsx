@@ -85,6 +85,13 @@ const LABELS: RendererLabels = {
   socialNetworks: NETWORK_LABELS,
   video: "Video placeholder",
   music: "Music placeholder",
+  embedTitles: {
+    youtube: "YouTube video",
+    vimeo: "Vimeo video",
+    spotify: "Spotify track",
+    "apple-music": "Apple Music track",
+    soundcloud: "SoundCloud track",
+  },
   opensInNewTab: "Opens in a new tab",
 };
 

@@ -10,15 +10,16 @@ Live. The settled Spec 2 decisions are encoded as typed values with Vitest invar
 
 Seven independent root entry points, implementation in `lib/`, no aggregate barrel (D78, D39, D43). Marketing bundles the entries it needs, so importing `site` must not drag in plan quotas. Validation is `as const satisfies` plus the invariant suite — there is no runtime validator and no runtime dependency (D80).
 
-| Entry             | Owns                                                                                                                                                                                                                                                                                                              | Decisions                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `site.ts`         | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages, approved brand assets, PWA policy (`site.pwa`), verified legal identity                                                                                                              | D95, D108, D117, D156-D158, D214, D215, D220, D226                       |
-| `plans.ts`        | The `pro` plan, intervals, Dodo product-id env names, quotas, `entitlementsFor`                                                                                                                                                                                                                                   | D75, D76, D97, D98, D109, D115                                           |
-| `routes.ts`       | Typed route builders by surface, slug rules, reserved slugs                                                                                                                                                                                                                                                       | D79, D95, D96                                                            |
-| `limits.ts`       | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits, page-document content bounds (D233), Pages management batch and search bounds (D234), editor undo/pending-input/backup bounds (D231, D232), schedule input and creator-zone bounds (D237) | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162, D231-D234, D237 |
-| `defaults.ts`     | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                                                                                                                                                                                                                 | D77, D98, D99, D117, D135                                                |
-| `link-visuals.ts` | Curated `linkIconKeys` allow-list and `LinkIconKey` for the optional Link block icon visual (D235, T06.05)                                                                                                                                                                                                        | D235                                                                     |
-| `social.ts`       | Social/contact network address kinds and allowed hosts (`socialNetworkPolicy`) for destination validation                                                                                                                                                                                                         | D235                                                                     |
+| Entry                | Owns                                                                                                                                                                                                                                                                                                              | Decisions                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `site.ts`            | Product name, canonical origin, `app.`/`api.` subdomains, `www` redirect, support address, tagline, sender names, languages, approved brand assets, PWA policy (`site.pwa`), verified legal identity                                                                                                              | D95, D108, D117, D156-D158, D214, D215, D220, D226                       |
+| `plans.ts`           | The `pro` plan, intervals, Dodo product-id env names, quotas, `entitlementsFor`                                                                                                                                                                                                                                   | D75, D76, D97, D98, D109, D115                                           |
+| `routes.ts`          | Typed route builders by surface, slug rules, reserved slugs                                                                                                                                                                                                                                                       | D79, D95, D96                                                            |
+| `limits.ts`          | Rate limits, per-IP bursts, Upstash and Inngest budgets, click buffer, ops retention, uploads, text and sending limits, page-document content bounds (D233), Pages management batch and search bounds (D234), editor undo/pending-input/backup bounds (D231, D232), schedule input and creator-zone bounds (D237) | D86, D87, D113, D114, D116, D119, D123, D140, D160-D162, D231-D234, D237 |
+| `defaults.ts`        | Double opt-in, reminder, confirmation TTL, timing token, badge, analytics retention, static flags                                                                                                                                                                                                                 | D77, D98, D99, D117, D135                                                |
+| `link-visuals.ts`    | Curated `linkIconKeys` allow-list and `LinkIconKey` for the optional Link block icon visual (D235, T06.05)                                                                                                                                                                                                        | D235                                                                     |
+| `social.ts`          | Social/contact network address kinds and allowed hosts (`socialNetworkPolicy`) for destination validation                                                                                                                                                                                                         | D235                                                                     |
+| `provider-embeds.ts` | Exact D236 provider-embed allow-list: `providerEmbedKinds`, `providerEmbedProviderIds`, `providerEmbedPolicy` (approved HTTPS share hosts, canonical origins, official embed origins) and the derived `providerEmbedFrameOrigins` for scoped `frame-src` (T06.07)                                                 | D20, D224, D236                                                          |
 
 Quotas and rate limits are different types in different files: a quota is a plan entitlement (`plans.ts`), a rate limit is an abuse throttle (`limits.ts`). `plans.ts` also exports the `Plan` type so consumers import the config-owned shape instead of re-declaring it.
 
@@ -34,17 +35,18 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 
 ## Entry points
 
-| Export path                 | File              |
-| --------------------------- | ----------------- |
-| `@saas/config`              | `index.ts`        |
-| `@saas/config/site`         | `site.ts`         |
-| `@saas/config/plans`        | `plans.ts`        |
-| `@saas/config/routes`       | `routes.ts`       |
-| `@saas/config/limits`       | `limits.ts`       |
-| `@saas/config/limits`       | `limits.ts`       |
-| `@saas/config/defaults`     | `defaults.ts`     |
-| `@saas/config/link-visuals` | `link-visuals.ts` |
-| `@saas/config/social`       | `social.ts`       |
+| Export path                    | File                 |
+| ------------------------------ | -------------------- |
+| `@saas/config`                 | `index.ts`           |
+| `@saas/config/site`            | `site.ts`            |
+| `@saas/config/plans`           | `plans.ts`           |
+| `@saas/config/routes`          | `routes.ts`          |
+| `@saas/config/limits`          | `limits.ts`          |
+| `@saas/config/limits`          | `limits.ts`          |
+| `@saas/config/defaults`        | `defaults.ts`        |
+| `@saas/config/link-visuals`    | `link-visuals.ts`    |
+| `@saas/config/social`          | `social.ts`          |
+| `@saas/config/provider-embeds` | `provider-embeds.ts` |
 
 ## Tests
 
@@ -54,3 +56,4 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 - `tests/types.test.ts` — `expect-type` pins for the public signatures.
 - `tests/pwa.test.ts` ? PWA paths/values, root-relative non-API paths, and empty `pwaIcons` policy until O-S5-02.
 - `tests/social.test.ts` — the twelve D235 networks, their decided hosts and address kinds.
+- `tests/provider-embeds.test.ts` — D236 provider allow-list values, unique share hosts, exact HTTPS origins and derived frame origins.

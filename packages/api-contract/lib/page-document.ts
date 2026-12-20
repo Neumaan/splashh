@@ -3,6 +3,7 @@ import { linkIconKeys } from "@saas/config/link-visuals";
 import { socialNetworkPolicy } from "@saas/config/social";
 import { z } from "zod";
 
+import { musicShareUrlSchema, videoShareUrlSchema } from "./provider-embeds";
 import { isValidTimeZone } from "./schedule";
 
 /**
@@ -629,11 +630,11 @@ const socialIconsBlockDataDraftSchema = z.strictObject({
 });
 
 const videoBlockDataSchema = z.strictObject({
-  url: shareUrlSchema,
+  url: videoShareUrlSchema,
 });
 
 const musicBlockDataSchema = z.strictObject({
-  url: shareUrlSchema,
+  url: musicShareUrlSchema,
 });
 
 // --- block envelopes: draft data is partial, publish data complete ----------

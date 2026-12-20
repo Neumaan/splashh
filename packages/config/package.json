@@ -11,7 +11,8 @@
     "./limits": "./limits.ts",
     "./defaults": "./defaults.ts",
     "./link-visuals": "./link-visuals.ts",
-    "./social": "./social.ts"
+    "./social": "./social.ts",
+    "./provider-embeds": "./provider-embeds.ts"
   },
   "types": "./index.ts",
   "scripts": {

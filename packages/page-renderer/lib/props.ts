@@ -1,6 +1,7 @@
 import type {
   PageDocumentV1Draft,
   PageDocumentV1Publish,
+  ProviderEmbedProviderId,
   SocialNetwork,
 } from "@saas/api-contract";
 
@@ -32,8 +33,11 @@ export type WidthMode = "fluid" | "phone" | "desktop";
  */
 export interface RendererLabels {
   readonly socialNetworks: Record<SocialNetwork, string>;
+  /** Local fallback labels for Video and Music blocks. */
   readonly video: string;
   readonly music: string;
+  /** Accessible, provider-specific titles for Video and Music embeds. */
+  readonly embedTitles: Record<ProviderEmbedProviderId, string>;
   /** Accessible indication that a Link opens in a new tab (D235). */
   readonly opensInNewTab: string;
 }

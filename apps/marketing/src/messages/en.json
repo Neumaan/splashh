@@ -151,5 +151,26 @@
     "pageStatus": "Page {page} of {totalPages}",
     "emptyState": "No posts have been published yet.",
     "categoryEmptyState": "No posts have been published in this category yet."
+  },
+  "embed": {
+    "titles": {
+      "youtube": "YouTube video",
+      "vimeo": "Vimeo video",
+      "spotify": "Spotify music",
+      "apple-music": "Apple Music player",
+      "soundcloud": "SoundCloud player"
+    },
+    "providerNames": {
+      "youtube": "YouTube",
+      "vimeo": "Vimeo",
+      "spotify": "Spotify",
+      "apple-music": "Apple Music",
+      "soundcloud": "SoundCloud"
+    },
+    "activate": {
+      "video": "Load video",
+      "music": "Load music player"
+    },
+    "openProvider": "Open on {provider}"
   }
 }

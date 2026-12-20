@@ -1,0 +1,166 @@
+---
+import {
+  embedBlockHandoffSchema,
+  type EmbedBlockHandoff,
+} from "@saas/api-contract";
+
+import {
+  EMBED_ACTIVATION_KEYS,
+  EMBED_PROVIDER_NAME_KEYS,
+  EMBED_TITLE_KEYS,
+} from "../lib/embed";
+import { marketingTranslator } from "../lib/i18n";
+
+/**
+ * Public-host provider embed seam (D20, D224, D236, T06.07). The component
+ * receives one validated `EmbedBlockHandoff` from the public host and renders
+ * server HTML only: an accessible provider-specific title, a local poster
+ * panel, the persistent canonical provider link and an activation control.
+ * No iframe, provider script or provider asset appears before the visitor
+ * activates the embed. The feature-local script swaps the local panel for the
+ * official iframe URL after a click and only when the host has supplied the
+ * fail-closed consent gate.
+ *
+ * O-S6-02 is open: Spec 15 has not approved consent categories, copy or a
+ * pre-activation mechanism, so `consentGranted` defaults to `false` and a
+ * denied gate performs no network activity. A host grants it only after
+ * integrating the approved Spec 15 decision.
+ */
+interface Props {
+  readonly handoff: EmbedBlockHandoff;
+  /** Fail-closed default; true only when approved consent allows activation. */
+  readonly consentGranted?: boolean | undefined;
+}
+
+const { handoff, consentGranted = false } = Astro.props;
+const parsed = embedBlockHandoffSchema.safeParse(handoff);
+if (!parsed.success) {
+  throw new Error("Embed activation requires a valid embed block handoff");
+}
+const embed = parsed.data;
+const translator = marketingTranslator;
+const title = translator.format(EMBED_TITLE_KEYS[embed.provider]);
+const providerName = translator.format(
+  EMBED_PROVIDER_NAME_KEYS[embed.provider],
+);
+const activationLabel = translator.format(EMBED_ACTIVATION_KEYS[embed.kind]);
+const providerLinkLabel = translator.format("embed.openProvider", {
+  provider: providerName,
+});
+---
+
+<div
+  class="flex flex-col gap-3 rounded-lg border border-line bg-card p-4"
+  role="group"
+  aria-label={title}
+  data-embed-activation
+  data-provider={embed.provider}
+  data-kind={embed.kind}
+  data-embed-url={embed.embedUrl}
+  data-frame-origin={embed.frameOrigin}
+  data-embed-title={title}
+  data-consent={consentGranted ? "granted" : "denied"}
+>
+  <div
+    class="flex min-h-target-public items-center justify-center rounded-sm border border-dashed border-line-strong bg-card-quiet p-6 text-center text-control text-muted"
+    data-embed-placeholder
+  >
+    {title}
+  </div>
+  <button
+    type="button"
+    class="inline-flex min-h-target-public items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
+    data-embed-activate
+  >
+    {activationLabel}
+  </button>
+  <div data-embed-frame-mount></div>
+  <a
+    class="inline-flex min-h-target-public items-center self-start text-help font-medium text-forest underline underline-offset-2"
+    href={embed.canonicalUrl}
+    data-embed-provider-link
+  >
+    {providerLinkLabel}
+  </a>
+</div>
+
+<script>
+  import { providerEmbedFrameOrigins } from "@saas/config/provider-embeds";
+
+  const VIDEO_CLASS = "aspect-video h-auto w-full rounded-sm border-0";
+  const MUSIC_CLASS = "h-96 w-full rounded-sm border-0";
+
+  function activateEmbed(root: HTMLElement): void {
+    if (root.dataset["consent"] !== "granted") {
+      return;
+    }
+    if (root.dataset["activated"] === "true") {
+      return;
+    }
+    const embedUrl = root.dataset["embedUrl"];
+    const frameOrigin = root.dataset["frameOrigin"];
+    const title = root.dataset["embedTitle"];
+    const kind = root.dataset["kind"];
+    if (
+      embedUrl === undefined ||
+      frameOrigin === undefined ||
+      title === undefined ||
+      kind === undefined
+    ) {
+      return;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(embedUrl);
+    } catch {
+      return;
+    }
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.origin !== frameOrigin ||
+      !providerEmbedFrameOrigins.includes(frameOrigin)
+    ) {
+      return;
+    }
+    const mount = root.querySelector("[data-embed-frame-mount]");
+    if (!(mount instanceof HTMLElement)) {
+      return;
+    }
+    const placeholder = root.querySelector("[data-embed-placeholder]");
+    const activation = root.querySelector("[data-embed-activate]");
+    const frame = document.createElement("iframe");
+    frame.src = parsed.toString();
+    frame.title = title;
+    frame.className = kind === "music" ? MUSIC_CLASS : VIDEO_CLASS;
+    frame.setAttribute("data-embed-frame", "");
+    frame.setAttribute("loading", "lazy");
+    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    frame.setAttribute(
+      "allow",
+      "encrypted-media; fullscreen; picture-in-picture",
+    );
+    mount.replaceChildren(frame);
+    if (placeholder instanceof HTMLElement) {
+      placeholder.hidden = true;
+    }
+    if (activation instanceof HTMLElement) {
+      activation.hidden = true;
+    }
+    root.dataset["activated"] = "true";
+    frame.focus();
+  }
+
+  document.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+    const control = event.target.closest("[data-embed-activate]");
+    if (!(control instanceof HTMLElement)) {
+      return;
+    }
+    const root = control.closest("[data-embed-activation]");
+    if (root instanceof HTMLElement) {
+      activateEmbed(root);
+    }
+  });
+</script>

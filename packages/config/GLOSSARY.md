@@ -37,9 +37,14 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Link icon key**         | One of the curated `linkIconKeys` in `link-visuals.ts`: the optional decorative Phosphor icon a Link block may show instead of a ready thumbnail (`D235`, `T06.05`).                                                 |
 | **Social network policy** | `socialNetworkPolicy`: each offered social/contact network's address kind (`web`, `email` or `phone`) and, for named networks, the hosts its full profile URLs may use (`D235`).                                     |
 
+| **Provider embed policy** | `provider-embed*` values in `provider-embeds.ts`: the approved D236 video/music providers, their exact HTTPS share hosts, canonical and official embed origins, and the exact frame origins a scoped `frame-src` may allow (`T06.07`). |
+| **Provider share URL** | An exact D236 HTTPS provider link accepted by `parseProviderShareUrl` (YouTube/Vimeo for Video; Spotify/Apple Music/SoundCloud for Music); tracking parameters and playlist context are stripped while Vimeo privacy hashes and Apple Music track selectors stay, and raw iframe HTML, credentials, ports, fragments and unsupported paths are rejected without any provider request (T06.07). |
+| **Provider embed** | The parser output `{ kind, provider, canonicalUrl, embedUrl }`: the canonical persistent provider link plus the official iframe URL derived only from parsed identifiers on the configured embed origin (D236, T06.07). |
+| **Embed handoff** | `embedBlockHandoff` output for a publish-complete Video or Music block: `kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"` and `networkBeforeActivation: "none"`; `embedBlockHandoffSchema` re-parses the canonical URL and cross-checks the provider, embed URL and frame origin (T06.07). |
+
 ## Status
 
-Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233, the Pages management batch/search bounds of D234, the editor undo/pending-input/backup bounds of D231–D232, the curated Link icon keys of D235, the social network destination policy of D235 and the schedule input/zone bounds of D237, are encoded in the seven root entries and pinned by the invariant, route-on-disk, social policy and product-name tests.
+Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233, the Pages management batch/search bounds of D234, the editor undo/pending-input/backup bounds of D231–D232, the curated Link icon keys of D235, the social network destination policy of D235, the schedule input/zone bounds of D237 and the D236 provider-embed allow-list of T06.07, are encoded in the eight root entries and pinned by the invariant, route-on-disk, social policy, provider-embed and product-name tests.
 
 ## Boundaries
 

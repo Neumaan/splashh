@@ -1,5 +1,6 @@
 import {
   linkDestinationKind,
+  parseProviderShareUrl,
   type BlockPublish,
   type SocialNetwork,
 } from "@saas/api-contract";
@@ -26,9 +27,10 @@ import { TextNodes } from "./text.tsx";
 import type { LinkMode, MediaPresentation, RendererLabels } from "./props.ts";
 
 /**
- * Per-type block rendering (D229/D236). Video and music render a local
- * poster stand-in plus a persistent provider link — never a provider iframe
- * or activation, which is the visitor host's post-consent concern (D20/D236).
+ * Per-type block rendering (D229/D236). A Video or Music block renders a
+ * local stand-in panel with a provider-specific accessible title plus the
+ * canonical persistent provider link — never a provider iframe, script or
+ * activation, which is the public host's post-consent concern (D20/D236).
  */
 
 export interface BlockContentProps {
@@ -308,22 +310,31 @@ function SocialIconsBlock({
 function EmbedBlock({
   block,
   links,
-  label,
+  labels,
   kind,
 }: {
   block: EmbedBlockModel;
   links: LinkMode;
-  label: string;
+  labels: RendererLabels;
   kind: "video" | "music";
 }) {
+  const parsed = parseProviderShareUrl(block.data.url, kind);
+  const canonicalUrl = parsed?.canonicalUrl ?? block.data.url;
+  const title =
+    parsed === undefined ? labels[kind] : labels.embedTitles[parsed.provider];
   return (
-    <div className={`spr-embed spr-embed-${kind}`}>
-      <p className="spr-embed-placeholder">{label}</p>
+    <div
+      className={`spr-embed spr-embed-${kind}`}
+      role="group"
+      aria-label={title}
+      data-provider={parsed?.provider}
+    >
+      <p className="spr-embed-placeholder">{title}</p>
       <a
         className="spr-embed-link"
-        href={links === "inert" ? undefined : block.data.url}
+        href={links === "inert" ? undefined : canonicalUrl}
       >
-        {block.data.url}
+        {canonicalUrl}
       </a>
     </div>
   );
@@ -353,21 +364,11 @@ export function BlockContent({
       return <SocialIconsBlock block={block} links={links} labels={labels} />;
     case "video":
       return (
-        <EmbedBlock
-          block={block}
-          links={links}
-          label={labels.video}
-          kind="video"
-        />
+        <EmbedBlock block={block} links={links} labels={labels} kind="video" />
       );
     case "music":
       return (
-        <EmbedBlock
-          block={block}
-          links={links}
-          label={labels.music}
-          kind="music"
-        />
+        <EmbedBlock block={block} links={links} labels={labels} kind="music" />
       );
     default: {
       // Exhaustive over D229's eight M1 types; a new type is a contract change.

@@ -168,6 +168,24 @@ async function addBlock(label: string): Promise<void> {
   await userEvent.setup().click(button);
 }
 
+/** Sets a complete value in one React-compatible input event (D236 provider URLs are validated as a whole). */
+function setInputValue(element: HTMLElement, value: string): void {
+  if (!(element instanceof HTMLInputElement)) {
+    throw new Error("Expected a text input");
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  );
+  // oxlint-disable-next-line typescript/unbound-method -- invoked with the input as `this` via Reflect.apply
+  const setter = descriptor?.set;
+  if (setter === undefined) {
+    throw new Error("Missing native input value setter");
+  }
+  Reflect.apply(setter, element, [value]);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 function blockList(): HTMLElement {
   return screen.getByRole("list", { name: "Blocks" });
 }
@@ -286,29 +304,31 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       },
     });
 
-    // 7. Video — https only
+    // 7. Video — https only, with a D236-approved provider share URL
     await addBlock("Video");
-    const videoInput = screen.getByLabelText(/Video share URL/);
+    const videoInput = screen.getByLabelText(/Video link/);
     await user.type(videoInput, "http://insecure.example");
     expect(
       screen.getByText("Enter a valid absolute HTTPS URL."),
     ).toBeInTheDocument();
-    await user.clear(videoInput);
-    await user.type(videoInput, "https://video.example/watch?v=1");
+    setInputValue(
+      screen.getByLabelText(/Video link/),
+      "https://www.youtube.com/watch?v=01980200abc",
+    );
     expectStoredBlock(storage, 6, {
       type: "video",
-      data: { url: "https://video.example/watch?v=1" },
+      data: { url: "https://www.youtube.com/watch?v=01980200abc" },
     });
 
     // 8. Music
     await addBlock("Music");
-    await user.type(
-      screen.getByLabelText(/Music share URL/),
-      "https://music.example/track/1",
+    setInputValue(
+      screen.getByLabelText(/Music link/),
+      "https://open.spotify.com/track/0198020012345678901234",
     );
     expectStoredBlock(storage, 7, {
       type: "music",
-      data: { url: "https://music.example/track/1" },
+      data: { url: "https://open.spotify.com/track/0198020012345678901234" },
     });
 
     expect(within(blockList()).getAllByRole("listitem")).toHaveLength(8);

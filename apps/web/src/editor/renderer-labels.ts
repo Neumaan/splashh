@@ -21,6 +21,15 @@ export function buildRendererLabels(translator: WebTranslator): RendererLabels {
     },
     video: translator.format("editor.media.videoLabel"),
     music: translator.format("editor.media.musicLabel"),
+    embedTitles: {
+      youtube: translator.format("editor.inspector.embedTitles.youtube"),
+      vimeo: translator.format("editor.inspector.embedTitles.vimeo"),
+      spotify: translator.format("editor.inspector.embedTitles.spotify"),
+      "apple-music": translator.format(
+        "editor.inspector.embedTitles.apple-music",
+      ),
+      soundcloud: translator.format("editor.inspector.embedTitles.soundcloud"),
+    },
     opensInNewTab: translator.format("editor.inspector.linkOpenInNewTabLabel"),
   };
 }
