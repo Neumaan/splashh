@@ -1,4 +1,7 @@
-import type { PageSummary } from "@saas/api-contract";
+import {
+  pageDocumentV1DraftSchema,
+  type PageSummary,
+} from "@saas/api-contract";
 import { contract } from "@saas/api-contract";
 import { validateSlug } from "@saas/config/routes";
 import {
@@ -14,6 +17,7 @@ import { AppError } from "@saas/errors";
 import { implement } from "@orpc/server";
 import { newUuidv7 } from "@saas/security";
 
+import { scheduleDraftCacheRefresh } from "../cache/drafts";
 import {
   copyPageDocumentForDuplicate,
   emptyPageDocument,
@@ -284,11 +288,134 @@ function buildDeleteHandler(deps: RpcDeps) {
   });
 }
 
+function parseStoredDraft(
+  bytes: Uint8Array,
+): ReturnType<typeof pageDocumentV1DraftSchema.safeParse> {
+  try {
+    const decoded: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return pageDocumentV1DraftSchema.safeParse(decoded);
+  } catch {
+    return pageDocumentV1DraftSchema.safeParse(undefined);
+  }
+}
+
+async function requireOwnedDraftTarget(
+  deps: RpcDeps,
+  context: RpcContext,
+  pageId: string,
+) {
+  const ctx = await requireActiveSession(deps, context);
+  const page = await findOwnedPageById(ctx.db, {
+    pageId,
+    userId: ctx.state.id,
+  });
+  if (page === undefined) {
+    throw new AppError("NOT_FOUND", "Page not found");
+  }
+  return { ctx, page };
+}
+
+function buildGetDraftHandler(deps: RpcDeps) {
+  return base.pages.getDraft.handler(async ({ input, context }) => {
+    const { ctx, page } = await requireOwnedDraftTarget(
+      deps,
+      context,
+      input.pageId,
+    );
+    const storage = deps.draftBackupStorage;
+    if (storage === undefined) {
+      return { status: "unavailable", reason: "not-configured" } as const;
+    }
+    const read = await storage.readDraftBackup({
+      ownerId: ctx.state.id,
+      pageId: page.id,
+    });
+    if (read.status === "absent") {
+      return { status: "absent" } as const;
+    }
+    if (read.status !== "present") {
+      if (read.status === "read-failed") {
+        deps.logger?.warn({
+          event: "pages.draft_read_failed",
+          pageId: page.id,
+        });
+        return { status: "unavailable", reason: "read-failed" } as const;
+      }
+      return { status: "unavailable", reason: "not-configured" } as const;
+    }
+    const parsed = parseStoredDraft(read.bytes);
+    if (!parsed.success) {
+      deps.logger?.warn({ event: "pages.draft_unreadable", pageId: page.id });
+      return { status: "unavailable", reason: "unreadable" } as const;
+    }
+    return {
+      status: "present",
+      document: parsed.data,
+      etag: read.etag,
+    } as const;
+  });
+}
+
+function buildSaveDraftHandler(deps: RpcDeps) {
+  return base.pages.saveDraft.handler(async ({ input, context }) => {
+    const { ctx, page } = await requireOwnedDraftTarget(
+      deps,
+      context,
+      input.pageId,
+    );
+    const storage = deps.draftBackupStorage;
+    if (storage === undefined) {
+      return { status: "unavailable", reason: "not-configured" } as const;
+    }
+    const validated = pageDocumentV1DraftSchema.safeParse(input.document);
+    if (!validated.success) {
+      throw new AppError("VALIDATION_FAILED", "Invalid draft document");
+    }
+    const saved = await storage.saveDraftBackup({
+      ownerId: ctx.state.id,
+      pageId: page.id,
+      body: serializePageDocument(validated.data),
+      baseEtag: input.baseEtag,
+    });
+    if (!saved.ok) {
+      if (saved.reason === "conflict") {
+        return { status: "conflict" } as const;
+      }
+      if (saved.reason === "ambiguous") {
+        deps.logger?.warn({
+          event: "pages.draft_save_ambiguous",
+          pageId: page.id,
+        });
+        return { status: "unavailable", reason: "ambiguous" } as const;
+      }
+      return { status: "unavailable", reason: "not-configured" } as const;
+    }
+    deps.analytics?.trackPageDraftSaved(ctx.state.id, page.id);
+    scheduleDraftCacheRefresh(
+      deps.draftCache,
+      {
+        ownerId: ctx.state.id,
+        pageId: page.id,
+        etag: saved.etag,
+        document: validated.data,
+      },
+      deps.logger,
+    );
+    return {
+      status: "saved",
+      etag: saved.etag,
+      verified: saved.verified,
+    } as const;
+  });
+}
+
 /**
- * Pages management RPC (T06.02, D234): owner-scoped list, create and duplicate
- * with atomic title+slug claims, dashboard-only title rename, and permanent
- * deletion behind the typed current-slug confirmation (D212). Pages are
- * unlimited (D76): no quota check and no plan-metering anywhere in the flow.
+ * Pages management RPC (T06.02, D234) and draft backup RPC (T06.03, D231):
+ * owner-scoped list, create and duplicate with atomic title+slug claims,
+ * dashboard-only title rename, permanent deletion behind the typed
+ * current-slug confirmation (D212), and conditional private-R2 draft backup
+ * reads/writes carrying validated draft JSON only (D232). Pages are unlimited
+ * (D76): no quota check and no plan-metering anywhere in the flow.
  */
 export function buildPagesHandlers(deps: RpcDeps) {
   return {
@@ -297,5 +424,7 @@ export function buildPagesHandlers(deps: RpcDeps) {
     renameTitle: buildRenameTitleHandler(deps),
     duplicate: buildDuplicateHandler(deps),
     delete: buildDeleteHandler(deps),
+    getDraft: buildGetDraftHandler(deps),
+    saveDraft: buildSaveDraftHandler(deps),
   };
 }

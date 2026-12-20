@@ -344,6 +344,8 @@ export interface Limits {
     readonly undoActions: number;
     readonly typingGroupMs: number;
     readonly pendingInputEntries: number;
+    /** D231: cadence for changed validated drafts to be backed up (ms). */
+    readonly backupIntervalMs: number;
   };
   /** D233: bounds of the versioned page document contract. */
   readonly content: {

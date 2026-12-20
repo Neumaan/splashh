@@ -105,6 +105,7 @@ export function startWebDistServer(
           "content-type":
             MIME_TYPES[extname(pathname)] ?? "application/octet-stream",
           "cache-control": "no-store",
+          "access-control-allow-origin": "*",
         });
         res.end(body);
         return;
@@ -115,6 +116,7 @@ export function startWebDistServer(
       res.writeHead(HTTP_OK, {
         "content-type":
           MIME_TYPES[extname(target)] ?? "application/octet-stream",
+        "access-control-allow-origin": "*",
       });
       createReadStream(target).pipe(res);
     });
@@ -136,12 +138,132 @@ export function stopWebDistServer(server: Server | undefined): Promise<void> {
   });
 }
 
+export interface TestPageSummary {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string | null;
+  readonly status: "unpublished" | "live";
+  readonly publishedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface WebDraftRecord {
+  readonly document: unknown;
+  readonly etag: string;
+}
+
+/**
+ * Mutable API state shared across pages of one browser test: the owner's page
+ * list and the conditional private-draft store (T06.03). Tests can simulate
+ * remote changes, conflicts and unavailable stores through this object.
+ */
+export interface WebHarnessState {
+  readonly pages: TestPageSummary[];
+  readonly drafts: Map<string, WebDraftRecord>;
+  readonly etagCounters: Map<string, number>;
+  getDraftUnavailable: boolean;
+  saveDraftForced: "conflict" | "unavailable" | null;
+}
+
+export function createWebHarnessState(
+  pages: readonly TestPageSummary[] = [],
+): WebHarnessState {
+  return {
+    pages: [...pages],
+    drafts: new Map(),
+    etagCounters: new Map(),
+    getDraftUnavailable: false,
+    saveDraftForced: null,
+  };
+}
+
+/** Simulates another writer publishing a newer remote revision. */
+export function setRemoteDraft(
+  state: WebHarnessState,
+  pageId: string,
+  document: unknown,
+): void {
+  const next = (state.etagCounters.get(pageId) ?? 0) + 1;
+  state.etagCounters.set(pageId, next);
+  state.drafts.set(pageId, { document, etag: `etag-remote-${String(next)}` });
+}
+
+function readRpcBody(request: {
+  postDataJSON(): unknown;
+}): Record<string, unknown> {
+  try {
+    const raw: unknown = request.postDataJSON();
+    if (raw !== null && typeof raw === "object" && "json" in raw) {
+      const json: unknown = raw.json;
+      if (json !== null && typeof json === "object" && !Array.isArray(json)) {
+        return Object.fromEntries(Object.entries(json));
+      }
+    }
+  } catch {
+    // Requests without a JSON body fall through to an empty payload.
+  }
+  return {};
+}
+
+function handlePagesRpc(
+  pathname: string,
+  body: Record<string, unknown>,
+  state: WebHarnessState,
+): unknown {
+  if (pathname === "/api/rpc/pages/list") {
+    return { pages: state.pages, nextCursor: null };
+  }
+  const pageId = typeof body["pageId"] === "string" ? body["pageId"] : "";
+  if (pathname === "/api/rpc/pages/getDraft") {
+    if (state.getDraftUnavailable) {
+      return { status: "unavailable", reason: "read-failed" };
+    }
+    const record = state.drafts.get(pageId);
+    if (record === undefined) {
+      return { status: "absent" };
+    }
+    return { status: "present", ...record };
+  }
+  if (pathname === "/api/rpc/pages/saveDraft") {
+    if (state.saveDraftForced === "conflict") {
+      return { status: "conflict" };
+    }
+    if (state.saveDraftForced === "unavailable") {
+      return { status: "unavailable", reason: "not-configured" };
+    }
+    const current = state.drafts.get(pageId);
+    const baseEtag =
+      typeof body["baseEtag"] === "string" ? body["baseEtag"] : undefined;
+    if (
+      (current === undefined && baseEtag !== undefined) ||
+      (current !== undefined && baseEtag !== current.etag)
+    ) {
+      return { status: "conflict" };
+    }
+    const next = (state.etagCounters.get(pageId) ?? 0) + 1;
+    state.etagCounters.set(pageId, next);
+    const etag = `etag-saved-${String(next)}`;
+    state.drafts.set(pageId, { document: body["document"], etag });
+    return { status: "saved", etag, verified: false };
+  }
+  return null;
+}
+
 function buildRpcPayload(
   pathname: string,
   session: TestSession | null,
+  body: Record<string, unknown> = {},
+  state?: WebHarnessState,
 ): unknown {
   if (pathname === "/api/rpc/auth/session") {
     return { json: session };
+  }
+  if (state !== undefined) {
+    const pagesResult = handlePagesRpc(pathname, body, state);
+    if (pagesResult !== null) {
+      return { json: pagesResult };
+    }
   }
   if (pathname === "/api/rpc/auth/listSessions") {
     return {
@@ -176,10 +298,15 @@ function buildRpcPayload(
   return { json: {} };
 }
 
+export interface WebApiRouteOptions {
+  readonly state?: WebHarnessState;
+}
+
 export async function installWebApiRoutes(
   page: Page,
   webOrigin: string,
   initialSession: TestSession | null = null,
+  options: WebApiRouteOptions = {},
 ): Promise<void> {
   await page.route("**/api/**", async (route) => {
     const corsHeaders = {
@@ -193,7 +320,14 @@ export async function installWebApiRoutes(
       return;
     }
     const pathname = new URL(route.request().url()).pathname;
-    const payload = buildRpcPayload(pathname, initialSession);
+    const body =
+      route.request().method() === "POST" ? readRpcBody(route.request()) : {};
+    const payload = buildRpcPayload(
+      pathname,
+      initialSession,
+      body,
+      options.state,
+    );
     await route.fulfill({
       status: HTTP_OK,
       contentType: "application/json",

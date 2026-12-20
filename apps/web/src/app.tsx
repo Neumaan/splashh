@@ -36,6 +36,9 @@ const lazyOnboardingPage = async () => ({
 const lazyPagesPage = async () => ({
   Component: (await import("./pages/pages")).PagesPage,
 });
+const lazyEditorPage = async () => ({
+  Component: (await import("./pages/editor")).EditorPage,
+});
 const lazyReactivatePage = async () => ({
   Component: (await import("./pages/reactivate")).ReactivatePage,
 });
@@ -92,6 +95,10 @@ const PAGES_HANDLE = {
   title: (translator) => translator.format("pages.documentTitle"),
 } satisfies AppRouteHandle;
 
+const EDITOR_HANDLE = {
+  title: (translator) => translator.format("editor.documentTitle"),
+} satisfies AppRouteHandle;
+
 const NOT_FOUND_HANDLE = {
   title: (translator) => translator.format("shell.pageNotFoundTitle"),
 } satisfies AppRouteHandle;
@@ -127,6 +134,11 @@ const router = createBrowserRouter([
             path: routes.app.pages(),
             lazy: lazyPagesPage,
             handle: PAGES_HANDLE,
+          },
+          {
+            path: routes.app.pageEditorPattern(),
+            lazy: lazyEditorPage,
+            handle: EDITOR_HANDLE,
           },
         ],
       },

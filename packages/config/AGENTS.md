@@ -4,6 +4,8 @@
 
 Every product decision that can change: site metadata, plans, routes, limits, defaults and PWA policy.
 
+The page-document content bounds (D233), Pages management bounds (D234) and editor recovery/backup bounds (`limits.editor`, D231–D232) live in `limits.ts`; the `/pages/:pageId/edit` app route lives in `routes.ts` (T06.03).
+
 ## What it must never do
 
 - **Nothing hardcoded elsewhere.** If a URL, quota, plan name or domain can change, it belongs here.

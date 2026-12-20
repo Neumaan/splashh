@@ -294,9 +294,10 @@ async function runSignUpAndOnboarding(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(/\/onboarding$/u);
+  await page.getByLabel("Page title").fill("Asha links");
   await page.getByLabel("Your page handle").fill("asha");
   await expect(page.getByText("Available")).toBeVisible();
-  await page.getByRole("button", { name: "Claim handle and continue" }).click();
+  await page.getByRole("button", { name: "Create page and continue" }).click();
 
   await expect(
     page.getByRole("heading", { name: "Theme preset" }),
@@ -385,7 +386,11 @@ test("dashboard shell shows implemented nav, route titles and not-found", async 
   await page.goto(`${webBaseUrl}/`);
 
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Account settings"]);
+  await expect(nav.getByRole("link")).toHaveText([
+    "Home",
+    "Pages",
+    "Account settings",
+  ]);
   await expect(nav.getByRole("link", { name: "Onboarding" })).toHaveCount(0);
   await expect(page).toHaveTitle("Home · Splashh");
   await expect(

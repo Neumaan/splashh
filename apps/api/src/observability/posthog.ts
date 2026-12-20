@@ -31,6 +31,7 @@ export interface AnalyticsTracker {
   ): void;
   trackPageRenamed(userId: string, pageId: string): void;
   trackPageDeleted(userId: string, pageId: string): void;
+  trackPageDraftSaved(userId: string, pageId: string): void;
   shutdown(): Promise<void>;
 }
 
@@ -42,6 +43,7 @@ function noOpTracker(): AnalyticsTracker {
     trackPageDuplicated: () => undefined,
     trackPageRenamed: () => undefined,
     trackPageDeleted: () => undefined,
+    trackPageDraftSaved: () => undefined,
     shutdown: () => Promise.resolve(),
   };
 }
@@ -87,6 +89,13 @@ function activeTracker(client: PosthogClientPort): AnalyticsTracker {
       client.capture({
         distinctId: userId,
         event: "page_deleted",
+        properties: { pageId },
+      });
+    },
+    trackPageDraftSaved(userId, pageId) {
+      client.capture({
+        distinctId: userId,
+        event: "page_draft_saved",
         properties: { pageId },
       });
     },

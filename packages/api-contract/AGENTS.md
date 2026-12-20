@@ -2,7 +2,7 @@
 
 ## What this package owns
 
-The oRPC and Zod contract: route shape, request schemas and declared response schemas, plus the versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union schemas, the eight-block catalog, and the shared destination, text, placement and visibility validators) and the pages management contract (`lib/pages-management.ts`: the owner-scoped list with search and cursor batches, atomic title+slug create/duplicate claims, the dashboard-only rename, and the typed current-slug deletion, T06.02/D234).
+The oRPC and Zod contract: route shape, request schemas and declared response schemas, plus the versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union schemas, the eight-block catalog, and the shared destination, text, placement and visibility validators) and the pages management contract (`lib/pages-management.ts`: the owner-scoped list with search and cursor batches, atomic title+slug create/duplicate claims, the dashboard-only rename, the typed current-slug deletion, and the T06.03 draft backup procedures `pages.getDraft` / `pages.saveDraft` carrying validated draft JSON plus the last confirmed etag, T06.02/D234, D231–D232).
 
 ## What it must never do
 

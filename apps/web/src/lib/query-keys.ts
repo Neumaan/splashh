@@ -29,6 +29,7 @@ export const queryKeys = {
   pages: {
     all: ["pages"] as const,
     list: (search: string) => ["pages", "list", search] as const,
+    draft: (pageId: string) => ["pages", "draft", pageId] as const,
   },
   system: {
     info: ["system", "info"] as const,

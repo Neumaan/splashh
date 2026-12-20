@@ -15,6 +15,7 @@ import {
 import { AppError } from "@saas/errors";
 import type { LimiterCheck } from "@saas/security";
 
+import type { DraftCache } from "../cache/drafts";
 import type { AuthHookEnv } from "../auth/hooks";
 import type { AnalyticsTracker } from "../observability/posthog";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
@@ -49,6 +50,7 @@ export interface RpcDeps {
   readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
   readonly slugLimiter?: LimiterCheck | undefined;
   readonly draftBackupStorage?: DraftBackupStorage | undefined;
+  readonly draftCache?: DraftCache | undefined;
   readonly logger?:
     { info(v: unknown): void; warn(v: unknown): void } | undefined;
 }

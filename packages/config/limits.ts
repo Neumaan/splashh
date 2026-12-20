@@ -107,8 +107,14 @@ export const limits = {
   pages: { batchSize: 20, searchMaxChars: 100 },
   // D232: the page-editor recovery bounds. The pending-input entry count has
   // no decided value; 200 covers two fields per block at the 100-block cap
-  // and is recorded as an open item against T06.04.
-  editor: { undoActions: 100, typingGroupMs: 1000, pendingInputEntries: 200 },
+  // and is recorded as an open item against T06.04. D231: changed validated
+  // drafts are backed up every ten minutes.
+  editor: {
+    undoActions: 100,
+    typingGroupMs: 1000,
+    pendingInputEntries: 200,
+    backupIntervalMs: 600_000,
+  },
   // D233: the page-document content contract bounds. The 256 KiB cap covers
   // the serialized document itself, excluding any request envelope.
   content: {

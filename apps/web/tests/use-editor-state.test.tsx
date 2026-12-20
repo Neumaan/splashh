@@ -265,4 +265,211 @@ describe("useEditorState — working-copy adoption (D231)", () => {
     expect(state.readOnlyReason).toBe("unreadable-store");
     expect(state.pageState).toStrictEqual({ title: "initial" });
   });
+
+  it("adopts a stored working copy matching the remote revision as confirmed-remote", () => {
+    const storage = memoryStorage();
+    const entry: WorkingCopyEntry<PageState> = {
+      revision: 2,
+      confirmedRemoteRevision: 0,
+      savedAt: "2027-01-15T12:00:00Z",
+      document: { title: "synced" },
+      pending: [],
+      remoteEtag: "etag-1",
+    };
+    writeWorkingCopy(storage, { ownerId: OWNER_ID, pageId: PAGE_ID }, entry);
+    const state = renderEditor(
+      buildOptions({
+        storage,
+        initialRemoteEtag: "etag-1",
+        initialRemoteDocument: { title: "synced" },
+      }),
+    );
+    expect(state.status).toBe("confirmed-remote");
+    expect(state.confirmedRemoteRevision).toBe(2);
+  });
+
+  it("surfaces a conflict when the remote moved past stored local edits", () => {
+    const storage = memoryStorage();
+    const entry: WorkingCopyEntry<PageState> = {
+      revision: 2,
+      confirmedRemoteRevision: 0,
+      savedAt: "2027-01-15T12:00:00Z",
+      document: { title: "local-edit" },
+      pending: [],
+      remoteEtag: "etag-1",
+    };
+    writeWorkingCopy(storage, { ownerId: OWNER_ID, pageId: PAGE_ID }, entry);
+    const state = renderEditor(
+      buildOptions({
+        storage,
+        initialRemoteEtag: "etag-2",
+        initialRemoteDocument: { title: "remote-edit" },
+      }),
+    );
+    expect(state.status).toBe("conflict");
+    expect(state.pageState).toStrictEqual({ title: "local-edit" });
+  });
+
+  it("treats a confirmed-absent remote as a local-only draft", () => {
+    const state = renderEditor(buildOptions({ initialRemoteEtag: null }));
+    expect(state.status).toBe("confirmed-local");
+    expect(state.remoteEtag).toBeNull();
+  });
+
+  it("retries reading the store after the unreadable bytes are cleared", () => {
+    const storage = memoryStorage();
+    const key = workingCopyKey(OWNER_ID, PAGE_ID);
+    storage.setItem(key, "{not-json");
+    renderEditor(buildOptions({ storage }));
+    expect(current().readOnlyReason).toBe("unreadable-store");
+    storage.removeItem(key);
+    act(() => {
+      current().retryStoreRead();
+    });
+    expect(current().readOnly).toBe(false);
+    expect(current().readOnlyReason).toBeNull();
+  });
+});
+
+describe("useEditorState — lifecycle and remote reconciliation (D231, D232)", () => {
+  it("keeps work in memory and flags saveFailed when the store write throws", () => {
+    const storage: WorkingCopyStorage = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => undefined,
+    };
+    renderEditor(buildOptions({ storage }));
+    act(() => {
+      current().applyPageState({ title: "in-memory" });
+    });
+    expect(current().pageState).toStrictEqual({ title: "in-memory" });
+    expect(current().saveFailed).toBe(true);
+  });
+
+  it("reloads saved state from storage for a new writer after handoff", () => {
+    const storage = memoryStorage();
+    const state = renderEditor(buildOptions({ storage }));
+    expect(state.pageState).toStrictEqual({ title: "initial" });
+    writeWorkingCopy(
+      storage,
+      { ownerId: OWNER_ID, pageId: PAGE_ID },
+      {
+        revision: 4,
+        confirmedRemoteRevision: 0,
+        savedAt: "2027-01-15T12:00:00Z",
+        document: { title: "from-other-tab" },
+        pending: [],
+      },
+    );
+    let reloaded = false;
+    act(() => {
+      reloaded = current().reloadFromStorage();
+    });
+    expect(reloaded).toBe(true);
+    expect(current().pageState).toStrictEqual({ title: "from-other-tab" });
+    expect(current().revision).toBe(4);
+  });
+
+  it("commits the current local state on demand for handoff", () => {
+    const storage = memoryStorage();
+    renderEditor(buildOptions({ storage }));
+    act(() => {
+      current().applyPageState({ title: "saved" });
+    });
+    let saved = false;
+    act(() => {
+      saved = current().commitLocalSave();
+    });
+    expect(saved).toBe(true);
+    const read = readWorkingCopy(
+      storage,
+      { ownerId: OWNER_ID, pageId: PAGE_ID },
+      isPageState,
+    );
+    expect(
+      read.status === "present" ? read.entry.document : null,
+    ).toStrictEqual({ title: "saved" });
+  });
+
+  it("adopts a remote draft and clears pending input after confirmation", () => {
+    renderEditor(buildOptions({ initialRemoteEtag: "etag-1" }));
+    act(() => {
+      current().applyPageState({ title: "local" });
+      current().stagePendingInput({
+        blockId: "b1",
+        field: "title",
+        value: "half",
+        error: "bad",
+      });
+    });
+    act(() => {
+      current().adoptRemote({ title: "remote" }, "etag-2");
+    });
+    expect(current().pageState).toStrictEqual({ title: "remote" });
+    expect(current().pending).toStrictEqual([]);
+    expect(current().remoteEtag).toBe("etag-2");
+    expect(current().status).toBe("confirmed-remote");
+  });
+
+  it("reconciles unchanged, matched, adopted and conflicting remote revisions", () => {
+    renderEditor(buildOptions({ initialRemoteEtag: "etag-1" }));
+    let outcome = "";
+    act(() => {
+      outcome = current().reconcileRemote({ etag: "etag-1" });
+    });
+    expect(outcome).toBe("unchanged");
+
+    act(() => {
+      current().applyPageState({ title: "local" });
+    });
+    act(() => {
+      outcome = current().reconcileRemote({
+        etag: "etag-2",
+        document: { title: "local" },
+      });
+    });
+    expect(outcome).toBe("matched");
+    expect(current().status).toBe("confirmed-remote");
+    expect(current().remoteEtag).toBe("etag-2");
+
+    act(() => {
+      outcome = current().reconcileRemote({
+        etag: "etag-3",
+        document: { title: "remote-new" },
+      });
+    });
+    expect(outcome).toBe("adopted");
+    expect(current().pageState).toStrictEqual({ title: "remote-new" });
+
+    act(() => {
+      current().applyPageState({ title: "local-new" });
+    });
+    act(() => {
+      outcome = current().reconcileRemote({
+        etag: "etag-4",
+        document: { title: "remote-conflict" },
+      });
+    });
+    expect(outcome).toBe("conflict");
+    expect(current().status).toBe("conflict");
+    expect(current().pageState).toStrictEqual({ title: "local-new" });
+  });
+
+  it("resolves a conflict against the reviewed remote revision", () => {
+    const storage = memoryStorage();
+    renderEditor(buildOptions({ storage, initialRemoteEtag: "etag-1" }));
+    act(() => {
+      current().applyPageState({ title: "local" });
+      current().reportConflict();
+    });
+    expect(current().status).toBe("conflict");
+    act(() => {
+      current().resolveConflict(1, "etag-2");
+    });
+    expect(current().status).toBe("confirmed-remote");
+    expect(current().remoteEtag).toBe("etag-2");
+    expect(current().confirmedRemoteRevision).toBe(1);
+  });
 });
