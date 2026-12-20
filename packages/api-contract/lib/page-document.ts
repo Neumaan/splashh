@@ -3,6 +3,8 @@ import { linkIconKeys } from "@saas/config/link-visuals";
 import { socialNetworkPolicy } from "@saas/config/social";
 import { z } from "zod";
 
+import { isValidTimeZone, MAX_TIMEZONE_LENGTH } from "./schedule";
+
 /**
  * The versioned page document contract (D233, D234, T06.01): a strict draft
  * schema, a strict publish schema sharing the same field validators, a
@@ -273,12 +275,41 @@ export const blockPlacementSchema = z.strictObject({
 });
 export type BlockPlacement = z.infer<typeof blockPlacementSchema>;
 
-export const blockVisibilitySchema = z.strictObject({
-  hidden: z.boolean().default(false),
-  pinned: z.boolean().default(false),
-  startsAt: z.iso.datetime().optional(),
-  endsAt: z.iso.datetime().optional(),
-});
+/** D237: the creator's original IANA zone is preserved with the window. */
+const scheduleTimeZoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_TIMEZONE_LENGTH)
+  .refine(isValidTimeZone, {
+    message: "timeZone must be a valid IANA time zone",
+  });
+
+/**
+ * D237 visibility: hidden/pinned defaults, an optional start-inclusive and
+ * end-exclusive UTC window, and the creator's original zone. A reversed or
+ * zero-duration window is rejected; expired windows stay valid and editable.
+ */
+export const blockVisibilitySchema = z
+  .strictObject({
+    hidden: z.boolean().default(false),
+    pinned: z.boolean().default(false),
+    startsAt: z.iso.datetime().optional(),
+    endsAt: z.iso.datetime().optional(),
+    timeZone: scheduleTimeZoneSchema.optional(),
+  })
+  .superRefine((visibility, ctx) => {
+    if (visibility.startsAt === undefined || visibility.endsAt === undefined) {
+      return;
+    }
+    if (!(Date.parse(visibility.startsAt) < Date.parse(visibility.endsAt))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endsAt"],
+        message: "endsAt must be after startsAt",
+      });
+    }
+  });
 export type BlockVisibility = z.infer<typeof blockVisibilitySchema>;
 
 // --- structured text (D233) ---------------------------------------------------

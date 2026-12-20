@@ -9,11 +9,12 @@ The pure rendering of one creator page: the `PageRenderer` props entry
 (profile `h1` + visible blocks in an `<ol>`), the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
 indication and linked image anchors, plus the T06.06 Header, Text, Divider,
-Image and Social icons output), the D237 visibility seam v1
-(`renderableBlocks`, `visibleBlocks`), the `RendererLabels` (including
-`opensInNewTab`) / `MediaPresentation` host seams, and the scoped
-`spr-`-prefixed stylesheet plus its entry point. Zod schemas and inferred
-document types stay in `@saas/api-contract` (T06.01).
+Image and Social icons output), the full D237 visibility seam
+(`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`,
+`VisibilityDocument`), the `RendererLabels` (including `opensInNewTab`) /
+`MediaPresentation` host seams, and the scoped `spr-`-prefixed stylesheet plus
+its entry point. Zod schemas and inferred document types stay in
+`@saas/api-contract` (T06.01).
 
 ## What it must never do
 
@@ -34,5 +35,12 @@ document types stay in `@saas/api-contract` (T06.01).
   server-side package: this package ships in the browser bundle.
 - No re-declared contract: document shapes and bounds come from
   `@saas/api-contract` and `@saas/config/limits`, never local copies.
+- **Visibility and transitions follow D237 only.** Manual hide wins; the window
+  is start-inclusive and end-exclusive; pinned blocks promote stably up to
+  `limits.pinnedBlocks`. `nextVisibilityTransition` accepts publish-complete
+  blocks or published documents only, ignores hidden blocks and boundaries at
+  or before `now`, and never treats Spec 8 publication time or draft state as a
+  block schedule boundary. Spec 7 consumes it to bound HTML cache lifetime; the
+  renderer implements no cache policy and no visitor-local time-zone logic.
 - No build step and no `lib/` exports: `exports` points at root files only.
 - Finish without `pnpm verify` from the repository root.

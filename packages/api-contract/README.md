@@ -6,7 +6,7 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block, Link field, destination and visual validators, T06.01/D233–D235), the typed Spec 7 Link handoff (`lib/link-handoff.ts`: tracked web redirect handoff versus direct email/phone handoff, T06.05/D235), and the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), and T06.06 refines the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items). `stub: false`.
+Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block, Link field, destination and visual validators, T06.01/D233–D235), the typed Spec 7 Link handoff (`lib/link-handoff.ts`: tracked web redirect handoff versus direct email/phone handoff, T06.05/D235), the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), T06.06 refinements to the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items), and the T06.10 D237 schedule and visibility rules (`lib/schedule.ts`: `parseScheduleInstant`, `formatScheduleForZone`, `isValidTimeZone`; preserved creator `timeZone`, start-inclusive/end-exclusive UTC windows, rejected reversed or zero-duration windows and expired windows kept editable). `stub: false`.
 
 Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle. The single sanctioned `z.looseObject` is `futurePageDocumentSchema`, which preserves unknown future versions verbatim (D233).
 
@@ -67,6 +67,19 @@ that destination to the hosts and address kinds in `@saas/config/social`
 point, caption and optional link destination; a meaningful image without alt
 stays a valid draft and fails Publish, while a decorative image stores
 `alt: ""` (D238).
+
+Block visibility is the D237 envelope: `hidden` and `pinned` default false, an
+optional UTC `startsAt`/`endsAt` window is start-inclusive and end-exclusive,
+and optional `timeZone` preserves the creator's original trimmed IANA zone
+spelling. A reversed or zero-duration window is rejected in both draft and
+publish; expired windows stay valid so drafts remain editable, and changing the
+account time zone never shifts stored instants. `parseScheduleInstant` converts
+an explicit `Z`/offset timestamp or a creator-zone local date-time to a
+canonical UTC instant while returning the preserved zone; invalid input and
+invalid/offset zone identifiers return `invalid`, DST gaps return `nonexistent`
+and DST overlaps return `ambiguous` until the caller supplies an explicit
+offset. `formatScheduleForZone` renders a stored instant as the creator-zone
+`YYYY-MM-DDTHH:mm` editing value, leaving unparseable input unchanged.
 
 ## Entry points
 

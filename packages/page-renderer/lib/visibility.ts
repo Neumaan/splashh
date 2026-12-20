@@ -7,12 +7,22 @@ import type {
 import { limits } from "@saas/config/limits";
 
 /**
- * The D237 visibility seam v1 (T06.04): manual-hide and window filtering,
- * then the stable pinned partition. T06.10 replaces this with the full rules.
+ * The D237 visibility rules (T06.10): manual-hide and one-off window
+ * filtering, then the stable pinned partition. Spec 7 bounds public HTML
+ * caching by the next visibility transition.
  */
 
 /** A block in either shape the hosts may hold (draft or publish-complete). */
 export type RenderableBlock = BlockDraft | BlockPublish;
+
+/**
+ * A published snapshot block list the public host evaluates for visibility.
+ * Draft documents are deliberately not accepted: draft edits never schedule
+ * public work (D237).
+ */
+export interface VisibilityDocument {
+  readonly blocks: readonly BlockPublish[];
+}
 
 /**
  * Filters draft blocks down to publish-complete ones: preview renders
@@ -80,4 +90,68 @@ export function visibleBlocks(
   const promoted = new Set(pinned.map((block) => block.id));
   const tail = visible.filter((block) => !promoted.has(block.id));
   return [...pinned, ...tail];
+}
+
+function transitionBoundary(
+  value: string | undefined,
+  nowMs: number,
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const boundary = Date.parse(value);
+  if (!Number.isFinite(boundary) || !(boundary > nowMs)) {
+    return undefined;
+  }
+  return boundary;
+}
+
+function boundaryInstantsOf(
+  block: BlockPublish,
+  nowMs: number,
+): readonly number[] {
+  const boundaries: number[] = [];
+  for (const value of [block.visibility.startsAt, block.visibility.endsAt]) {
+    const boundary = transitionBoundary(value, nowMs);
+    if (boundary !== undefined) {
+      boundaries.push(boundary);
+    }
+  }
+  return boundaries;
+}
+
+function isVisibilityDocument(
+  input: VisibilityDocument | readonly BlockPublish[],
+): input is VisibilityDocument {
+  return !Array.isArray(input);
+}
+
+/**
+ * The earliest block schedule boundary strictly after `now`, as a canonical
+ * UTC ISO instant, or `null` when no boundary remains (D237). Manual hide
+ * wins, so a hidden block never contributes a transition; boundaries equal
+ * to `now` have already taken effect. Spec 8 page publication time is not a
+ * block schedule boundary.
+ *
+ * Spec 7's public host bounds its HTML cache lifetime by this instant so
+ * cached HTML expires by the next visibility transition.
+ */
+export function nextVisibilityTransition(
+  input: VisibilityDocument | readonly BlockPublish[],
+  now: Date | string,
+): string | null {
+  const blocks = isVisibilityDocument(input) ? input.blocks : input;
+  const nowMs = instantOf(now);
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const block of blocks) {
+    if (block.visibility.hidden) {
+      continue;
+    }
+    for (const boundary of boundaryInstantsOf(block, nowMs)) {
+      if (boundary < earliest) {
+        earliest = boundary;
+      }
+    }
+  }
+  return Number.isFinite(earliest) ? new Date(earliest).toISOString() : null;
 }

@@ -10,5 +10,9 @@ export type {
   RendererLabels,
   WidthMode,
 } from "./lib/props.ts";
-export { renderableBlocks, visibleBlocks } from "./lib/visibility.ts";
-export type { RenderableBlock } from "./lib/visibility.ts";
+export {
+  nextVisibilityTransition,
+  renderableBlocks,
+  visibleBlocks,
+} from "./lib/visibility.ts";
+export type { RenderableBlock, VisibilityDocument } from "./lib/visibility.ts";

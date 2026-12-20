@@ -7,16 +7,17 @@ markup.
 
 ## Status
 
-Implemented for T06.04, the T06.05 Link slice and the T06.06 content/social
-slice (`stub: false`): the `PageRenderer` props entry, the per-type
-`BlockContent` (Link blocks with a curated Phosphor icon or ready thumbnail,
-Highlight, accessible web-only Open in new tab, linked images and inline
-links; Header with placement alignment; structured Text with nested lists;
-Divider; Image crop/focal point, caption, optional link and meaningful/
-decorative alt; Social icons with network glyphs and accessible labels), the
-D237 visibility seam v1 (`renderableBlocks`, `visibleBlocks`) and the scoped
-stylesheet. Remaining block-type refinements arrive with their owning tickets
-(T06.07, T06.10, T06.13).
+Implemented for T06.04, the T06.05 Link slice, the T06.06 content/social
+slice and the T06.10 D237 visibility rules (`stub: false`): the `PageRenderer`
+props entry, the per-type `BlockContent` (Link blocks with a curated Phosphor
+icon or ready thumbnail, Highlight, accessible web-only Open in new tab, linked
+images and inline links; Header with placement alignment; structured Text with
+nested lists; Divider; Image crop/focal point, caption, optional link and
+meaningful/decorative alt; Social icons with network glyphs and accessible
+labels), the visibility and next-transition handoff (`renderableBlocks`,
+`visibleBlocks`, `nextVisibilityTransition`) and the scoped stylesheet.
+Remaining block-type refinements arrive with their owning tickets (T06.07,
+T06.13).
 
 ## Entry points
 
@@ -76,7 +77,17 @@ that lead the render, D237) and reads no `process.env` or
   phone entries are ordinary public links (D235).
 - Video and music render a local placeholder plus a persistent provider link,
   never a provider iframe or activation (D20, D236).
-- `visibleBlocks` is the D237 seam v1: hidden and out-of-window blocks are
-  filtered (start inclusive, end exclusive), then the first
-  `limits.pinnedBlocks` visible pinned blocks are promoted stably to the
-  front and the tail keeps its saved order.
+- `renderableBlocks` keeps publish-complete blocks only for preview, and
+  `visibleBlocks` applies D237 at the chosen instant: manual hide wins, the
+  window is start-inclusive and end-exclusive, expired blocks remain in the
+  document for editing but do not render, then the first `limits.pinnedBlocks`
+  visible pinned blocks are promoted stably to the front and the tail keeps its
+  saved order.
+- `nextVisibilityTransition` is the D237 Spec 7 cache handoff: given published
+  blocks or a published document (`VisibilityDocument`) and `now`, it returns
+  the earliest strictly future `startsAt`/`endsAt` boundary as a canonical UTC
+  ISO instant, or `null` when none remains. Manually hidden blocks and
+  boundaries at or before `now` are ignored; Spec 8 publication time and draft
+  edits are never block schedule boundaries. Spec 7 bounds public HTML cache
+  lifetime by this transition; the deployed Cloudflare route measurement stays
+  with Spec 7.

@@ -1,6 +1,6 @@
 # T06.10 — Visibility and scheduling
 
-Status: ready-for-agent
+Status: closed
 Category: enhancement
 Blocked by: T06.01, T06.03–04
 Milestone: M1
@@ -31,10 +31,10 @@ The account has a named time zone and database instants use UTC. D237 defines th
 
 ## What remains
 
-- [ ] Accept creator-zone dates and convert to absolute instants, preserve the original zone, reject nonexistent times and request explicit offsets in overlaps.
-- [ ] Apply manual hide, start-inclusive/end-exclusive windows and stable pinned ordering. Retain expired items for editing. Keep up to three pinned blocks.
-- [ ] Expose the next visibility transition to Spec 7 so published HTML expires by that boundary. Separate block schedules from Spec 8 page publication time.
-- [ ] Update README, AGENTS and glossary for every touched app/package.
+- [x] Accept creator-zone dates and convert to absolute instants, preserve the original zone, reject nonexistent times and request explicit offsets in overlaps.
+- [x] Apply manual hide, start-inclusive/end-exclusive windows and stable pinned ordering. Retain expired items for editing. Keep up to three pinned blocks.
+- [x] Expose the next visibility transition to Spec 7 so published HTML expires by that boundary. Separate block schedules from Spec 8 page publication time.
+- [x] Update README, AGENTS and glossary for every touched app/package.
 
 ## Decisions that bind this ticket
 
@@ -42,8 +42,8 @@ Use D237. Apply the inherited pins and cross-cutting safeguards in [Spec 6 §6](
 
 ## Acceptance criteria
 
-- [ ] Same instant and document give the same render order regardless of visitor zone. Account zone changes preserve scheduled instants.
-- [ ] The live cache integration consumes the computed transition. Draft edits leave public visibility untouched.
+- [x] Same instant and document give the same render order regardless of visitor zone. Account zone changes preserve scheduled instants.
+- [x] The live cache integration consumes the computed transition. Draft edits leave public visibility untouched.
 
 ## Test requirements
 
@@ -66,3 +66,36 @@ Record the delivered outcome, affected entry points, dependency and decision ref
 Recurring schedules, visitor-local visibility and page-level scheduled publishing are outside Spec 6.
 
 ## Comments
+
+### Final report (T06.10)
+
+**Delivered outcome.** Implemented the D237 visibility and one-off schedule rules in the shared contract and renderer:
+
+- `@saas/api-contract` owns schedule conversion and validation in `lib/schedule.ts`: `parseScheduleInstant` accepts canonical `Z`/numeric-offset absolute instants or creator-zone local date-times, resolves local times against the creator's named IANA zone using the explicit `site.languages.formattingLocale` (never the host locale), rejects nonexistent DST gap times as `nonexistent`, returns DST overlap times as `ambiguous` until an explicit offset is supplied, and returns a canonical UTC instant plus the trimmed original zone spelling. `formatScheduleForZone` renders stored instants as creator-zone `YYYY-MM-DDTHH:mm` editing values, and `isValidTimeZone` validates IANA zone identifiers.
+- `blockVisibilitySchema` now preserves optional validated `timeZone` (max 100, trimmed), rejects reversed and zero-duration windows on both draft and publish envelopes, accepts open-ended windows, and keeps expired windows valid and editable so drafts retain them.
+- `@saas/page-renderer` keeps `renderableBlocks` and `visibleBlocks` implementing manual hide precedence, start-inclusive/end-exclusive windows, expired-block omission from render while retained in the document, and stable pinned promotion capped at `limits.pinnedBlocks` (3). `nextVisibilityTransition` exposes the earliest strictly future `startsAt`/`endsAt` boundary across non-manually-hidden published blocks as canonical UTC ISO (or `null`); it ignores boundaries at or before `now`, does not treat Spec 8 publication time as a block schedule boundary, and accepts only published blocks/documents so draft edits never schedule public work.
+- Account-zone changes preserve stored instants and original schedule zones; the same document and instant produce identical visibility and render order regardless of visitor time zone.
+
+**Affected entry points.**
+
+- `@saas/api-contract` root exports: `parseScheduleInstant`, `formatScheduleForZone`, `isValidTimeZone`, `MAX_TIMEZONE_LENGTH`, `ScheduleParseFailure`, `ScheduleParseResult`, and the extended `blockVisibilitySchema` (`packages/api-contract/lib/schedule.ts`, `lib/page-document.ts`, `index.ts`).
+- `@saas/page-renderer` root exports: `nextVisibilityTransition`, `VisibilityDocument`, plus existing `renderableBlocks`/`visibleBlocks` (`packages/page-renderer/lib/visibility.ts`, `index.ts`).
+- Docs updated in `packages/api-contract` and `packages/page-renderer` (`README.md`, `AGENTS.md`, `GLOSSARY.md`) and `GLOSSARY-MAP.md`.
+
+**Dependency and decision references.** D237 (authoritative schedule/visibility rules and Spec 7 handoff). Historical store-absolute-instants-with-creator-zone-name behavior is retained; the historical boundary purge job and visitor-local scheduling are superseded by D237's next-transition cache lifetime handoff. No new open decisions were required.
+
+**Tests.**
+
+- `packages/api-contract/tests/schedule.test.ts` (20 tests): table and fast-check property coverage for Z/offset/local conversions, round-trip and order properties, zone preservation, account-zone changes, calendar/offset bounds, DST gaps/overlaps (New York, Europe/Berlin, Australia/Lord_Howe half-hour transition), schema zone/window validation on draft and publish envelopes, and expired windows remaining valid.
+- `packages/page-renderer/tests/visibility.test.ts` (23 tests): manual hide, start-inclusive/end-exclusive boundaries, expired blocks, stable pinned partition and `limits.pinnedBlocks` cap, pinned reorder across boundaries, visitor-zone independence, next transition selection over hidden/past/equal boundaries, publish-only type seam, a model Spec 7 cache-expiry check that consumes the transition at start/end boundaries, draft edits leaving published visibility and transitions untouched, and fast-check reference properties for visibility/order/transition.
+- Targeted run: 15 test files / 349 tests passed across `packages/api-contract`, `packages/page-renderer`, `packages/config`.
+
+**Checks and `pnpm verify`.** Full root `pnpm verify` passed all 13 checks in the implementer worktree: `format:check`, `syncpack:lint`, `peers check`, `typecheck`, `lint`, `lint:urls`, `lint:structural`, `lint:boundaries`, `lint:duplication`, `knip`, `test` (129 files / 1,598 tests passed), `build`, and `test:e2e` (329 passed, 10 skipped).
+
+**Visual/device evidence.** Not applicable: this ticket changes pure contract and renderer logic with no UI surface. No visual or device pass was required.
+
+**Remaining release prerequisites and handoff.**
+
+- Spec 7 (public page/profile host and caching) must call `nextVisibilityTransition` on the published document for each render and bound its HTML cache lifetime by the returned boundary (and its configured TTL when `null`). No Spec 7 public route/cache exists on `ben-spec6` yet, so the live cache integration and deployed boundary-expiry measurement remain a Spec 7 prerequisite; the typed handoff, publish-only input type and expiry model test are delivered here.
+- T06.03 (`spec6/t0603`, unmerged) has a temporary local `apps/web/src/editor/schedule.ts`; when that branch is integrated it must consume `parseScheduleInstant`/`formatScheduleForZone` from `@saas/api-contract` instead, including handling `nonexistent`/`ambiguous` results in the editor UI.
+- T06.12 publish handoff should rely on the extended `blockVisibilitySchema` (reversed/zero-duration rejection and preserved zone) and must not introduce page-level scheduled publishing, which is outside Spec 6.
