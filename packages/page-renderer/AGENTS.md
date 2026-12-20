@@ -8,11 +8,13 @@ The shared creator-page renderer for the editor preview and the public host
 The pure rendering of one creator page: the `PageRenderer` props entry
 (profile `h1` + visible blocks in an `<ol>`), the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
-indication and linked image anchors), the D237 visibility seam v1
-(`renderableBlocks`, `visibleBlocks`), the `RendererLabels` (including
-`opensInNewTab`) / `MediaPresentation` host seams, and the scoped
-`spr-`-prefixed stylesheet plus its entry point. Zod schemas and inferred
-document types stay in `@saas/api-contract` (T06.01).
+indication and linked image anchors, and the T06.07 Video/Music
+provider-specific placeholder title and canonical persistent provider link),
+the D237 visibility seam v1 (`renderableBlocks`, `visibleBlocks`), the
+`RendererLabels` (including `embedTitles` and `opensInNewTab`) /
+`MediaPresentation` host seams, and the scoped `spr-`-prefixed stylesheet plus
+its entry point. Zod schemas and inferred document types stay in
+`@saas/api-contract` (T06.01).
 
 ## What it must never do
 
@@ -22,9 +24,9 @@ document types stay in `@saas/api-contract` (T06.01).
   placeholder and a persistent provider link; activation is the visitor
   host's post-consent concern (D236).
 - No user-facing literals: every string arrives through `RendererLabels`,
-  including the Link new-tab indication `opensInNewTab`, and every media
-  reference (image and Link thumbnail) through `MediaPresentation` (D208,
-  D235, D238).
+  including the provider-specific Video/Music titles `embedTitles` and the
+  Link new-tab indication `opensInNewTab`, and every media reference (image
+  and Link thumbnail) through `MediaPresentation` (D208, D235, D236, D238).
 - No re-derived link policy: destination validation, destination kind and
   web-only new-tab rules come from `@saas/api-contract`; the curated icon
   palette comes from `@saas/ui/icons` keyed by `@saas/config/link-visuals`.

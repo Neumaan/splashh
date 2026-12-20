@@ -1,0 +1,78 @@
+---
+import { embedBlockHandoff, type EmbedBlockPublish } from "@saas/api-contract";
+import { providerEmbedFrameOrigins } from "@saas/config/provider-embeds";
+
+import EmbedActivation from "../../../../src/components/EmbedActivation.astro";
+// oxlint-disable-next-line import/no-unassigned-import -- Astro bundles global CSS via side-effect import
+import "../../../../src/styles/global.css";
+
+export function getStaticPaths() {
+  return [
+    {
+      params: { state: "granted" },
+      props: { consentGranted: true },
+    },
+    {
+      params: { state: "denied" },
+      props: { consentGranted: false },
+    },
+  ];
+}
+
+interface Props {
+  readonly consentGranted: boolean;
+}
+
+const { consentGranted } = Astro.props;
+
+const videoBlock: EmbedBlockPublish = {
+  id: "01980200-0000-7000-8000-000000000031",
+  placement: {},
+  visibility: { hidden: false, pinned: false },
+  type: "video",
+  data: {
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&si=tracking",
+  },
+};
+const musicBlock: EmbedBlockPublish = {
+  id: "01980200-0000-7000-8000-000000000032",
+  placement: {},
+  visibility: { hidden: false, pinned: false },
+  type: "music",
+  data: {
+    url: "https://music.apple.com/us/album/some-album/1440857781?i=1440857782&uo=4",
+  },
+};
+const videoHandoff = embedBlockHandoff(videoBlock);
+const musicHandoff = embedBlockHandoff(musicBlock);
+const frameCsp = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "connect-src 'self'",
+  `frame-src ${providerEmbedFrameOrigins.join(" ")}`,
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ");
+---
+
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta http-equiv="Content-Security-Policy" content={frameCsp} />
+    <title>Embed activation fixture</title>
+  </head>
+  <body class="bg-bg text-ink">
+    <main class="mx-auto flex max-w-xl flex-col gap-6 p-6">
+      <h1 class="font-heading text-h1 font-bold text-ink">
+        Embed activation fixture
+      </h1>
+      <EmbedActivation handoff={videoHandoff} consentGranted={consentGranted} />
+      <EmbedActivation handoff={musicHandoff} consentGranted={consentGranted} />
+    </main>
+  </body>
+</html>

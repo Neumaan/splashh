@@ -109,6 +109,13 @@ import {
   type PagesRenameTitleInput,
 } from "./lib/pages-management";
 import {
+  embedBlockHandoff,
+  embedBlockHandoffSchema,
+  type EmbedBlockHandoff,
+  type EmbedBlockHandoffValues,
+  type EmbedBlockPublish,
+} from "./lib/embed-handoff";
+import {
   linkBlockHandoff,
   linkHandoffSchema,
   type DirectContactLinkHandoff,
@@ -116,6 +123,14 @@ import {
   type LinkHandoff,
   type WebLinkHandoff,
 } from "./lib/link-handoff";
+import {
+  musicShareUrlSchema,
+  parseProviderShareUrl,
+  videoShareUrlSchema,
+  type ProviderEmbed,
+  type ProviderEmbedKind,
+  type ProviderEmbedProviderId,
+} from "./lib/provider-embeds";
 import {
   blockDraftSchema,
   blockPlacementSchema,
@@ -170,6 +185,8 @@ export {
   declineConsentOutputSchema,
   disableTwoFactorOutputSchema,
   emptyInputSchema,
+  embedBlockHandoff,
+  embedBlockHandoffSchema,
   errorCodeSchema,
   errorEnvelopeSchema,
   exportStatusSchema,
@@ -181,6 +198,7 @@ export {
   linkHandoffSchema,
   linkIconSchema,
   listSessionsOutputSchema,
+  musicShareUrlSchema,
   onboardingStepSchema,
   optionalTwoFactorCodeInputSchema,
   pageDocumentPublishSchema,
@@ -189,6 +207,8 @@ export {
   pageDocumentV1PublishSchema,
   pageStatusSchema,
   pageSummarySchema,
+  parseProviderShareUrl,
+  videoShareUrlSchema,
   pagesCreateInputSchema,
   pagesDeleteInputSchema,
   pagesDeleteOutputSchema,
@@ -238,6 +258,9 @@ export type {
   DeclineConsentOutput,
   DirectContactLinkHandoff,
   DisableTwoFactorOutput,
+  EmbedBlockHandoff,
+  EmbedBlockHandoffValues,
+  EmbedBlockPublish,
   EmptyInput,
   ErrorCode,
   ExportStatus,
@@ -265,6 +288,9 @@ export type {
   PagesListInput,
   PagesListOutput,
   PagesRenameTitleInput,
+  ProviderEmbed,
+  ProviderEmbedKind,
+  ProviderEmbedProviderId,
   RegenerateBackupCodesOutput,
   RequestDeletionInput,
   RequestDeletionOutput,

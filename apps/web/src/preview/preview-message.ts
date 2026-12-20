@@ -1,8 +1,10 @@
 import {
   pageDocumentV1DraftSchema,
   socialNetworkSchema,
+  type ProviderEmbedProviderId,
   type SocialNetwork,
 } from "@saas/api-contract";
+import { providerEmbedProviderIds } from "@saas/config/provider-embeds";
 import { z } from "zod";
 
 import { PREVIEW_MESSAGE_TYPE, type PreviewMessage } from "./preview-protocol";
@@ -14,8 +16,12 @@ import { PREVIEW_MESSAGE_TYPE, type PreviewMessage } from "./preview-protocol";
  * ignored — the preview renders validated content only, never a guess.
  */
 
-const socialLabelsSchema = z.record(z.string(), z.string());
+const labelRecordSchema = z.record(z.string(), z.string());
 const completeSocialLabels = z.record(socialNetworkSchema, z.string());
+const completeEmbedTitles = z.record(
+  z.enum(providerEmbedProviderIds),
+  z.string(),
+);
 
 const previewMessageSchema = z.object({
   type: z.literal(PREVIEW_MESSAGE_TYPE),
@@ -23,9 +29,10 @@ const previewMessageSchema = z.object({
   now: z.union([z.date(), z.string()]),
   width: z.enum(["phone", "desktop"]),
   labels: z.object({
-    socialNetworks: socialLabelsSchema,
+    socialNetworks: labelRecordSchema,
     video: z.string(),
     music: z.string(),
+    embedTitles: labelRecordSchema,
     opensInNewTab: z.string(),
   }),
 });
@@ -36,19 +43,41 @@ const previewMessageSchema = z.object({
  * makes the whole message invalid. The enum-keyed record schema completes the
  * reconstruction soundly — no unchecked narrowing.
  */
-function buildSocialLabels(
+function buildCompleteLabels<Key extends string>(
+  keys: readonly Key[],
   raw: Record<string, string>,
-): Record<SocialNetwork, string> | undefined {
-  const socialNetworks: Partial<Record<SocialNetwork, string>> = {};
-  for (const network of socialNetworkSchema.options) {
-    const label = raw[network];
+  schema: z.ZodType<Record<Key, string>>,
+): Record<Key, string> | undefined {
+  const labels: Partial<Record<Key, string>> = {};
+  for (const key of keys) {
+    const label = raw[key];
     if (label === undefined) {
       return undefined;
     }
-    socialNetworks[network] = label;
+    labels[key] = label;
   }
-  const complete = completeSocialLabels.safeParse(socialNetworks);
+  const complete = schema.safeParse(labels);
   return complete.success ? complete.data : undefined;
+}
+
+function buildSocialLabels(
+  raw: Record<string, string>,
+): Record<SocialNetwork, string> | undefined {
+  return buildCompleteLabels(
+    socialNetworkSchema.options,
+    raw,
+    completeSocialLabels,
+  );
+}
+
+function buildEmbedTitles(
+  raw: Record<string, string>,
+): Record<ProviderEmbedProviderId, string> | undefined {
+  return buildCompleteLabels(
+    providerEmbedProviderIds,
+    raw,
+    completeEmbedTitles,
+  );
 }
 
 /**
@@ -62,7 +91,8 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
   }
   const { document, now, width, labels } = parsed.data;
   const socialNetworks = buildSocialLabels(labels.socialNetworks);
-  if (socialNetworks === undefined) {
+  const embedTitles = buildEmbedTitles(labels.embedTitles);
+  if (socialNetworks === undefined || embedTitles === undefined) {
     return undefined;
   }
   const message: PreviewMessage = {
@@ -74,6 +104,7 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
       socialNetworks,
       video: labels.video,
       music: labels.music,
+      embedTitles,
       opensInNewTab: labels.opensInNewTab,
     },
   };

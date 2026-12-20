@@ -2,6 +2,8 @@ import { limits } from "@saas/config/limits";
 import { linkIconKeys } from "@saas/config/link-visuals";
 import { z } from "zod";
 
+import { musicShareUrlSchema, videoShareUrlSchema } from "./provider-embeds";
+
 /**
  * The versioned page document contract (D233, D234, T06.01): a strict draft
  * schema, a strict publish schema sharing the same field validators, a
@@ -138,24 +140,9 @@ export const socialNetworkSchema = z.enum([
 ]);
 export type SocialNetwork = z.infer<typeof socialNetworkSchema>;
 
-/** Provider share URLs are https only (D236); parsing arrives with T06.07. */
-const shareUrlSchema = z
-  .string()
-  .max(limits.content.destinationChars)
-  .refine(isHttpsShareUrl, {
-    message: "share url must be an absolute https URL",
-  });
-
-function isHttpsShareUrl(value: string): boolean {
-  const url = parseAbsoluteUrl(value);
-  return (
-    url !== undefined &&
-    url.protocol === "https:" &&
-    url.hostname.length > 0 &&
-    url.username === "" &&
-    url.password === ""
-  );
-}
+// Video and Music share URLs are validated by the D236 provider parser in
+// `./provider-embeds`: only the approved HTTPS hosts and share paths resolve,
+// and raw iframe HTML, tracking-only or unsupported paths are rejected.
 
 // --- block placement and visibility (D237) -----------------------------------
 
@@ -382,11 +369,11 @@ const socialIconsBlockDataSchema = z.strictObject({
 });
 
 const videoBlockDataSchema = z.strictObject({
-  url: shareUrlSchema,
+  url: videoShareUrlSchema,
 });
 
 const musicBlockDataSchema = z.strictObject({
-  url: shareUrlSchema,
+  url: musicShareUrlSchema,
 });
 
 // --- block envelopes: draft data is partial, publish data complete ----------

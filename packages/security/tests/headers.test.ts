@@ -16,12 +16,15 @@
  * - keeps `frame-ancestors 'self'` so nobody else may frame the page;
  * - never allows inline scripts, while keeping inline styles allowed because
  *   Astro inlines critical CSS;
- * - depends on the origin it is given: two origins cannot produce one policy.
+ * - depends on the origin it is given: two origins cannot produce one policy;
+ * - omits `frame-src` unless exact frame origins are supplied, and otherwise
+ *   scopes `frame-src` to exactly those origins (D236).
  *
  * Not tested: a malformed or empty `apiOrigin`. The spec makes the caller
  * responsible for passing a real origin, and the function is a formatter, not a
  * validator; validating here would invent a rule the spec does not state.
  */
+import { providerEmbedFrameOrigins } from "@saas/config/provider-embeds";
 import { describe, expect, it } from "vitest";
 
 import { contentSecurityPolicy, securityHeaders } from "../index";
@@ -97,5 +100,52 @@ describe("contentSecurityPolicy", () => {
 
     expect(policy).not.toBe(otherPolicy);
     expect(otherPolicy).toContain(`connect-src 'self' ${OTHER_API_ORIGIN}`);
+  });
+
+  it("omits frame-src when no frame origins are supplied or the list is empty", () => {
+    const withoutFrames = contentSecurityPolicy({ apiOrigin: API_ORIGIN });
+    const emptyFrames = contentSecurityPolicy({
+      apiOrigin: API_ORIGIN,
+      frameSources: [],
+    });
+
+    expect(withoutFrames).not.toContain("frame-src");
+    expect(emptyFrames).toBe(withoutFrames);
+  });
+
+  it("scopes frame-src to exactly the supplied provider origins", () => {
+    const policy = contentSecurityPolicy({
+      apiOrigin: API_ORIGIN,
+      frameSources: providerEmbedFrameOrigins,
+    });
+
+    expect(policy).toBe(
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data: https:; connect-src 'self' https://api.example.com; " +
+        "frame-src https://www.youtube.com https://player.vimeo.com " +
+        "https://open.spotify.com https://embed.music.apple.com " +
+        "https://w.soundcloud.com; frame-ancestors 'self'; " +
+        "base-uri 'none'; form-action 'self'",
+    );
+    const frameDirective = policy
+      .split("; ")
+      .find((directive) => directive.startsWith("frame-src "));
+    expect(frameDirective).toBe(
+      `frame-src ${providerEmbedFrameOrigins.join(" ")}`,
+    );
+    expect(frameDirective).not.toContain("*");
+    expect(frameDirective).not.toMatch(/frame-src[^;]*\shttps:\s/u);
+  });
+
+  it("emits frame-src only for the exact origins a surface supplies", () => {
+    const policy = contentSecurityPolicy({
+      apiOrigin: API_ORIGIN,
+      frameSources: ["https://player.vimeo.com"],
+    });
+
+    expect(policy).toContain(
+      "frame-src https://player.vimeo.com; frame-ancestors 'self'",
+    );
+    expect(policy).not.toContain("https://www.youtube.com");
   });
 });

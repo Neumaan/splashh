@@ -393,7 +393,15 @@
       "linkHighlightHelp": "Give this link extra emphasis so it stands out on the page.",
       "linkOpenInNewTabLabel": "Open in new tab",
       "linkOpenInNewTabHelp": "Visitors open this link in a new tab. The public link tells assistive technology that it opens in a new tab.",
-      "linkOpenInNewTabWebOnly": "Open in new tab is offered only for web links."
+      "linkOpenInNewTabWebOnly": "Open in new tab is offered only for web links.",
+      "videoUrlLabel": "Video link",
+      "videoUrlPlaceholder": "A YouTube or Vimeo share link",
+      "videoUrlHint": "Supported: YouTube watch, Shorts and youtu.be links, and Vimeo video links. Playback stays inactive until a visitor chooses to load it.",
+      "videoUrlInvalid": "Enter a supported YouTube or Vimeo share link.",
+      "musicUrlLabel": "Music link",
+      "musicUrlPlaceholder": "A Spotify, Apple Music or SoundCloud share link",
+      "musicUrlHint": "Supported: Spotify tracks, albums, playlists and artists, Apple Music songs, albums and playlists, and public SoundCloud tracks and playlists. Playback stays inactive until a visitor chooses to load it.",
+      "musicUrlInvalid": "Enter a supported Spotify, Apple Music or SoundCloud share link."
     },
     "preview": {
       "frameTitle": "Page preview",

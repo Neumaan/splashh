@@ -10,7 +10,8 @@
     "./routes": "./routes.ts",
     "./limits": "./limits.ts",
     "./defaults": "./defaults.ts",
-    "./link-visuals": "./link-visuals.ts"
+    "./link-visuals": "./link-visuals.ts",
+    "./provider-embeds": "./provider-embeds.ts"
   },
   "types": "./index.ts",
   "scripts": {

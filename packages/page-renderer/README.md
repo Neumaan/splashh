@@ -7,13 +7,15 @@ markup.
 
 ## Status
 
-Implemented for T06.04 and the T06.05 Link slice (`stub: false`): the
-`PageRenderer` props entry, the per-type `BlockContent` (Link blocks with a
-curated Phosphor icon or ready thumbnail, Highlight, accessible web-only Open
-in new tab, linked images and inline links), the D237 visibility seam v1
+Implemented for T06.04, the T06.05 Link slice and the T06.07 Video/Music
+presentation slice (`stub: false`): the `PageRenderer` props entry, the per-type
+`BlockContent` (Link blocks with a curated Phosphor icon or ready thumbnail,
+Highlight, accessible web-only Open in new tab, linked images and inline
+links; Video/Music blocks with provider-specific accessible placeholder titles
+and canonical persistent provider links), the D237 visibility seam v1
 (`renderableBlocks`, `visibleBlocks`) and the scoped stylesheet. Remaining
-block-type refinements arrive with their owning tickets (T06.06–T06.07,
-T06.10, T06.13).
+block-type refinements arrive with their owning tickets (T06.06, T06.10,
+T06.13).
 
 ## Entry points
 
@@ -62,8 +64,11 @@ that lead the render, D237) and reads no `process.env` or
 - An Image block with a destination wraps the image in a linked anchor using
   the same `LinkMode` rule, so preview cannot navigate; inline text links
   follow the same inert/enabled switch.
-- Video and music render a local placeholder plus a persistent provider link,
-  never a provider iframe or activation (D20, D236).
+- Video and music parse their share URL through `parseProviderShareUrl` and
+  render a group with an accessible provider-specific title from
+  `RendererLabels.embedTitles` (falling back to the kind label), a local
+  placeholder and the canonical persistent provider link (without `href` in
+  inert mode); never a provider iframe, script or activation (D20, D236).
 - `visibleBlocks` is the D237 seam v1: hidden and out-of-window blocks are
   filtered (start inclusive, end exclusive), then the first
   `limits.pinnedBlocks` visible pinned blocks are promoted stably to the

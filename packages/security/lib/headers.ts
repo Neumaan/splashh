@@ -19,6 +19,11 @@ export const securityHeaders = {
 type ContentSecurityPolicyOptions = {
   /** The API origin this surface is allowed to call, for example `https://api.example.com`. */
   apiOrigin: string;
+  /**
+   * Exact frame origins a surface may embed once its feature gate allows it
+   * (D236 scoped `frame-src`). Omitted while no frame is permitted.
+   */
+  frameSources?: readonly string[] | undefined;
 };
 
 /**
@@ -28,19 +33,27 @@ type ContentSecurityPolicyOptions = {
  * `style-src` carries `'unsafe-inline'` because Astro inlines critical and
  * scoped CSS. That is not licence to add it to `script-src`: creator pages ship
  * zero JS, so inline scripts stay disallowed. `img-src https:` is deliberate;
- * avatars and unfurled images are remote.
+ * avatars and unfurled images are remote. `frame-src` is emitted only when the
+ * caller supplies exact frame origins, so a surface without an activated embed
+ * keeps the eight-directive policy.
  */
 export function contentSecurityPolicy(
   options: ContentSecurityPolicyOptions,
 ): string {
-  return [
+  const directives = [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     `connect-src 'self' ${options.apiOrigin}`,
+  ];
+  if (options.frameSources !== undefined && options.frameSources.length > 0) {
+    directives.push(`frame-src ${options.frameSources.join(" ")}`);
+  }
+  directives.push(
     "frame-ancestors 'self'",
     "base-uri 'none'",
     "form-action 'self'",
-  ].join("; ");
+  );
+  return directives.join("; ");
 }

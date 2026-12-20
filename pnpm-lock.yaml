@@ -403,6 +403,9 @@ importers:
       '@astrojs/sitemap':
         specifier: ^3.7.7
         version: 3.7.7
+      '@saas/api-contract':
+        specifier: workspace:*
+        version: link:../../packages/api-contract
       '@saas/config':
         specifier: workspace:*
         version: link:../../packages/config

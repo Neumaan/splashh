@@ -15,3 +15,4 @@ Every product decision that can change: site metadata, plans, routes, limits, de
 - **Keep PWA policy here.** Paths, scope, start URL, display mode, cache/update/lock names and token mappings live in `site.pwa`; approved icon references live in `site.assets.pwaIcons` and stay empty until O-S5-02. No app hardcodes them, and no placeholder icon, color or copy is added here.
 - **Name things once.** When a term is settled, add it to `GLOSSARY.md`.
 - **Curated Link visuals stay here.** `link-visuals.ts` is the single `linkIconKeys` allow-list; components and renderers map every key to `@saas/ui/icons`, never invent a second icon list.
+- **Provider-embed policy stays here.** `provider-embeds.ts` is the single D236 allow-list of approved HTTPS share hosts, canonical origins, official embed origins and derived frame origins; the parser, handoff, CSP consumers and public-host activation read it instead of hardcoding provider hosts or iframe URLs (T06.07).

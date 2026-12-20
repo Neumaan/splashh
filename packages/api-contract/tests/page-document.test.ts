@@ -221,8 +221,8 @@ const publishBlockCases: ReadonlyArray<readonly [string, unknown]> = [
       ],
     },
   ],
-  ["video", { url: "https://www.youtube.com/watch?v=01980300" }],
-  ["music", { url: "https://open.spotify.com/track/01980300" }],
+  ["video", { url: "https://www.youtube.com/watch?v=01980300abc" }],
+  ["music", { url: "https://open.spotify.com/track/0198030012345678901234" }],
 ];
 
 const invalidBlockDataCases: ReadonlyArray<readonly [string, unknown]> = [
@@ -335,9 +335,20 @@ const invalidBlockDataCases: ReadonlyArray<readonly [string, unknown]> = [
     "social-icons",
     { items: [{ network: "myspace", url: "https://asha.example" }] },
   ],
-  ["video", { url: "http://www.youtube.com/watch?v=01980300" }],
-  ["video", { url: "notaurl" }],
-  ["music", { url: "http://open.spotify.com/track/01980300" }],
+  ["video", { url: "http://www.youtube.com/watch?v=01980300abc" }],
+  ["video", { url: "https://www.youtube.com/watch?v=01980300" }],
+  ["video", { url: "https://www.youtube.com/watch?list=PL123" }],
+  ["video", { url: "https://www.youtube.com/embed/01980300abc" }],
+  ["video", { url: "https://vimeo.com/channels/staffpicks/123456" }],
+  [
+    "video",
+    { url: "https://www.youtube.com/watch?v=01980300abc&v=01980300abc" },
+  ],
+  ["music", { url: "notaurl" }],
+  ["music", { url: "http://open.spotify.com/track/0198030012345678901234" }],
+  ["music", { url: "https://open.spotify.com/track/01980300" }],
+  ["music", { url: "https://music.apple.com/us/album/slug" }],
+  ["music", { url: "https://soundcloud.com/user/tracks" }],
 ];
 
 describe("page document block catalog", () => {

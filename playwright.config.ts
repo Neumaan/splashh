@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { blogProjects, blogWebServer } from "./e2e/support/blog-server";
+import { embedProjects, embedWebServer } from "./e2e/support/embed-server";
 import {
   featuresProjects,
   featuresWebServer,
@@ -41,6 +42,7 @@ export default defineConfig({
         "pricing.spec.ts",
         "blog.spec.ts",
         "legal.spec.ts",
+        "embed.spec.ts",
       ],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -52,6 +54,7 @@ export default defineConfig({
         "pricing.spec.ts",
         "blog.spec.ts",
         "legal.spec.ts",
+        "embed.spec.ts",
       ],
       use: { ...devices["Pixel 7"] },
     },
@@ -70,6 +73,7 @@ export default defineConfig({
     ...pricingProjects,
     ...blogProjects,
     ...legalProjects,
+    ...embedProjects,
   ],
   webServer: [
     {
@@ -83,5 +87,6 @@ export default defineConfig({
     pricingWebServer,
     blogWebServer,
     legalWebServer,
+    embedWebServer,
   ],
 });
