@@ -271,7 +271,13 @@ describe("T05.16 English-only config, document shell, and unprefixed routes pari
       direction: "ltr",
     });
 
-    const appPaths = Object.values(routes.app).map((builder) => builder());
+    const appPaths = Object.values(routes.app).map((builder) => {
+      if (builder.length === 0) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- app route builders have mixed arities; zero-argument builders are selected by arity here
+        return (builder as () => string)();
+      }
+      return builder("01950000-0000-7000-8000-000000000001");
+    });
     for (const path of appPaths) {
       expect(path.startsWith("/")).toBe(true);
       expect(path).not.toMatch(/^\/en(?:\/|$|-)/u);

@@ -24,6 +24,7 @@ The Fastify server, its routes and plugins, and the only Postgres connection in 
 - **Settings are read once per job request.** The Zod map in `src/settings/schemas.ts` validates `ops.alerts.neon`; the daily job reads it once and never caches across requests (D145).
 - **Failures are visible.** The purge logs `{ event: "job.purge", deleted }` and an unconfigured alert channel logs `ops.alert.unconfigured` (D155).
 - **Draft backups are conditional and explicit.** `src/storage/r2-drafts.ts` writes one `drafts/{owner}/{page}.json` object with `If-None-Match: "*"` on the first save and `If-Match` afterwards; HTTP 412 is a conflict, an ambiguous transport result is verified by an exact-bytes read-back, and unconfigured R2 is a `not-configured` result — never a silent success and never an empty-looking draft (D231). No working-draft JSON ever reaches Postgres.
+- **Draft RPCs are owner-scoped and validated.** `pages.getDraft` / `pages.saveDraft` look up the page for the active session owner, accept validated draft JSON only (never pending unfinished input), return explicit `absent`/`unavailable`/`conflict` outcomes, and emit `page_draft_saved` plus the asynchronous Upstash cache refresh only after a confirmed conditional write. The cache never overrides R2's etag or revision (D231, D232, D240).
 
 ## Before finishing
 

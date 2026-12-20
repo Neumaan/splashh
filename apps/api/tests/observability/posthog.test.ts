@@ -5,7 +5,8 @@
  * - Captures `account_created` and `onboarding_step_completed` using `userId`
  *   as `distinctId` and strips any unexpected PII properties.
  * - Captures the D240 page lifecycle events (`page_created`, `page_duplicated`,
- *   `page_renamed`, `page_deleted`) with ID-only properties.
+ *   `page_renamed`, `page_deleted`, `page_draft_saved`) with ID-only
+ *   properties.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,6 +26,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPageDuplicated(USER_ID, PAGE_ID, SOURCE_PAGE_ID);
     tracker.trackPageRenamed(USER_ID, PAGE_ID);
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
+    tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
     await tracker.shutdown();
     expect(capture).not.toHaveBeenCalled();
   });
@@ -42,6 +44,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPageDuplicated(USER_ID, PAGE_ID, SOURCE_PAGE_ID);
     tracker.trackPageRenamed(USER_ID, PAGE_ID);
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
+    tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
     await tracker.shutdown();
 
     expect(capture).toHaveBeenNthCalledWith(1, {
@@ -72,6 +75,11 @@ describe("createPosthogTracker", () => {
     expect(capture).toHaveBeenNthCalledWith(6, {
       distinctId: USER_ID,
       event: "page_deleted",
+      properties: { pageId: PAGE_ID },
+    });
+    expect(capture).toHaveBeenNthCalledWith(7, {
+      distinctId: USER_ID,
+      event: "page_draft_saved",
       properties: { pageId: PAGE_ID },
     });
     expect(shutdown).toHaveBeenCalledTimes(1);

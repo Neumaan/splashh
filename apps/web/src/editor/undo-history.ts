@@ -146,6 +146,21 @@ export class BoundedUndoHistory<T> {
     };
   }
 
+  /** Ends the current typing group so the next edit in the same target records a new action. */
+  seal(): BoundedUndoHistory<T> {
+    const last = this.#entries[this.#entries.length - 1];
+    if (last === undefined) {
+      return this;
+    }
+    return this.#with(
+      [
+        ...this.#entries.slice(0, -1),
+        { ...last, at: last.at - this.#options.typingGroupMs },
+      ],
+      this.#redoEntries,
+    );
+  }
+
   canUndo(): boolean {
     return this.#entries.length > 0;
   }

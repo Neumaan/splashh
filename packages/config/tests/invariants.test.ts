@@ -504,6 +504,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       undoActions: 100,
       typingGroupMs: 1000,
       pendingInputEntries: 200,
+      backupIntervalMs: 600_000,
     });
   });
 

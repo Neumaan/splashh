@@ -29,6 +29,8 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Page summary**       | The `pages.list` row shape: id, slug, nullable title, `unpublished`/`live` status, `publishedAt` and timestamps; titles are nullable because legacy slug-only rows predate D234.                                                                                                 |
 | **Pages list cursor**  | The opaque keyset cursor on `pages.list`: absent for the first batch, returned as `nextCursor`, and bounded in length; batches are `limits.pages.batchSize` rows (D234).                                                                                                         |
 | **Typed delete input** | `pages.delete` requires the page's exact current slug as `confirmSlug` alongside the id, mirroring the D212 typed confirmation the UI enforces.                                                                                                                                  |
+| **Draft backup input** | `pages.saveDraft` carries the validated draft document and optional last confirmed `baseEtag`; pending invalid input is never part of the contract payload (D232, T06.03).                                                                                                         |
+| **Draft backup result** | `pages.getDraft` returns `present` (document + etag), `absent`, or `unavailable`; `pages.saveDraft` returns `saved` (etag + verified flag), `conflict`, or `unavailable` (not-configured/ambiguous) (D231).                                                                        |
 
 ## Boundaries
 

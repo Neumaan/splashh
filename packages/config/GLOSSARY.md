@@ -31,13 +31,14 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **PWA policy**            | `site.pwa`: manifest, service-worker and offline-fallback paths, scope, start URL, display mode, cache/update/lock names and manifest color token mappings (`D214`, `D215`, `D226`).                                 |
 | **Content limit**         | `limits.content` / `limits.blocksPerPage` / `limits.text`: the page document contract bounds — document KiB, node counts, destination and text lengths, display name, header, alt and caption caps (`D160`, `D233`). |
 | **Pages bounds**          | `limits.pages`: the Pages list batch size (20 rows) and the owner-scoped search input cap (100 characters, D234).                                                                                                    |
+| **Editor bounds**         | `limits.editor`: undo history size (`100`), typing coalescing window (`1000` ms), pending-input entry cap (`200`) and the changed validated draft backup cadence (`600000` ms, D231–D232).                           |
 | **UI defaults**           | `defaults.ui`: default color mode (`system`) and off-screen confirmation toast timeout (`8000` ms, `D212`).                                                                                                          |
 | **Link icon key**         | One of the curated `linkIconKeys` in `link-visuals.ts`: the optional decorative Phosphor icon a Link block may show instead of a ready thumbnail (`D235`, `T06.05`).                                                 |
 | **Social network policy** | `socialNetworkPolicy`: each offered social/contact network's address kind (`web`, `email` or `phone`) and, for named networks, the hosts its full profile URLs may use (`D235`).                                     |
 
 ## Status
 
-Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233, the Pages management batch/search bounds of D234, the curated Link icon keys of D235 and the social network destination policy of D235, are encoded in the seven root entries and pinned by the invariant, route-on-disk, social policy and product-name tests.
+Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233, the Pages management batch/search bounds of D234, the editor undo/pending-input/backup bounds of D231–D232, the curated Link icon keys of D235 and the social network destination policy of D235, are encoded in the seven root entries and pinned by the invariant, route-on-disk, social policy and product-name tests.
 
 ## Boundaries
 

@@ -201,6 +201,7 @@ export function PreviewFrame({
         src={PREVIEW_ENTRY_PATH}
         title={frameTitle}
         sandbox="allow-scripts"
+        tabIndex={-1}
         onLoad={onFrameLoad}
       />
     </div>

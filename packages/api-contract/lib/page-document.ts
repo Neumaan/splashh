@@ -248,12 +248,15 @@ const socialItemDraftSchema = z
   .superRefine(checkSocialDestination);
 
 /** Provider share URLs are https only (D236); parsing arrives with T06.07. */
-const shareUrlSchema = z
+export const shareUrlSchema = z
   .string()
   .max(limits.content.destinationChars)
   .refine(isHttpsShareUrl, {
     message: "share url must be an absolute https URL",
   });
+
+/** Immutable media asset identifier (D238). */
+export const blockAssetIdSchema = z.uuid();
 
 function isHttpsShareUrl(value: string): boolean {
   const url = parseAbsoluteUrl(value);
@@ -536,7 +539,7 @@ export const imageCropSchema = z.strictObject({
 export type ImageCrop = z.infer<typeof imageCropSchema>;
 
 const imageBlockDataBaseSchema = z.strictObject({
-  assetId: z.uuid(),
+  assetId: blockAssetIdSchema,
   role: imageRoleSchema.optional(),
   alt: z.string().trim().max(limits.content.imageAlt),
   caption: z.string().trim().max(limits.content.imageCaption).optional(),
@@ -700,6 +703,21 @@ export const blockDraftSchema = z.discriminatedUnion("type", [
   musicBlockDraftSchema,
 ]);
 export type BlockDraft = z.infer<typeof blockDraftSchema>;
+
+/**
+ * Per-type draft schemas for the editor block registry (D229): each entry
+ * validates one block of that type against the shared field validators above.
+ */
+export const blockDraftSchemas = {
+  link: linkBlockDraftSchema,
+  header: headerBlockDraftSchema,
+  text: textBlockDraftSchema,
+  divider: dividerBlockDraftSchema,
+  image: imageBlockDraftSchema,
+  "social-icons": socialIconsBlockDraftSchema,
+  video: videoBlockDraftSchema,
+  music: musicBlockDraftSchema,
+} as const;
 
 // --- page profile: public draft content in one fixed region (D234) ------------
 

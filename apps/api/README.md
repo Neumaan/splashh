@@ -30,6 +30,19 @@ conditional-write port) and `r2-drafts.ts` (`createDraftBackupStorage`,
 exact-bytes read-back verification, explicit not-configured results; D231).
 The editor's T06.03 wiring and the T08.09 publish flow call these seams.
 
+Spec 6 T06.03 (D231, D232, D240) adds the owner-scoped draft backup RPC in
+`src/rpc/pages-handlers.ts`: `pages.getDraft` reads the private-R2 backup and
+returns `present` with its etag, `absent`, or `unavailable` (`not-configured`,
+`read-failed`, `unreadable`) — never an empty-looking draft; `pages.saveDraft`
+validates draft JSON only, performs the conditional R2 write against `baseEtag`,
+maps a refused precondition to `conflict`, keeps failed or ambiguous writes
+unconfirmed, and returns the verified etag on success. After a confirmed save
+the PostHog port emits `page_draft_saved` with owner/page ids only and
+`src/cache/drafts.ts` refreshes the Upstash `draft-cache:v1:{owner}:{page}` entry
+asynchronously with a 60-minute TTL; cache failures are logged and never fail the
+confirmed R2 write. Upstash is only a fallback cache and never establishes a
+revision.
+
 ## Run
 
 ```bash

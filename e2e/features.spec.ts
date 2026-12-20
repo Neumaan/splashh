@@ -53,7 +53,27 @@ const FEATURE_AREAS = [
 ] as const;
 
 async function verifySizedLoadedImages(page: Page): Promise<void> {
-  const images = await page.locator("main img").evaluateAll((elements) =>
+  const locator = page.locator("main img");
+  const imageLocators = await locator.all();
+  expect(imageLocators.length).toBeGreaterThan(0);
+  // Images are lazy-loaded and may start below the fold; scroll each into view
+  // and wait for the browser to finish decoding before reading their metrics.
+  for (const image of imageLocators) {
+    await image.scrollIntoViewIfNeeded();
+  }
+  await expect
+    .poll(async () =>
+      locator.evaluateAll((elements) =>
+        elements.every(
+          (element) =>
+            element instanceof HTMLImageElement &&
+            element.complete &&
+            element.naturalWidth > 0,
+        ),
+      ),
+    )
+    .toBe(true);
+  const images = await locator.evaluateAll((elements) =>
     elements.map((element) => {
       if (!(element instanceof HTMLImageElement)) {
         throw new Error("Expected image element");
