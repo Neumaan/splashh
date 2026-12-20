@@ -3,14 +3,15 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { declaredErrors } from "./errors";
+import { pageDocumentV1DraftSchema } from "./page-document";
 
 /**
  * Pages management contract (T06.02, D234): the owner-scoped list with
  * search-before-pagination, create/duplicate claims that carry an explicit page
  * title with the available slug, the dashboard-only title rename, and permanent
- * deletion confirmed by typing the page's current slug (D212). Every bound
- * comes from `@saas/config`; the page document itself never travels through
- * these endpoints (D231).
+ * deletion confirmed by typing the page's current slug (D212). Draft backup
+ * endpoints carry validated draft JSON only, never unfinished field input
+ * (D231, D232). Every bound comes from `@saas/config`.
  */
 
 const MAX_SLUG_INPUT_LENGTH = 64;
@@ -80,6 +81,53 @@ export const pagesDeleteOutputSchema = z.strictObject({
 });
 export type PagesDeleteOutput = z.infer<typeof pagesDeleteOutputSchema>;
 
+const MAX_ETAG_LENGTH = 512;
+
+/** Opaque private-R2 revision token returned by a verified commit (D231). */
+const draftEtagSchema = z.string().min(1).max(MAX_ETAG_LENGTH);
+
+export const pagesGetDraftInputSchema = z.strictObject({
+  pageId: z.uuid(),
+});
+export type PagesGetDraftInput = z.infer<typeof pagesGetDraftInputSchema>;
+
+export const pagesGetDraftOutputSchema = z.union([
+  z.strictObject({
+    status: z.literal("present"),
+    document: pageDocumentV1DraftSchema,
+    etag: draftEtagSchema,
+  }),
+  z.strictObject({ status: z.literal("absent") }),
+  z.strictObject({
+    status: z.literal("unavailable"),
+    reason: z.enum(["not-configured", "read-failed", "unreadable"]),
+  }),
+]);
+export type PagesGetDraftOutput = z.infer<typeof pagesGetDraftOutputSchema>;
+
+export const pagesSaveDraftInputSchema = z.strictObject({
+  pageId: z.uuid(),
+  /** Validated draft JSON only; pending invalid input never travels (D232). */
+  document: pageDocumentV1DraftSchema,
+  /** Last confirmed remote revision; absent means the first conditional write. */
+  baseEtag: draftEtagSchema.optional(),
+});
+export type PagesSaveDraftInput = z.infer<typeof pagesSaveDraftInputSchema>;
+
+export const pagesSaveDraftOutputSchema = z.union([
+  z.strictObject({
+    status: z.literal("saved"),
+    etag: draftEtagSchema,
+    verified: z.boolean(),
+  }),
+  z.strictObject({ status: z.literal("conflict") }),
+  z.strictObject({
+    status: z.literal("unavailable"),
+    reason: z.enum(["not-configured", "ambiguous"]),
+  }),
+]);
+export type PagesSaveDraftOutput = z.infer<typeof pagesSaveDraftOutputSchema>;
+
 export const pagesContract = {
   list: oc
     .route({
@@ -125,5 +173,23 @@ export const pagesContract = {
     })
     .input(pagesDeleteInputSchema)
     .output(pagesDeleteOutputSchema)
+    .errors(declaredErrors),
+  getDraft: oc
+    .route({
+      method: "POST",
+      path: "/pages/get-draft",
+      summary: "Read the owner-scoped confirmed draft backup",
+    })
+    .input(pagesGetDraftInputSchema)
+    .output(pagesGetDraftOutputSchema)
+    .errors(declaredErrors),
+  saveDraft: oc
+    .route({
+      method: "POST",
+      path: "/pages/save-draft",
+      summary: "Conditionally back up validated draft JSON",
+    })
+    .input(pagesSaveDraftInputSchema)
+    .output(pagesSaveDraftOutputSchema)
     .errors(declaredErrors),
 };

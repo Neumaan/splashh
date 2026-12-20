@@ -13,12 +13,15 @@ export interface PendingInputEntry {
   readonly blockId: string;
   readonly field: string;
   readonly value: string;
+  /** The field error shown alongside the exact raw input (D232). */
+  readonly error?: string | undefined;
 }
 
 /**
  * One saved working copy: `revision` counts local saves, and
  * `confirmedRemoteRevision` records the last remote revision confirmed to
  * match, so local save and remote backup are tracked separately (D231).
+ * `remoteEtag` is the opaque last confirmed remote revision token.
  */
 export interface WorkingCopyEntry<T> {
   readonly revision: number;
@@ -26,6 +29,7 @@ export interface WorkingCopyEntry<T> {
   readonly savedAt: string;
   readonly document: T;
   readonly pending: readonly PendingInputEntry[];
+  readonly remoteEtag?: string | undefined;
 }
 
 /** The raw key-value port the copy lives behind (localStorage's shape). */
@@ -83,7 +87,15 @@ function parsePending(
     ) {
       return undefined;
     }
-    entries.push({ blockId, field, value: text });
+    const error = item["error"];
+    if (error !== undefined && typeof error !== "string") {
+      return undefined;
+    }
+    entries.push(
+      error === undefined
+        ? { blockId, field, value: text }
+        : { blockId, field, value: text, error },
+    );
   }
   return entries;
 }
@@ -94,6 +106,7 @@ interface StoredEnvelope {
   readonly savedAt: string;
   readonly pending: readonly PendingInputEntry[];
   readonly document: unknown;
+  readonly remoteEtag?: string;
 }
 
 function parseEnvelope(value: unknown): StoredEnvelope | undefined {
@@ -104,6 +117,7 @@ function parseEnvelope(value: unknown): StoredEnvelope | undefined {
   const confirmed = value["confirmedRemoteRevision"];
   const savedAt = value["savedAt"];
   const pending = parsePending(value["pending"]);
+  const remoteEtag = value["remoteEtag"];
   if (
     typeof revision !== "number" ||
     !Number.isInteger(revision) ||
@@ -112,7 +126,8 @@ function parseEnvelope(value: unknown): StoredEnvelope | undefined {
     !Number.isInteger(confirmed) ||
     confirmed < 0 ||
     typeof savedAt !== "string" ||
-    pending === undefined
+    pending === undefined ||
+    (remoteEtag !== undefined && typeof remoteEtag !== "string")
   ) {
     return undefined;
   }
@@ -122,6 +137,7 @@ function parseEnvelope(value: unknown): StoredEnvelope | undefined {
     savedAt,
     pending,
     document: value["document"],
+    ...(remoteEtag === undefined ? {} : { remoteEtag }),
   };
 }
 
@@ -162,6 +178,9 @@ export function readWorkingCopy<T>(
       savedAt: envelope.savedAt,
       document,
       pending: envelope.pending,
+      ...(envelope.remoteEtag === undefined
+        ? {}
+        : { remoteEtag: envelope.remoteEtag }),
     },
   };
 }

@@ -50,6 +50,8 @@ export const routes = {
     onboarding: () => declaredPaths.app.onboarding,
     settings: () => declaredPaths.app.settings,
     pages: () => declaredPaths.app.pages,
+    pageEditor: (pageId: string) => `${declaredPaths.app.pages}/${pageId}/edit`,
+    pageEditorPattern: () => `${declaredPaths.app.pages}/:pageId/edit`,
   },
   api: {
     health: () => declaredPaths.api.health,

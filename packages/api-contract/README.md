@@ -6,7 +6,7 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block, Link field, destination and visual validators, T06.01/D233–D235), the typed Spec 7 Link handoff (`lib/link-handoff.ts`: tracked web redirect handoff versus direct email/phone handoff, T06.05/D235), the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), T06.06 refinements to the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items), and the T06.10 D237 schedule and visibility rules (`lib/schedule.ts`: `parseScheduleInstant`, `formatScheduleForZone`, `isValidTimeZone`; preserved creator `timeZone`, start-inclusive/end-exclusive UTC windows, rejected reversed or zero-duration windows and expired windows kept editable). `stub: false`.
+Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block, Link field, destination and visual validators, T06.01/D233–D235), the typed Spec 7 Link handoff (`lib/link-handoff.ts`: tracked web redirect handoff versus direct email/phone handoff, T06.05/D235), the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), the T06.03 draft backup procedures (`pages.getDraft`, `pages.saveDraft`) carrying validated draft JSON and the last confirmed etag with explicit conflict/unavailable outcomes (D231, D232), T06.06 refinements to the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items), T06.09's per-type `blockDraftSchemas` and `blockPublishSchemas` registration maps for the editor registry while keeping growth types out of v1, and the T06.10 D237 schedule and visibility rules (`lib/schedule.ts`: `parseScheduleInstant`, `formatScheduleForZone`, `isValidTimeZone`; preserved creator `timeZone`, start-inclusive/end-exclusive UTC windows, rejected reversed or zero-duration windows and expired windows kept editable). `stub: false`.
 
 Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle. The single sanctioned `z.looseObject` is `futurePageDocumentSchema`, which preserves unknown future versions verbatim (D233).
 
@@ -83,6 +83,21 @@ offset. `formatScheduleForZone` renders a stored instant as the creator-zone
 instant has sub-minute precision, and leaving unparseable input unchanged. The
 schedule input and creator-zone identifier caps live in
 `limits.schedule` (`@saas/config/limits`).
+
+## Block registration boundary (T06.09, D229)
+
+The eight M1 block types are the only entries in both `blockDraftSchemas` and
+`blockPublishSchemas`. `blockPublishSchema` is built from those exact per-type
+publish schemas, so a type that is missing from the publish map cannot parse
+in `pageDocumentV1PublishSchema`; the same strict union rejects unknown types
+from v1 drafts. A future owner (Spec 10 Newsletter, Spec 11 Quizzes, Spec 12
+Booking, or T06.08 Contact) adds the type to **both** maps only as part of a
+complete slice with its editor, inspector, validation, service and public
+renderer. Unknown future-version documents carrying those types still pass
+`futurePageDocumentSchema` unchanged under D233. The web registry in
+`apps/web/src/editor/block-registration.ts` consumes both maps as its schema
+and validation requirements; tests cover per-type map parity, unsupported type
+rejection at the v1 contract seam and future-version preservation.
 
 ## Entry points
 

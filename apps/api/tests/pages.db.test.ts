@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { testPool, truncatePublicTables } from "../../../tests/setup/db-url";
 import { loggerOptions } from "../src/logger";
+import type { DraftCache, DraftCacheRefreshInput } from "../src/cache/drafts";
 import { buildApp, type AppDeps } from "../src/server";
 import {
   createDraftBackupStorage,
@@ -36,6 +37,8 @@ interface PageDoubles {
   readonly analytics: ReturnType<typeof buildAnalyticsDouble>;
   readonly purgeSlug: (slug: string) => Promise<void>;
   readonly storage: DraftBackupStorage;
+  readonly draftCache: DraftCache;
+  readonly draftCacheRefresh: ReturnType<typeof vi.fn>;
   readonly putDraft: ReturnType<typeof vi.fn>;
   readonly getDraft: ReturnType<typeof vi.fn>;
   readonly deleteDraft: ReturnType<typeof vi.fn>;
@@ -49,6 +52,7 @@ function buildAnalyticsDouble() {
     trackPageDuplicated: vi.fn(),
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
+    trackPageDraftSaved: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -60,9 +64,15 @@ function buildPageDoubles(): PageDoubles {
   const getDraft = vi.fn().mockResolvedValue({ status: "absent" });
   const deleteDraft = vi.fn().mockResolvedValue({ status: "deleted" });
   const purgeSlug = vi.fn((_slug: string): Promise<void> => Promise.resolve());
+  const draftCacheRefresh = vi.fn(
+    (_input: DraftCacheRefreshInput): Promise<void> => Promise.resolve(),
+  );
+  const draftCache: DraftCache = { refresh: draftCacheRefresh };
   return {
     analytics: buildAnalyticsDouble(),
     purgeSlug,
+    draftCache,
+    draftCacheRefresh,
     putDraft,
     getDraft,
     deleteDraft,
@@ -100,6 +110,7 @@ function buildPagesApp(doubles: PageDoubles, overrides: Partial<AppDeps> = {}) {
     analytics: doubles.analytics,
     cachePurger: { purgeSlug: doubles.purgeSlug },
     draftBackupStorage: doubles.storage,
+    draftCache: doubles.draftCache,
     ...overrides,
   });
 }
@@ -404,5 +415,238 @@ describe("pages management RPC on Postgres 18", () => {
 
     const unauthenticated = await callRpc(app, "", "list", {});
     expect(unauthenticated.statusCode).toBe(401);
+  });
+
+  it("reads the owner-scoped draft backup and reports absent, present, and unavailable outcomes (T06.03, D231)", async () => {
+    const doubles = buildPageDoubles();
+    const app = buildPagesApp(doubles);
+    const cookie = await signUpAndCookie(app, "asha@example.com");
+    const benCookie = await signUpAndCookie(app, "ben@example.com");
+    const created = await callRpc(app, cookie, "create", {
+      title: "Studio",
+      slug: "studio",
+    });
+    const pageId = rpcData(created.body)["id"];
+
+    const absent = await callRpc(app, cookie, "getDraft", { pageId });
+    expect(absent.statusCode).toBe(200);
+    expect(rpcData(absent.body)).toStrictEqual({ status: "absent" });
+
+    const document = {
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [],
+    };
+    doubles.getDraft.mockResolvedValue({
+      status: "present",
+      bytes: new TextEncoder().encode(JSON.stringify(document)),
+      etag: "etag-1",
+    });
+    const present = await callRpc(app, cookie, "getDraft", { pageId });
+    expect(present.statusCode).toBe(200);
+    expect(rpcData(present.body)).toStrictEqual({
+      status: "present",
+      document,
+      etag: "etag-1",
+    });
+    expect(doubles.getDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bucket: "test-drafts",
+        key: expect.stringContaining(`${String(pageId)}.json`),
+      }),
+    );
+
+    doubles.getDraft.mockResolvedValue({
+      status: "present",
+      bytes: new TextEncoder().encode("{not json"),
+      etag: "etag-bad",
+    });
+    const unreadable = await callRpc(app, cookie, "getDraft", { pageId });
+    expect(rpcData(unreadable.body)).toStrictEqual({
+      status: "unavailable",
+      reason: "unreadable",
+    });
+
+    doubles.getDraft.mockResolvedValue({ status: "failed" });
+    const readFailed = await callRpc(app, cookie, "getDraft", { pageId });
+    expect(rpcData(readFailed.body)).toStrictEqual({
+      status: "unavailable",
+      reason: "read-failed",
+    });
+
+    const otherOwner = await callRpc(app, benCookie, "getDraft", { pageId });
+    expect(otherOwner.statusCode).toBe(404);
+  });
+
+  it("conditionally saves validated draft JSON, emits page_draft_saved only after success, and refreshes the cache (T06.03, D231, D240)", async () => {
+    const doubles = buildPageDoubles();
+    const app = buildPagesApp(doubles);
+    const cookie = await signUpAndCookie(app, "asha@example.com");
+    const created = await callRpc(app, cookie, "create", {
+      title: "Studio",
+      slug: "studio",
+    });
+    const pageId = String(rpcData(created.body)["id"]);
+    const document = {
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [],
+    };
+
+    const saved = await callRpc(app, cookie, "saveDraft", {
+      pageId,
+      document,
+      baseEtag: "etag-prev",
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(rpcData(saved.body)).toStrictEqual({
+      status: "saved",
+      etag: "etag-1",
+      verified: false,
+    });
+    const putInput: unknown = doubles.putDraft.mock.calls[0]?.[0];
+    expect(putInput).toMatchObject({
+      bucket: "test-drafts",
+      key: expect.stringContaining(`${pageId}.json`),
+      contentType: "application/json",
+      ifMatch: "etag-prev",
+    });
+    if (!isRecord(putInput) || !(putInput["body"] instanceof Uint8Array)) {
+      throw new Error("expected the draft backup body to be bytes");
+    }
+    expect(
+      JSON.parse(new TextDecoder().decode(putInput["body"])),
+    ).toStrictEqual(document);
+    expect(
+      vi.mocked(doubles.analytics.trackPageDraftSaved),
+    ).toHaveBeenCalledWith(expect.any(String), pageId);
+    expect(doubles.draftCacheRefresh).toHaveBeenCalledWith({
+      ownerId: expect.any(String),
+      pageId,
+      etag: "etag-1",
+      document,
+    });
+
+    // First write uses the absent-revision guard.
+    doubles.putDraft.mockResolvedValueOnce({
+      status: "written",
+      etag: "etag-2",
+    });
+    const first = await callRpc(app, cookie, "saveDraft", { pageId, document });
+    expect(first.statusCode).toBe(200);
+    expect(doubles.putDraft.mock.calls[1]?.[0]).toMatchObject({
+      ifNoneMatch: "*",
+    });
+
+    // A precondition failure is reported as a conflict with no event or cache.
+    vi.mocked(doubles.analytics.trackPageDraftSaved).mockClear();
+    doubles.draftCacheRefresh.mockClear();
+    doubles.putDraft.mockResolvedValueOnce({ status: "precondition-failed" });
+    const conflict = await callRpc(app, cookie, "saveDraft", {
+      pageId,
+      document,
+      baseEtag: "etag-stale",
+    });
+    expect(rpcData(conflict.body)).toStrictEqual({ status: "conflict" });
+    expect(
+      vi.mocked(doubles.analytics.trackPageDraftSaved),
+    ).not.toHaveBeenCalled();
+    expect(doubles.draftCacheRefresh).not.toHaveBeenCalled();
+
+    // An ambiguous write whose read-back does not match is not a save.
+    doubles.putDraft.mockResolvedValueOnce({ status: "failed" });
+    doubles.getDraft.mockResolvedValueOnce({
+      status: "present",
+      bytes: new TextEncoder().encode(
+        JSON.stringify({ ...document, profile: { displayName: "Other" } }),
+      ),
+      etag: "etag-other",
+    });
+    const ambiguous = await callRpc(app, cookie, "saveDraft", {
+      pageId,
+      document,
+      baseEtag: "etag-2",
+    });
+    expect(rpcData(ambiguous.body)).toStrictEqual({
+      status: "unavailable",
+      reason: "ambiguous",
+    });
+    expect(
+      vi.mocked(doubles.analytics.trackPageDraftSaved),
+    ).not.toHaveBeenCalled();
+
+    // An ambiguous write confirmed by exact-bytes read-back is saved+verified.
+    doubles.putDraft.mockResolvedValueOnce({ status: "failed" });
+    doubles.getDraft.mockResolvedValueOnce({
+      status: "present",
+      bytes: new TextEncoder().encode(JSON.stringify(document)),
+      etag: "etag-verified",
+    });
+    const verified = await callRpc(app, cookie, "saveDraft", {
+      pageId,
+      document,
+      baseEtag: "etag-2",
+    });
+    expect(verified.statusCode).toBe(200);
+    expect(rpcData(verified.body)).toStrictEqual({
+      status: "saved",
+      etag: "etag-verified",
+      verified: true,
+    });
+    expect(
+      vi.mocked(doubles.analytics.trackPageDraftSaved),
+    ).toHaveBeenCalledTimes(1);
+    expect(doubles.draftCacheRefresh).toHaveBeenCalledTimes(1);
+
+    // Invalid draft JSON never reaches storage or analytics.
+    doubles.putDraft.mockClear();
+    vi.mocked(doubles.analytics.trackPageDraftSaved).mockClear();
+    const invalid = await callRpc(app, cookie, "saveDraft", {
+      pageId,
+      document: { schemaVersion: 1, blocks: "nope" },
+    });
+    expect(invalid.statusCode).toBeGreaterThanOrEqual(400);
+    expect(doubles.putDraft).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(doubles.analytics.trackPageDraftSaved),
+    ).not.toHaveBeenCalled();
+
+    // Another owner cannot save against this page.
+    const benCookie = await signUpAndCookie(app, "ben@example.com");
+    const otherOwner = await callRpc(app, benCookie, "saveDraft", {
+      pageId,
+      document,
+    });
+    expect(otherOwner.statusCode).toBe(404);
+  });
+
+  it("reports not-configured when the draft backup store is unavailable (T06.03, D231)", async () => {
+    const doubles = buildPageDoubles();
+    const app = buildPagesApp(doubles, {
+      draftBackupStorage: undefined,
+    });
+    const cookie = await signUpAndCookie(app, "asha@example.com");
+    const created = await callRpc(app, cookie, "create", {
+      title: "Studio",
+      slug: "studio",
+    });
+    const pageId = rpcData(created.body)["id"];
+
+    const read = await callRpc(app, cookie, "getDraft", { pageId });
+    expect(rpcData(read.body)).toStrictEqual({
+      status: "unavailable",
+      reason: "not-configured",
+    });
+    const saved = await callRpc(app, cookie, "saveDraft", {
+      pageId,
+      document: { schemaVersion: 1, blocks: [] },
+    });
+    expect(rpcData(saved.body)).toStrictEqual({
+      status: "unavailable",
+      reason: "not-configured",
+    });
+    expect(
+      vi.mocked(doubles.analytics.trackPageDraftSaved),
+    ).not.toHaveBeenCalled();
   });
 });

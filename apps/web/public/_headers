@@ -1,0 +1,5 @@
+# The sandboxed preview frame has an opaque origin, so its module scripts and
+# styles fetch from the host with `Origin: null` (D230). Static assets are
+# public and versioned, so they may be read cross-origin; HTML stays same-origin.
+/assets/*
+  Access-Control-Allow-Origin: *

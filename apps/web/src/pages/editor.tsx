@@ -1,0 +1,323 @@
+import {
+  PAGE_DOCUMENT_SCHEMA_VERSION,
+  type PageDocumentV1Draft,
+} from "@saas/api-contract";
+import { limits } from "@saas/config/limits";
+import { routes } from "@saas/config/routes";
+import { isValidTimeZone } from "@saas/i18n";
+import { AlertBanner, EmptyState, Spinner } from "@saas/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { Link, useParams } from "react-router";
+
+import { useSessionQuery } from "../components/auth-guard";
+import { EditorWorkspace } from "../editor/editor-workspace";
+import type {
+  RemoteDraftPort,
+  RemoteLoadOutcome,
+  RemoteSaveOutcome,
+} from "../editor/remote-draft";
+import {
+  mapGetDraftOutcome,
+  mapSaveDraftOutcome,
+} from "../editor/remote-draft";
+import { apiClient, browserTimezone } from "../lib/client";
+import { useWebTranslator, type WebTranslator } from "../lib/i18n";
+import { queryKeys } from "../lib/query-keys";
+
+/**
+ * Authenticated page editor route (`/pages/:pageId/edit`, T06.03, D231–D234):
+ * requires connectivity to open, loads the owner-scoped page and confirmed
+ * remote draft, seeds the creator display name once from the session account
+ * name when it fits the limit, then mounts the local-first `EditorWorkspace`
+ * with the remote-draft port and creator time zone.
+ */
+
+function readOnline(): boolean {
+  try {
+    return globalThis.navigator.onLine;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Connectivity gate for opening the editor. Once opened, the workspace stays
+ * mounted when the connection drops so a lock holder can keep editing locally.
+ */
+function useOnlineGate(): boolean {
+  const [allowOpen, setAllowOpen] = useState(readOnline);
+  useEffect(() => {
+    if (allowOpen) return undefined;
+    const handleOnline = (): void => setAllowOpen(true);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [allowOpen]);
+  return allowOpen;
+}
+
+function seedDocument(accountName: string | undefined): PageDocumentV1Draft {
+  const trimmed = accountName?.trim() ?? "";
+  const fits =
+    trimmed.length > 0 && trimmed.length <= limits.content.displayName;
+  return {
+    schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+    profile: fits ? { displayName: trimmed } : {},
+    blocks: [],
+  };
+}
+
+function useInitialDraft(pageId: string | undefined, enabled: boolean) {
+  const queryKey = queryKeys.pages.draft(pageId ?? "");
+  return useQuery({
+    queryKey,
+    queryFn: async (): Promise<RemoteLoadOutcome> => {
+      if (pageId === undefined) {
+        return { status: "unavailable", reason: "not-configured" };
+      }
+      try {
+        const output = await apiClient.pages.getDraft({ pageId });
+        return mapGetDraftOutcome(output);
+      } catch {
+        return { status: "unavailable", reason: "read-failed" };
+      }
+    },
+    enabled: enabled && pageId !== undefined,
+    retry: false,
+  });
+}
+
+function useRemotePort(pageId: string | undefined): RemoteDraftPort {
+  return useMemo<RemoteDraftPort>(() => {
+    const load = async (): Promise<RemoteLoadOutcome> => {
+      if (pageId === undefined) {
+        return { status: "unavailable", reason: "not-configured" };
+      }
+      try {
+        const output = await apiClient.pages.getDraft({ pageId });
+        return mapGetDraftOutcome(output);
+      } catch {
+        return { status: "unavailable", reason: "read-failed" };
+      }
+    };
+    const save = async (input: {
+      readonly document: PageDocumentV1Draft;
+      readonly baseEtag?: string | undefined;
+    }): Promise<RemoteSaveOutcome> => {
+      if (pageId === undefined) {
+        return { status: "unavailable", reason: "not-configured" };
+      }
+      try {
+        const output = await apiClient.pages.saveDraft({
+          pageId,
+          document: input.document,
+          ...(input.baseEtag === undefined ? {} : { baseEtag: input.baseEtag }),
+        });
+        return mapSaveDraftOutcome(output);
+      } catch {
+        return { status: "unavailable", reason: "request-failed" };
+      }
+    };
+    const recheckSession = async (): Promise<boolean> => {
+      try {
+        const session = await apiClient.auth.session({});
+        return session !== null;
+      } catch {
+        return false;
+      }
+    };
+    return { load, save, recheckSession };
+  }, [pageId]);
+}
+
+function resolveTimeZone(sessionZone: string): string {
+  return isValidTimeZone(sessionZone) ? sessionZone : browserTimezone();
+}
+
+interface ResolvedInitialDraft {
+  readonly initialDocument: PageDocumentV1Draft;
+  readonly initialRemoteEtag: string | null | undefined;
+  readonly initialRemoteDocument: PageDocumentV1Draft | undefined;
+  readonly remoteUnavailable: boolean;
+}
+
+function resolveInitialDraft(
+  accountName: string | undefined,
+  outcome: RemoteLoadOutcome | undefined,
+  failed: boolean,
+): ResolvedInitialDraft {
+  if (outcome?.status === "present") {
+    return {
+      initialDocument: outcome.document,
+      initialRemoteEtag: outcome.etag,
+      initialRemoteDocument: outcome.document,
+      remoteUnavailable: false,
+    };
+  }
+  const initialDocument = seedDocument(accountName);
+  if (outcome?.status === "absent" && !failed) {
+    return {
+      initialDocument,
+      initialRemoteEtag: null,
+      initialRemoteDocument: undefined,
+      remoteUnavailable: false,
+    };
+  }
+  return {
+    initialDocument,
+    initialRemoteEtag: undefined,
+    initialRemoteDocument: undefined,
+    remoteUnavailable: true,
+  };
+}
+
+function OfflineNotice({
+  translator,
+}: {
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <AlertBanner
+      tone="warn"
+      title={translator.format("editor.status.offlineOpenTitle")}
+    >
+      {translator.format("editor.status.offlineOpenDescription")}
+    </AlertBanner>
+  );
+}
+
+function LoadingState({
+  translator,
+}: {
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <div
+      role="status"
+      className="flex min-h-64 items-center justify-center gap-3 text-body text-muted"
+    >
+      <Spinner size="sm" label={translator.format("editor.loading")} />
+      <span>{translator.format("editor.loading")}</span>
+    </div>
+  );
+}
+
+function NotFoundState({
+  translator,
+}: {
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <EmptyState
+      title={translator.format("editor.notFoundTitle")}
+      description={translator.format("editor.notFoundDescription")}
+      action={
+        <Link
+          to={routes.app.pages()}
+          className="text-body font-medium text-accent underline"
+        >
+          {translator.format("editor.backToPages")}
+        </Link>
+      }
+    />
+  );
+}
+
+interface PageRecord {
+  readonly id: string;
+  readonly title: string | null;
+  readonly slug: string;
+}
+
+interface SessionData {
+  readonly id: string;
+  readonly name: string;
+  readonly timezone: string;
+}
+
+interface EditorRouteProps {
+  readonly translator: WebTranslator;
+  readonly allowOpen: boolean;
+  readonly pageId: string | undefined;
+  readonly session: SessionData | null | undefined;
+  readonly sessionPending: boolean;
+  readonly pagesPending: boolean;
+  readonly page: PageRecord | undefined;
+  readonly draftPending: boolean;
+  readonly draftOutcome: RemoteLoadOutcome | undefined;
+  readonly draftFailed: boolean;
+  readonly port: RemoteDraftPort;
+}
+
+function EditorRoute(props: EditorRouteProps): ReactElement | null {
+  const { translator, session, page } = props;
+  if (!props.allowOpen) return <OfflineNotice translator={translator} />;
+  const isLoading =
+    props.sessionPending ||
+    (session !== null && session !== undefined && props.pagesPending) ||
+    (page !== undefined && props.draftPending);
+  if (isLoading) return <LoadingState translator={translator} />;
+  if (
+    session === null ||
+    session === undefined ||
+    props.pageId === undefined ||
+    page === undefined
+  ) {
+    return <NotFoundState translator={translator} />;
+  }
+  const resolved = resolveInitialDraft(
+    session.name,
+    props.draftOutcome,
+    props.draftFailed,
+  );
+  return (
+    <EditorWorkspace
+      ownerId={session.id}
+      pageId={page.id}
+      pageTitle={page.title}
+      pageSlug={page.slug}
+      initialDocument={resolved.initialDocument}
+      initialRemoteEtag={resolved.initialRemoteEtag}
+      initialRemoteDocument={resolved.initialRemoteDocument}
+      initialRemoteUnavailable={resolved.remoteUnavailable}
+      port={props.port}
+      timeZone={resolveTimeZone(session.timezone)}
+    />
+  );
+}
+
+/**
+ * Authenticated page editor route (`/pages/:pageId/edit`).
+ */
+export function EditorPage(): ReactElement {
+  const translator = useWebTranslator();
+  const allowOpen = useOnlineGate();
+  const { pageId } = useParams<{ pageId: string }>();
+  const sessionQuery = useSessionQuery();
+  const session = sessionQuery.data ?? null;
+  const pagesQuery = useQuery({
+    queryKey: queryKeys.pages.list(""),
+    queryFn: () => apiClient.pages.list({}),
+    enabled: allowOpen && session !== null,
+  });
+  const page = pagesQuery.data?.pages.find((entry) => entry.id === pageId);
+  const draftQuery = useInitialDraft(page?.id, allowOpen);
+  const port = useRemotePort(page?.id);
+  return (
+    <EditorRoute
+      translator={translator}
+      allowOpen={allowOpen}
+      pageId={pageId}
+      session={session}
+      sessionPending={sessionQuery.isPending}
+      pagesPending={pagesQuery.isPending}
+      page={page}
+      draftPending={draftQuery.isPending}
+      draftOutcome={draftQuery.data}
+      draftFailed={draftQuery.isError}
+      port={port}
+    />
+  );
+}

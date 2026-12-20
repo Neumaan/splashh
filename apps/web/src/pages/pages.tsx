@@ -32,6 +32,7 @@ import {
   type FormEvent,
   type ReactElement,
 } from "react";
+import { Link } from "react-router";
 
 import {
   QueryStateView,
@@ -493,6 +494,12 @@ function PageRowActions({
   const translator = useWebTranslator();
   return (
     <>
+      <Link
+        to={routes.app.pageEditor(page.id)}
+        className="inline-flex h-8 items-center rounded-md border border-line bg-card px-3 text-help font-medium hover:bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {translator.format("pages.editButton")}
+      </Link>
       <RenameDialog
         trigger={
           <Button variant="secondary" size="sm">

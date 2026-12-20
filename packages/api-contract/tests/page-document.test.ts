@@ -7,8 +7,10 @@ import futureFixture from "./fixtures/page-document/future-v2.json";
 import publishFixture from "./fixtures/page-document/v1-published.json";
 import {
   blockDraftSchema,
+  blockDraftSchemas,
   blockPlacementSchema,
   blockPublishSchema,
+  blockPublishSchemas,
   blockVisibilitySchema,
   countVisibleTextCharacters,
   futurePageDocumentSchema,
@@ -1126,6 +1128,89 @@ describe("fixtures", () => {
     );
     const parsed = pageDocumentSchema.parse(futureFixture);
     expect(JSON.parse(JSON.stringify(parsed))).toEqual(futureFixture);
+  });
+});
+
+describe("growth block boundaries (D229, D233, T06.09)", () => {
+  const CORE_BLOCK_TYPES = [
+    "link",
+    "header",
+    "text",
+    "divider",
+    "image",
+    "social-icons",
+    "video",
+    "music",
+  ] as const;
+
+  const unsupportedBlockTypes = [
+    "contact",
+    "contact-form",
+    "newsletter",
+    "quiz",
+    "booking",
+    "product",
+    "donation",
+    "embed",
+  ] as const;
+
+  it("keeps the per-type draft and publish registries to the eight core types", () => {
+    expect(Object.keys(blockDraftSchemas)).toEqual(CORE_BLOCK_TYPES);
+    expect(Object.keys(blockPublishSchemas)).toEqual(CORE_BLOCK_TYPES);
+    expect(Object.keys(blockDraftSchemas)).toEqual(
+      Object.keys(blockPublishSchemas),
+    );
+  });
+
+  it("exposes complete publish schemas per core type without widening the union", () => {
+    for (const type of CORE_BLOCK_TYPES) {
+      expect(blockPublishSchemas[type]).toBeDefined();
+      expect(
+        blockPublishSchemas[type].safeParse(
+          block(type, { notConfigured: true }),
+        ).success,
+      ).toBe(false);
+    }
+  });
+
+  it.each(unsupportedBlockTypes)(
+    "rejects unsupported %s blocks from v1 drafts and publishable documents",
+    (type) => {
+      const envelope = block(type, { label: "Future block" });
+      expect(blockDraftSchema.safeParse(envelope).success).toBe(false);
+      expect(blockPublishSchema.safeParse(envelope).success).toBe(false);
+      expect(
+        pageDocumentV1DraftSchema.safeParse(publishDocument([envelope]))
+          .success,
+      ).toBe(false);
+      expect(
+        pageDocumentV1PublishSchema.safeParse(publishDocument([envelope]))
+          .success,
+      ).toBe(false);
+      expect(
+        pageDocumentSchema.safeParse(publishDocument([envelope])).success,
+      ).toBe(false);
+    },
+  );
+
+  it("preserves a future-version document with unused growth blocks verbatim", () => {
+    const future = {
+      schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION + 1,
+      blocks: [
+        {
+          ...block("newsletter", { listId: "future-list" }),
+          futureField: { nested: true },
+        },
+        { ...block("quiz", { questions: [] }), futureField: "keep me" },
+        { ...block("booking", { eventId: "future-event" }) },
+      ],
+      futureMetadata: { theme: "v2" },
+    };
+    expect(pageDocumentV1DraftSchema.safeParse(future).success).toBe(false);
+    expect(pageDocumentV1PublishSchema.safeParse(future).success).toBe(false);
+    expect(futurePageDocumentSchema.safeParse(future).success).toBe(true);
+    const parsed = pageDocumentSchema.parse(future);
+    expect(JSON.parse(JSON.stringify(parsed))).toEqual(future);
   });
 });
 

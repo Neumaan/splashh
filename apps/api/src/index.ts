@@ -15,6 +15,7 @@ import { serve } from "inngest/fastify";
 
 import pkg from "../package.json" with { type: "json" };
 import { sendSecurityNotice } from "./auth/hooks";
+import { createDraftCache } from "./cache/drafts";
 import { purgeProfile } from "./cache/purge";
 import { sendPlainEmail } from "./email/resend-rest";
 import { loadApiEnv } from "./env";
@@ -82,6 +83,10 @@ const trustedOrigins = [
 const analytics = createPosthogTracker(env);
 const exportStorage = createR2ExportStorage(env);
 const draftBackupStorage = draftBackupStorageFromEnv(env);
+const draftCache = createDraftCache({
+  set: (key, value, options) =>
+    redis.set(key, value, { ex: options.ex }).then(() => undefined),
+});
 const secondaryStorage = createSecondaryStorage({
   get: (key) => redis.get<string>(key),
   getAndDelete: (key) => redis.getdel<string>(key),
@@ -217,6 +222,7 @@ const app = buildApp({
   slugLimiter,
   exportStorage,
   draftBackupStorage,
+  draftCache,
   analytics,
   exportQueue,
   cachePurger,
