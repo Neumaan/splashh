@@ -38,7 +38,7 @@ export interface BlockRenderContext {
 }
 
 export type BlockFieldKind =
-  "text" | "textarea" | "destination" | "httpsUrl" | "uuid" | "social";
+  "text" | "textarea" | "destination" | "uuid" | "social";
 
 export interface BlockFieldMetadata {
   readonly key: string;

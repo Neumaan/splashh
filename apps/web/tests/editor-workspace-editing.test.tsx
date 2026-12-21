@@ -304,12 +304,12 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       },
     });
 
-    // 7. Video — https only, with a D236-approved provider share URL
+    // 7. Video — a D236-approved provider share URL, with invalid input pending
     await addBlock("Video");
     const videoInput = screen.getByLabelText(/Video link/);
     await user.type(videoInput, "http://insecure.example");
     expect(
-      screen.getByText("Enter a valid absolute HTTPS URL."),
+      screen.getByText("Enter a supported YouTube or Vimeo share link."),
     ).toBeInTheDocument();
     setInputValue(
       screen.getByLabelText(/Video link/),

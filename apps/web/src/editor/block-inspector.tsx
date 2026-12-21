@@ -1,7 +1,6 @@
 import {
   blockAssetIdSchema,
   linkDestinationSchema,
-  shareUrlSchema,
   type BlockDraft,
   type BlockVisibility,
 } from "@saas/api-contract";
@@ -135,9 +134,6 @@ function validateField(
     !linkDestinationSchema.safeParse(trimmed).success
   ) {
     return translator.format("editor.inspector.workspaceInvalidUrl");
-  }
-  if (field.kind === "httpsUrl" && !shareUrlSchema.safeParse(trimmed).success) {
-    return translator.format("editor.inspector.invalidHttpsUrl");
   }
   if (field.kind === "uuid" && !blockAssetIdSchema.safeParse(trimmed).success) {
     return translator.format("editor.inspector.invalidUuid");
