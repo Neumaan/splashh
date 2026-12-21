@@ -24,6 +24,8 @@ import { BlockPicker } from "./block-picker";
 import { buildRendererLabels } from "./renderer-labels";
 import { PreviewPane } from "./preview-pane";
 import { ProfileCard } from "./profile-card";
+import type { PublishReviewPort } from "./publish-review";
+import { PublishReviewPanel } from "./publish-review-panel";
 import type { ConflictController } from "./use-conflict";
 import { useConflict } from "./use-conflict";
 import type { RemoteDraftPort } from "./remote-draft";
@@ -80,6 +82,7 @@ export interface EditorWorkspaceProps {
   readonly backupIntervalMs?: number | undefined;
   readonly timeZone?: string | undefined;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
+  readonly reviewPort?: PublishReviewPort | undefined;
   readonly now?: Date | string | undefined;
 }
 
@@ -667,6 +670,18 @@ function WorkspaceView({
         onReleaseLock={releaseLock}
       />
       <Notices c={c} />
+      <PublishReviewPanel
+        document={c.editor.pageState}
+        pending={c.editor.pending}
+        conflict={c.editor.status === "conflict"}
+        isOnline={c.remoteSync.backup.isOnline}
+        reviewPort={c.props.reviewPort}
+        onGoToField={(blockId) => {
+          c.selectBlock(blockId);
+          c.context.focusBlock(blockId);
+        }}
+        onAnnounce={c.context.announce}
+      />
       {c.editor.pending.length > 0 ? (
         <AlertBanner tone="warn">
           {c.translator.format("editor.inspector.pendingBlocksPublish")}

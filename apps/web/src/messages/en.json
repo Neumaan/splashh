@@ -759,6 +759,40 @@
         "email": "Email",
         "phone": "Phone"
       }
+    },
+    "review": {
+      "title": "Publish readiness",
+      "summary": {
+        "ready": "Ready to publish. Publish itself arrives with the paid plan.",
+        "issues": "{count} items need attention before publishing."
+      },
+      "pausedConflict": "Publishing is paused while the draft revision conflict is unresolved.",
+      "showDetails": "Show readiness details",
+      "hideDetails": "Hide readiness details",
+      "serverCheck": "Check with the server",
+      "serverCheckRunning": "Checking with the server...",
+      "serverCheckPassed": "The server confirmed this draft is ready to publish.",
+      "serverCheckIssues": "The server check reported {count} items.",
+      "serverCheckUnavailable": "The server check is unavailable right now. Try again.",
+      "serverCheckOffline": "Connect to the internet to check with the server.",
+      "goToField": "Go to field",
+      "whereProfile": "Public profile",
+      "whereDocument": "Page document",
+      "fieldStartsAt": "Start showing",
+      "fieldEndsAt": "Stop showing",
+      "kind": {
+        "structural": "Fix the format or length of this field.",
+        "incompleteInput": "Complete this field before publishing.",
+        "destination": "Enter a valid link or contact address.",
+        "asset": "The referenced image asset is not ready or is not available to your account.",
+        "schedule": "Fix the schedule window of this block.",
+        "pendingInput": "Finish the invalid input saved for this field."
+      },
+      "announced": {
+        "passed": "Server check passed. The draft is ready to hand to Publish.",
+        "issues": "Server check found {count} items that need attention.",
+        "unavailable": "The server check could not run. Try again."
+      }
     }
   }
 }

@@ -107,6 +107,7 @@ export interface AppDeps {
   exportStorage?: ExportStorage | undefined;
   draftBackupStorage?: DraftBackupStorage | undefined;
   draftCache?: RpcDeps["draftCache"] | undefined;
+  assetReadiness?: RpcDeps["assetReadiness"] | undefined;
   analytics?: AnalyticsTracker | undefined;
   exportQueue?: RpcDeps["exportQueue"] | undefined;
   cachePurger?: RpcDeps["cachePurger"] | undefined;
@@ -393,6 +394,7 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
     exportStorage: deps.exportStorage,
     draftBackupStorage: deps.draftBackupStorage,
     draftCache: deps.draftCache,
+    assetReadiness: deps.assetReadiness,
     analytics: deps.analytics,
     exportQueue: deps.exportQueue,
     cachePurger: deps.cachePurger,

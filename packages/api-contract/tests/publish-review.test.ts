@@ -1,0 +1,579 @@
+import { describe, expect, it } from "vitest";
+
+import publishFixture from "./fixtures/page-document/v1-published.json";
+import {
+  collectAssetReferences,
+  collectBlockPublishReadinessIssues,
+  collectPublishReviewIssues,
+  pageDocumentV1DraftSchema,
+  pagesReviewPublishInputSchema,
+  pagesReviewPublishOutputSchema,
+  publishReviewIssueSchema,
+  type PageDocumentV1Draft,
+} from "../index";
+
+/**
+ * Table-driven readiness coverage for the shared publish-review contract
+ * (T06.12, D231–D233, D235, D237, D238): every ticket-listed issue kind is
+ * produced for a document that holds it, every issue is linked to its field,
+ * a complete document reviews clean, and future versions are preserved and
+ * reported rather than edited or dropped.
+ */
+
+const BLOCK_ID = "01980400-0000-7000-8000-000000000001";
+const OTHER_BLOCK_ID = "01980400-0000-7000-8000-000000000002";
+const ASSET_ID = "01980400-0000-7000-8000-0000000000f1";
+const OTHER_ASSET_ID = "01980400-0000-7000-8000-0000000000f2";
+
+function envelope(
+  data: Record<string, unknown>,
+  id: string = BLOCK_ID,
+): Record<string, unknown> {
+  return {
+    id,
+    placement: {},
+    visibility: { hidden: false, pinned: false },
+    ...data,
+  };
+}
+
+function draftDocument(
+  blocks: readonly Record<string, unknown>[],
+  profile?: Record<string, unknown>,
+): PageDocumentV1Draft {
+  const document = {
+    schemaVersion: 1,
+    ...(profile === undefined ? {} : { profile }),
+    ...(blocks.length === 0 ? {} : { blocks }),
+  };
+  const parsed = pageDocumentV1DraftSchema.safeParse(document);
+  if (!parsed.success) {
+    throw new Error(
+      `invalid draft fixture: ${JSON.stringify(parsed.error.issues)}`,
+    );
+  }
+  return parsed.data;
+}
+
+function issuesOf(document: unknown) {
+  return collectPublishReviewIssues(document).map((issue) => ({
+    kind: issue.kind,
+    blockId: issue.blockId,
+    field: issue.field,
+  }));
+}
+
+describe("collectPublishReviewIssues", () => {
+  it("reviews a complete published document as ready", () => {
+    expect(collectPublishReviewIssues(publishFixture)).toEqual([]);
+  });
+
+  it("reviews an empty page with a complete profile as ready", () => {
+    expect(
+      issuesOf({
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [
+      "missing profile",
+      { schemaVersion: 1 },
+      "incomplete-input",
+      null,
+      "profile",
+    ],
+    [
+      "missing display name",
+      { schemaVersion: 1, profile: {} },
+      "incomplete-input",
+      null,
+      "profile.displayName",
+    ],
+    [
+      "missing blocks array",
+      { schemaVersion: 1, profile: { displayName: "Asha" } },
+      "structural",
+      null,
+      "blocks",
+    ],
+    [
+      "link block with no data",
+      {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [envelope({ type: "link", data: {} })],
+      },
+      "incomplete-input",
+      BLOCK_ID,
+      "data.title",
+    ],
+    [
+      "header without text",
+      {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [envelope({ type: "header", data: {} })],
+      },
+      "incomplete-input",
+      BLOCK_ID,
+      "data.text",
+    ],
+    [
+      "image without an asset id",
+      {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [envelope({ type: "image", data: {} })],
+      },
+      "incomplete-input",
+      BLOCK_ID,
+      "data.assetId",
+    ],
+    [
+      "video without a share url",
+      {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [envelope({ type: "video", data: {} })],
+      },
+      "incomplete-input",
+      BLOCK_ID,
+      "data.url",
+    ],
+    [
+      "social icons without items",
+      {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [envelope({ type: "social-icons", data: {} })],
+      },
+      "incomplete-input",
+      BLOCK_ID,
+      "data.items",
+    ],
+  ])(
+    "reports %s as incomplete input linked to its field",
+    (_name, document, kind, blockId, field) => {
+      expect(issuesOf(document)).toContainEqual({
+        kind,
+        blockId,
+        field,
+      });
+    },
+  );
+
+  it("collects every publish-required field of one incomplete link", () => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [envelope({ type: "link", data: {} })],
+    });
+    expect(issues).toEqual([
+      { kind: "incomplete-input", blockId: BLOCK_ID, field: "data.title" },
+      {
+        kind: "incomplete-input",
+        blockId: BLOCK_ID,
+        field: "data.destination",
+      },
+    ]);
+  });
+
+  it.each([
+    [
+      "an off-scheme destination",
+      envelope({
+        type: "link",
+        data: { title: "Album", destination: "ftp://asha.example/album" },
+      }),
+      "destination",
+      "data.destination",
+    ],
+    [
+      "a javascript destination",
+      envelope({
+        type: "link",
+        data: { title: "Album", destination: "javascript:alert(1)" },
+      }),
+      "destination",
+      "data.destination",
+    ],
+    [
+      "a social url on the wrong network",
+      envelope({
+        type: "social-icons",
+        data: {
+          items: [{ network: "instagram", url: "https://github.com/asha" }],
+        },
+      }),
+      "destination",
+      "data.items.0.url",
+    ],
+    [
+      "an unsupported video share url",
+      envelope({
+        type: "video",
+        data: { url: "https://asha.example/watch?v=abc" },
+      }),
+      "destination",
+      "data.url",
+    ],
+    [
+      "a linked image with an invalid destination",
+      envelope({
+        type: "image",
+        data: {
+          assetId: ASSET_ID,
+          role: "decorative",
+          alt: "",
+          destination: "not-a-url",
+        },
+      }),
+      "destination",
+      "data.destination",
+    ],
+  ])("classifies %s as a destination issue", (_name, block, kind, field) => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [block],
+    });
+    expect(issues).toContainEqual({ kind, blockId: BLOCK_ID, field });
+  });
+
+  it("classifies a reversed schedule window as a schedule issue", () => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        envelope({
+          type: "divider",
+          data: {},
+          visibility: {
+            hidden: false,
+            pinned: false,
+            startsAt: "2026-12-23T10:00:00Z",
+            endsAt: "2026-12-23T09:00:00Z",
+            timeZone: "Europe/Berlin",
+          },
+        }),
+      ],
+    });
+    expect(issues).toContainEqual({
+      kind: "schedule",
+      blockId: BLOCK_ID,
+      field: "visibility.endsAt",
+    });
+  });
+
+  it("classifies a malformed schedule instant as a schedule issue", () => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        envelope({
+          type: "divider",
+          data: {},
+          visibility: {
+            hidden: false,
+            pinned: false,
+            startsAt: "not-an-instant",
+          },
+        }),
+      ],
+    });
+    expect(issues).toContainEqual({
+      kind: "schedule",
+      blockId: BLOCK_ID,
+      field: "visibility.startsAt",
+    });
+  });
+
+  it.each([
+    [
+      "an over-limit header",
+      envelope({
+        type: "header",
+        data: { text: "Selected work".repeat(20) },
+      }),
+      "data.text",
+    ],
+    [
+      "a text block past the visible character cap",
+      envelope({
+        type: "text",
+        data: {
+          nodes: [
+            {
+              type: "paragraph",
+              children: [{ type: "text", value: "a".repeat(10_001) }],
+            },
+          ],
+        },
+      }),
+      "data.nodes",
+    ],
+  ])("classifies %s as a structural issue", (_name, block, field) => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [block],
+    });
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues).toContainEqual({
+      kind: "structural",
+      blockId: BLOCK_ID,
+      field,
+    });
+  });
+
+  it("reports an unregistered block type as a structural issue", () => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [envelope({ type: "newsletter", data: {} })],
+    });
+    expect(issues).toContainEqual({
+      kind: "structural",
+      blockId: BLOCK_ID,
+      field: "type",
+    });
+  });
+
+  it("reports structural issues for a document that fails the draft schema", () => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [{ id: BLOCK_ID, type: "link" }],
+    });
+    expect(issues.length).toBeGreaterThan(0);
+    // A block with no data at all is unconfigured content: incomplete input.
+    expect(issues).toContainEqual({
+      kind: "incomplete-input",
+      blockId: BLOCK_ID,
+      field: "data",
+    });
+    // Missing envelope keys are structural, still linked to the block.
+    expect(issues).toContainEqual({
+      kind: "structural",
+      blockId: BLOCK_ID,
+      field: "placement",
+    });
+    expect(issues.some((issue) => issue.blockId === BLOCK_ID)).toBe(true);
+  });
+
+  it("preserves and reports a future-version document instead of validating it", () => {
+    expect(issuesOf({ schemaVersion: 2, blocks: [] })).toEqual([
+      { kind: "structural", blockId: null, field: "schemaVersion" },
+    ]);
+  });
+
+  it("keeps a meaningful image without alt as incomplete input at publish", () => {
+    const issues = issuesOf({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        envelope({
+          type: "image",
+          data: { assetId: ASSET_ID, role: "meaningful" },
+        }),
+      ],
+    });
+    expect(issues).toContainEqual({
+      kind: "incomplete-input",
+      blockId: BLOCK_ID,
+      field: "data.alt",
+    });
+  });
+
+  it("never reports issues for invalid values a draft cannot even hold", () => {
+    // The collector is total: garbage documents become structural issues.
+    expect(issuesOf(null)).toEqual([
+      { kind: "structural", blockId: null, field: "document" },
+    ]);
+    expect(issuesOf(undefined)).toEqual([
+      { kind: "structural", blockId: null, field: "document" },
+    ]);
+  });
+
+  it("produces issues that satisfy the shared review issue schema", () => {
+    const issues = collectPublishReviewIssues({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        envelope({
+          type: "image",
+          data: { assetId: ASSET_ID, role: "meaningful" },
+        }),
+      ],
+    });
+    for (const issue of issues) {
+      expect(publishReviewIssueSchema.safeParse(issue).success).toBe(true);
+    }
+  });
+});
+
+describe("collectAssetReferences", () => {
+  it("collects image asset ids and link thumbnails with their fields", () => {
+    const document = draftDocument([
+      envelope(
+        {
+          type: "image",
+          data: { assetId: ASSET_ID, role: "decorative", alt: "" },
+        },
+        BLOCK_ID,
+      ),
+      envelope(
+        {
+          type: "link",
+          data: {
+            title: "Album",
+            destination: "https://asha.example/album",
+            thumbnailAssetId: OTHER_ASSET_ID,
+          },
+        },
+        OTHER_BLOCK_ID,
+      ),
+    ]);
+    expect(collectAssetReferences(document)).toEqual([
+      { blockId: BLOCK_ID, field: "data.assetId", assetId: ASSET_ID },
+      {
+        blockId: OTHER_BLOCK_ID,
+        field: "data.thumbnailAssetId",
+        assetId: OTHER_ASSET_ID,
+      },
+    ]);
+  });
+
+  it("skips placements whose asset id is still unset", () => {
+    const document = draftDocument([envelope({ type: "image", data: {} })]);
+    expect(collectAssetReferences(document)).toEqual([]);
+  });
+
+  it("keeps repeated references to one asset for every field that needs them", () => {
+    const document = draftDocument([
+      envelope(
+        {
+          type: "image",
+          data: { assetId: ASSET_ID, role: "decorative", alt: "" },
+        },
+        BLOCK_ID,
+      ),
+      envelope(
+        {
+          type: "image",
+          data: { assetId: ASSET_ID, role: "decorative", alt: "" },
+        },
+        OTHER_BLOCK_ID,
+      ),
+    ]);
+    expect(collectAssetReferences(document)).toHaveLength(2);
+    expect(
+      collectAssetReferences(document).every((ref) => ref.assetId === ASSET_ID),
+    ).toBe(true);
+  });
+});
+
+describe("collectBlockPublishReadinessIssues", () => {
+  it("reports a complete block clean and an unconfigured link incomplete", () => {
+    expect(
+      collectBlockPublishReadinessIssues({
+        id: BLOCK_ID,
+        placement: {},
+        visibility: {},
+        type: "divider",
+        data: {},
+      }),
+    ).toEqual([]);
+    expect(
+      collectBlockPublishReadinessIssues({
+        id: BLOCK_ID,
+        placement: {},
+        visibility: {},
+        type: "link",
+        data: {},
+      }),
+    ).toEqual([
+      { kind: "incomplete-input", blockId: BLOCK_ID, field: "data.title" },
+      {
+        kind: "incomplete-input",
+        blockId: BLOCK_ID,
+        field: "data.destination",
+      },
+    ]);
+  });
+
+  it("classifies a block-level invalid destination through the shared vocabulary", () => {
+    expect(
+      collectBlockPublishReadinessIssues({
+        id: BLOCK_ID,
+        placement: {},
+        visibility: {},
+        type: "link",
+        data: { title: "Album", destination: "ftp://asha.example/album" },
+      }),
+    ).toEqual([
+      { kind: "destination", blockId: BLOCK_ID, field: "data.destination" },
+    ]);
+  });
+});
+
+describe("pages.reviewPublish contract", () => {
+  it("accepts a v1 draft document as the current working state", () => {
+    const parsed = pagesReviewPublishInputSchema.safeParse({
+      pageId: BLOCK_ID,
+      document: {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [],
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts a preserved future-version document", () => {
+    const parsed = pagesReviewPublishInputSchema.safeParse({
+      pageId: BLOCK_ID,
+      document: { schemaVersion: 9, unknown: "shape" },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects a malformed document at the boundary", () => {
+    expect(
+      pagesReviewPublishInputSchema.safeParse({
+        pageId: BLOCK_ID,
+        document: { nope: true },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("shapes the readiness outcome with the shared issue schema", () => {
+    const blocked = pagesReviewPublishOutputSchema.safeParse({
+      status: "blocked",
+      issues: [
+        { kind: "asset", blockId: BLOCK_ID, field: "data.assetId" },
+        {
+          kind: "incomplete-input",
+          blockId: null,
+          field: "profile.displayName",
+        },
+      ],
+    });
+    expect(blocked.success).toBe(true);
+    const ready = pagesReviewPublishOutputSchema.safeParse({
+      status: "ready",
+      issues: [],
+    });
+    expect(ready.success).toBe(true);
+    expect(
+      pagesReviewPublishOutputSchema.safeParse({
+        status: "unknown",
+        issues: [],
+      }).success,
+    ).toBe(false);
+  });
+});

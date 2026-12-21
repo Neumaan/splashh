@@ -1,0 +1,265 @@
+import { z } from "zod";
+
+import {
+  blockPublishSchema,
+  futurePageDocumentSchema,
+  pageDocumentV1DraftSchema,
+  pageDocumentV1PublishSchema,
+  type PageDocumentV1Draft,
+} from "./page-document";
+
+/**
+ * The shared publish-review contract (T06.12, D233, D231–D233, D237–D238): one
+ * collector turns any working-state document into field-linked readiness
+ * issues, and one procedure exposes it as the server-side check creators run
+ * before handing content to the real Publish workflow (T08.09, D241). The same
+ * function serves the editor's early feedback and the server's binding
+ * validation, so the two can never drift. Public link safety stays with Spec 7
+ * and entitlement stays with T13.01; this contract owns content readiness only.
+ */
+
+/** The issue vocabulary the editor and the server share. */
+export const publishReviewIssueKindSchema = z.enum([
+  "structural",
+  "incomplete-input",
+  "destination",
+  "asset",
+  "schedule",
+  "pending-input",
+]);
+export type PublishReviewIssueKind = z.infer<
+  typeof publishReviewIssueKindSchema
+>;
+
+/** The longest field path a readiness issue may carry (bounded by the document). */
+const REVIEW_FIELD_MAX_CHARS = 256;
+
+/** One readiness issue linked to the field it belongs to (T06.12). */
+export const publishReviewIssueSchema = z.strictObject({
+  kind: publishReviewIssueKindSchema,
+  /** The block the issue belongs to, or `null` for page-profile/document fields. */
+  blockId: z.uuid().nullable(),
+  /** Field key relative to the block (`data.alt`) or the document (`profile.displayName`). */
+  field: z.string().min(1).max(REVIEW_FIELD_MAX_CHARS),
+});
+export type PublishReviewIssue = z.infer<typeof publishReviewIssueSchema>;
+
+/** The field reported for document-level issues such as the byte cap. */
+const DOCUMENT_FIELD = "document";
+
+/** `blocks.<index>.<field>` paths begin their block-relative field at index 2. */
+const BLOCK_PATH_FIELD_START = 2;
+
+interface ZodIssueLike {
+  readonly path: readonly PropertyKey[];
+  readonly code: string | number | undefined;
+  readonly input?: unknown;
+}
+
+function fieldFromPath(path: readonly PropertyKey[]): string {
+  const joined =
+    path[0] === "blocks" && typeof path[1] === "number"
+      ? path
+          .slice(BLOCK_PATH_FIELD_START)
+          .map((part) => String(part))
+          .join(".")
+      : path.map((part) => String(part)).join(".");
+  return joined.length > 0 ? joined : DOCUMENT_FIELD;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function blockIdFromDraft(
+  document: PageDocumentV1Draft,
+  path: readonly PropertyKey[],
+): string | null {
+  if (path[0] !== "blocks" || typeof path[1] !== "number") {
+    return null;
+  }
+  return document.blocks?.[path[1]]?.id ?? null;
+}
+
+function blockIdFromUnknown(
+  document: unknown,
+  path: readonly PropertyKey[],
+): string | null {
+  if (
+    path[0] !== "blocks" ||
+    typeof path[1] !== "number" ||
+    !isRecord(document)
+  ) {
+    return null;
+  }
+  const blocks = document["blocks"];
+  if (!Array.isArray(blocks) || path[1] >= blocks.length) {
+    return null;
+  }
+  const block = blocks[path[1]];
+  const id = isRecord(block) ? block["id"] : undefined;
+  return typeof id === "string" ? id : null;
+}
+
+/**
+ * D233: a publish-required value that is simply absent is incomplete input the
+ * draft legitimately holds, while a present value that fails its validator is a
+ * different, specific error. Only creator-facing fields (the profile and every
+ * block's `data`) count as incomplete input; a missing envelope key or a
+ * malformed document shape is structural.
+ */
+function isMissingValueIssue(issue: ZodIssueLike): boolean {
+  return issue.code === "invalid_type" && issue.input === undefined;
+}
+
+/** True for the creator-facing fields a draft may legitimately leave unset. */
+function isCreatorFieldPath(path: readonly PropertyKey[]): boolean {
+  if (path.length === 0) {
+    return false;
+  }
+  const first = path[0];
+  if (first === "profile" || first === "data") {
+    return true;
+  }
+  // A `blocks.<index>.data...` path needs its three leading segments present.
+  const BLOCK_DATA_PREFIX = 3;
+  return (
+    first === "blocks" && path.length >= BLOCK_DATA_PREFIX && path[2] === "data"
+  );
+}
+
+function lastFieldKey(field: string): string {
+  const parts = field.split(".");
+  return parts[parts.length - 1] ?? field;
+}
+
+/**
+ * Classifies one publish-schema issue by the ticket's vocabulary: missing
+ * values are incomplete input; destination fields (D235) and schedule windows
+ * (D237) name their own kinds; everything else is structural.
+ */
+function classifyIssue(
+  issue: ZodIssueLike,
+  field: string,
+): PublishReviewIssueKind {
+  if (isMissingValueIssue(issue)) {
+    return isCreatorFieldPath(issue.path) ? "incomplete-input" : "structural";
+  }
+  const lastKey = lastFieldKey(field);
+  if (lastKey === "destination" || lastKey === "url") {
+    return "destination";
+  }
+  if (
+    lastKey === "startsAt" ||
+    lastKey === "endsAt" ||
+    lastKey === "timeZone"
+  ) {
+    return "schedule";
+  }
+  return "structural";
+}
+
+/** The readiness issue a preserved future-version document reports (D233). */
+const FUTURE_VERSION_ISSUE: PublishReviewIssue = {
+  kind: "structural",
+  blockId: null,
+  field: "schemaVersion",
+};
+
+/**
+ * Collects every field-level publish-readiness issue in the current working
+ * state (T06.12): structural schema violations, publish-required values still
+ * missing, invalid destinations and schedule windows, linked to their fields.
+ * Draft and publish share their field validators (D233), so a present value
+ * that violates one fails the draft schema first and is classified through the
+ * same vocabulary, while only absent values are publish-completeness issues.
+ * Invalid pending field input never travels with the document (D232) and is
+ * the caller's local addition with the `pending-input` kind. Future-version
+ * documents are preserved and reported, never edited or dropped (D233).
+ */
+export function collectPublishReviewIssues(
+  document: unknown,
+): readonly PublishReviewIssue[] {
+  if (futurePageDocumentSchema.safeParse(document).success) {
+    return [FUTURE_VERSION_ISSUE];
+  }
+  const draft = pageDocumentV1DraftSchema.safeParse(document);
+  if (!draft.success) {
+    return draft.error.issues.map((issue) => ({
+      kind: classifyIssue(issue, fieldFromPath(issue.path)),
+      blockId: blockIdFromUnknown(document, issue.path),
+      field: fieldFromPath(issue.path),
+    }));
+  }
+  const publishable = pageDocumentV1PublishSchema.safeParse(draft.data);
+  if (publishable.success) {
+    return [];
+  }
+  return publishable.error.issues.map((issue) => ({
+    kind: classifyIssue(issue, fieldFromPath(issue.path)),
+    blockId: blockIdFromDraft(draft.data, issue.path),
+    field: fieldFromPath(issue.path),
+  }));
+}
+
+/** One referenced media asset with the field that references it (T06.11 seam). */
+export interface PublishAssetReference {
+  readonly blockId: string;
+  readonly field: string;
+  readonly assetId: string;
+}
+
+function blockIdFromUnknownBlock(block: unknown): string | null {
+  const id = isRecord(block) ? block["id"] : undefined;
+  return typeof id === "string" ? id : null;
+}
+
+/**
+ * Collects the readiness issues of one block against its strict publish
+ * schema (D229, D233), classified through the shared vocabulary and linked to
+ * the block's own fields. The editor uses this for per-block early feedback
+ * while the document-level collector serves whole-page review.
+ */
+export function collectBlockPublishReadinessIssues(
+  block: unknown,
+): readonly PublishReviewIssue[] {
+  const parsed = blockPublishSchema.safeParse(block);
+  if (parsed.success) {
+    return [];
+  }
+  return parsed.error.issues.map((issue) => ({
+    kind: classifyIssue(issue, fieldFromPath(issue.path)),
+    blockId: blockIdFromUnknownBlock(block),
+    field: fieldFromPath(issue.path),
+  }));
+}
+
+/**
+ * Collects the media assets a draft document references (T06.11, T06.12):
+ * Image placements by `data.assetId` and Link thumbnails by
+ * `data.thumbnailAssetId`. The server revalidates readiness and ownership of
+ * exactly these ids at Publish; a referenced unready asset blocks it (D228).
+ */
+export function collectAssetReferences(
+  document: PageDocumentV1Draft,
+): readonly PublishAssetReference[] {
+  const references: PublishAssetReference[] = [];
+  for (const block of document.blocks ?? []) {
+    if (block.type === "image") {
+      const assetId = block.data.assetId;
+      if (assetId !== undefined) {
+        references.push({ blockId: block.id, field: "data.assetId", assetId });
+      }
+    } else if (block.type === "link") {
+      const assetId = block.data.thumbnailAssetId;
+      if (assetId !== undefined) {
+        references.push({
+          blockId: block.id,
+          field: "data.thumbnailAssetId",
+          assetId,
+        });
+      }
+    }
+  }
+  return references;
+}
