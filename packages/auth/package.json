@@ -17,6 +17,6 @@
     "better-auth": "^1.7.28"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
