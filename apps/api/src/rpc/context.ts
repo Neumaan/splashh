@@ -18,6 +18,7 @@ import type { LimiterCheck } from "@saas/security";
 import type { DraftCache } from "../cache/drafts";
 import type { AuthHookEnv } from "../auth/hooks";
 import type { AnalyticsTracker } from "../observability/posthog";
+import type { AssetReadinessResolver } from "../pages/asset-readiness";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
 import type { ExportStorage } from "../storage/r2-exports";
 
@@ -51,6 +52,8 @@ export interface RpcDeps {
   readonly slugLimiter?: LimiterCheck | undefined;
   readonly draftBackupStorage?: DraftBackupStorage | undefined;
   readonly draftCache?: DraftCache | undefined;
+  /** T06.11/T06.12 seam: referenced-asset readiness, absent until media ships. */
+  readonly assetReadiness?: AssetReadinessResolver | undefined;
   readonly logger?:
     { info(v: unknown): void; warn(v: unknown): void } | undefined;
 }

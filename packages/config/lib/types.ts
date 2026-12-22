@@ -364,6 +364,7 @@ export interface Limits {
     readonly textBlock: number;
     readonly imageAlt: number;
     readonly imageCaption: number;
+    readonly reviewFieldMaxChars: number;
   };
   readonly newAccount: {
     readonly marketingEmailsPerDay: number;

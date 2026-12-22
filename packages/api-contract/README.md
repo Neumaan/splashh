@@ -6,7 +6,7 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block, Link field, destination and visual validators, T06.01/D233–D235), the typed Spec 7 Link handoff (`lib/link-handoff.ts`: tracked web redirect handoff versus direct email/phone handoff, T06.05/D235), the pure D236 provider share-URL parser (`lib/provider-embeds.ts`) and typed public-host embed handoff (`lib/embed-handoff.ts`, T06.07), the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), the T06.03 draft backup procedures (`pages.getDraft`, `pages.saveDraft`) carrying validated draft JSON and the last confirmed etag with explicit conflict/unavailable outcomes (D231, D232), T06.06 refinements to the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items), T06.09's per-type `blockDraftSchemas` and `blockPublishSchemas` registration maps for the editor registry while keeping growth types out of v1, and the T06.10 D237 schedule and visibility rules (`lib/schedule.ts`: `parseScheduleInstant`, `formatScheduleForZone`, `isValidTimeZone`; preserved creator `timeZone`, start-inclusive/end-exclusive UTC windows, rejected reversed or zero-duration windows and expired windows kept editable). `stub: false`.
+Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block, Link field, destination and visual validators, T06.01/D233–D235), the typed Spec 7 Link handoff (`lib/link-handoff.ts`: tracked web redirect handoff versus direct email/phone handoff, T06.05/D235), the pure D236 provider share-URL parser (`lib/provider-embeds.ts`) and typed public-host embed handoff (`lib/embed-handoff.ts`, T06.07), the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212), the T06.03 draft backup procedures (`pages.getDraft`, `pages.saveDraft`) carrying validated draft JSON and the last confirmed etag with explicit conflict/unavailable outcomes (D231, D232), T06.06 refinements to the content block contract for Header, Text, Divider, Image and Social icons (`imageRoleSchema`, `imageCropSchema`, the image alt policy, normalized email/phone destinations and the tolerant draft/publish split for social items), T06.09's per-type `blockDraftSchemas` and `blockPublishSchemas` registration maps for the editor registry while keeping growth types out of v1, the T06.10 D237 schedule and visibility rules (`lib/schedule.ts`: `parseScheduleInstant`, `formatScheduleForZone`, `isValidTimeZone`; preserved creator `timeZone`, start-inclusive/end-exclusive UTC windows, rejected reversed or zero-duration windows and expired windows kept editable), and the T06.12 shared publish-review contract (`lib/publish-review.ts`: `collectPublishReviewIssues`, `collectBlockPublishReadinessIssues`, `collectAssetReferences`, the field-linked issue vocabulary, and the `pages.reviewPublish` readiness procedure, D231–D233, D237–D238). `stub: false`.
 
 Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle. The single sanctioned `z.looseObject` is `futurePageDocumentSchema`, which preserves unknown future versions verbatim (D233).
 
@@ -92,6 +92,25 @@ schedule input and creator-zone identifier caps live in
 `limits.schedule` (`@saas/config/limits`).
 
 `embedBlockHandoff` turns a publish-complete Video or Music block into the typed public-host handoff (`kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"`, `networkBeforeActivation: "none"`), re-parsing the canonical URL and checking the provider, official embed URL and frame origin (D20, D224, D236).
+
+## Publish review contract (T06.12)
+
+`lib/publish-review.ts` is the one readiness authority shared by the editor's
+validate-and-review surface and the server's binding publish validation.
+`collectPublishReviewIssues(document)` classifies every field-level issue —
+`structural`, `incomplete-input`, `destination`, `schedule` (plus the
+server-only `asset` and the client-only `pending-input` kinds) — and links
+each to its block and field. Because draft and publish share their field
+validators (D233), a present value that violates one fails the draft schema
+first and is classified through the same vocabulary, while only absent
+creator-facing values are publish-completeness issues. `collectAssetReferences`
+lists the Image `data.assetId` and Link `data.thumbnailAssetId` references the
+server must revalidate for readiness and ownership at Publish (D228, D238).
+`pages.reviewPublish` carries the current working state — the valid last local
+edit before its next backup, per D231 — and returns `{ status, issues }`;
+the real Publish workflow (T08.09, D241) consumes this contract and adds the
+T13.01 entitlement gate. Public link safety stays with Spec 7, and a refused
+review is read-only: the draft, working copy and backup stay intact.
 
 ## Block registration boundary (T06.09, D229)
 
