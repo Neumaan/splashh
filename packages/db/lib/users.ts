@@ -1,3 +1,4 @@
+import { AppError } from "@saas/errors";
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
@@ -477,59 +478,87 @@ export interface UpsertClerkUserInput {
 }
 
 /**
- * Resolves a verified Clerk identity to an internal UUIDv7 `user.id` row (D10),
- * linking by normalized email if an unlinked record exists or inserting one.
+ * Resolves a verified Clerk identity to an internal UUIDv7 `user.id` row (D10).
+ * Only links to an existing unlinked account when the Clerk email is verified
+ * (prevents pre-hijack takeover), and handles concurrent first sign-ins safely.
  */
-export async function upsertClerkUser(
+export function upsertClerkUser(
   db: Db,
   input: UpsertClerkUserInput,
 ): Promise<string> {
   const normalizedEmail = input.email.trim().toLowerCase();
-  const byClerk = await findUserByClerkId(db, input.clerkUserId);
-  if (byClerk !== undefined) {
-    await db
-      .update(schema.user)
-      .set({
-        email: normalizedEmail,
-        emailVerified: input.emailVerified,
-        name: input.name,
-        image: input.image ?? null,
-        twoFactorEnabled: input.twoFactorEnabled ?? false,
-        updatedAt: input.now,
-      })
-      .where(eq(schema.user.id, byClerk.id));
-    return byClerk.id;
-  }
-  const existingEmail = await findUserByEmail(db, normalizedEmail);
-  if (existingEmail !== undefined) {
-    await db
-      .update(schema.user)
-      .set({
+  const profileFields = {
+    emailVerified: input.emailVerified,
+    name: input.name,
+    image: input.image ?? null,
+    twoFactorEnabled: input.twoFactorEnabled ?? false,
+    updatedAt: input.now,
+  };
+
+  return db.transaction(async (tx) => {
+    const [byClerk] = await tx
+      .select({ id: schema.user.id })
+      .from(schema.user)
+      .where(eq(schema.user.clerkUserId, input.clerkUserId))
+      .limit(1);
+    if (byClerk !== undefined) {
+      await tx
+        .update(schema.user)
+        .set({ ...profileFields, email: normalizedEmail })
+        .where(eq(schema.user.id, byClerk.id));
+      return byClerk.id;
+    }
+
+    const [existingEmail] = await tx
+      .select({ id: schema.user.id, clerkUserId: schema.user.clerkUserId })
+      .from(schema.user)
+      .where(eq(schema.user.email, normalizedEmail))
+      .limit(1);
+    if (existingEmail !== undefined) {
+      if (
+        existingEmail.clerkUserId !== null &&
+        existingEmail.clerkUserId !== input.clerkUserId
+      ) {
+        throw new AppError(
+          "CONFLICT",
+          "Account already linked to another identity",
+        );
+      }
+      if (!input.emailVerified) {
+        throw new AppError(
+          "CONFLICT",
+          "Verify your email before linking this account",
+        );
+      }
+      await tx
+        .update(schema.user)
+        .set({ ...profileFields, clerkUserId: input.clerkUserId })
+        .where(eq(schema.user.id, existingEmail.id));
+      return existingEmail.id;
+    }
+
+    const [inserted] = await tx
+      .insert(schema.user)
+      .values({
         clerkUserId: input.clerkUserId,
-        emailVerified: input.emailVerified,
-        name: input.name,
-        image: input.image ?? null,
-        twoFactorEnabled: input.twoFactorEnabled ?? false,
-        updatedAt: input.now,
+        email: normalizedEmail,
+        ...profileFields,
+        createdAt: input.now,
       })
-      .where(eq(schema.user.id, existingEmail.id));
-    return existingEmail.id;
-  }
-  const [inserted] = await db
-    .insert(schema.user)
-    .values({
-      clerkUserId: input.clerkUserId,
-      email: normalizedEmail,
-      emailVerified: input.emailVerified,
-      name: input.name,
-      image: input.image ?? null,
-      twoFactorEnabled: input.twoFactorEnabled ?? false,
-      createdAt: input.now,
-      updatedAt: input.now,
-    })
-    .returning({ id: schema.user.id });
-  if (inserted === undefined) {
-    throw new Error("Failed to insert Clerk user record");
-  }
-  return inserted.id;
+      .onConflictDoNothing()
+      .returning({ id: schema.user.id });
+    if (inserted !== undefined) {
+      return inserted.id;
+    }
+
+    const [raced] = await tx
+      .select({ id: schema.user.id })
+      .from(schema.user)
+      .where(eq(schema.user.clerkUserId, input.clerkUserId))
+      .limit(1);
+    if (raced === undefined) {
+      throw new AppError("CONFLICT", "Account already exists for this email");
+    }
+    return raced.id;
+  });
 }

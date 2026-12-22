@@ -25,7 +25,6 @@ const server = {
   TEST_DATABASE_URL: absent,
   CLERK_SECRET_KEY: present,
   CLERK_PUBLISHABLE_KEY: present,
-  CLERK_WEBHOOK_SECRET: absent,
   UPSTASH_REDIS_REST_URL: present,
   UPSTASH_REDIS_REST_TOKEN: present,
   RATE_LIMIT_SALT: present,

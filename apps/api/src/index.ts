@@ -102,31 +102,6 @@ function buildEmailLimiter(
 const MINUTES_PER_HOUR = 1;
 const ONE_MINUTE_WINDOW = `${MINUTES_PER_HOUR} m` as const;
 
-function toUpstashWindow(
-  window: "hour" | "15-minutes",
-): `${number} ${"s" | "m" | "h" | "d"}` {
-  return window === "hour"
-    ? `${MINUTES_PER_HOUR} h`
-    : `${limits.auth.signInWindowMinutes} m`;
-}
-
-const emailLimiters = {
-  signUp: buildEmailLimiter(
-    limits.rate.auth.signUp.email,
-    toUpstashWindow(limits.rate.auth.signUp.window),
-    "rl:auth:signup",
-  ),
-  signIn: buildEmailLimiter(
-    limits.rate.auth.signIn.email,
-    toUpstashWindow(limits.rate.auth.signIn.window),
-    "rl:auth:signin",
-  ),
-  reset: buildEmailLimiter(
-    limits.rate.auth.reset.email,
-    toUpstashWindow(limits.rate.auth.reset.window),
-    "rl:auth:reset",
-  ),
-};
 const slugLimiter = buildEmailLimiter(
   limits.rate.slugCheck.perMinutePerUser,
   ONE_MINUTE_WINDOW,
@@ -176,7 +151,6 @@ const app = buildApp({
   dbClient: database,
   auth,
   authEnv: env,
-  emailLimiters,
   slugLimiter,
   exportStorage,
   draftBackupStorage,

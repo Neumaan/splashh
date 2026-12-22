@@ -69,11 +69,13 @@ function buildConsentHandlers(deps: RpcDeps) {
     ),
     declineConsent: base.auth.declineConsent.handler(async ({ context }) => {
       const ctx = await requireActiveSession(deps, context);
+      // Delete in Clerk before deleting the DB row so a Clerk API failure
+      // cannot leave an orphaned Clerk identity that re-provisions on retry.
+      await ctx.auth.deleteUser(ctx.clerkUserId);
       const declined = await deleteIncompleteConsentUser(ctx.db, ctx.state.id);
       if (!declined) {
         throw new AppError("CONFLICT", "Consent already completed");
       }
-      await ctx.auth.deleteUser(ctx.clerkUserId);
       return { declined: true };
     }),
   };
@@ -98,8 +100,11 @@ function buildDeviceSessionHandlers(deps: RpcDeps) {
     revokeSession: base.auth.revokeSession.handler(
       async ({ input, context }) => {
         const ctx = await requireActiveSession(deps, context);
-        await ctx.auth.revokeSession(input.sessionId);
-        return { revoked: true };
+        const revoked = await ctx.auth.revokeSession(
+          ctx.clerkUserId,
+          input.sessionId,
+        );
+        return { revoked };
       },
     ),
     revokeOtherSessions: base.auth.revokeOtherSessions.handler(
@@ -108,7 +113,7 @@ function buildDeviceSessionHandlers(deps: RpcDeps) {
         const rows = await ctx.auth.listSessions(ctx.clerkUserId);
         const others = rows.filter((row) => row.id !== ctx.live.id);
         for (const row of others) {
-          await ctx.auth.revokeSession(row.id);
+          await ctx.auth.revokeSession(ctx.clerkUserId, row.id);
         }
         return { revokedCount: others.length };
       },

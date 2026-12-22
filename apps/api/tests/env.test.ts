@@ -16,7 +16,6 @@ import { apiEnvKeys, createApiEnv, type EnvSource } from "../src/env";
 const EXAMPLE = fileURLToPath(new URL("../.env.example", import.meta.url));
 const SECRET_KEYS = [
   "CLERK_SECRET_KEY",
-  "CLERK_WEBHOOK_SECRET",
   "UPSTASH_REDIS_REST_TOKEN",
   "RATE_LIMIT_SALT",
   "SENSITIVE_DATA_KEYS",
@@ -74,7 +73,7 @@ describe("API environment schema", () => {
     expect(env.DATABASE_URL).toBe("postgres://app:app@localhost:5432/app");
     expect(env.PORT).toBe(3000);
     expect(env.NODE_ENV).toBe("development");
-    expect(env.CLERK_WEBHOOK_SECRET).toBeUndefined();
+    expect(env.CLERK_PUBLISHABLE_KEY).toBe("pk_test_local_publishable");
   });
 
   it.each([

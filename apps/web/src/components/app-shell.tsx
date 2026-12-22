@@ -35,7 +35,7 @@ import {
   useRouteError,
 } from "react-router";
 
-import { loadWebEnv } from "../env";
+import { resolveClerkPublishableKey } from "../env";
 import { authHttp } from "../lib/client";
 import {
   DirtyWorkProvider,
@@ -247,15 +247,6 @@ function NavigationBlocker({
   );
 }
 
-function hasClerkKey(): boolean {
-  try {
-    const key = loadWebEnv().VITE_CLERK_PUBLISHABLE_KEY;
-    return key !== undefined && key.length > 0;
-  } catch {
-    return false;
-  }
-}
-
 function SidebarFooterControls({
   email,
   onSignOut,
@@ -265,7 +256,7 @@ function SidebarFooterControls({
 }): ReactElement {
   const translator = useWebTranslator();
   const { mode, setMode } = useTheme();
-  const clerkEnabled = hasClerkKey();
+  const clerkEnabled = resolveClerkPublishableKey() !== undefined;
 
   return (
     <div className="flex flex-col gap-4 px-2 pb-2">
@@ -353,7 +344,7 @@ function AuthenticatedShell({
 
   return (
     <SessionContext.Provider value={session}>
-      {hasClerkKey() ? (
+      {resolveClerkPublishableKey() !== undefined ? (
         <ClerkSignOutBridge onReady={registerClerkSignOut} />
       ) : null}
       <SidebarShell

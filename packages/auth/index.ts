@@ -95,14 +95,23 @@ function extractProviders(user: {
   return [...providers];
 }
 
-function resolveAuthTime(claims: unknown, fallbackNowMs: number): Date {
+const STALE_EPOCH = new Date(0);
+
+function resolveAuthTime(claims: unknown): Date {
   if (claims !== null && typeof claims === "object") {
+    // Prefer Clerk's explicit auth_time claim when present; fall back to stale
+    // epoch rather than Date.now() so refreshed or claimless JWTs never bypass
+    // recent-auth freshness checks.
+    const authTime: unknown = Reflect.get(claims, "auth_time");
+    if (typeof authTime === "number" && authTime > 0) {
+      return new Date(authTime * MS_PER_SECOND);
+    }
     const iat: unknown = Reflect.get(claims, "iat");
     if (typeof iat === "number" && iat > 0) {
       return new Date(iat * MS_PER_SECOND);
     }
   }
-  return new Date(fallbackNowMs);
+  return STALE_EPOCH;
 }
 
 /**
@@ -143,7 +152,7 @@ export function createAuth(deps: CreateClerkAuthDeps) {
     return {
       clerkUserId: auth.userId,
       sessionId: auth.sessionId,
-      authTime: resolveAuthTime(auth.sessionClaims, Date.now()),
+      authTime: resolveAuthTime(auth.sessionClaims),
     };
   }
 
@@ -183,8 +192,16 @@ export function createAuth(deps: CreateClerkAuthDeps) {
     }));
   }
 
-  async function revokeSession(sessionId: string): Promise<void> {
+  async function revokeSession(
+    clerkUserId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    const owned = await listSessions(clerkUserId);
+    if (!owned.some((sess) => sess.id === sessionId)) {
+      return false;
+    }
     await client.sessions.revokeSession(sessionId);
+    return true;
   }
 
   async function deleteUser(clerkUserId: string): Promise<void> {

@@ -5,6 +5,8 @@ import {
   type AuthInstance,
 } from "@saas/auth";
 import { limits } from "@saas/config/limits";
+import { routes } from "@saas/config/routes";
+import { site } from "@saas/config/site";
 import {
   findUserByClerkId,
   findUserSessionState,
@@ -30,6 +32,8 @@ const FRESH_WINDOW_MS =
 
 export interface RpcContext {
   readonly headers: Record<string, string | string[] | undefined>;
+  readonly url?: string | undefined;
+  readonly method?: string | undefined;
   readonly requestId?: string | undefined;
   readonly onResponseHeaders?: ((headers: Headers) => void) | undefined;
 }
@@ -114,9 +118,10 @@ export interface AuthenticatedSession {
 const DEFAULT_SESSION_TTL_MS =
   limits.auth.sessionDays * 24 * 60 * 60 * MS_PER_SECOND;
 
-function toAuthRequest(headers: Headers): Request {
-  return new Request("https://api.local/api/rpc", {
-    method: "POST",
+function toAuthRequest(headers: Headers, context: RpcContext): Request {
+  const url = context.url ?? `${site.urls.api}${routes.api.rpc()}`;
+  return new Request(url, {
+    method: context.method ?? "POST",
     headers,
   });
 }
@@ -154,7 +159,9 @@ export async function resolveOptionalSession(
     return undefined;
   }
   const headers = toWebHeaders(context.headers);
-  const verified = await deps.auth.verifySession(toAuthRequest(headers));
+  const verified = await deps.auth.verifySession(
+    toAuthRequest(headers, context),
+  );
   if (verified === null) {
     return undefined;
   }

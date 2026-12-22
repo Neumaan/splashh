@@ -25,7 +25,7 @@ import rawBody from "fastify-raw-body";
 import type { LoggerOptions } from "pino";
 import { z } from "zod";
 
-import type { AuthHookDeps, AuthHookEnv } from "./auth/hooks";
+import type { AuthHookEnv } from "./auth/hooks";
 import { toErrorEnvelope } from "./errors";
 import { loggerOptions } from "./logger";
 import type { AnalyticsTracker } from "./observability/posthog";
@@ -95,7 +95,6 @@ export interface AppDeps {
   auth?: AuthInstance | undefined;
   authEnv?: AuthHookEnv | undefined;
   turnstileFetcher?: TurnstileFetcher | undefined;
-  emailLimiters?: AuthHookDeps["emailLimiters"] | undefined;
   slugLimiter?: LimiterCheck | undefined;
   exportStorage?: ExportStorage | undefined;
   draftBackupStorage?: DraftBackupStorage | undefined;
@@ -273,11 +272,6 @@ function configureSecurity(app: FastifyInstance, deps: AppDeps): void {
   });
 }
 
-function configureAuth(_app: FastifyInstance, _deps: AppDeps): void {
-  // Clerk hosts sign-in, sign-up, OAuth, password reset, and 2FA flows directly;
-  // authenticated API calls verify Clerk session JWTs inside RPC context.
-}
-
 async function rpcErrorInterceptor<T>(
   next: () => Promise<T>,
   requestId: string | undefined,
@@ -332,10 +326,13 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
   });
   app.post(`${RPC_PREFIX}/*`, async (request, reply) => {
     reply.header("cache-control", "no-store");
+    const host = request.headers.host ?? "localhost";
     const result = await handler.handle(request, reply, {
       prefix: RPC_PREFIX,
       context: {
         headers: request.headers,
+        url: `${request.protocol}://${host}${request.url}`,
+        method: request.method,
         requestId: request.id,
         onResponseHeaders: (headers) => {
           const cookies = headers.getSetCookie();
@@ -509,7 +506,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   );
   configureLogging(app, deps);
   configureSecurity(app, deps);
-  configureAuth(app, deps);
   configureRpc(app, deps);
   configureWebhooks(app, deps);
   configureErrors(app, deps);

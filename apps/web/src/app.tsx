@@ -1,7 +1,7 @@
 import { ClerkProvider, useAuth } from "@clerk/react";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
 
 import {
@@ -14,7 +14,7 @@ import {
 import { ProtectedRoute } from "./components/auth-guard";
 import { PwaNotices } from "./components/pwa-notices";
 import { ToastHost } from "./components/toast-host";
-import { loadWebEnv } from "./env";
+import { resolveClerkPublishableKey } from "./env";
 import { setAuthTokenGetter } from "./lib/client";
 import { DirtyWorkProvider } from "./lib/dirty-work";
 import { WebI18nProvider } from "./lib/i18n";
@@ -147,12 +147,12 @@ const router = createBrowserRouter([
         ],
       },
       {
-        path: routes.app.signIn(),
+        path: `${routes.app.signIn()}/*`,
         lazy: lazySignInPage,
         handle: SIGN_IN_HANDLE,
       },
       {
-        path: routes.app.signUp(),
+        path: `${routes.app.signUp()}/*`,
         lazy: lazySignUpPage,
         handle: SIGN_UP_HANDLE,
       },
@@ -205,21 +205,17 @@ const router = createBrowserRouter([
 
 function ClerkTokenBridge({ children }: { readonly children: ReactNode }) {
   const { getToken } = useAuth();
-  useEffect(() => {
-    setAuthTokenGetter(() => getToken());
-    return () => {
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
+  // Register synchronously so mount-time RPC queries already carry the token.
+  setAuthTokenGetter(() => getTokenRef.current());
+  useEffect(
+    () => () => {
       setAuthTokenGetter(null);
-    };
-  }, [getToken]);
+    },
+    [],
+  );
   return <>{children}</>;
-}
-
-function resolveClerkPublishableKey(): string | undefined {
-  try {
-    return loadWebEnv().VITE_CLERK_PUBLISHABLE_KEY;
-  } catch {
-    return undefined;
-  }
 }
 
 export function App() {
@@ -240,7 +236,7 @@ export function App() {
     </WebI18nProvider>
   );
 
-  if (clerkKey === undefined || clerkKey.length === 0) {
+  if (clerkKey === undefined) {
     return content;
   }
 
