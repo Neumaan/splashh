@@ -15,7 +15,13 @@
 import type { PageDocumentV1Draft, SocialNetwork } from "@saas/api-contract";
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { RendererLabels } from "@saas/page-renderer";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,6 +30,8 @@ import { WebI18nProvider } from "../src/lib/i18n";
 import {
   PREVIEW_ENTRY_PATH,
   PREVIEW_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
+  PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
 } from "../src/preview/preview-protocol";
 
 expect.extend(jestDomMatchers);
@@ -55,6 +63,7 @@ const LABELS: RendererLabels = {
     soundcloud: "SoundCloud track",
   },
   opensInNewTab: "Opens in a new tab",
+  selectProfile: "Select public profile",
 };
 
 const DRAFT: PageDocumentV1Draft = {
@@ -86,12 +95,14 @@ interface FrameHarnessProps {
   readonly document: PageDocumentV1Draft;
   readonly fullScreen: boolean;
   readonly onExitFullScreen: () => void;
+  readonly onSelectProfile?: (() => void) | undefined;
 }
 
 function renderFrame({
   document: pageDocument,
   fullScreen,
   onExitFullScreen,
+  onSelectProfile,
 }: FrameHarnessProps) {
   return render(
     <WebI18nProvider>
@@ -102,6 +113,7 @@ function renderFrame({
         labels={LABELS}
         fullScreen={fullScreen}
         onExitFullScreen={onExitFullScreen}
+        onSelectProfile={onSelectProfile}
       />
     </WebI18nProvider>,
   );
@@ -122,6 +134,24 @@ afterEach(() => {
 });
 
 describe("PreviewFrame — the sandboxed frame (D230)", () => {
+  it("keeps the frame out of tab order without profile selection and makes it keyboard reachable with it (T06.13)", () => {
+    const bare = renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+    });
+    expect(screen.getByTitle("Page preview")).toHaveAttribute("tabindex", "-1");
+    bare.unmount();
+
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+      onSelectProfile: vi.fn(),
+    });
+    expect(screen.getByTitle("Page preview")).toHaveAttribute("tabindex", "0");
+  });
+
   it("renders the entry with scripts-only sandbox and a catalog title", () => {
     renderFrame({
       document: DRAFT,
@@ -187,6 +217,126 @@ describe("PreviewFrame — the sandboxed frame (D230)", () => {
       },
       "*",
     );
+  });
+
+  it("reposts the draft when the entry announces its listener is ready", () => {
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+    });
+    const postMessage = vi.spyOn(frameWindow(), "postMessage");
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_READY_MESSAGE_TYPE },
+          source: frameWindow(),
+        }),
+      );
+    });
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith(
+      {
+        type: PREVIEW_MESSAGE_TYPE,
+        document: DRAFT,
+        now: NOW,
+        width: "phone",
+        labels: LABELS,
+      },
+      "*",
+    );
+  });
+
+  it("ignores ready notifications from another source or with another shape", () => {
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+    });
+    const postMessage = vi.spyOn(frameWindow(), "postMessage");
+    const payloads: unknown[] = [
+      { type: PREVIEW_READY_MESSAGE_TYPE, extra: true },
+      { type: "saas.page.other" },
+      "saas.page.preview-ready",
+      null,
+    ];
+    for (const data of payloads) {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", { data, source: frameWindow() }),
+        );
+      });
+    }
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_READY_MESSAGE_TYPE },
+          source: window,
+        }),
+      );
+    });
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("notifies the host when the frame window reports a profile selection", () => {
+    const onSelectProfile = vi.fn();
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+      onSelectProfile,
+    });
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE },
+          source: frameWindow(),
+        }),
+      );
+    });
+    expect(onSelectProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores profile selection messages from another source or with another shape", () => {
+    const onSelectProfile = vi.fn();
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+      onSelectProfile,
+    });
+    const payloads: unknown[] = [
+      { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE, extra: true },
+      { type: "saas.page.other" },
+      "saas.page.select-profile",
+      null,
+    ];
+    for (const data of payloads) {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", { data, source: frameWindow() }),
+        );
+      });
+    }
+    expect(onSelectProfile).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE },
+          source: window,
+        }),
+      );
+    });
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE },
+          source: null,
+        }),
+      );
+    });
+    expect(onSelectProfile).not.toHaveBeenCalled();
   });
 });
 

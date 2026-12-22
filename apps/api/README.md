@@ -57,7 +57,7 @@ publish review in `src/rpc/publish-review-handlers.ts`, mounted as
 valid last local edit before its next backup, so publishing full state needs
 no prior sync (D231) — through the shared contract collectors
 (`collectPublishReviewIssues`), and revalidates every referenced asset
-(`collectAssetReferences`: Image `data.assetId`, Link `data.thumbnailAssetId`)
+(`collectAssetReferences`: profile avatar `profile.avatarAssetId`, Image `data.assetId`, Link `data.thumbnailAssetId`)
 through the owner-scoped `AssetReadinessResolver` port
 (`src/pages/asset-readiness.ts`), wired to the T06.11 media resolver
 (`createMediaAssetReadinessResolver`), which returns `ready` only for owned

@@ -91,7 +91,7 @@ function LinkVisual({
   return null;
 }
 
-const SOCIAL_ICONS: Record<SocialNetwork, Icon> = {
+export const SOCIAL_ICONS: Record<SocialNetwork, Icon> = {
   instagram: InstagramLogo,
   youtube: YoutubeLogo,
   tiktok: TiktokLogo,

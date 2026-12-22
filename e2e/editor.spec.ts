@@ -47,6 +47,7 @@ const MIDPOINT_DIVISOR = 2;
 const DRAG_STEPS = 6;
 const LINK_COUNT_WITH_DUPLICATE = 3;
 const LINK_COUNT_AFTER_REMOVE = 2;
+const PROFILE_LINK_COUNT = 2;
 const TEXT_BLOCK_INDEX = 2;
 const DIVIDER_BLOCK_INDEX = 3;
 const IMAGE_BLOCK_INDEX = 4;
@@ -620,6 +621,110 @@ test("T06.03 registers only the eight core blocks and edits all of them from the
 
   await assertNoBlockingAxeViolations(page, "desktop editor");
   await captureEvidence(page, "desktop-eight-blocks.png");
+});
+
+async function addInstagramProfileLink(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Add profile link" }).click();
+  const group = page.getByRole("group", { name: "Profile link 1" });
+  await group.getByLabel("Network").selectOption("instagram");
+  await group
+    .getByLabel("Instagram profile link")
+    .fill("https://instagram.com/asha");
+}
+
+async function addPublicEmailProfileLink(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Add profile link" }).click();
+  const group = page.getByRole("group", { name: "Profile link 2" });
+  await group.getByLabel("Network").selectOption("email");
+  await expect(
+    page.getByText(
+      "Email and phone links are public. Anyone can see and use them to contact you.",
+    ),
+  ).toBeVisible();
+  await group.getByLabel("Public email address").fill("public@example.org");
+}
+
+test("T06.13 edits the public profile and previews initials, plain text and independent links", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openReadyEditor(page, state);
+
+  // Seeded once from the account name; never copies the private account email.
+  await expect(page.getByLabel(/Display name/u)).toHaveValue(SEED_NAME);
+
+  await page.getByLabel(/Display name/u).fill("Asha Studio");
+  await page
+    .getByLabel("Bio", { exact: true })
+    .fill("Sound designer <b>plain</b>");
+  await expect
+    .poll(async () => {
+      const document = await storedDocument(page);
+      return document?.profile;
+    })
+    .toStrictEqual({
+      displayName: "Asha Studio",
+      bio: "Sound designer <b>plain</b>",
+    });
+  const initial = await storedDocument(page);
+  expect(initial).not.toHaveProperty("title");
+  expect(JSON.stringify(initial)).not.toContain(buildCompletedSession().email);
+
+  await addInstagramProfileLink(page);
+  await addPublicEmailProfileLink(page);
+
+  await expect
+    .poll(async () => {
+      const document = await storedDocument(page);
+      return document?.profile?.["links"];
+    })
+    .toStrictEqual([
+      { network: "instagram", url: "https://instagram.com/asha" },
+      { network: "email", url: "mailto:public@example.org" },
+    ]);
+
+  const preview = page.frameLocator('iframe[title="Page preview"]');
+  await expect(
+    preview.getByRole("heading", { level: 1, name: "Asha Studio" }),
+  ).toBeVisible();
+  await expect(preview.locator(".spr-profile-initials")).toHaveText("AS");
+  await expect(preview.locator(".spr-profile-bio")).toHaveText(
+    "Sound designer <b>plain</b>",
+  );
+  await expect(preview.locator(".spr-profile-bio b")).toHaveCount(0);
+  await expect(preview.locator(".spr-profile-link")).toHaveCount(
+    PROFILE_LINK_COUNT,
+  );
+  await expect(
+    preview.locator('.spr-profile-link[aria-label="Instagram"]'),
+  ).not.toHaveAttribute("href");
+  await expect(
+    preview.locator('.spr-profile-link[aria-label="Email"]'),
+  ).not.toHaveAttribute("href");
+});
+
+test("T06.13 selects the public profile from the preview by pointer and keyboard", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openReadyEditor(page, state);
+  const preview = page.frameLocator('iframe[title="Page preview"]');
+  const selectProfile = preview.getByRole("button", {
+    name: "Select public profile",
+  });
+  const profileRegion = page.getByRole("region", { name: "Public profile" });
+
+  // Pointer selection in the canvas focuses the profile region and announces it.
+  await selectProfile.click();
+  await expect(profileRegion).toBeFocused();
+  await expect(announcer(page)).toHaveText("Editing public profile.");
+
+  // The same selection control is reachable and operable from the keyboard.
+  await page.getByLabel(/Display name/u).focus();
+  await tabUntilFocused(page, selectProfile);
+  await page.keyboard.press("Enter");
+  await expect(profileRegion).toBeFocused();
+  await expect(announcer(page)).toHaveText("Editing public profile.");
 });
 
 test("T06.03 reorders with the keyboard and pointer, recovers focus and announces every command", async ({

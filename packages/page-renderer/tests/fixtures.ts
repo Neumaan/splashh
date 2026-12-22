@@ -215,12 +215,24 @@ export const RENDERER_LABELS: RendererLabels = {
     soundcloud: "SoundCloud track",
   },
   opensInNewTab: "Opens in a new tab",
+  selectProfile: "Select public profile",
 };
 
 const THUMBNAIL_ASSET_ID = "01980200-0000-7000-8000-0000000000aa";
+const AVATAR_ASSET_ID = "01980200-0000-7000-8000-0000000000ab";
 
 export const MEDIA_PRESENTATION: MediaPresentation = {
   imageSource(assetId: string) {
+    if (assetId === AVATAR_ASSET_ID) {
+      return {
+        src: "https://media.example/avatar-384.webp",
+        srcSet:
+          "https://media.example/avatar-96.webp 96w, https://media.example/avatar-192.webp 192w, https://media.example/avatar-384.webp 384w",
+        sizes: "96px",
+        width: 384,
+        height: 384,
+      };
+    }
     if (assetId === THUMBNAIL_ASSET_ID) {
       return {
         src: "https://media.example/thumb-96.webp",
@@ -246,5 +258,6 @@ export const MEDIA_PRESENTATION: MediaPresentation = {
 };
 
 export const THUMBNAIL_ASSET = THUMBNAIL_ASSET_ID;
+export const AVATAR_ASSET = AVATAR_ASSET_ID;
 
 export const RENDER_NOW: Date = new Date("2027-01-15T12:00:00Z");
