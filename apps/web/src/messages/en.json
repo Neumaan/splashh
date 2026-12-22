@@ -497,10 +497,6 @@
       "headerTextPlaceholder": "Section heading",
       "textBodyLabel": "Paragraph text",
       "textBodyPlaceholder": "Write a paragraph for visitors",
-      "videoUrlLabel": "Video share URL",
-      "videoUrlPlaceholder": "Secure video share address",
-      "musicUrlLabel": "Music share URL",
-      "musicUrlPlaceholder": "Secure music share address",
       "socialAdd": "Add social link",
       "socialRemove": "Remove social link",
       "socialNetworkLabel": "Network",
@@ -508,7 +504,6 @@
       "socialEmpty": "No social links yet.",
       "invalidUuid": "Enter a valid UUID.",
       "invalidUrl": "Enter a valid http(s) link, single-recipient mailto: address, or normalized tel:+ destination.",
-      "invalidHttpsUrl": "Enter a valid absolute HTTPS URL.",
       "fieldRequired": "This field is required.",
       "fieldTooLong": "Use at most {max} characters.",
       "scheduleNonexistent": "That local time does not exist in your time zone. Choose another time.",
@@ -777,6 +772,42 @@
         "website": "Website",
         "email": "Email",
         "phone": "Phone"
+      }
+    },
+    "review": {
+      "title": "Publish readiness",
+      "summary": {
+        "ready": "Ready to publish. Publish itself arrives with the paid plan.",
+        "issues": "{count, plural, one {# item needs} other {# items need}} attention before publishing."
+      },
+      "pausedConflict": "Publishing is paused while the draft revision conflict is unresolved.",
+      "showDetails": "Show readiness details",
+      "hideDetails": "Hide readiness details",
+      "serverCheck": "Check with the server",
+      "serverCheckRunning": "Checking with the server...",
+      "serverCheckPassed": "The server confirmed this draft is ready to publish.",
+      "serverCheckPassedWithPending": "The server check passed, but saved invalid input still blocks publishing.",
+      "serverCheckIssues": "The server check reported {count, plural, one {# item} other {# items}}.",
+      "serverCheckUnavailable": "The server check is unavailable right now. Try again.",
+      "serverCheckOffline": "Connect to the internet to check with the server.",
+      "goToField": "Go to field",
+      "whereProfile": "Public profile",
+      "whereDocument": "Page document",
+      "fieldStartsAt": "Start showing",
+      "fieldEndsAt": "Stop showing",
+      "kind": {
+        "structural": "Fix the format or length of this field.",
+        "incompleteInput": "Complete this field before publishing.",
+        "destination": "Enter a valid link or contact address.",
+        "asset": "The referenced image asset is not ready or is not available to your account.",
+        "schedule": "Fix the schedule window of this block.",
+        "pendingInput": "Finish the invalid input saved for this field."
+      },
+      "announced": {
+        "passed": "Server check passed. The draft is ready to hand to Publish.",
+        "passedWithPending": "Server check passed, but saved invalid input still blocks publishing.",
+        "issues": "Server check found {count, plural, one {# item} other {# items}} that {count, plural, one {needs} other {need}} attention.",
+        "unavailable": "The server check could not run. Try again."
       }
     }
   }

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { declaredErrors } from "./errors";
 import { pageDocumentV1DraftSchema } from "./page-document";
+import { publishReviewIssueSchema } from "./publish-review";
 
 /**
  * Pages management contract (T06.02, D234): the owner-scoped list with
@@ -128,6 +129,57 @@ export const pagesSaveDraftOutputSchema = z.union([
 ]);
 export type PagesSaveDraftOutput = z.infer<typeof pagesSaveDraftOutputSchema>;
 
+const MAX_REVIEW_DOCUMENT_JSON_BYTES =
+  limits.content.documentJsonKib * limits.budgets.kibBytes;
+
+const reviewDocumentEnvelopeSchema = z
+  .record(z.string(), z.unknown())
+  .refine(
+    (value) =>
+      typeof value["schemaVersion"] === "number" &&
+      Number.isInteger(value["schemaVersion"]) &&
+      value["schemaVersion"] > 0,
+    { message: "document must carry a positive integer schemaVersion" },
+  )
+  .refine(
+    (value) => {
+      try {
+        return (
+          new TextEncoder().encode(JSON.stringify(value)).byteLength <=
+          MAX_REVIEW_DOCUMENT_JSON_BYTES
+        );
+      } catch {
+        return false;
+      }
+    },
+    { message: "document exceeds the maximum JSON byte budget" },
+  );
+
+export const pagesReviewPublishInputSchema = z.strictObject({
+  pageId: z.uuid(),
+  /**
+   * The current full working state, which may still be ahead of its next
+   * backup (D231): publishing uses the valid last local edit, so review must
+   * validate the submitted state rather than the last confirmed backup.
+   * Accepts any bounded versioned document envelope so invalid fields
+   * (`destination`, `schedule`, etc.) are classified into field-linked
+   * `blocked` issues rather than rejected generically at the RPC boundary.
+   */
+  document: reviewDocumentEnvelopeSchema,
+});
+export type PagesReviewPublishInput = z.infer<
+  typeof pagesReviewPublishInputSchema
+>;
+
+/** Strict server-side readiness: `ready`, or field-linked issues (T06.12). */
+export const pagesReviewPublishOutputSchema = z.strictObject({
+  status: z.enum(["ready", "blocked"]),
+  issues: z.array(publishReviewIssueSchema),
+});
+export type PagesReviewPublishOutput = z.infer<
+  typeof pagesReviewPublishOutputSchema
+>;
+
 export const pagesContract = {
   list: oc
     .route({
@@ -191,5 +243,14 @@ export const pagesContract = {
     })
     .input(pagesSaveDraftInputSchema)
     .output(pagesSaveDraftOutputSchema)
+    .errors(declaredErrors),
+  reviewPublish: oc
+    .route({
+      method: "POST",
+      path: "/pages/review-publish",
+      summary: "Strict server-side publish validation of the current state",
+    })
+    .input(pagesReviewPublishInputSchema)
+    .output(pagesReviewPublishOutputSchema)
     .errors(declaredErrors),
 };

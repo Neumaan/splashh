@@ -21,6 +21,7 @@ import {
   mapGetDraftOutcome,
   mapSaveDraftOutcome,
 } from "../editor/remote-draft";
+import type { PublishReviewPort } from "../editor/publish-review";
 import { apiClient, browserTimezone } from "../lib/client";
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import { queryKeys } from "../lib/query-keys";
@@ -129,6 +130,31 @@ function useRemotePort(pageId: string | undefined): RemoteDraftPort {
       }
     };
     return { load, save, recheckSession };
+  }, [pageId]);
+}
+
+function useReviewPort(
+  pageId: string | undefined,
+): PublishReviewPort | undefined {
+  return useMemo<PublishReviewPort | undefined>(() => {
+    if (pageId === undefined) {
+      return undefined;
+    }
+    return {
+      reviewPublish: async (document: PageDocumentV1Draft) => {
+        try {
+          const output = await apiClient.pages.reviewPublish({
+            pageId,
+            document,
+          });
+          return output.status === "ready"
+            ? { status: "ready" }
+            : { status: "blocked", issues: output.issues };
+        } catch {
+          return { status: "unavailable" } as const;
+        }
+      },
+    };
   }, [pageId]);
 }
 
@@ -249,6 +275,7 @@ interface EditorRouteProps {
   readonly draftOutcome: RemoteLoadOutcome | undefined;
   readonly draftFailed: boolean;
   readonly port: RemoteDraftPort;
+  readonly reviewPort: PublishReviewPort | undefined;
 }
 
 function EditorRoute(props: EditorRouteProps): ReactElement | null {
@@ -283,6 +310,7 @@ function EditorRoute(props: EditorRouteProps): ReactElement | null {
       initialRemoteDocument={resolved.initialRemoteDocument}
       initialRemoteUnavailable={resolved.remoteUnavailable}
       port={props.port}
+      reviewPort={props.reviewPort}
       timeZone={resolveTimeZone(session.timezone)}
     />
   );
@@ -305,6 +333,7 @@ export function EditorPage(): ReactElement {
   const page = pagesQuery.data?.pages.find((entry) => entry.id === pageId);
   const draftQuery = useInitialDraft(page?.id, allowOpen);
   const port = useRemotePort(page?.id);
+  const reviewPort = useReviewPort(page?.id);
   return (
     <EditorRoute
       translator={translator}
@@ -318,6 +347,7 @@ export function EditorPage(): ReactElement {
       draftOutcome={draftQuery.data}
       draftFailed={draftQuery.isError}
       port={port}
+      reviewPort={reviewPort}
     />
   );
 }

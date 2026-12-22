@@ -21,9 +21,11 @@ import {
 import { createElement, type ReactElement } from "react";
 
 import type {
+  BlockInspectorFieldsProps,
   BlockRegistryEntry,
   BlockRenderContext,
 } from "./block-registration";
+import { MusicFields, VideoFields } from "./embed-fields";
 import { SocialIconsInspector } from "./social-icons-inspector";
 
 /**
@@ -64,6 +66,34 @@ function renderSharedBlock<T extends BlockType>(
     links: ctx.links,
     labels: ctx.labels,
     media: ctx.media,
+  });
+}
+
+function VideoBlockInspector(props: BlockInspectorFieldsProps): ReactElement {
+  if (props.block.type !== "video") {
+    throw new TypeError("video inspector requires a video block");
+  }
+  return createElement(VideoFields, {
+    block: props.block,
+    pending: props.pending,
+    readOnly: props.readOnly,
+    onUpdateData: props.onUpdateData,
+    onStagePending: props.onStagePending,
+    onClearPending: props.onClearPending,
+  });
+}
+
+function MusicBlockInspector(props: BlockInspectorFieldsProps): ReactElement {
+  if (props.block.type !== "music") {
+    throw new TypeError("music inspector requires a music block");
+  }
+  return createElement(MusicFields, {
+    block: props.block,
+    pending: props.pending,
+    readOnly: props.readOnly,
+    onUpdateData: props.onUpdateData,
+    onStagePending: props.onStagePending,
+    onClearPending: props.onClearPending,
   });
 }
 
@@ -273,17 +303,18 @@ const REGISTRY: { [K in BlockType]: BlockRegistryEntry<K> } = {
     schema: blockDraftSchemas.video,
     validation: blockPublishSchemas.video,
     inspector: {
-      kind: "fields",
+      kind: "custom",
       fields: [
         {
           key: "url",
-          kind: "httpsUrl",
+          kind: "text",
           labelKey: "editor.inspector.videoUrlLabel",
           placeholderKey: "editor.inspector.videoUrlPlaceholder",
           required: true,
           maxLength: limits.content.destinationChars,
         },
       ],
+      component: VideoBlockInspector,
     },
     createDefault: (id) => ({
       id,
@@ -302,17 +333,18 @@ const REGISTRY: { [K in BlockType]: BlockRegistryEntry<K> } = {
     schema: blockDraftSchemas.music,
     validation: blockPublishSchemas.music,
     inspector: {
-      kind: "fields",
+      kind: "custom",
       fields: [
         {
           key: "url",
-          kind: "httpsUrl",
+          kind: "text",
           labelKey: "editor.inspector.musicUrlLabel",
           placeholderKey: "editor.inspector.musicUrlPlaceholder",
           required: true,
           maxLength: limits.content.destinationChars,
         },
       ],
+      component: MusicBlockInspector,
     },
     createDefault: (id) => ({
       id,

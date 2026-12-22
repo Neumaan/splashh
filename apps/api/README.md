@@ -43,6 +43,24 @@ asynchronously with a 60-minute TTL; cache failures are logged and never fail th
 confirmed R2 write. Upstash is only a fallback cache and never establishes a
 revision.
 
+Spec 6 T06.12 (D231–D233, D237–D238, D241) adds the strict server-side
+publish review in `src/rpc/publish-review-handlers.ts`, mounted as
+`pages.reviewPublish`: it validates the submitted current working state — the
+valid last local edit before its next backup, so publishing full state needs
+no prior sync (D231) — through the shared contract collectors
+(`collectPublishReviewIssues`), and revalidates every referenced asset
+(`collectAssetReferences`: Image `data.assetId`, Link `data.thumbnailAssetId`)
+through the owner-scoped `AssetReadinessResolver` port
+(`src/pages/asset-readiness.ts`). With no T06.11 media pipeline the resolver
+is unconfigured, so every referenced asset fails closed exactly as D228/D238
+require; the seam is ready for T06.11 to wire a real resolver. The review is
+read-only — a refused review performs no writes, preserves the draft backup
+and working copy intact, and emits no events (D240). The owner-scoped page
+lookup the draft and review procedures share lives in `src/rpc/owned-page.ts`.
+Public link safety stays with Spec 7, the entitlement gate with T13.01's
+evaluator, and the explicit Publish/Unpublish workflow with T08.09, which
+calls this contract before committing a publication.
+
 ## Run
 
 ```bash

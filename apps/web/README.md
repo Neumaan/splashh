@@ -83,6 +83,7 @@ contact disclosure (D235, D238). Tests: `tests/content-fields.test.tsx` and
 - **Remote sync (`use-remote-sync.ts`, `backup-scheduler.ts`, `use-conflict.ts`, `remote-draft.ts`)** backs up changed validated draft JSON only every `limits.editor.backupIntervalMs` (ten minutes), confirms the exact returned revision, refreshes Upstash asynchronously, and never treats a missing or stale cache as authoritative. Conflicts pause remote writes and Publish while the local draft stays editable; the creator compares drafts and chooses keep-local or use-remote behind confirmation, and a changed remote renews the conflict. Reconnect rechecks the session and server revision (D231, D232).
 - **Writer lock (`writer-lock.ts`)** holds one Web Lock per owner/page and coordinates handoff over `BroadcastChannel`. When the lock is unavailable or held in another tab, the readable draft opens read-only with Retry; the second tab offers "Edit in this tab", the current writer completes a successful local save before releasing, the new writer reloads saved state, failed handoffs retain unsaved input and copy-draft recovery, navigation is guarded on failure, and a loaded lock holder can keep editing locally while offline while opening the editor/media/publish requires connectivity (D232).
 - **Schedule and validation (`schedule.ts`, `validation.ts`, `media-picker.ts`)** enter schedule bounds in creator time-zone semantics and expose a media-picker seam for T06.11 while T06.10 owns full timezone/DST semantics and T06.12 owns full validation/publish handoff (D237).
+- **Publish readiness (`publish-review.ts`, `publish-review-panel.tsx`, T06.12)** renders the validate-and-review surface: every field-level issue — structural, incomplete input, destinations, schedules, server asset verdicts and the creator's own saved invalid input — linked to its field with a Go-to-field path that selects and focuses the owning block. The local list comes from the shared contract collector (`collectPublishReviewIssues` through `evaluateDocumentPublishReadiness`), so the editor's early feedback and the server's binding validation share one vocabulary and can never drift; pending invalid input never leaves the browser (D232) and always blocks. Check with the server calls `pages.reviewPublish` with the current working state — the valid last local edit before its next backup, so full-state publishing needs no prior sync (D231) — and merges the server verdict (including asset readiness/ownership) into the list; it needs connectivity, and an unresolved revision conflict pauses the review and the check exactly as it pauses remote writes and Publish (D231). All copy lives under the `editor.review` catalog namespace.
 - **Preview and headers (`preview-frame.tsx`, `public/_headers`)** keep the preview frame sandboxed to scripts only and skip it in the editor tab order unless profile selection is wired, while serving `assets/*` with `Access-Control-Allow-Origin: *` so the opaque-origin frame can load its module entry in production and in built-server tests (D230). With T06.13 the frame is keyboard reachable and accepts only the exact profile-selection notification from its own content window.
 
 ## Public page profile (T06.13)
@@ -154,10 +155,12 @@ same seam in one complete slice (no production slots or dead controls, D229):
 | **Spec 12 Booking** (M6, BKG-01–BKG-12)       | Add `booking` to both contract maps, register its form/schema/inspector/renderer, extend `BlockContent`, and ship availability and booking service/runtime together.                                                                                                              |
 
 Each owner keeps reference schemas, pickers and runtime behavior in their own
-spec; T06.09 supplies only the boundary. T06.12 later owns the full
-readiness/field-error handoff and must consume the same strict publish schemas
-(`blockPublishSchemas` / `pageDocumentV1PublishSchema`) when growth blocks
-arrive.
+spec; T06.09 supplies only the boundary. T06.12 delivers the readiness
+handoff today: the shared collectors (`collectPublishReviewIssues`,
+`collectBlockPublishReadinessIssues`) and the `pages.reviewPublish` server
+procedure already classify growth-block documents through the same strict
+publish schemas (`blockPublishSchemas` / `pageDocumentV1PublishSchema`) when
+those blocks arrive.
 
 ## Entry points
 

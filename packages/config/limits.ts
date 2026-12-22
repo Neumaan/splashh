@@ -129,6 +129,7 @@ export const limits = {
     textBlock: 10_000,
     imageAlt: 300,
     imageCaption: 500,
+    reviewFieldMaxChars: 256,
   },
   newAccount: { marketingEmailsPerDay: 50, firstDays: 7 },
   pause: { bounceRatePercent: 10, minSends: 100, window: "utc-calendar-month" },

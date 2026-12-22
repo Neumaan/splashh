@@ -1,5 +1,6 @@
 import {
-  blockPublishSchema,
+  collectBlockPublishReadinessIssues,
+  collectPublishReviewIssues,
   linkDestinationSchema,
   normalizeEmailDestination,
   normalizePhoneDestination,
@@ -11,6 +12,8 @@ import {
   type LinkDestination,
   type PageDocumentV1Draft,
   type PageDocumentV1Publish,
+  type PublishReviewIssue,
+  type PublishReviewIssueKind,
   type SocialNetwork,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
@@ -18,14 +21,17 @@ import { limits } from "@saas/config/limits";
 import type { PendingInputEntry } from "./working-copy";
 
 /**
- * Content-block editor model and readiness helpers (T06.06, D229, D232-D235,
- * D238): Header, Text, Divider, Image and Social icons share creation, social
- * destination normalization and publish-readiness checks with the inspector
- * forms. Every bound comes from `@saas/config` or the shared contract.
+ * Content-block editor model and readiness helpers (T06.06, T06.12, D229,
+ * D232–D235, D238): Header, Text, Divider, Image and Social icons share
+ * creation, social destination normalization and publish-readiness checks with
+ * the inspector forms. The readiness checks delegate to the shared
+ * publish-review contract, so the editor's early feedback and the server's
+ * binding validation use one vocabulary and can never drift. Every bound
+ * comes from `@saas/config` or the shared contract.
  */
 
-/** `blocks.<index>.<field>` paths begin their block-relative field at index 2. */
-const BLOCK_PATH_FIELD_START = 2;
+export type PublishReadinessIssueKind = PublishReviewIssueKind;
+export type PublishReadinessIssue = PublishReviewIssue;
 
 export const CONTENT_BLOCK_TYPES = [
   "header",
@@ -152,49 +158,14 @@ export function normalizeImageDestination(
   return parsed.success ? parsed.data : null;
 }
 
-export type PublishReadinessIssueKind = "pending-input" | "schema";
-
-export interface PublishReadinessIssue {
-  /** The block the issue belongs to, or `null` for the page profile/blocks. */
-  readonly blockId: string | null;
-  /** Field key relative to the block (`data.alt`) or document. */
-  readonly field: string;
-  readonly kind: PublishReadinessIssueKind;
-}
-
 export interface PublishReadiness {
   readonly ready: boolean;
-  readonly issues: readonly PublishReadinessIssue[];
-}
-
-interface ZodIssueLike {
-  readonly path: readonly PropertyKey[];
-  readonly message: string;
-}
-
-function fieldFromPath(path: readonly PropertyKey[]): string {
-  if (path[0] === "blocks" && typeof path[1] === "number") {
-    return path
-      .slice(BLOCK_PATH_FIELD_START)
-      .map((part) => String(part))
-      .join(".");
-  }
-  return path.map((part) => String(part)).join(".");
-}
-
-function blockIdFromPath(
-  document: PageDocumentV1Draft,
-  path: readonly PropertyKey[],
-): string | null {
-  if (path[0] !== "blocks" || typeof path[1] !== "number") {
-    return null;
-  }
-  return document.blocks?.[path[1]]?.id ?? null;
+  readonly issues: readonly PublishReviewIssue[];
 }
 
 function pendingIssues(
   pending: readonly PendingInputEntry[],
-): readonly PublishReadinessIssue[] {
+): readonly PublishReviewIssue[] {
   return pending.map((entry) => ({
     blockId: entry.blockId,
     field: entry.field,
@@ -202,36 +173,19 @@ function pendingIssues(
   }));
 }
 
-function schemaIssues(
-  issues: readonly ZodIssueLike[],
-  blockIdOf: (path: readonly PropertyKey[]) => string | null,
-): readonly PublishReadinessIssue[] {
-  return issues.map((issue) => ({
-    blockId: blockIdOf(issue.path),
-    field: fieldFromPath(issue.path),
-    kind: "schema" as const,
-  }));
-}
-
 /**
  * D232/D238: invalid pending field input always blocks Publish; a block whose
- * data is incomplete or invalid for `blockPublishSchema` (for example a
+ * data is incomplete or invalid for the strict publish schema (for example a
  * meaningful Image with missing alt) fails readiness while remaining a safe
- * draft.
+ * draft. Issues are collected and classified by the shared contract.
  */
 export function evaluateBlockPublishReadiness(
   block: BlockDraft | BlockPublish,
   pending: readonly PendingInputEntry[],
 ): PublishReadiness {
-  const ownPending = pendingIssues(
-    pending.filter((entry) => entry.blockId === block.id),
-  );
-  const parsed = blockPublishSchema.safeParse(block);
   const issues = [
-    ...ownPending,
-    ...(parsed.success
-      ? []
-      : schemaIssues(parsed.error.issues, () => block.id)),
+    ...collectBlockPublishReadinessIssues(block),
+    ...pendingIssues(pending.filter((entry) => entry.blockId === block.id)),
   ];
   return { ready: issues.length === 0, issues };
 }
@@ -241,14 +195,9 @@ export function evaluateDocumentPublishReadiness(
   document: PageDocumentV1Draft,
   pending: readonly PendingInputEntry[],
 ): PublishReadiness {
-  const parsed = pageDocumentV1PublishSchema.safeParse(document);
   const issues = [
+    ...collectPublishReviewIssues(document),
     ...pendingIssues(pending),
-    ...(parsed.success
-      ? []
-      : schemaIssues(parsed.error.issues, (path) =>
-          blockIdFromPath(document, path),
-        )),
   ];
   return { ready: issues.length === 0, issues };
 }

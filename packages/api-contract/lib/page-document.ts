@@ -250,27 +250,8 @@ const socialItemDraftSchema = z
   })
   .superRefine(checkSocialDestination);
 
-/** Provider share URLs are https only (D236); parsing arrives with T06.07. */
-export const shareUrlSchema = z
-  .string()
-  .max(limits.content.destinationChars)
-  .refine(isHttpsShareUrl, {
-    message: "share url must be an absolute https URL",
-  });
-
 /** Immutable media asset identifier (D238). */
 export const blockAssetIdSchema = z.uuid();
-
-function isHttpsShareUrl(value: string): boolean {
-  const url = parseAbsoluteUrl(value);
-  return (
-    url !== undefined &&
-    url.protocol === "https:" &&
-    url.hostname.length > 0 &&
-    url.username === "" &&
-    url.password === ""
-  );
-}
 
 // --- block placement and visibility (D237) -----------------------------------
 

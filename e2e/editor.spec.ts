@@ -330,15 +330,15 @@ async function configureMediaBlocksByKeyboard(page: Page): Promise<void> {
   await addBlockByKeyboard(page, "Video");
   await typeByKeyboard(
     page,
-    page.getByLabel("Video share URL", { exact: true }),
-    "https://video.example/watch?v=1",
+    page.getByLabel("Video link", { exact: true }),
+    "https://www.youtube.com/watch?v=01980200abc",
   );
 
   await addBlockByKeyboard(page, "Music");
   await typeByKeyboard(
     page,
-    page.getByLabel("Music share URL", { exact: true }),
-    "https://music.example/track/1",
+    page.getByLabel("Music link", { exact: true }),
+    "https://open.spotify.com/track/0198020012345678901234",
   );
 }
 
@@ -381,13 +381,13 @@ async function configureAllEightBlocksByPointer(page: Page): Promise<void> {
 
   await addBlockByPointer(page, "Video");
   await page
-    .getByLabel("Video share URL", { exact: true })
-    .fill("https://video.example/watch?v=1");
+    .getByLabel("Video link", { exact: true })
+    .fill("https://www.youtube.com/watch?v=01980200abc");
 
   await addBlockByPointer(page, "Music");
   await page
-    .getByLabel("Music share URL", { exact: true })
-    .fill("https://music.example/track/1");
+    .getByLabel("Music link", { exact: true })
+    .fill("https://open.spotify.com/track/0198020012345678901234");
 }
 
 function expectBlockData(
@@ -434,10 +434,10 @@ async function expectEightBlockDocument(
     items: [{ network: "instagram", url: "https://instagram.com/asha" }],
   });
   expectBlockData(document, VIDEO_BLOCK_INDEX, {
-    url: "https://video.example/watch?v=1",
+    url: "https://www.youtube.com/watch?v=01980200abc",
   });
   expectBlockData(document, MUSIC_BLOCK_INDEX, {
-    url: "https://music.example/track/1",
+    url: "https://open.spotify.com/track/0198020012345678901234",
   });
   const envelope = await readStoredEnvelope(page, ownerId);
   expect(envelope?.pending).toStrictEqual([]);

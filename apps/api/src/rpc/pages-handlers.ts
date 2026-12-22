@@ -23,6 +23,8 @@ import {
   emptyPageDocument,
   serializePageDocument,
 } from "../pages/page-document-copy";
+import { requireOwnedDraftTarget } from "./owned-page";
+import { buildReviewPublishHandler } from "./publish-review-handlers";
 import {
   requireActiveSession,
   type AuthenticatedSession,
@@ -299,22 +301,6 @@ function parseStoredDraft(
   }
 }
 
-async function requireOwnedDraftTarget(
-  deps: RpcDeps,
-  context: RpcContext,
-  pageId: string,
-) {
-  const ctx = await requireActiveSession(deps, context);
-  const page = await findOwnedPageById(ctx.db, {
-    pageId,
-    userId: ctx.state.id,
-  });
-  if (page === undefined) {
-    throw new AppError("NOT_FOUND", "Page not found");
-  }
-  return { ctx, page };
-}
-
 function buildGetDraftHandler(deps: RpcDeps) {
   return base.pages.getDraft.handler(async ({ input, context }) => {
     const { ctx, page } = await requireOwnedDraftTarget(
@@ -413,9 +399,11 @@ function buildSaveDraftHandler(deps: RpcDeps) {
  * Pages management RPC (T06.02, D234) and draft backup RPC (T06.03, D231):
  * owner-scoped list, create and duplicate with atomic title+slug claims,
  * dashboard-only title rename, permanent deletion behind the typed
- * current-slug confirmation (D212), and conditional private-R2 draft backup
- * reads/writes carrying validated draft JSON only (D232). Pages are unlimited
- * (D76): no quota check and no plan-metering anywhere in the flow.
+ * current-slug confirmation (D212), conditional private-R2 draft backup
+ * reads/writes carrying validated draft JSON only (D232), and the strict
+ * server-side publish review of the current working state (T06.12). Pages
+ * are unlimited (D76): no quota check and no plan-metering anywhere in the
+ * flow.
  */
 export function buildPagesHandlers(deps: RpcDeps) {
   return {
@@ -426,5 +414,6 @@ export function buildPagesHandlers(deps: RpcDeps) {
     delete: buildDeleteHandler(deps),
     getDraft: buildGetDraftHandler(deps),
     saveDraft: buildSaveDraftHandler(deps),
+    reviewPublish: buildReviewPublishHandler(deps),
   };
 }
