@@ -519,6 +519,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       textBlock: 10_000,
       imageAlt: 300,
       imageCaption: 500,
+      reviewFieldMaxChars: 256,
     });
   });
 
