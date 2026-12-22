@@ -69,6 +69,12 @@ function buildConsentHandlers(deps: RpcDeps) {
     ),
     declineConsent: base.auth.declineConsent.handler(async ({ context }) => {
       const ctx = await requireActiveSession(deps, context);
+      if (
+        ctx.state.termsAcceptedAt !== null ||
+        ctx.state.ageConfirmedAt !== null
+      ) {
+        throw new AppError("CONFLICT", "Consent already completed");
+      }
       // Delete in Clerk before deleting the DB row so a Clerk API failure
       // cannot leave an orphaned Clerk identity that re-provisions on retry.
       await ctx.auth.deleteUser(ctx.clerkUserId);

@@ -326,7 +326,7 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
   });
   app.post(`${RPC_PREFIX}/*`, async (request, reply) => {
     reply.header("cache-control", "no-store");
-    const host = request.headers.host ?? "localhost";
+    const host = request.headers.host ?? new URL(site.urls.api).host;
     const result = await handler.handle(request, reply, {
       prefix: RPC_PREFIX,
       context: {

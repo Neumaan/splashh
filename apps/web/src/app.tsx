@@ -207,14 +207,16 @@ function ClerkTokenBridge({ children }: { readonly children: ReactNode }) {
   const { getToken } = useAuth();
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
-  // Register synchronously so mount-time RPC queries already carry the token.
-  setAuthTokenGetter(() => getTokenRef.current());
-  useEffect(
-    () => () => {
+  const getter = () => getTokenRef.current();
+  // Register synchronously for first render and re-register in useEffect so
+  // React StrictMode's simulated unmount/remount leaves the getter active.
+  setAuthTokenGetter(getter);
+  useEffect(() => {
+    setAuthTokenGetter(getter);
+    return () => {
       setAuthTokenGetter(null);
-    },
-    [],
-  );
+    };
+  }, []);
   return <>{children}</>;
 }
 

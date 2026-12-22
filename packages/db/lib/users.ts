@@ -502,6 +502,22 @@ export function upsertClerkUser(
       .where(eq(schema.user.clerkUserId, input.clerkUserId))
       .limit(1);
     if (byClerk !== undefined) {
+      const [collision] = await tx
+        .select({ id: schema.user.id })
+        .from(schema.user)
+        .where(
+          and(
+            eq(schema.user.email, normalizedEmail),
+            ne(schema.user.id, byClerk.id),
+          ),
+        )
+        .limit(1);
+      if (collision !== undefined) {
+        throw new AppError(
+          "CONFLICT",
+          "Account already exists for this email",
+        );
+      }
       await tx
         .update(schema.user)
         .set({ ...profileFields, email: normalizedEmail })

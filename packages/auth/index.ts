@@ -99,16 +99,11 @@ const STALE_EPOCH = new Date(0);
 
 function resolveAuthTime(claims: unknown): Date {
   if (claims !== null && typeof claims === "object") {
-    // Prefer Clerk's explicit auth_time claim when present; fall back to stale
-    // epoch rather than Date.now() so refreshed or claimless JWTs never bypass
-    // recent-auth freshness checks.
+    // Only trust Clerk's explicit auth_time claim; do not fall back to `iat`
+    // because short-lived JWT rotation would bypass recent-auth freshness.
     const authTime: unknown = Reflect.get(claims, "auth_time");
     if (typeof authTime === "number" && authTime > 0) {
       return new Date(authTime * MS_PER_SECOND);
-    }
-    const iat: unknown = Reflect.get(claims, "iat");
-    if (typeof iat === "number" && iat > 0) {
-      return new Date(iat * MS_PER_SECOND);
     }
   }
   return STALE_EPOCH;

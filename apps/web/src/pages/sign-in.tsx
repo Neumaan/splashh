@@ -36,8 +36,13 @@ export function SignInPage(): ReactElement {
           />
         </div>
       ) : (
-        <AlertBanner tone="info" title={translator.format("auth.signInTitle", { productName: site.name })}>
-          VITE_CLERK_PUBLISHABLE_KEY is not configured.
+        <AlertBanner
+          tone="info"
+          title={translator.format("auth.signInTitle", {
+            productName: site.name,
+          })}
+        >
+          {translator.format("shell.errorDescription")}
         </AlertBanner>
       )}
     </AuthLayout>
