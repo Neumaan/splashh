@@ -415,7 +415,21 @@
       "bioLabel": "Bio",
       "bioPlaceholder": "A short introduction shown below your name",
       "displayNameMaxError": "Use at most {max} characters.",
-      "bioMaxError": "Use at most {max} characters."
+      "bioMaxError": "Use at most {max} characters.",
+      "selectLabel": "Select public profile",
+      "selected": "Editing public profile.",
+      "avatarLabel": "Avatar image asset ID",
+      "avatarPlaceholder": "Paste the avatar image asset ID",
+      "avatarHelp": "Shown beside your name. Leave blank to use your initials.",
+      "avatarInvalidAsset": "Enter a valid image asset ID.",
+      "linksTitle": "Profile links",
+      "linkEntryLabel": "Profile link {position}",
+      "linksAdd": "Add profile link",
+      "linksEmpty": "No profile links yet.",
+      "linksMaxReached": "Your profile has reached the maximum number of links.",
+      "linkMoveUpLabel": "Move profile link {position} up",
+      "linkMoveDownLabel": "Move profile link {position} down",
+      "linkRemoveLabel": "Remove profile link {position}"
     },
     "picker": {
       "title": "Add a block",

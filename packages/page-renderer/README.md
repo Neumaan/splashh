@@ -8,16 +8,18 @@ markup.
 ## Status
 
 Implemented for T06.04, the T06.05 Link slice, the T06.06 content/social
-slice, the T06.07 Video/Music presentation slice and the T06.10 D237
-visibility rules (`stub: false`): the `PageRenderer`
-props entry, the per-type `BlockContent` (Link blocks with a curated Phosphor
-icon or ready thumbnail, Highlight, accessible web-only Open in new tab, linked
-images and inline links; Header with placement alignment; structured Text with
-nested lists; Divider; Image crop/focal point, caption, optional link and
-meaningful/decorative alt; Social icons with network glyphs and accessible
-labels), the visibility and next-transition handoff (`renderableBlocks`,
-`visibleBlocks`, `nextVisibilityTransition`) and the scoped stylesheet.
-Remaining block-type refinements arrive with their owning tickets (T06.13).
+slice, the T06.07 Video/Music presentation slice, the T06.10 D237
+visibility rules and the T06.13 fixed profile region (`stub: false`): the
+`PageRenderer` props entry, the fixed `ProfileContent` (display name `h1`,
+media-seam avatar or initials, escaped plain-text bio and independent ordered
+profile links), the per-type `BlockContent` (Link blocks with a curated
+Phosphor icon or ready thumbnail, Highlight, accessible web-only Open in new
+tab, linked images and inline links; Header with placement alignment;
+structured Text with nested lists; Divider; Image crop/focal point, caption,
+optional link and meaningful/decorative alt; Social icons with network glyphs
+and accessible labels), the visibility and next-transition handoff
+(`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`) and the
+scoped stylesheet.
 
 ## Entry points
 
@@ -54,6 +56,19 @@ that lead the render, D237) and reads no `process.env` or
   a draft without a display name renders no `h1` because preview renders
   validated content only. Header alignment comes from `placement.alignment`
   (`spr-align-left|center|right`).
+- The fixed profile renders `ProfileContent` before the block list: an
+  optional avatar resolved through `MediaPresentation.imageSource` (or
+  grapheme-safe uppercase initials when absent or unresolved) marked
+  `aria-hidden="true"` with `alt=""` so it never repeats the adjacent display
+  name (D238); the bio as an escaped plain-text `<p>` with no markup; and the
+  independent ordered profile link list with network glyphs, host labels and
+  the same inert/enabled `LinkMode` as every other link. A profile-only
+  document renders zero blocks as an empty `<ol class="spr-blocks">`.
+- Editor-only profile selection is opt-in through
+  `PageRendererProps.profileSelection` (`{ label, onSelect }`) and
+  `RendererLabels.selectProfile`: an overlaid `<button>` with that accessible
+  name and `min-height` target for pointer or keyboard selection. Public hosts
+  omit both, so public markup stays scriptless and non-interactive.
 - Structured Text renders bold/italic runs, inline links and lists up to the
   contract's three levels; Divider renders a base `<hr class="spr-divider">`.
 - `links="inert"` renders anchors without `href` (the editor preview);

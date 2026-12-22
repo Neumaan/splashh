@@ -52,6 +52,7 @@ const PREVIEW_LABELS = {
     soundcloud: "SoundCloud player",
   },
   opensInNewTab: "Opens in a new tab",
+  selectProfile: "Select public profile",
 };
 
 const PREVIEW_MESSAGE = {

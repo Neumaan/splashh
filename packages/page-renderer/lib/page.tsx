@@ -1,4 +1,5 @@
 import { BlockContent } from "./blocks.tsx";
+import { ProfileContent } from "./profile.tsx";
 import type { PageRendererProps } from "./props.ts";
 import { renderableBlocks, visibleBlocks } from "./visibility.ts";
 
@@ -31,20 +32,18 @@ export function PageRenderer({
   links = "inert",
   media,
   labels,
+  profileSelection,
 }: PageRendererProps) {
   const blocks = visibleBlocks(renderableBlocks(pageDocument.blocks), now);
-  const displayName = pageDocument.profile?.displayName;
-  const bio = pageDocument.profile?.bio;
   return (
     <article className={`spr-page spr-width-${width}`}>
-      <header className="spr-profile">
-        {displayName === undefined ? null : (
-          <h1 className="spr-profile-name">{displayName}</h1>
-        )}
-        {bio === undefined || bio.length === 0 ? null : (
-          <p className="spr-profile-bio">{bio}</p>
-        )}
-      </header>
+      <ProfileContent
+        profile={pageDocument.profile}
+        links={links}
+        media={media}
+        labels={labels}
+        selection={profileSelection}
+      />
       <ol className="spr-blocks">
         {blocks.map((block) => (
           <li

@@ -663,12 +663,12 @@ The mapped Pages board shows a list with visuals, status, address and edit actio
 
 ### Delivery prerequisites
 
-| Item                                              | Blocks                                  | Owner and proof                                                                                                                                              |
-| ------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O-S6-01 — private R2 provisioning                 | T06.04, T06.11 release                  | API/operator configure separate private draft and media access, lifecycle and preview policy, then exercise real commit/recovery and image serving.          |
-| O-S6-02 — storage and provider disclosures        | T06.04, T06.07 release where applicable | Spec 6 inventories browser draft/preview storage and provider behavior. Spec 15 classifies and approves applicable disclosures/consent.                      |
-| O-S6-03 — visual review and device evidence       | T06.02–04 and T06.11 visual acceptance  | Render derived states, test desktop/mobile behavior and record actual review.                                                                                |
-| O-S6-04 — real entitlement and public integration | M1 exit, T08.09                         | T13.01 supplies billing schema/evaluator. Specs 7 and 8 supply the live route, snapshot, cache and Publish wiring. Run the two-account acceptance from D241. |
+| Item                                              | Blocks                                         | Owner and proof                                                                                                                                              |
+| ------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| O-S6-01 — private R2 provisioning                 | T06.04, T06.11, T06.13 avatar upload           | API/operator configure separate private draft and media access, lifecycle and preview policy, then exercise real commit/recovery and image/avatar serving.   |
+| O-S6-02 — storage and provider disclosures        | T06.04, T06.07 release where applicable        | Spec 6 inventories browser draft/preview storage and provider behavior. Spec 15 classifies and approves applicable disclosures/consent.                      |
+| O-S6-03 — visual review and device evidence       | T06.02–04, T06.11 and T06.13 visual acceptance | Render derived states, test desktop/mobile behavior and record actual review.                                                                                |
+| O-S6-04 — real entitlement and public integration | M1 exit, T08.09                                | T13.01 supplies billing schema/evaluator. Specs 7 and 8 supply the live route, snapshot, cache and Publish wiring. Run the two-account acceptance from D241. |
 
 **Spec 6 design frontier: empty.** The owner confirmed the design and authorized recording it. The items above are delivery prerequisites with concrete evidence still due.
 
@@ -727,6 +727,14 @@ Should eligible `GET /l/{code}` responses use `302 Found` with `Cache-Control: n
 ### Optional extras in Spec 7 (S7-4, S14-3)
 
 **Affects the optional scope of T07.01, T07.03 and T14.04, and candidate ticket C02.** Should the baseline exclude password gates, visitor age gates, creator tracking pixels, source-dependent page variants, and a campaign-link builder unless separately approved and ticketed? The proposal keeps T14.04 source detection for existing `src` and `utm_*` parameters and the QR attribution required by T07.07. The phase-one plan lists the campaign-link builder as an addition. Its ownership and milestone are a separate Spec 14 scope decision under S14-3. The other extras require their own approval and tickets before implementation.
+
+### Profile avatar upload handoff (T06.11, T06.13)
+
+**Blocks the T06.13 avatar upload/media-library flow and T06.11 release.** T06.11 (image upload pipeline and media library) is not implemented on the integration branch and O-S6-01 private R2 provisioning remains open. T06.13 ships the fixed public profile end to end except upload: the draft and publish contracts store an optional immutable `avatarAssetId` UUID through `blockAssetIdSchema`, the editor validates it with pending `avatarAssetId` input recovery and renders the optional `MediaPickerRenderer` seam for selection when a host supplies one, and `@saas/page-renderer` resolves the avatar through `MediaPresentation.imageSource` with grapheme-safe initials and redundant-alt-free decorative markup when absent or unresolved. This matches the T06.06 image-block asset-reference seam; no upload UI, storage, placeholder asset or fake ready asset is invented. Once T06.11 and O-S6-01 land, the real media picker supplies ready avatar assets and the end-to-end upload flow is completed without changing the profile contract.
+
+### Public profile browser metadata handoff (Spec 7, T06.13)
+
+**Handoff to T07.01/T07.08/T07.09.** D234 keeps the internal page title as dashboard metadata and derives public titles and social previews from public fields with the slug as the URL. T06.13 keeps the internal title strictly outside the page profile contract and document, so renaming it cannot alter the public display name or profile content. Public browser metadata, SEO settings and share-image generation are Spec 7's public-host concern and remain out of T06.13 scope; Spec 7 consumes the published profile display name/bio/avatar and public document, never the internal title or private account details.
 
 ### Provider embed activation consent (O-S6-02, T06.07, T07.01)
 

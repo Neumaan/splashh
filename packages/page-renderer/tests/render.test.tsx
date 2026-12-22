@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { PageRenderer, type RenderablePageDocument } from "../index";
 import {
+  AVATAR_ASSET,
   MEDIA_PRESENTATION,
   PUBLISHED_DOCUMENT,
   RENDERER_LABELS,
@@ -527,6 +528,167 @@ describe("PageRenderer — content blocks (D234, D235, D238)", () => {
     expect(markup).toContain('href="https://github.com/asha"');
     expect(markup).toContain("<svg");
     expect(markup.indexOf("Instagram")).toBeLessThan(markup.indexOf("Phone"));
+  });
+});
+
+function profileDocument(
+  profile: PageDocumentV1Publish["profile"],
+): PageDocumentV1Publish {
+  return { schemaVersion: 1, profile, blocks: [] };
+}
+
+describe("PageRenderer — public page profile (D234, D235, D238, T06.13)", () => {
+  it("renders an avatar through the media seam with no redundant alternative text", () => {
+    const markup = renderMarkup(
+      profileDocument({
+        displayName: "Asha Brown",
+        avatarAssetId: AVATAR_ASSET,
+      }),
+      { media: MEDIA_PRESENTATION },
+    );
+    expect(markup).toContain('<img class="spr-profile-avatar-img"');
+    expect(markup).toContain('src="https://media.example/avatar-384.webp"');
+    expect(markup).toContain('alt=""');
+    expect(markup).toContain('aria-hidden="true"');
+    expect(markup).not.toContain("spr-profile-initials");
+    expect(markup).not.toContain('alt="Asha Brown"');
+  });
+
+  it("shows initials when the avatar is absent or cannot be resolved", () => {
+    const withoutAvatar = renderMarkup(
+      profileDocument({ displayName: "Asha Brown" }),
+      { media: MEDIA_PRESENTATION },
+    );
+    expect(withoutAvatar).toContain(
+      '<span class="spr-profile-avatar spr-profile-initials" aria-hidden="true">AB</span>',
+    );
+    expect(withoutAvatar).not.toContain("spr-profile-avatar-img");
+
+    const unresolved = renderMarkup(
+      profileDocument({
+        displayName: "Asha Brown",
+        avatarAssetId: "01980200-0000-7000-8000-0000000000ff",
+      }),
+    );
+    expect(unresolved).toContain("spr-profile-initials");
+    expect(unresolved).not.toContain("<img");
+  });
+
+  it("derives one and two initials grapheme-safely and omits them without a name", () => {
+    const single = renderMarkup(profileDocument({ displayName: "Asha" }));
+    expect(single).toContain(
+      '<span class="spr-profile-avatar spr-profile-initials" aria-hidden="true">A</span>',
+    );
+
+    const grapheme = renderMarkup(
+      profileDocument({ displayName: "👨‍👩‍👧‍👦 Family" }),
+    );
+    expect(grapheme).toContain(
+      '<span class="spr-profile-avatar spr-profile-initials" aria-hidden="true">👨‍👩‍👧‍👦F</span>',
+    );
+
+    const nameless = renderMarkup({
+      schemaVersion: 1,
+      profile: { bio: "Sound designer." },
+      blocks: [],
+    });
+    expect(nameless).not.toContain("spr-profile-initials");
+    expect(nameless).not.toContain("<h1");
+  });
+
+  it("renders the bio as escaped plain text, never markup", () => {
+    const bio =
+      'I write <b>plain</b> text & "quotes" <script>alert(1)</script>';
+    const markup = renderMarkup(profileDocument({ displayName: "Asha", bio }));
+    expect(markup).toContain('<p class="spr-profile-bio">');
+    expect(markup).toContain(
+      "I write &lt;b&gt;plain&lt;/b&gt; text &amp; &quot;quotes&quot; &lt;script&gt;alert(1)&lt;/script&gt;",
+    );
+    expect(markup).not.toContain("<b>plain</b>");
+    expect(markup).not.toContain("<script");
+  });
+
+  it("renders independent ordered profile links inert or enabled with labels and icons", () => {
+    const profileDocumentWithLinks = profileDocument({
+      displayName: "Asha Brown",
+      links: [
+        { network: "github", url: "https://github.com/asha" },
+        { network: "email", url: "mailto:hello@asha.example" },
+        { network: "phone", url: "tel:+12345678901" },
+      ],
+    });
+    const enabled = renderMarkup(profileDocumentWithLinks, {
+      links: "enabled",
+    });
+    expect(enabled).toContain('<ul class="spr-profile-links">');
+    expect(enabled).toContain('href="https://github.com/asha"');
+    expect(enabled).toContain('href="mailto:hello@asha.example"');
+    expect(enabled).toContain('href="tel:+12345678901"');
+    expect(enabled).toContain('aria-label="GitHub"');
+    expect(enabled).toContain('aria-label="Email"');
+    expect(enabled).toContain('aria-label="Phone"');
+    expect(enabled).toContain(
+      '<span class="spr-profile-link-label">GitHub</span>',
+    );
+    expect(enabled).toContain("<svg");
+    expect(enabled.indexOf("GitHub")).toBeLessThan(enabled.indexOf("Email"));
+    expect(enabled.indexOf("Email")).toBeLessThan(enabled.indexOf("Phone"));
+
+    const inert = renderMarkup(profileDocumentWithLinks);
+    expect(inert).toContain('<ul class="spr-profile-links">');
+    expect(inert).not.toContain("href=");
+  });
+
+  it("omits unfinished profile links from draft renders", () => {
+    const markup = renderMarkup(
+      {
+        schemaVersion: 1,
+        profile: {
+          displayName: "Asha",
+          links: [
+            { network: "github" },
+            { url: "https://github.com/asha" },
+            { network: "website", url: "https://asha.example" },
+          ],
+        },
+        blocks: [],
+      },
+      { links: "enabled" },
+    );
+    expect(markup).toContain('<ul class="spr-profile-links">');
+    expect(markup).toContain("https://asha.example");
+    expect(markup).not.toContain("https://github.com/asha");
+    expect(markup.match(/spr-profile-link-item/gu)).toHaveLength(1);
+  });
+
+  it("renders a profile-only page with zero blocks", () => {
+    const markup = renderMarkup(
+      profileDocument({
+        displayName: "Asha Brown",
+        avatarAssetId: AVATAR_ASSET,
+        links: [{ network: "website", url: "https://asha.example" }],
+      }),
+      { media: MEDIA_PRESENTATION, links: "enabled" },
+    );
+    expect(markup).toContain('<h1 class="spr-profile-name">Asha Brown</h1>');
+    expect(markup).toContain('<ol class="spr-blocks"></ol>');
+    expect(markup).toContain('href="https://asha.example"');
+  });
+
+  it("renders a preview selection control only when the host opts in", () => {
+    const page = profileDocument({
+      displayName: "Asha Brown",
+      links: [{ network: "website", url: "https://asha.example" }],
+    });
+    const plain = renderMarkup(page);
+    expect(plain).not.toContain("spr-profile-select");
+
+    const selectable = renderMarkup(page, {
+      profileSelection: { label: "Select public profile", onSelect: () => {} },
+    });
+    expect(selectable).toContain('<button type="button"');
+    expect(selectable).toContain('class="spr-profile-select"');
+    expect(selectable).toContain('aria-label="Select public profile"');
   });
 });
 

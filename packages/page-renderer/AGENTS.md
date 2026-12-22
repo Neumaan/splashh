@@ -6,29 +6,40 @@ The shared creator-page renderer for the editor preview and the public host
 ## What this package owns
 
 The pure rendering of one creator page: the `PageRenderer` props entry
-(profile `h1` + visible blocks in an `<ol>`), the per-type `BlockContent`
+(profile `h1` + visible blocks in an `<ol>`), the fixed T06.13 profile region
+(`ProfileContent`: media-seam avatar or initials, redundant-alt-free avatar,
+escaped plain-text bio and independent ordered profile links, plus the
+editor-only opt-in `profileSelection` control), the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
 indication and linked image anchors, the T06.06 Header, Text, Divider,
 Image and Social icons output and the T06.07 Video/Music provider-specific
 placeholder title with a canonical persistent provider link), the full D237
 visibility seam (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`,
-`VisibilityDocument`), the `RendererLabels` (including `embedTitles` and
-`opensInNewTab`) /
-`MediaPresentation` host seams, and the scoped `spr-`-prefixed stylesheet plus
-its entry point. Zod schemas and inferred document types stay in
-`@saas/api-contract` (T06.01).
+`VisibilityDocument`), the `RendererLabels` (including `embedTitles`,
+`opensInNewTab` and `selectProfile`) / `MediaPresentation` host seams, and the
+scoped `spr-`-prefixed stylesheet plus its entry point. Zod schemas and
+inferred document types stay in `@saas/api-contract` (T06.01).
 
 ## What it must never do
 
 - No client JavaScript behaviour, no hydration, no fetching, no routing and no
-  event emission: markup, layout and scoped styles only (D20, D230).
+  event emission: markup, layout and scoped styles only (D20, D230). The
+  editor's `profileSelection` control is the sole opt-in interactive element;
+  public hosts omit it so public markup stays scriptless, and profile links
+  follow `LinkMode` without any script.
+- **Profile content stays public-only and accessible.** Display name is the
+  unique `h1`, bio is escaped plain text (never markup), the avatar image is
+  decorative (`alt=""`, `aria-hidden="true"`) with grapheme-safe initials when
+  absent or unresolved so it never repeats adjacent names, and profile links
+  are independent of block social lists (D234, D235, D238, T06.13).
 - No provider iframes or activation controls: video and music render a local
   placeholder and a persistent provider link; activation is the visitor
   host's post-consent concern (D236).
 - No user-facing literals: every string arrives through `RendererLabels`,
-  including the provider-specific Video/Music titles `embedTitles` and the
-  Link new-tab indication `opensInNewTab`, and every media reference (image
-  and Link thumbnail) through `MediaPresentation` (D208, D235, D236, D238).
+  including the provider-specific Video/Music titles `embedTitles`, the Link
+  new-tab indication `opensInNewTab` and the editor profile selection name
+  `selectProfile`, and every media reference (image, Link thumbnail and
+  profile avatar) through `MediaPresentation` (D208, D235, D236, D238, T06.13).
 - No re-derived link policy: destination validation, destination kind and
   web-only new-tab rules come from `@saas/api-contract`; the curated icon
   palette comes from `@saas/ui/icons` keyed by `@saas/config/link-visuals`.

@@ -8,11 +8,7 @@ import { AlertBanner, Button } from "@saas/ui";
 import { CaretDown, CaretUp, Trash, UiIcon, type Icon } from "@saas/ui/icons";
 import type { ReactElement } from "react";
 
-import {
-  useWebTranslator,
-  type WebMessageKey,
-  type WebTranslator,
-} from "../lib/i18n";
+import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import {
   isPublicContactNetwork,
   normalizeSocialDestination,
@@ -29,19 +25,46 @@ import {
   pendingValue,
   type BlockFieldsProps,
 } from "./content-fields-common";
+import type { PendingInputEntry } from "./working-copy";
 
 /**
- * Social icons inspector fields (T06.06, D235): independent ordered network
- * placements with accessible controls, shared destination validation, tolerant
- * email/phone normalization and an explicit public-contact disclosure whenever
- * an Email or Phone link is configured.
+ * Social link list editor shared by the Social icons block inspector and the
+ * page profile (T06.06, T06.13, D235): independent ordered network placements
+ * with accessible controls, shared destination validation, tolerant email/phone
+ * normalization and an explicit public-contact disclosure whenever an Email or
+ * Phone link is configured.
  */
 
-export interface SocialIconsFieldsProps extends BlockFieldsProps<SocialIconsBlockDraft> {}
+export interface SocialLinksLabels {
+  readonly entry: (position: number) => string;
+  readonly add: string;
+  readonly empty: string;
+  readonly maxReached: string;
+  readonly moveUpLabel: (position: number) => string;
+  readonly moveDownLabel: (position: number) => string;
+  readonly removeLabel: (position: number) => string;
+}
 
-interface SocialHandlers extends BlockFieldsProps<SocialIconsBlockDraft> {}
+export interface SocialLinksFieldsetProps {
+  readonly pendingBlockId: string;
+  readonly fieldPrefix: "items" | "links";
+  readonly items: readonly SocialItemDraft[];
+  readonly pending: readonly PendingInputEntry[];
+  readonly readOnly: boolean;
+  readonly labels: SocialLinksLabels;
+  readonly onReplace: (
+    index: number,
+    nextItem: SocialItemDraft,
+    target: string,
+  ) => void;
+  readonly onAdd: (target: string) => void;
+  readonly onMove: (from: number, to: number, target: string) => void;
+  readonly onRemove: (index: number, target: string) => void;
+  readonly onStagePending: (entry: PendingInputEntry) => void;
+  readonly onClearPending: (blockId: string, field?: string) => void;
+}
 
-const NETWORK_LABEL_KEYS: Readonly<Record<SocialNetwork, WebMessageKey>> = {
+const NETWORK_LABEL_KEYS = {
   instagram: "editor.content.networks.instagram",
   youtube: "editor.content.networks.youtube",
   tiktok: "editor.content.networks.tiktok",
@@ -54,7 +77,7 @@ const NETWORK_LABEL_KEYS: Readonly<Record<SocialNetwork, WebMessageKey>> = {
   website: "editor.content.networks.website",
   email: "editor.content.networks.email",
   phone: "editor.content.networks.phone",
-};
+} as const;
 
 function networkLabelOf(
   network: SocialNetwork,
@@ -129,56 +152,6 @@ function normalizeNetwork(raw: string): SocialNetwork | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-function moveItem(
-  items: readonly SocialItemDraft[],
-  from: number,
-  to: number,
-): SocialItemDraft[] {
-  const next = [...items];
-  const source = next[from];
-  const target = next[to];
-  if (source === undefined || target === undefined) {
-    return next;
-  }
-  next[from] = target;
-  next[to] = source;
-  return next;
-}
-
-function commitSocialItems(
-  handlers: SocialHandlers,
-  nextItems: SocialItemDraft[],
-  target: string,
-): void {
-  const { block } = handlers;
-  const nextData: SocialIconsBlockDraft["data"] =
-    nextItems.length === 0 ? {} : { ...block.data, items: nextItems };
-  handlers.onUpdateData(block.id, `${block.id}:${target}`, nextData);
-}
-
-function structuralCommit(
-  handlers: SocialHandlers,
-  nextItems: SocialItemDraft[],
-  target: string,
-): void {
-  handlers.onClearPending(handlers.block.id);
-  commitSocialItems(handlers, nextItems, target);
-}
-
-function replaceSocialItem(
-  handlers: SocialHandlers,
-  index: number,
-  nextItem: SocialItemDraft,
-  target: string,
-): void {
-  const items = handlers.block.data.items ?? [];
-  commitSocialItems(
-    handlers,
-    items.map((item, current) => (current === index ? nextItem : item)),
-    target,
-  );
-}
-
 function SocialActionButton({
   label,
   ariaLabel,
@@ -208,56 +181,45 @@ function SocialActionButton({
 }
 
 function SocialItemActions({
-  handlers,
+  fieldset,
   index,
   position,
 }: {
-  readonly handlers: SocialHandlers;
+  readonly fieldset: SocialLinksFieldsetProps;
   readonly index: number;
   readonly position: number;
 }): ReactElement {
   const translator = useWebTranslator();
-  const { block, readOnly } = handlers;
-  const items = block.data.items ?? [];
+  const { fieldPrefix, items, readOnly, labels } = fieldset;
   const move = (to: number, target: string): void => {
-    structuralCommit(handlers, moveItem(items, index, to), target);
+    fieldset.onMove(index, to, target);
   };
   const remove = (): void => {
-    structuralCommit(
-      handlers,
-      items.filter((_, current) => current !== index),
-      `items.${index}.remove`,
-    );
+    fieldset.onRemove(index, `${fieldPrefix}.${index}.remove`);
   };
   return (
     <div className="flex flex-wrap items-center gap-1">
       <SocialActionButton
         label={translator.format("editor.content.social.moveUp")}
-        ariaLabel={translator.format("editor.content.social.moveUpLabel", {
-          position,
-        })}
+        ariaLabel={labels.moveUpLabel(position)}
         icon={CaretUp}
         disabled={readOnly || index === 0}
         onClick={() => {
-          move(index - 1, `items.${index}.moveUp`);
+          move(index - 1, `${fieldPrefix}.${index}.moveUp`);
         }}
       />
       <SocialActionButton
         label={translator.format("editor.content.social.moveDown")}
-        ariaLabel={translator.format("editor.content.social.moveDownLabel", {
-          position,
-        })}
+        ariaLabel={labels.moveDownLabel(position)}
         icon={CaretDown}
         disabled={readOnly || index === items.length - 1}
         onClick={() => {
-          move(index + 1, `items.${index}.moveDown`);
+          move(index + 1, `${fieldPrefix}.${index}.moveDown`);
         }}
       />
       <SocialActionButton
         label={translator.format("editor.content.social.remove")}
-        ariaLabel={translator.format("editor.content.social.removeLabel", {
-          position,
-        })}
+        ariaLabel={labels.removeLabel(position)}
         icon={Trash}
         disabled={readOnly}
         onClick={remove}
@@ -267,13 +229,13 @@ function SocialItemActions({
 }
 
 function SocialNetworkSelect({
-  handlers,
+  fieldset,
   item,
   index,
   network,
   options,
 }: {
-  readonly handlers: SocialHandlers;
+  readonly fieldset: SocialLinksFieldsetProps;
   readonly item: SocialItemDraft;
   readonly index: number;
   readonly network: SocialNetwork;
@@ -283,8 +245,8 @@ function SocialNetworkSelect({
   }>;
 }): ReactElement {
   const translator = useWebTranslator();
-  const { block, onClearPending } = handlers;
-  const urlField = `items.${index}.url`;
+  const { pendingBlockId, fieldPrefix, onClearPending } = fieldset;
+  const urlField = `${fieldPrefix}.${index}.url`;
   const handleChange = (raw: string): void => {
     const nextNetwork = normalizeNetwork(raw);
     if (nextNetwork === undefined) {
@@ -297,50 +259,53 @@ function SocialNetworkSelect({
     const nextItem: SocialItemDraft = keepUrl
       ? { network: nextNetwork, url: item.url }
       : { network: nextNetwork };
-    replaceSocialItem(handlers, index, nextItem, `items.${index}.network`);
-    onClearPending(block.id, urlField);
+    fieldset.onReplace(index, nextItem, `${fieldPrefix}.${index}.network`);
+    onClearPending(pendingBlockId, urlField);
   };
   return (
     <ContentSelect
       label={translator.format("editor.content.social.networkLabel")}
       value={network}
       options={options}
-      readOnly={handlers.readOnly}
+      readOnly={fieldset.readOnly}
       onChange={handleChange}
     />
   );
 }
 
 function SocialDestinationInput({
-  handlers,
+  fieldset,
   item,
   index,
   network,
 }: {
-  readonly handlers: SocialHandlers;
+  readonly fieldset: SocialLinksFieldsetProps;
   readonly item: SocialItemDraft;
   readonly index: number;
   readonly network: SocialNetwork;
 }): ReactElement {
   const translator = useWebTranslator();
-  const { block, pending, readOnly, onStagePending, onClearPending } = handlers;
-  const urlField = `items.${index}.url`;
+  const { pendingBlockId, fieldPrefix, pending, readOnly } = fieldset;
+  const urlField = `${fieldPrefix}.${index}.url`;
   const raw =
-    pendingValue(pending, block.id, urlField) ??
+    pendingValue(pending, pendingBlockId, urlField) ??
     socialInputValue(network, item.url);
   const handleChange = (next: string): void => {
     const normalized = normalizeSocialDestination(network, next);
     if (normalized === undefined) {
-      onStagePending({ blockId: block.id, field: urlField, value: next });
+      fieldset.onStagePending({
+        blockId: pendingBlockId,
+        field: urlField,
+        value: next,
+      });
       return;
     }
-    replaceSocialItem(
-      handlers,
+    fieldset.onReplace(
       index,
       { network, url: normalized },
-      `items.${index}.url`,
+      `${fieldPrefix}.${index}.url`,
     );
-    onClearPending(block.id, urlField);
+    fieldset.onClearPending(pendingBlockId, urlField);
   };
   return (
     <ContentInput
@@ -357,12 +322,12 @@ function SocialDestinationInput({
 }
 
 function SocialItemRow({
-  handlers,
+  fieldset,
   item,
   index,
   options,
 }: {
-  readonly handlers: SocialHandlers;
+  readonly fieldset: SocialLinksFieldsetProps;
   readonly item: SocialItemDraft;
   readonly index: number;
   readonly options: ReadonlyArray<{
@@ -370,36 +335,34 @@ function SocialItemRow({
     readonly label: string;
   }>;
 }): ReactElement {
-  const translator = useWebTranslator();
+  const { labels } = fieldset;
   const position = index + 1;
   const network: SocialNetwork = item.network ?? "website";
   return (
     <li
       role="group"
-      aria-label={translator.format("editor.content.social.entryLabel", {
-        position,
-      })}
+      aria-label={labels.entry(position)}
       className="space-y-3 rounded-md border border-line p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-control font-semibold text-ink">
-          {translator.format("editor.content.social.entryLabel", { position })}
+          {labels.entry(position)}
         </p>
         <SocialItemActions
-          handlers={handlers}
+          fieldset={fieldset}
           index={index}
           position={position}
         />
       </div>
       <SocialNetworkSelect
-        handlers={handlers}
+        fieldset={fieldset}
         item={item}
         index={index}
         network={network}
         options={options}
       />
       <SocialDestinationInput
-        handlers={handlers}
+        fieldset={fieldset}
         item={item}
         index={index}
         network={network}
@@ -408,51 +371,11 @@ function SocialItemRow({
   );
 }
 
-function SocialItemList({
-  handlers,
-  items,
-  options,
-}: {
-  readonly handlers: SocialHandlers;
-  readonly items: readonly SocialItemDraft[];
-  readonly options: ReadonlyArray<{
-    readonly value: SocialNetwork;
-    readonly label: string;
-  }>;
-}): ReactElement {
-  return (
-    <ol className="space-y-3">
-      {items.map((item, index) => (
-        <SocialItemRow
-          key={index}
-          handlers={handlers}
-          item={item}
-          index={index}
-          options={options}
-        />
-      ))}
-    </ol>
-  );
-}
-
-export function SocialIconsFields({
-  block,
-  pending,
-  readOnly,
-  onUpdateData,
-  onStagePending,
-  onClearPending,
-}: SocialIconsFieldsProps): ReactElement {
+export function SocialLinksFieldset(
+  props: SocialLinksFieldsetProps,
+): ReactElement {
   const translator = useWebTranslator();
-  const handlers: SocialHandlers = {
-    block,
-    pending,
-    readOnly,
-    onUpdateData,
-    onStagePending,
-    onClearPending,
-  };
-  const items = block.data.items ?? [];
+  const { items, readOnly, labels, fieldPrefix } = props;
   const atMax = items.length >= limits.content.linksPerPlacement;
   const hasPublicContact = items.some(
     (item) =>
@@ -467,28 +390,126 @@ export function SocialIconsFields({
         </AlertBanner>
       ) : null}
       {items.length === 0 ? (
-        <p className="text-help text-muted">
-          {translator.format("editor.content.social.empty")}
-        </p>
+        <p className="text-help text-muted">{labels.empty}</p>
       ) : (
-        <SocialItemList handlers={handlers} items={items} options={options} />
+        <ol className="space-y-3">
+          {items.map((item, index) => (
+            <SocialItemRow
+              key={index}
+              fieldset={props}
+              item={item}
+              index={index}
+              options={options}
+            />
+          ))}
+        </ol>
       )}
       {atMax ? (
-        <p className="text-help text-muted">
-          {translator.format("editor.content.social.maxReached")}
-        </p>
+        <p className="text-help text-muted">{labels.maxReached}</p>
       ) : null}
       <AddActionButton
-        label={translator.format("editor.content.social.add")}
+        label={labels.add}
         disabled={readOnly || atMax}
         onClick={() => {
-          structuralCommit(
-            handlers,
-            [...items, { network: "website" }],
-            "items.add",
-          );
+          props.onAdd(`${fieldPrefix}.add`);
         }}
       />
     </div>
+  );
+}
+
+export interface SocialIconsFieldsProps extends BlockFieldsProps<SocialIconsBlockDraft> {}
+
+function moveItem(
+  items: readonly SocialItemDraft[],
+  from: number,
+  to: number,
+): SocialItemDraft[] {
+  const next = [...items];
+  const source = next[from];
+  const target = next[to];
+  if (source === undefined || target === undefined) {
+    return next;
+  }
+  next[from] = target;
+  next[to] = source;
+  return next;
+}
+
+function socialIconsLabels(translator: WebTranslator): SocialLinksLabels {
+  return {
+    entry: (position) =>
+      translator.format("editor.content.social.entryLabel", { position }),
+    add: translator.format("editor.content.social.add"),
+    empty: translator.format("editor.content.social.empty"),
+    maxReached: translator.format("editor.content.social.maxReached"),
+    moveUpLabel: (position) =>
+      translator.format("editor.content.social.moveUpLabel", { position }),
+    moveDownLabel: (position) =>
+      translator.format("editor.content.social.moveDownLabel", { position }),
+    removeLabel: (position) =>
+      translator.format("editor.content.social.removeLabel", { position }),
+  };
+}
+
+function commitSocialItems(
+  block: SocialIconsBlockDraft,
+  onUpdateData: SocialIconsFieldsProps["onUpdateData"],
+  nextItems: readonly SocialItemDraft[],
+  target: string,
+): void {
+  const nextData: SocialIconsBlockDraft["data"] =
+    nextItems.length === 0 ? {} : { ...block.data, items: [...nextItems] };
+  onUpdateData(block.id, `${block.id}:${target}`, nextData);
+}
+
+export function SocialIconsFields({
+  block,
+  pending,
+  readOnly,
+  onUpdateData,
+  onStagePending,
+  onClearPending,
+}: SocialIconsFieldsProps): ReactElement {
+  const translator = useWebTranslator();
+  const items = block.data.items ?? [];
+  const commit = (
+    nextItems: readonly SocialItemDraft[],
+    target: string,
+  ): void => {
+    commitSocialItems(block, onUpdateData, nextItems, target);
+  };
+  return (
+    <SocialLinksFieldset
+      pendingBlockId={block.id}
+      fieldPrefix="items"
+      items={items}
+      pending={pending}
+      readOnly={readOnly}
+      labels={socialIconsLabels(translator)}
+      onReplace={(index, nextItem, target) => {
+        commit(
+          items.map((item, current) => (current === index ? nextItem : item)),
+          target,
+        );
+      }}
+      onAdd={(target) => {
+        onClearPending(block.id);
+        commit([...items, { network: "website" }], target);
+      }}
+      onMove={(from, to, target) => {
+        onClearPending(block.id);
+        commit(moveItem(items, from, to), target);
+      }}
+      onRemove={(index, target) => {
+        onClearPending(block.id);
+        commit(
+          items.filter((_, current) => current !== index),
+          target,
+        );
+      }}
+      onStagePending={onStagePending}
+      onClearPending={onClearPending}
+    />
   );
 }

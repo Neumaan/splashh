@@ -190,5 +190,24 @@ describe("block-commands (D229, D232, D237, T06.03)", () => {
       displayName: "Ada Lovelace",
       bio: "Analytical engine notes",
     });
+
+    const withMediaAndLinks = updateProfile(withProfile, {
+      avatarAssetId: "01980200-0000-7000-8000-0000000000ff",
+      links: [{ network: "website", url: "https://ada.example" }],
+    });
+    expect(withMediaAndLinks.profile).toStrictEqual({
+      displayName: "Ada Lovelace",
+      bio: "Analytical engine notes",
+      avatarAssetId: "01980200-0000-7000-8000-0000000000ff",
+      links: [{ network: "website", url: "https://ada.example" }],
+    });
+    const cleared = updateProfile(withMediaAndLinks, {
+      avatarAssetId: undefined,
+      links: [],
+      bio: "",
+    });
+    expect(cleared.profile).toStrictEqual({
+      displayName: "Ada Lovelace",
+    });
   });
 });

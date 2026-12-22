@@ -11,6 +11,7 @@ import { Button } from "@saas/ui";
 import type { RendererLabels } from "@saas/page-renderer";
 
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
+import { parsePreviewSelectProfileMessage } from "../preview/preview-message";
 import {
   PREVIEW_ENTRY_PATH,
   PREVIEW_MESSAGE_TYPE,
@@ -18,12 +19,14 @@ import {
 } from "../preview/preview-protocol";
 
 /**
- * The sandboxed preview frame (D230, T06.04): hosts the `preview.html` entry
- * in an iframe sandboxed to scripts only — never `allow-same-origin`, so the
- * frame cannot navigate, submit, track or load provider content through the
- * host — and pushes the validated draft into it on every change. Full-screen
- * Preview keeps the frame, adds a visible Exit control, and Escape plus that
- * control restore focus and selection to the element that entered preview.
+ * The sandboxed preview frame (D230, T06.04, T06.13): hosts the `preview.html`
+ * entry in an iframe sandboxed to scripts only — never `allow-same-origin`, so
+ * the frame cannot navigate, submit, track or load provider content through
+ * the host — and pushes the validated draft into it on every change. The only
+ * accepted host-bound message is the exact profile selection notification
+ * from this frame's own content window. Full-screen Preview keeps the frame,
+ * adds a visible Exit control, and Escape plus that control restore focus and
+ * selection to the element that entered preview.
  */
 
 interface PreviewFrameProps {
@@ -33,6 +36,7 @@ interface PreviewFrameProps {
   readonly labels: RendererLabels;
   readonly fullScreen: boolean;
   readonly onExitFullScreen: () => void;
+  readonly onSelectProfile?: (() => void) | undefined;
 }
 
 const EXIT_HINT_ID = "preview-exit-hint";
@@ -170,6 +174,7 @@ export function PreviewFrame({
   labels,
   fullScreen,
   onExitFullScreen,
+  onSelectProfile,
 }: PreviewFrameProps): ReactElement {
   const translator = useWebTranslator();
   const frameTitle = translator.format("editor.preview.frameTitle");
@@ -180,6 +185,20 @@ export function PreviewFrame({
     labels,
   );
   useFullScreenExit(fullScreen, onExitFullScreen);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent<unknown>): void => {
+      if (event.source !== frameRef.current?.contentWindow) {
+        return;
+      }
+      if (parsePreviewSelectProfileMessage(event.data) === undefined) {
+        return;
+      }
+      onSelectProfile?.();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [frameRef, onSelectProfile]);
 
   return (
     <div
@@ -201,7 +220,7 @@ export function PreviewFrame({
         src={PREVIEW_ENTRY_PATH}
         title={frameTitle}
         sandbox="allow-scripts"
-        tabIndex={-1}
+        tabIndex={onSelectProfile === undefined ? -1 : 0}
         onLoad={onFrameLoad}
       />
     </div>

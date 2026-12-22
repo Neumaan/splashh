@@ -6,10 +6,12 @@ export type {
   MediaImageSource,
   MediaPresentation,
   PageRendererProps,
+  ProfileSelection,
   RenderablePageDocument,
   RendererLabels,
   WidthMode,
 } from "./lib/props.ts";
+export { profileInitials } from "./lib/profile.tsx";
 export {
   nextVisibilityTransition,
   renderableBlocks,

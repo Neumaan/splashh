@@ -32,13 +32,17 @@ import { useRemoteSync } from "./use-remote-sync";
 import type { UseEditorStateResult } from "./use-editor-state";
 import { useEditorState } from "./use-editor-state";
 import {
+  addProfileLink,
   changeProfileField,
   addBlockCommand,
   duplicateBlockCommand,
   moveBlockCommand,
+  moveProfileLink,
   redoCommand,
   removeBlockCommand,
+  removeProfileLink,
   reorderBlockCommand,
+  replaceProfileLink,
   undoCommand,
   updateBlockDataCommand,
   updateVisibilityCommand,
@@ -262,6 +266,8 @@ interface WorkspaceController {
   readonly visibilityError: VisibilityError;
   readonly setVisibilityError: (error: VisibilityError) => void;
   readonly announcement: string;
+  readonly profileFocusToken: number;
+  readonly selectProfile: () => void;
   readonly handleUndo: () => void;
   readonly handleRedo: () => void;
   readonly timeZone: string;
@@ -429,20 +435,44 @@ function useWorkspaceEnvironment(
   };
 }
 
+function useAnnouncement(): {
+  readonly announcement: string;
+  readonly announce: (message: string) => void;
+} {
+  const [announcement, setAnnouncement] = useState("");
+  const announce = useCallback((message: string) => {
+    setAnnouncement(message);
+  }, []);
+  return { announcement, announce };
+}
+
+function useProfileSelection(
+  translator: WebTranslator,
+  announce: (message: string) => void,
+): {
+  readonly profileFocusToken: number;
+  readonly selectProfile: () => void;
+} {
+  const [profileFocusToken, setProfileFocusToken] = useState(0);
+  const selectProfile = useCallback(() => {
+    setProfileFocusToken((token) => token + 1);
+    announce(translator.format("editor.profile.selected"));
+  }, [announce, translator]);
+  return { profileFocusToken, selectProfile };
+}
+
 function useWorkspaceController(
   props: EditorWorkspaceProps,
 ): WorkspaceController {
   const translator = useWebTranslator();
   const dirtyWork = useOptionalDirtyWork();
-  const environment = useWorkspaceEnvironment(
+  const { timeZone, now } = props;
+  const environment = useWorkspaceEnvironment(translator, timeZone, now);
+  const { announcement, announce } = useAnnouncement();
+  const { profileFocusToken, selectProfile } = useProfileSelection(
     translator,
-    props.timeZone,
-    props.now,
+    announce,
   );
-  const [announcement, setAnnouncement] = useState("");
-  const announce = useCallback((message: string) => {
-    setAnnouncement(message);
-  }, []);
   const core = useEditorCore(props, translator, announce);
   const initialSelectedId = props.initialDocument.blocks?.[0]?.id ?? null;
   const commands = useCommandState(
@@ -480,6 +510,8 @@ function useWorkspaceController(
     visibilityError: commands.visibilityError,
     setVisibilityError: commands.setVisibilityError,
     announcement,
+    profileFocusToken,
+    selectProfile,
     handleUndo: commands.handleUndo,
     handleRedo: commands.handleRedo,
     timeZone: environment.timeZone,
@@ -501,7 +533,21 @@ function BlocksColumn({
         profile={c.editor.pageState.profile}
         pending={c.editor.pending}
         readOnly={c.readOnly}
+        focusToken={c.profileFocusToken}
+        mediaPicker={c.props.mediaPicker}
         onChange={(field, raw) => changeProfileField(c.context, field, raw)}
+        onReplaceLink={(index, nextItem, target) =>
+          replaceProfileLink(c.context, index, nextItem, target)
+        }
+        onAddLink={(target) => addProfileLink(c.context, target)}
+        onMoveLink={(from, to, target) =>
+          moveProfileLink(c.context, from, to, target)
+        }
+        onRemoveLink={(index, target) =>
+          removeProfileLink(c.context, index, target)
+        }
+        onStagePending={c.editor.stagePendingInput}
+        onClearPending={c.editor.clearPendingInput}
       />
       <BlockPicker
         blockCount={blocks.length}
@@ -575,6 +621,7 @@ function PreviewColumn({
         labels={c.rendererLabels}
         onWidthChange={c.setPreviewWidth}
         onFullScreenChange={c.setFullScreenPreview}
+        onSelectProfile={c.selectProfile}
       />
     </div>
   );
