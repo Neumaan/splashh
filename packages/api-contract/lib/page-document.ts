@@ -278,11 +278,69 @@ const textBlockDataSchema = z.strictObject({
 
 const dividerBlockDataSchema = z.strictObject({});
 
-const imageBlockDataSchema = z.strictObject({
-  assetId: z.uuid(),
-  alt: z.string().trim().min(1).max(limits.content.imageAlt),
-  caption: z.string().trim().max(limits.content.imageCaption).optional(),
+/** D238: each image placement stores its own role, alt, caption and crop. */
+export const imageRoleSchema = z.enum(["meaningful", "decorative"]);
+export type ImageRole = z.infer<typeof imageRoleSchema>;
+
+export const imageCropRatioSchema = z.enum(["original", "1:1", "4:5", "16:9"]);
+export type ImageCropRatio = z.infer<typeof imageCropRatioSchema>;
+
+export const imageFocalPointSchema = z.strictObject({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
 });
+export type ImageFocalPoint = z.infer<typeof imageFocalPointSchema>;
+
+export const imageCropSchema = z.strictObject({
+  ratio: imageCropRatioSchema,
+  focalPoint: imageFocalPointSchema.optional(),
+});
+export type ImageCrop = z.infer<typeof imageCropSchema>;
+
+const imageBlockDataBaseSchema = z.strictObject({
+  assetId: z.uuid(),
+  role: imageRoleSchema.optional(),
+  alt: z.string().trim().max(limits.content.imageAlt),
+  caption: z.string().trim().max(limits.content.imageCaption).optional(),
+  crop: imageCropSchema.optional(),
+});
+
+/**
+ * D238: meaningful placements need nonblank alt at Publish; the decorative
+ * option renders alt="" and therefore stores an empty alt.
+ */
+function checkImageAlt(
+  data: {
+    readonly role?: ImageRole | undefined;
+    readonly alt?: string | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.alt === undefined) {
+    return;
+  }
+  const decorative = data.role === "decorative";
+  if (decorative && data.alt !== "") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["alt"],
+      message: "decorative images must have an empty alt",
+    });
+  }
+  if (!decorative && data.alt.trim().length === 0) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["alt"],
+      message: "meaningful images require nonblank alt text",
+    });
+  }
+}
+
+const imageBlockDataSchema =
+  imageBlockDataBaseSchema.superRefine(checkImageAlt);
+const imageBlockDataDraftSchema = imageBlockDataBaseSchema
+  .partial()
+  .superRefine(checkImageAlt);
 
 const socialIconsBlockDataSchema = z.strictObject({
   items: z
@@ -376,7 +434,7 @@ const dividerBlockDraftSchema = blockEnvelopeSchema.extend({
 });
 const imageBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("image"),
-  data: imageBlockDataSchema.partial(),
+  data: imageBlockDataDraftSchema,
 });
 const socialIconsBlockDraftSchema = blockEnvelopeSchema.extend({
   type: z.literal("social-icons"),

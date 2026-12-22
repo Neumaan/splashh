@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, resolve } from "node:path";
 
+import { limits } from "@saas/config/limits";
 import type { Page } from "@playwright/test";
 
 const HTTP_OK = 200;
@@ -136,7 +137,7 @@ export function stopWebDistServer(server: Server | undefined): Promise<void> {
   });
 }
 
-function buildRpcPayload(
+export function buildRpcPayload(
   pathname: string,
   session: TestSession | null,
 ): unknown {
@@ -172,6 +173,23 @@ function buildRpcPayload(
   }
   if (pathname === "/api/rpc/slug/checkAvailability") {
     return { json: { available: true } };
+  }
+  if (pathname === "/api/rpc/media/list") {
+    return {
+      json: {
+        assets: [],
+        nextCursor: null,
+        usage: {
+          usedBytes: 0,
+          budgetBytes:
+            limits.media.storageBudgetMib *
+            limits.budgets.kibBytes *
+            limits.budgets.kibBytes,
+          assetCount: 0,
+          assetCeiling: limits.media.assetCeiling,
+        },
+      },
+    };
   }
   return { json: {} };
 }

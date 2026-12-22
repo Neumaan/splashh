@@ -49,6 +49,8 @@ function buildAnalyticsDouble() {
     trackPageDuplicated: vi.fn(),
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
+    trackAssetUploaded: vi.fn(),
+    trackAssetDeleted: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
   };
 }

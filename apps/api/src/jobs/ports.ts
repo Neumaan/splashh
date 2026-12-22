@@ -36,11 +36,13 @@ export interface JobLogger {
 export interface AccountCleanupPorts {
   purgeCreatorMedia(userId: string): Promise<void>;
   cancelBilling(userId: string): Promise<void>;
+  purgeUnconfirmedMedia(now: Date): Promise<number>;
 }
 
 const DEFAULT_CLEANUP_PORTS: AccountCleanupPorts = {
   purgeCreatorMedia: () => Promise.resolve(),
   cancelBilling: () => Promise.resolve(),
+  purgeUnconfirmedMedia: () => Promise.resolve(0),
 };
 
 const HOURS_PER_DAY = 24;
@@ -324,6 +326,9 @@ function buildMaintenanceJobPorts(
     },
     purgeDeletedAccounts() {
       return purgeAccounts(db, nowMs, cleanup, logger);
+    },
+    purgeUnconfirmedMedia() {
+      return cleanup.purgeUnconfirmedMedia(new Date(nowMs()));
     },
     async checkNeonUsage() {
       await checkNeon(db, alertEnv, nowMs, production, logger);

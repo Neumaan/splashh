@@ -31,6 +31,9 @@ export interface AnalyticsTracker {
   ): void;
   trackPageRenamed(userId: string, pageId: string): void;
   trackPageDeleted(userId: string, pageId: string): void;
+  /** D240: media events carry asset/category IDs only, after success. */
+  trackAssetUploaded(userId: string, assetId: string): void;
+  trackAssetDeleted(userId: string, assetId: string): void;
   shutdown(): Promise<void>;
 }
 
@@ -42,53 +45,46 @@ function noOpTracker(): AnalyticsTracker {
     trackPageDuplicated: () => undefined,
     trackPageRenamed: () => undefined,
     trackPageDeleted: () => undefined,
+    trackAssetUploaded: () => undefined,
+    trackAssetDeleted: () => undefined,
     shutdown: () => Promise.resolve(),
   };
+}
+
+function emit(
+  client: PosthogClientPort,
+  userId: string,
+  event: string,
+  properties: Record<string, string | boolean>,
+): void {
+  client.capture({ distinctId: userId, event, properties });
 }
 
 function activeTracker(client: PosthogClientPort): AnalyticsTracker {
   return {
     trackAccountCreated(userId, method) {
-      client.capture({
-        distinctId: userId,
-        event: "account_created",
-        properties: { method },
-      });
+      emit(client, userId, "account_created", { method });
     },
     trackOnboardingStepCompleted(userId, step, skipped) {
-      client.capture({
-        distinctId: userId,
-        event: "onboarding_step_completed",
-        properties: { step, skipped },
-      });
+      emit(client, userId, "onboarding_step_completed", { step, skipped });
     },
     trackPageCreated(userId, pageId) {
-      client.capture({
-        distinctId: userId,
-        event: "page_created",
-        properties: { pageId },
-      });
+      emit(client, userId, "page_created", { pageId });
     },
     trackPageDuplicated(userId, pageId, sourcePageId) {
-      client.capture({
-        distinctId: userId,
-        event: "page_duplicated",
-        properties: { pageId, sourcePageId },
-      });
+      emit(client, userId, "page_duplicated", { pageId, sourcePageId });
     },
     trackPageRenamed(userId, pageId) {
-      client.capture({
-        distinctId: userId,
-        event: "page_renamed",
-        properties: { pageId },
-      });
+      emit(client, userId, "page_renamed", { pageId });
     },
     trackPageDeleted(userId, pageId) {
-      client.capture({
-        distinctId: userId,
-        event: "page_deleted",
-        properties: { pageId },
-      });
+      emit(client, userId, "page_deleted", { pageId });
+    },
+    trackAssetUploaded(userId, assetId) {
+      emit(client, userId, "asset_uploaded", { assetId, category: "image" });
+    },
+    trackAssetDeleted(userId, assetId) {
+      emit(client, userId, "asset_deleted", { assetId, category: "image" });
     },
     shutdown: () => client.shutdown(),
   };

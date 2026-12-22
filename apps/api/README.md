@@ -6,7 +6,7 @@ It owns the Better Auth handler, the oRPC procedure implementations, the Inngest
 
 ## Status
 
-Fastify with Better Auth (`/api/auth/*`), oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export functions) and the two signed webhook routes.
+Fastify with Better Auth (`/api/auth/*`), oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export functions) and the two signed webhook routes.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
@@ -29,6 +29,14 @@ conditional-write port) and `r2-drafts.ts` (`createDraftBackupStorage`,
 `If-Match` on the base etag, HTTP 412 → conflict, ambiguous transport →
 exact-bytes read-back verification, explicit not-configured results; D231).
 The editor's T06.03 wiring and the T08.09 publish flow call these seams.
+
+Spec 6 T06.11 (D228, D234, D238–D240) adds private image media:
+
+- `src/rpc/media-handlers.ts` mounts owner-scoped `media.list` (filename search, `images`/`unused` filters, `limits.media.listBatchSize` cursor batches, quota and usage counts), `media.initUpload` (reserves bytes and asset count before issuing a short-lived scoped signed PUT; optional `kind` is `image` or `avatar`), `media.confirmUpload` (verifies exact key/size/type, inspects bytes before full decode, rejects unsupported/animated files, applies EXIF orientation, strips metadata, writes the private original and WebP variants, and marks failures `failed`), `media.get`, `media.previewAccess` (owner-only short-lived signed variant URL; never the original), `media.replacePlacements` (replaces explicitly selected draft placements by rewriting the draft backup and draft placement rows with a new immutable asset), `media.delete` (claim serialized with holds and attachments; blocked while draft/live placements or active holds exist), and `media.holds.acquire`/`media.holds.release` (durable working-copy/page holds; explicit `reconciled` or `discarded` release).
+- `src/media/image.ts` owns magic-byte detection for still JPEG/PNG/WebP/AVIF, rejection of GIF, SVG, HEIC/HEIF, APNG and animated WebP/AVIF, byte caps (`5 MiB` image, `2 MiB` avatar), dimension/pixel caps before full decode with Sharp's pixel limit, WebP widths `320/640/960/1440/1920` (image) and `96/192/384` (avatar/thumbnail) bounded to source resolution with transparency preserved, and suggested alt text.
+- `src/media/access.ts` is the live-media authorization seam: fail-closed owner/live-reference checks before any cached bytes, `404` with no live reference, and revocation before cache reuse. `src/media/publish.ts` is the publish-readiness seam requiring every referenced asset to be `ready` and owned. `src/media/draft-replacement.ts` rewrites draft backups with rollback on failure. `src/media/cleanup.ts` removes unconfirmed objects after `limits.media.unconfirmedCleanupHours` (24 hours) and supports owner/account cleanup and page-delete hold release.
+- `src/storage/r2-media.ts` keeps originals and variants in the private `R2_MEDIA_BUCKET` under `media/{owner}/{asset}/upload`, `.../original` and `.../w-{width}.webp`; empty bucket configuration returns explicit `not-configured` results rather than silently succeeding. Real R2 provisioning remains O-S6-01.
+- The daily maintenance job runs `purge-unconfirmed-media`; account cleanup purges an owner's media objects before hard deletion; permanent page deletion releases page holds, removes page placements, and purges affected media and page cache URLs once the last live reference is lost (`cache/purge.ts`: `purgeUrls`, `mediaCacheKey`). The PostHog port emits `asset_uploaded` and `asset_deleted` after successful operations with IDs and the approved `image` category only (D240). T06.11 supplies authorization and publish-readiness seams; Spec 7 owns the public media route and deployed cache evidence.
 
 ## Run
 
@@ -59,6 +67,6 @@ pnpm --filter @saas/api dev
 
 ## Config keys
 
-`DATABASE_URL`, `DIRECT_URL`, `TEST_DATABASE_URL`, `NODE_ENV`, `PORT`, `LOG_LEVEL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `RATE_LIMIT_SALT`, `SENSITIVE_DATA_KEY_ID`, `SENSITIVE_DATA_KEYS`, `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PRODUCT_ID_PRO_MONTHLY`, `DODO_PRODUCT_ID_PRO_YEARLY`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `INNGEST_DEV`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_DRAFTS_BUCKET`, `R2_ENDPOINT`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_BASE_URL`, `RESEND_API_BASE_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_API_BASE_URL`, `OPS_ALERT_EMAIL`, `CORS_DEV_ORIGINS`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `SENTRY_DSN`, `POSTHOG_API_KEY`, `POSTHOG_HOST`, `GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`.
+`DATABASE_URL`, `DIRECT_URL`, `TEST_DATABASE_URL`, `NODE_ENV`, `PORT`, `LOG_LEVEL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `RATE_LIMIT_SALT`, `SENSITIVE_DATA_KEY_ID`, `SENSITIVE_DATA_KEYS`, `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, `DODO_PRODUCT_ID_PRO_MONTHLY`, `DODO_PRODUCT_ID_PRO_YEARLY`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `INNGEST_DEV`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_DRAFTS_BUCKET`, `R2_MEDIA_BUCKET`, `R2_ENDPOINT`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_BASE_URL`, `RESEND_API_BASE_URL`, `NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_API_BASE_URL`, `OPS_ALERT_EMAIL`, `CORS_DEV_ORIGINS`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `SENTRY_DSN`, `POSTHOG_API_KEY`, `POSTHOG_HOST`, `GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`.
 
 All are read only through `src/env.ts` and documented in `docs/secrets.md`. Required keys stop boot; provider keys are optional and turn their feature off.

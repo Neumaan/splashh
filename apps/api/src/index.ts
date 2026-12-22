@@ -15,7 +15,12 @@ import { serve } from "inngest/fastify";
 
 import pkg from "../package.json" with { type: "json" };
 import { sendSecurityNotice } from "./auth/hooks";
-import { purgeProfile } from "./cache/purge";
+import {
+  cacheKey,
+  mediaCacheKey,
+  purgeProfile,
+  purgeUrls,
+} from "./cache/purge";
 import { sendPlainEmail } from "./email/resend-rest";
 import { loadApiEnv } from "./env";
 import { createInngest } from "./jobs/client";
@@ -26,12 +31,14 @@ import {
 } from "./jobs/functions";
 import { createJobPorts } from "./jobs/ports";
 import { loggerOptions } from "./logger";
+import { createMediaCleanup } from "./media/cleanup";
 import { createPosthogTracker } from "./observability/posthog";
 import { initSentry } from "./observability/sentry";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createR2ExportStorage } from "./storage/r2-exports";
 import { draftBackupStorageFromEnv } from "./storage/r2-drafts";
+import { mediaStorageFromEnv } from "./storage/r2-media";
 import type { WebhookQueue, WebhookStore } from "./webhooks/pipeline";
 import type { WebhookProvider } from "./webhooks/registry";
 
@@ -82,6 +89,8 @@ const trustedOrigins = [
 const analytics = createPosthogTracker(env);
 const exportStorage = createR2ExportStorage(env);
 const draftBackupStorage = draftBackupStorageFromEnv(env);
+const mediaStorage = mediaStorageFromEnv(env);
+const mediaCleanup = createMediaCleanup(database, mediaStorage);
 const secondaryStorage = createSecondaryStorage({
   get: (key) => redis.get<string>(key),
   getAndDelete: (key) => redis.getdel<string>(key),
@@ -190,6 +199,16 @@ const cachePurger = {
   async purgeSlug(slug: string): Promise<void> {
     await purgeProfile(slug, commit, env);
   },
+  async purgeMediaAssets(
+    assetIds: readonly string[],
+    pageSlugs: readonly string[],
+  ): Promise<void> {
+    const files = [
+      ...assetIds.map((assetId) => mediaCacheKey(assetId, commit)),
+      ...pageSlugs.map((slug) => cacheKey(slug, commit)),
+    ];
+    await purgeUrls(files, env);
+  },
 };
 
 const app = buildApp({
@@ -217,6 +236,7 @@ const app = buildApp({
   slugLimiter,
   exportStorage,
   draftBackupStorage,
+  mediaStorage,
   analytics,
   exportQueue,
   cachePurger,
@@ -224,7 +244,13 @@ const app = buildApp({
 
 const functions = createFunctions(
   inngest,
-  createJobPorts(database, env, nowMs, production, app.log, { exportStorage }),
+  createJobPorts(database, env, nowMs, production, app.log, {
+    exportStorage,
+    cleanup: {
+      ...mediaCleanup,
+      cancelBilling: () => Promise.resolve(),
+    },
+  }),
 );
 
 app.route({

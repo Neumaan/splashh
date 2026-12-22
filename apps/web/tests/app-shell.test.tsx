@@ -136,6 +136,7 @@ describe("dashboard shell", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       enCatalog.nav.home,
       enCatalog.nav.pages,
+      enCatalog.nav.media,
       enCatalog.nav.settings,
     ]);
     expect(

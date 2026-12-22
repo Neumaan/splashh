@@ -19,6 +19,7 @@ import type { AuthHookEnv } from "../auth/hooks";
 import type { AnalyticsTracker } from "../observability/posthog";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
 import type { ExportStorage } from "../storage/r2-exports";
+import type { MediaStorage } from "../storage/r2-media";
 
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
@@ -45,10 +46,19 @@ export interface RpcDeps {
         enqueue(exportId: string, userId: string): Promise<void>;
       }
     | undefined;
-  readonly cachePurger?: { purgeSlug(slug: string): Promise<void> } | undefined;
+  readonly cachePurger?:
+    | {
+        purgeSlug(slug: string): Promise<void>;
+        purgeMediaAssets?(
+          assetIds: readonly string[],
+          pageSlugs: readonly string[],
+        ): Promise<void>;
+      }
+    | undefined;
   readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
   readonly slugLimiter?: LimiterCheck | undefined;
   readonly draftBackupStorage?: DraftBackupStorage | undefined;
+  readonly mediaStorage?: MediaStorage | undefined;
   readonly logger?:
     { info(v: unknown): void; warn(v: unknown): void } | undefined;
 }

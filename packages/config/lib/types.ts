@@ -339,6 +339,26 @@ export interface Limits {
     readonly batchSize: number;
     readonly searchMaxChars: number;
   };
+  /** D228/D234/D238/D239: image media pipeline, quota and library bounds. */
+  readonly media: {
+    readonly maxPixels: number;
+    readonly maxDimension: number;
+    readonly variantWidths: {
+      readonly image: readonly number[];
+      readonly avatar: readonly number[];
+    };
+    readonly previewWidth: number;
+    readonly allowedFormats: readonly string[];
+    readonly cropRatios: readonly string[];
+    readonly storageBudgetMib: number;
+    readonly assetCeiling: number;
+    readonly listBatchSize: number;
+    readonly searchMaxChars: number;
+    readonly unconfirmedCleanupHours: number;
+    readonly uploadAccessTtlSeconds: number;
+    readonly previewAccessTtlSeconds: number;
+    readonly webpQuality: number;
+  };
   /** D232: page-editor undo history and local recovery bounds. */
   readonly editor: {
     readonly undoActions: number;

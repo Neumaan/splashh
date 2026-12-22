@@ -1,0 +1,1430 @@
+import type {
+  MediaAsset,
+  MediaAssetDetail,
+  MediaAssetStatus,
+  MediaFilter,
+  MediaUsage,
+} from "@saas/api-contract";
+import { limits } from "@saas/config/limits";
+import { safeFetch } from "@saas/errors";
+import {
+  AlertBanner,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  FormField,
+  Input,
+  ListRow,
+  PageHeader,
+  StatusChip,
+  type BadgeTone,
+} from "@saas/ui";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  useDeferredValue,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactElement,
+  type RefObject,
+} from "react";
+
+import {
+  QueryStateView,
+  StatusFlash,
+  TypedConfirmDialog,
+} from "../components/feedback";
+import { apiClient } from "../lib/client";
+import { parseApiError } from "../lib/error-map";
+import {
+  useWebI18n,
+  useWebTranslator,
+  type WebMessageKey,
+  type WebTranslator,
+} from "../lib/i18n";
+import { queryKeys } from "../lib/query-keys";
+
+const ACCEPTED_MIME_TYPES = limits.media.allowedFormats
+  .map((format) => `image/${format}`)
+  .join(",");
+
+const STATUS_META: Record<
+  MediaAssetStatus,
+  { readonly labelKey: WebMessageKey; readonly tone: BadgeTone }
+> = {
+  processing: { labelKey: "media.statusProcessing", tone: "warn" },
+  ready: { labelKey: "media.statusReady", tone: "good" },
+  failed: { labelKey: "media.statusFailed", tone: "caution" },
+};
+
+const FILTER_OPTIONS: readonly {
+  readonly value: MediaFilter;
+  readonly labelKey: WebMessageKey;
+}[] = [
+  { value: "all", labelKey: "media.filterAll" },
+  { value: "images", labelKey: "media.filterImages" },
+  { value: "unused", labelKey: "media.filterUnused" },
+];
+
+const KIB = limits.budgets.kibBytes;
+const MIB = KIB * KIB;
+const PREVIEW_WIDTH = limits.media.previewWidth;
+
+function formatBytes(bytes: number, locale: string): string {
+  const formatter = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 1,
+  });
+  if (bytes >= MIB) {
+    return `${formatter.format(bytes / MIB)} MB`;
+  }
+  if (bytes >= KIB) {
+    return `${formatter.format(bytes / KIB)} KB`;
+  }
+  return `${new Intl.NumberFormat(locale).format(bytes)} B`;
+}
+
+function formatDate(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+  }).format(new Date(iso));
+}
+
+function isAssetInUse(asset: MediaAsset): boolean {
+  return (
+    asset.usage.draftCount > 0 ||
+    asset.usage.liveCount > 0 ||
+    asset.usage.holdCount > 0
+  );
+}
+
+function placementKey(pageId: string, blockId: string): string {
+  return `${pageId}:${blockId}`;
+}
+
+function QuotaSummary({ usage }: { readonly usage: MediaUsage }): ReactElement {
+  const translator = useWebTranslator();
+  const { locale } = useWebI18n();
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>{translator.format("media.quotaLabel")}</CardTitle>
+        <CardDescription>
+          {translator.format("media.quotaValue", {
+            used: formatBytes(usage.usedBytes, locale),
+            limit: formatBytes(usage.budgetBytes, locale),
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="text-sm text-muted-foreground">
+        {translator.format("media.quotaCount", {
+          used: new Intl.NumberFormat(locale).format(usage.assetCount),
+          limit: new Intl.NumberFormat(locale).format(usage.assetCeiling),
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
+type UploadOutcome =
+  | { readonly ok: true; readonly assetId: string }
+  | { readonly ok: false; readonly message: string };
+
+async function uploadMediaFile(
+  file: File,
+  translator: WebTranslator,
+): Promise<UploadOutcome> {
+  try {
+    const init = await apiClient.media.initUpload({
+      filename: file.name,
+      contentType: file.type,
+      byteLength: file.size,
+    });
+    const put = await safeFetch.put(init.uploadUrl, {
+      headers: init.uploadHeaders,
+      body: file,
+    });
+    if (!put.ok) {
+      return {
+        ok: false,
+        message: translator.format("media.uploadFailed"),
+      };
+    }
+    const confirmed = await apiClient.media.confirmUpload({
+      assetId: init.assetId,
+    });
+    return { ok: true, assetId: confirmed.id };
+  } catch (error) {
+    const parsed = parseApiError(error, translator);
+    return {
+      ok: false,
+      message: parsed.message || translator.format("media.uploadFailed"),
+    };
+  }
+}
+
+interface UploadCardProps {
+  readonly onUploaded: (assetId: string) => void;
+  readonly onError: (message: string) => void;
+}
+
+function UploadInput({
+  inputRef,
+  uploading,
+  translator,
+  onChange,
+}: {
+  readonly inputRef: RefObject<HTMLInputElement | null>;
+  readonly uploading: boolean;
+  readonly translator: WebTranslator;
+  readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+}): ReactElement {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPTED_MIME_TYPES}
+        disabled={uploading}
+        aria-label={translator.format("media.uploadAction")}
+        onChange={onChange}
+        className="w-full min-w-0 max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium"
+      />
+      {uploading ? (
+        <StatusChip
+          tone="warn"
+          label={translator.format("media.uploadingNotice")}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function UploadCard({ onUploaded, onError }: UploadCardProps): ReactElement {
+  const translator = useWebTranslator();
+  const queryClient = useQueryClient();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  async function handleFileChange(
+    event: ChangeEvent<HTMLInputElement>,
+  ): Promise<void> {
+    const file = event.target.files?.[0];
+    if (file === undefined) {
+      return;
+    }
+    setUploading(true);
+    const outcome = await uploadMediaFile(file, translator);
+    setUploading(false);
+    if (inputRef.current !== null) {
+      inputRef.current.value = "";
+    }
+    // Refresh on failure too: a failed confirmation leaves a `failed` asset
+    // row in the library so its status is visible rather than hidden until
+    // the next manual reload.
+    await queryClient.invalidateQueries({ queryKey: queryKeys.media.all });
+    if (!outcome.ok) {
+      onError(outcome.message);
+      return;
+    }
+    onUploaded(outcome.assetId);
+  }
+
+  return (
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>{translator.format("media.uploadLabel")}</CardTitle>
+        <CardDescription>
+          {translator.format("media.uploadHint", {
+            max: limits.uploads.imagesMib,
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <UploadInput
+          inputRef={inputRef}
+          uploading={uploading}
+          translator={translator}
+          onChange={(event) => void handleFileChange(event)}
+        />
+        <p className="text-xs text-muted-foreground">
+          {translator.format("media.filesDeferredHint")}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface DetailControllerArgs {
+  readonly detail: MediaAssetDetail;
+  readonly translator: WebTranslator;
+  readonly onReplaced: (newAssetId: string) => void;
+  readonly onDeleted: () => void;
+  readonly onHoldReleased: () => void;
+  readonly onError: (message: string) => void;
+}
+
+async function runDetailAction(
+  translator: WebTranslator,
+  onError: (message: string) => void,
+  setBusy: (busy: boolean) => void,
+  action: () => Promise<void>,
+): Promise<void> {
+  setBusy(true);
+  try {
+    await action();
+  } catch (error) {
+    onError(parseApiError(error, translator).message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+function usePlacementSelection() {
+  const [selectedPlacements, setSelectedPlacements] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [targetAssetId, setTargetAssetId] = useState("");
+  function togglePlacement(pageId: string, blockId: string): void {
+    const key = placementKey(pageId, blockId);
+    setSelectedPlacements((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+  return {
+    selectedPlacements,
+    setSelectedPlacements,
+    targetAssetId,
+    setTargetAssetId,
+    togglePlacement,
+  };
+}
+
+function useAssetDetailController(args: DetailControllerArgs) {
+  const queryClient = useQueryClient();
+  const { detail, translator, onReplaced, onDeleted, onHoldReleased, onError } =
+    args;
+  const selection = usePlacementSelection();
+  const [busy, setBusy] = useState(false);
+  const draftPlacements = detail.placements.filter((p) => p.kind === "draft");
+  const run = (action: () => Promise<void>): Promise<void> =>
+    runDetailAction(translator, onError, setBusy, action);
+
+  function handleReplace(): Promise<void> {
+    if (
+      selection.targetAssetId.length === 0 ||
+      selection.selectedPlacements.size === 0
+    ) {
+      return Promise.resolve();
+    }
+    const placements = draftPlacements
+      .filter((p) =>
+        selection.selectedPlacements.has(placementKey(p.pageId, p.blockId)),
+      )
+      .map((p) => ({ pageId: p.pageId, blockId: p.blockId }));
+    return run(async () => {
+      await apiClient.media.replacePlacements({
+        fromAssetId: detail.id,
+        toAssetId: selection.targetAssetId,
+        placements,
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.media.all });
+      selection.setSelectedPlacements(new Set());
+      onReplaced(selection.targetAssetId);
+    });
+  }
+
+  const handleReleaseHold = (holdId: string): Promise<void> =>
+    run(async () => {
+      await apiClient.media.holds.release({ holdId, mode: "discarded" });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.media.all });
+      onHoldReleased();
+    });
+
+  const handleDelete = (): Promise<void> =>
+    run(async () => {
+      await apiClient.media.delete({ assetId: detail.id });
+      await queryClient.invalidateQueries({
+        queryKey: [...queryKeys.media.all, "list"],
+      });
+      onDeleted();
+    });
+
+  return {
+    draftPlacements,
+    ...selection,
+    busy,
+    handleReplace,
+    handleReleaseHold,
+    handleDelete,
+  };
+}
+
+function AssetDetailPanel({
+  assetId,
+  readyCandidates,
+  onClose,
+  onReplaced,
+  onDeleted,
+  onHoldReleased,
+  onError,
+}: {
+  readonly assetId: string;
+  readonly readyCandidates: readonly MediaAsset[];
+  readonly onClose: () => void;
+  readonly onReplaced: (newAssetId: string) => void;
+  readonly onDeleted: () => void;
+  readonly onHoldReleased: () => void;
+  readonly onError: (message: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const detailQuery = useQuery({
+    queryKey: queryKeys.media.detail(assetId),
+    queryFn: () => apiClient.media.get({ assetId }),
+  });
+  if (detailQuery.isPending) {
+    return (
+      <Card>
+        <CardContent className="py-6 text-sm text-muted-foreground">
+          {translator.format("media.detailLoading")}
+        </CardContent>
+      </Card>
+    );
+  }
+  const detail = detailQuery.data;
+  if (detail === undefined) {
+    return (
+      <Card>
+        <CardContent className="py-6 text-sm text-muted-foreground">
+          {translator.format("media.detailEmpty")}
+        </CardContent>
+      </Card>
+    );
+  }
+  return (
+    <AssetDetailLoaded
+      detail={detail}
+      readyCandidates={readyCandidates}
+      onClose={onClose}
+      onReplaced={onReplaced}
+      onDeleted={onDeleted}
+      onHoldReleased={onHoldReleased}
+      onError={onError}
+    />
+  );
+}
+
+function AssetDetailLoaded({
+  detail,
+  readyCandidates,
+  onClose,
+  onReplaced,
+  onDeleted,
+  onHoldReleased,
+  onError,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly readyCandidates: readonly MediaAsset[];
+  readonly onClose: () => void;
+  readonly onReplaced: (newAssetId: string) => void;
+  readonly onDeleted: () => void;
+  readonly onHoldReleased: () => void;
+  readonly onError: (message: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const { locale } = useWebI18n();
+  const previewQuery = useQuery({
+    queryKey: queryKeys.media.preview(detail.id, PREVIEW_WIDTH),
+    queryFn: () =>
+      apiClient.media.previewAccess({
+        assetId: detail.id,
+        width: PREVIEW_WIDTH,
+      }),
+    enabled: detail.status === "ready",
+  });
+  const controller = useAssetDetailController({
+    detail,
+    translator,
+    onReplaced,
+    onDeleted,
+    onHoldReleased,
+    onError,
+  });
+  const otherReady = readyCandidates.filter(
+    (candidate) => candidate.id !== detail.id && candidate.status === "ready",
+  );
+  return (
+    <AssetDetailContent
+      detail={detail}
+      previewUrl={previewQuery.data?.url ?? null}
+      statusMeta={STATUS_META[detail.status]}
+      locale={locale}
+      translator={translator}
+      otherReady={otherReady}
+      controller={controller}
+      onClose={onClose}
+    />
+  );
+}
+
+type DetailController = ReturnType<typeof useAssetDetailController>;
+
+function AssetDetailHeader({
+  detail,
+  translator,
+  onClose,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly translator: WebTranslator;
+  readonly onClose: () => void;
+}): ReactElement {
+  return (
+    <CardHeader className="flex flex-row items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-col gap-1">
+        <CardTitle>{translator.format("media.detailTitle")}</CardTitle>
+        <CardDescription className="break-words">
+          {detail.filename}
+        </CardDescription>
+      </div>
+      <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+        {translator.format("media.closeDetailButton")}
+      </Button>
+    </CardHeader>
+  );
+}
+
+function DetailStatusRow({
+  detail,
+  statusMeta,
+  locale,
+  translator,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly statusMeta: {
+    readonly labelKey: WebMessageKey;
+    readonly tone: BadgeTone;
+  };
+  readonly locale: string;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusChip
+        tone={statusMeta.tone}
+        label={translator.format(statusMeta.labelKey)}
+      />
+      <StatusChip
+        tone={isAssetInUse(detail) ? "neutral" : "good"}
+        label={translator.format(
+          isAssetInUse(detail)
+            ? "media.usageStatusInUse"
+            : "media.usageStatusUnused",
+        )}
+      />
+      <span className="text-xs text-muted-foreground">
+        {translator.format("media.statusUploaded", {
+          date: formatDate(detail.createdAt, locale),
+        })}
+      </span>
+    </div>
+  );
+}
+
+function DetailPreview({
+  detail,
+  previewUrl,
+  translator,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly previewUrl: string | null;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  if (previewUrl === null) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {translator.format("media.previewUnavailable")}
+      </p>
+    );
+  }
+  return (
+    <img
+      src={previewUrl}
+      alt={translator.format("media.previewAlt", {
+        filename: detail.filename,
+      })}
+      className="max-h-64 w-auto max-w-full rounded-md border border-border object-contain"
+    />
+  );
+}
+
+function DetailMetadata({
+  detail,
+  locale,
+  translator,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly locale: string;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div>
+          <dt className="text-xs text-muted-foreground">
+            {translator.format("media.dimensionsLabel")}
+          </dt>
+          <dd>
+            {detail.width !== null && detail.height !== null
+              ? translator.format("media.dimensionsValue", {
+                  width: detail.width,
+                  height: detail.height,
+                })
+              : translator.format("media.unknownValue")}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">
+            {translator.format("media.sizeLabel")}
+          </dt>
+          <dd>{formatBytes(detail.byteLength, locale)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">
+            {translator.format("media.typeLabel")}
+          </dt>
+          <dd>
+            {detail.contentType ?? translator.format("media.unknownValue")}
+          </dd>
+        </div>
+      </dl>
+      <div>
+        <h3 className="font-medium">
+          {translator.format("media.suggestedAltLabel")}
+        </h3>
+        <p className="mt-1 rounded-md border border-border bg-muted/40 px-3 py-2">
+          {detail.suggestedAlt || translator.format("media.unknownValue")}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {translator.format("media.suggestedAltHint")}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function DetailUsage({
+  detail,
+  translator,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <div>
+      <h3 className="font-medium">{translator.format("media.usageTitle")}</h3>
+      <ul className="mt-1 space-y-1 text-muted-foreground">
+        <li>
+          {translator.format("media.usageDraft", {
+            count: detail.usage.draftCount,
+          })}
+        </li>
+        <li>
+          {translator.format("media.usageLive", {
+            count: detail.usage.liveCount,
+          })}
+        </li>
+        <li>
+          {translator.format("media.usageHolds", {
+            count: detail.usage.holdCount,
+          })}
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function DetailPlacements({
+  detail,
+  translator,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <div>
+      <h3 className="font-medium">
+        {translator.format("media.placementsTitle")}
+      </h3>
+      {detail.placements.length === 0 ? (
+        <p className="mt-1 text-muted-foreground">
+          {translator.format("media.placementsEmpty")}
+        </p>
+      ) : (
+        <ul className="mt-1 space-y-1">
+          {detail.placements.map((placement) => (
+            <li
+              key={`${placement.kind}:${placement.pageId}:${placement.blockId}`}
+              className="break-words"
+            >
+              {translator.format("media.placementItem", {
+                kind: translator.format(
+                  placement.kind === "live"
+                    ? "media.placementLive"
+                    : "media.placementDraft",
+                ),
+                pageId: placement.pageId,
+                blockId: placement.blockId,
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function DetailHolds({
+  detail,
+  locale,
+  translator,
+  busy,
+  onReleaseHold,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly locale: string;
+  readonly translator: WebTranslator;
+  readonly busy: boolean;
+  readonly onReleaseHold: (holdId: string) => void;
+}): ReactElement {
+  return (
+    <div>
+      <h3 className="font-medium">{translator.format("media.holdsTitle")}</h3>
+      {detail.holds.length === 0 ? (
+        <p className="mt-1 text-muted-foreground">
+          {translator.format("media.holdsEmpty")}
+        </p>
+      ) : (
+        <ul className="mt-1 space-y-2">
+          {detail.holds.map((hold) => (
+            <li
+              key={hold.id}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span className="break-words">
+                {translator.format("media.holdItem", {
+                  scopeKind: translator.format(
+                    hold.scopeKind === "page"
+                      ? "media.holdScopePage"
+                      : "media.holdScopeWorkingCopy",
+                  ),
+                  scopeId: hold.scopeId,
+                  date: formatDate(hold.acquiredAt, locale),
+                })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => onReleaseHold(hold.id)}
+              >
+                {translator.format("media.releaseHoldButton")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function DetailVariants({
+  detail,
+  locale,
+  translator,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly locale: string;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <div>
+      <h3 className="font-medium">
+        {translator.format("media.variantsTitle")}
+      </h3>
+      {detail.variants.length === 0 ? (
+        <p className="mt-1 text-muted-foreground">
+          {translator.format("media.variantsEmpty")}
+        </p>
+      ) : (
+        <ul className="mt-1 space-y-1 text-muted-foreground">
+          {detail.variants.map((variant) => (
+            <li key={variant.width}>
+              {translator.format("media.variantItem", {
+                width: variant.width,
+                height: variant.height,
+                size: formatBytes(variant.byteLength, locale),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ReplacePlacementList({
+  draftPlacements,
+  selectedPlacements,
+  translator,
+  onTogglePlacement,
+}: {
+  readonly draftPlacements: MediaAssetDetail["placements"];
+  readonly selectedPlacements: ReadonlySet<string>;
+  readonly translator: WebTranslator;
+  readonly onTogglePlacement: (pageId: string, blockId: string) => void;
+}): ReactElement {
+  return (
+    <div className="flex flex-col gap-2">
+      {draftPlacements.map((placement) => {
+        const key = placementKey(placement.pageId, placement.blockId);
+        return (
+          <label key={key} className="flex min-w-0 items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={selectedPlacements.has(key)}
+              onChange={() =>
+                onTogglePlacement(placement.pageId, placement.blockId)
+              }
+            />
+            <span className="break-words">
+              {translator.format("media.placementItem", {
+                kind: translator.format("media.placementDraft"),
+                pageId: placement.pageId,
+                blockId: placement.blockId,
+              })}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function ReplaceTargetSelect({
+  otherReady,
+  controller,
+  translator,
+}: {
+  readonly otherReady: readonly MediaAsset[];
+  readonly controller: DetailController;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span>{translator.format("media.replaceTargetLabel")}</span>
+      <select
+        value={controller.targetAssetId}
+        onChange={(event) => controller.setTargetAssetId(event.target.value)}
+        className="w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-sm"
+      >
+        <option value="">
+          {translator.format("media.replaceTargetPlaceholder")}
+        </option>
+        {otherReady.map((candidate) => (
+          <option key={candidate.id} value={candidate.id}>
+            {candidate.filename}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+interface DetailReplaceSectionProps {
+  readonly draftPlacements: MediaAssetDetail["placements"];
+  readonly otherReady: readonly MediaAsset[];
+  readonly controller: DetailController;
+  readonly translator: WebTranslator;
+}
+
+function DetailReplaceSection({
+  draftPlacements,
+  otherReady,
+  controller,
+  translator,
+}: DetailReplaceSectionProps): ReactElement {
+  const replaceDisabled =
+    controller.busy ||
+    controller.targetAssetId.length === 0 ||
+    controller.selectedPlacements.size === 0;
+  return (
+    <div className="border-t border-border pt-4">
+      <h3 className="font-medium">{translator.format("media.replaceTitle")}</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {translator.format("media.replaceHint")}
+      </p>
+      {draftPlacements.length === 0 ? (
+        <p className="mt-2 text-muted-foreground">
+          {translator.format("media.replaceNoDraftHint")}
+        </p>
+      ) : (
+        <div className="mt-3 flex flex-col gap-3">
+          <ReplacePlacementList
+            draftPlacements={draftPlacements}
+            selectedPlacements={controller.selectedPlacements}
+            translator={translator}
+            onTogglePlacement={controller.togglePlacement}
+          />
+          <ReplaceTargetSelect
+            otherReady={otherReady}
+            controller={controller}
+            translator={translator}
+          />
+          <div>
+            <Button
+              type="button"
+              disabled={replaceDisabled}
+              onClick={() => void controller.handleReplace()}
+            >
+              {translator.format("media.replaceButton")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetailDeleteSection({
+  detail,
+  isBlockedFromDelete,
+  busy,
+  translator,
+  onDelete,
+}: {
+  readonly detail: MediaAssetDetail;
+  readonly isBlockedFromDelete: boolean;
+  readonly busy: boolean;
+  readonly translator: WebTranslator;
+  readonly onDelete: () => void;
+}): ReactElement {
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-4">
+      {isBlockedFromDelete ? (
+        <AlertBanner tone="warn">
+          {translator.format("media.deleteBlockedHint")}
+        </AlertBanner>
+      ) : null}
+      <TypedConfirmDialog
+        trigger={
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy || isBlockedFromDelete}
+          >
+            {translator.format("media.deleteButton")}
+          </Button>
+        }
+        title={translator.format("media.deleteDialogTitle")}
+        description={translator.format("media.deleteDialogDescription", {
+          filename: detail.filename,
+        })}
+        requiredPhrase={translator.format("media.deletePhrase")}
+        confirmLabel={translator.format("media.deleteConfirmButton")}
+        pending={busy}
+        onConfirm={onDelete}
+      />
+    </div>
+  );
+}
+
+interface AssetDetailContentProps {
+  readonly detail: MediaAssetDetail;
+  readonly previewUrl: string | null;
+  readonly statusMeta: {
+    readonly labelKey: WebMessageKey;
+    readonly tone: BadgeTone;
+  };
+  readonly locale: string;
+  readonly translator: WebTranslator;
+  readonly otherReady: readonly MediaAsset[];
+  readonly controller: DetailController;
+  readonly onClose: () => void;
+}
+
+function AssetDetailSections({
+  detail,
+  previewUrl,
+  statusMeta,
+  locale,
+  translator,
+  otherReady,
+  controller,
+}: Omit<AssetDetailContentProps, "onClose">): ReactElement {
+  const isBlockedFromDelete = isAssetInUse(detail);
+  return (
+    <CardContent className="flex flex-col gap-5 text-sm">
+      <DetailStatusRow
+        detail={detail}
+        statusMeta={statusMeta}
+        locale={locale}
+        translator={translator}
+      />
+      <DetailPreview
+        detail={detail}
+        previewUrl={previewUrl}
+        translator={translator}
+      />
+      <DetailMetadata detail={detail} locale={locale} translator={translator} />
+      <DetailUsage detail={detail} translator={translator} />
+      <DetailPlacements detail={detail} translator={translator} />
+      <DetailHolds
+        detail={detail}
+        locale={locale}
+        translator={translator}
+        busy={controller.busy}
+        onReleaseHold={(holdId) => void controller.handleReleaseHold(holdId)}
+      />
+      <DetailVariants detail={detail} locale={locale} translator={translator} />
+      <DetailReplaceSection
+        draftPlacements={controller.draftPlacements}
+        otherReady={otherReady}
+        controller={controller}
+        translator={translator}
+      />
+      <DetailDeleteSection
+        detail={detail}
+        isBlockedFromDelete={isBlockedFromDelete}
+        busy={controller.busy}
+        translator={translator}
+        onDelete={() => void controller.handleDelete()}
+      />
+    </CardContent>
+  );
+}
+
+function AssetDetailContent({
+  detail,
+  previewUrl,
+  statusMeta,
+  locale,
+  translator,
+  otherReady,
+  controller,
+  onClose,
+}: AssetDetailContentProps): ReactElement {
+  return (
+    <Card>
+      <AssetDetailHeader
+        detail={detail}
+        translator={translator}
+        onClose={onClose}
+      />
+      <AssetDetailSections
+        detail={detail}
+        previewUrl={previewUrl}
+        statusMeta={statusMeta}
+        locale={locale}
+        translator={translator}
+        otherReady={otherReady}
+        controller={controller}
+      />
+    </Card>
+  );
+}
+
+function MediaFilterBar({
+  search,
+  filter,
+  translator,
+  onSearchChange,
+  onFilterChange,
+}: {
+  readonly search: string;
+  readonly filter: MediaFilter;
+  readonly translator: WebTranslator;
+  readonly onSearchChange: (value: string) => void;
+  readonly onFilterChange: (value: MediaFilter) => void;
+}): ReactElement {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <FormField
+        label={translator.format("media.searchLabel")}
+        hint={translator.format("media.searchCounter", {
+          used: search.length,
+          max: limits.media.searchMaxChars,
+        })}
+      >
+        <Input
+          type="search"
+          maxLength={limits.media.searchMaxChars}
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+        />
+      </FormField>
+      <div
+        role="group"
+        aria-label={translator.format("media.filterLabel")}
+        className="flex flex-wrap gap-2"
+      >
+        {FILTER_OPTIONS.map((option) => (
+          <Button
+            key={option.value}
+            type="button"
+            size="sm"
+            variant={filter === option.value ? "primary" : "secondary"}
+            aria-pressed={filter === option.value}
+            onClick={() => onFilterChange(option.value)}
+          >
+            {translator.format(option.labelKey)}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MediaAssetRow({
+  asset,
+  selected,
+  locale,
+  translator,
+  onSelect,
+}: {
+  readonly asset: MediaAsset;
+  readonly selected: boolean;
+  readonly locale: string;
+  readonly translator: WebTranslator;
+  readonly onSelect: () => void;
+}): ReactElement {
+  const statusMeta = STATUS_META[asset.status];
+  return (
+    <ListRow
+      title={asset.filename}
+      note={`${formatBytes(asset.byteLength, locale)} · ${translator.format(
+        "media.statusUploaded",
+        { date: formatDate(asset.createdAt, locale) },
+      )}`}
+      trailing={
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusChip
+            tone={statusMeta.tone}
+            label={translator.format(statusMeta.labelKey)}
+          />
+          <StatusChip
+            tone={isAssetInUse(asset) ? "neutral" : "good"}
+            label={translator.format(
+              isAssetInUse(asset)
+                ? "media.usageStatusInUse"
+                : "media.usageStatusUnused",
+            )}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant={selected ? "primary" : "secondary"}
+            aria-label={translator.format("media.selectAssetLabel", {
+              filename: asset.filename,
+            })}
+            onClick={onSelect}
+          >
+            {translator.format("media.detailTitle")}
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+function MediaAssetRows({
+  assets,
+  selectedAssetId,
+  locale,
+  translator,
+  onSelect,
+}: {
+  readonly assets: readonly MediaAsset[];
+  readonly selectedAssetId: string | null;
+  readonly locale: string;
+  readonly translator: WebTranslator;
+  readonly onSelect: (assetId: string) => void;
+}): ReactElement {
+  return (
+    <ul
+      aria-label={translator.format("media.listLabel")}
+      className="divide-y divide-border rounded-md border border-border"
+    >
+      {assets.map((asset) => (
+        <MediaAssetRow
+          key={asset.id}
+          asset={asset}
+          selected={selectedAssetId === asset.id}
+          locale={locale}
+          translator={translator}
+          onSelect={() => onSelect(asset.id)}
+        />
+      ))}
+    </ul>
+  );
+}
+
+interface MediaLibraryCardProps {
+  readonly listQuery: ReturnType<typeof useInfiniteQuery<MediaListPage>>;
+  readonly assets: readonly MediaAsset[];
+  readonly search: string;
+  readonly filter: MediaFilter;
+  readonly trimmedSearch: string;
+  readonly selectedAssetId: string | null;
+  readonly locale: string;
+  readonly translator: WebTranslator;
+  readonly onSearchChange: (value: string) => void;
+  readonly onFilterChange: (value: MediaFilter) => void;
+  readonly onSelect: (assetId: string) => void;
+}
+
+function MediaLoadMore({
+  listQuery,
+  translator,
+}: {
+  readonly listQuery: MediaLibraryCardProps["listQuery"];
+  readonly translator: WebTranslator;
+}): ReactElement | null {
+  if (!listQuery.hasNextPage) {
+    return null;
+  }
+  return (
+    <div className="mt-4 flex justify-center">
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={listQuery.isFetchingNextPage}
+        onClick={() => void listQuery.fetchNextPage()}
+      >
+        {translator.format("media.loadMoreButton")}
+      </Button>
+    </div>
+  );
+}
+
+function MediaLibraryCard({
+  listQuery,
+  assets,
+  search,
+  filter,
+  trimmedSearch,
+  selectedAssetId,
+  locale,
+  translator,
+  onSearchChange,
+  onFilterChange,
+  onSelect,
+}: MediaLibraryCardProps): ReactElement {
+  const filtered = trimmedSearch.length > 0 || filter !== "all";
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-4 pt-6">
+        <MediaFilterBar
+          search={search}
+          filter={filter}
+          translator={translator}
+          onSearchChange={onSearchChange}
+          onFilterChange={onFilterChange}
+        />
+        <QueryStateView
+          isLoading={listQuery.isPending}
+          error={listQuery.error}
+          onRetry={() => void listQuery.refetch()}
+          isEmpty={assets.length === 0}
+          emptyTitle={translator.format(
+            filtered ? "media.emptySearchTitle" : "media.emptyTitle",
+          )}
+          emptyDescription={translator.format(
+            filtered
+              ? "media.emptySearchDescription"
+              : "media.emptyDescription",
+          )}
+        >
+          <MediaAssetRows
+            assets={assets}
+            selectedAssetId={selectedAssetId}
+            locale={locale}
+            translator={translator}
+            onSelect={onSelect}
+          />
+          <MediaLoadMore listQuery={listQuery} translator={translator} />
+        </QueryStateView>
+      </CardContent>
+    </Card>
+  );
+}
+
+interface MediaListPage {
+  readonly assets: MediaAsset[];
+  readonly nextCursor: string | null;
+  readonly usage: MediaUsage;
+}
+
+/**
+ * Owner-scoped Media library (T06.11, D228/D234/D238/D239): upload intake,
+ * quota summary, filename search, filter chips, 24-item cursor batches,
+ * detail inspection with preview/usage/holds/variants, explicit replacement
+ * of selected draft placements, and deletion guarded by references and holds.
+ */
+function useMediaLibraryState() {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<MediaFilter>("all");
+  const trimmedSearch = useDeferredValue(search).trim();
+  const listQuery = useInfiniteQuery({
+    queryKey: queryKeys.media.list(trimmedSearch, filter),
+    queryFn: ({ pageParam }) =>
+      apiClient.media.list({
+        search: trimmedSearch.length > 0 ? trimmedSearch : undefined,
+        filter,
+        cursor: pageParam,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
+  const assets = listQuery.data?.pages.flatMap((batch) => batch.assets) ?? [];
+  const usage = listQuery.data?.pages[0]?.usage;
+  return {
+    search,
+    setSearch,
+    filter,
+    setFilter,
+    trimmedSearch,
+    listQuery,
+    assets,
+    usage,
+  };
+}
+
+function MediaUploadRow({
+  usage,
+  onUploaded,
+  onError,
+}: {
+  readonly usage: MediaUsage | undefined;
+  readonly onUploaded: (assetId: string) => void;
+  readonly onError: (message: string) => void;
+}): ReactElement {
+  return (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <UploadCard onUploaded={onUploaded} onError={onError} />
+      {usage !== undefined ? <QuotaSummary usage={usage} /> : null}
+    </div>
+  );
+}
+
+type MediaPageController = ReturnType<typeof useMediaLibraryState> & {
+  readonly selectedAssetId: string | null;
+  readonly flash: {
+    readonly tone: "good" | "danger";
+    readonly text: string;
+  } | null;
+  readonly setSelectedAssetId: (assetId: string | null) => void;
+  readonly showFlash: (tone: "good" | "danger", text: string) => void;
+};
+
+function useMediaPageController(): MediaPageController {
+  const library = useMediaLibraryState();
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{
+    readonly tone: "good" | "danger";
+    readonly text: string;
+  } | null>(null);
+  const showFlash = (tone: "good" | "danger", text: string): void => {
+    setFlash({ tone, text });
+  };
+  return { ...library, selectedAssetId, flash, setSelectedAssetId, showFlash };
+}
+
+function MediaDetailSlot({
+  controller,
+  translator,
+}: {
+  readonly controller: MediaPageController;
+  readonly translator: WebTranslator;
+}): ReactElement | null {
+  const { selectedAssetId, setSelectedAssetId, showFlash } = controller;
+  if (selectedAssetId === null) {
+    return null;
+  }
+  return (
+    <AssetDetailPanel
+      assetId={selectedAssetId}
+      readyCandidates={controller.assets}
+      onClose={() => setSelectedAssetId(null)}
+      onReplaced={(newAssetId) => {
+        setSelectedAssetId(newAssetId);
+        showFlash("good", translator.format("media.replacedNotice"));
+      }}
+      onDeleted={() => {
+        setSelectedAssetId(null);
+        showFlash("good", translator.format("media.deletedNotice"));
+      }}
+      onHoldReleased={() =>
+        showFlash("good", translator.format("media.holdReleasedNotice"))
+      }
+      onError={(message) => showFlash("danger", message)}
+    />
+  );
+}
+
+export function MediaPage(): ReactElement {
+  const translator = useWebTranslator();
+  const { locale } = useWebI18n();
+  const controller = useMediaPageController();
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
+      <PageHeader
+        title={translator.format("media.title")}
+        subtitle={translator.format("media.subtitle")}
+      />
+      {controller.flash !== null ? (
+        <StatusFlash
+          tone={controller.flash.tone}
+          message={controller.flash.text}
+        />
+      ) : null}
+      <MediaUploadRow
+        usage={controller.usage}
+        onUploaded={(assetId) => {
+          controller.setSelectedAssetId(assetId);
+          controller.showFlash(
+            "good",
+            translator.format("media.uploadedNotice"),
+          );
+        }}
+        onError={(message) => controller.showFlash("danger", message)}
+      />
+      <MediaLibraryCard
+        listQuery={controller.listQuery}
+        assets={controller.assets}
+        search={controller.search}
+        filter={controller.filter}
+        trimmedSearch={controller.trimmedSearch}
+        selectedAssetId={controller.selectedAssetId}
+        locale={locale}
+        translator={translator}
+        onSearchChange={controller.setSearch}
+        onFilterChange={controller.setFilter}
+        onSelect={controller.setSelectedAssetId}
+      />
+      <MediaDetailSlot controller={controller} translator={translator} />
+    </div>
+  );
+}

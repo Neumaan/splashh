@@ -9,6 +9,11 @@ import { dataExports } from "./lib/schema/data-exports";
 import {
   exportStatus,
   jobRunStatus,
+  mediaAssetKind,
+  mediaAssetStatus,
+  mediaHoldReleaseMode,
+  mediaHoldScopeKind,
+  mediaReferenceKind,
   onboardingStep,
   pageLifecycleStatus,
   slugClaimStatus,
@@ -17,6 +22,12 @@ import {
   webhookStatus,
 } from "./lib/schema/enums";
 import { jobRuns } from "./lib/schema/job-runs";
+import {
+  mediaAssetVariants,
+  mediaAssets,
+  mediaHolds,
+  mediaPlacements,
+} from "./lib/schema/media";
 import { pages } from "./lib/schema/pages";
 import { reauthChallenges } from "./lib/schema/reauth-challenges";
 import { settings } from "./lib/schema/settings";
@@ -30,6 +41,11 @@ import { webhookEvents } from "./lib/schema/webhook-events";
 export const schema = {
   exportStatus,
   jobRunStatus,
+  mediaAssetKind,
+  mediaAssetStatus,
+  mediaHoldReleaseMode,
+  mediaHoldScopeKind,
+  mediaReferenceKind,
   onboardingStep,
   pageLifecycleStatus,
   slugClaimStatus,
@@ -37,6 +53,10 @@ export const schema = {
   webhookProvider,
   webhookStatus,
   jobRuns,
+  mediaAssets,
+  mediaAssetVariants,
+  mediaPlacements,
+  mediaHolds,
   settings,
   webhookEvents,
   user,

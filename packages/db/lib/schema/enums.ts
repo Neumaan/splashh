@@ -44,3 +44,27 @@ export const exportStatus = pgEnum("export_status", [
   "ready",
   "failed",
 ]);
+
+/** Image media pipeline states (T06.11, D228): unready assets block publish. */
+export const mediaAssetStatus = pgEnum("media_asset_status", [
+  "processing",
+  "ready",
+  "failed",
+]);
+
+export const mediaAssetKind = pgEnum("media_asset_kind", ["image", "avatar"]);
+
+export const mediaReferenceKind = pgEnum("media_reference_kind", [
+  "draft",
+  "live",
+]);
+
+export const mediaHoldScopeKind = pgEnum("media_hold_scope_kind", [
+  "working_copy",
+  "page",
+]);
+
+export const mediaHoldReleaseMode = pgEnum("media_hold_release_mode", [
+  "reconciled",
+  "discarded",
+]);

@@ -87,7 +87,14 @@ const SETTINGS_SCENARIO: RouteScenario = {
   readyHeading: "Account settings",
 };
 
-const M0_SCENARIOS: readonly RouteScenario[] = [
+const MEDIA_SCENARIO: RouteScenario = {
+  name: "media",
+  path: routes.app.media(),
+  session: buildCompletedSession(),
+  readyHeading: "Media",
+};
+
+const APP_SCENARIOS: readonly RouteScenario[] = [
   SIGN_IN_SCENARIO,
   {
     name: "sign-up",
@@ -103,6 +110,7 @@ const M0_SCENARIOS: readonly RouteScenario[] = [
   },
   HOME_SCENARIO,
   ONBOARDING_SCENARIO,
+  MEDIA_SCENARIO,
   SETTINGS_SCENARIO,
 ];
 
@@ -110,6 +118,7 @@ const ZOOM_SCENARIOS: readonly RouteScenario[] = [
   SIGN_IN_SCENARIO,
   HOME_SCENARIO,
   ONBOARDING_SCENARIO,
+  MEDIA_SCENARIO,
   SETTINGS_SCENARIO,
 ];
 
@@ -297,7 +306,7 @@ async function exerciseSettingsTabsAndDialog(
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`axe WCAG 2.2 AA passes across M0 routes and settings states in ${theme} mode`, async ({
+  test(`axe WCAG 2.2 AA passes across app routes and settings states in ${theme} mode`, async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -308,7 +317,7 @@ for (const theme of ["light", "dark"] as const) {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    for (const scenario of M0_SCENARIOS) {
+    for (const scenario of APP_SCENARIOS) {
       await openScenario(page, scenario, theme);
       await assertNoBlockingAxeViolations(page, `${scenario.name} (${theme})`);
     }
@@ -344,7 +353,7 @@ test("responsive reflow passes at 320, 360, 768, and 1280px with mobile drawer a
 
   for (const width of RESPONSIVE_WIDTHS) {
     await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
-    for (const scenario of M0_SCENARIOS) {
+    for (const scenario of APP_SCENARIOS) {
       await openScenario(page, scenario, "light");
       const label = `${scenario.name}@${String(width)}px`;
       await assertNoHorizontalOverflow(page, label);

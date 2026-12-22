@@ -30,6 +30,14 @@ export const queryKeys = {
     all: ["pages"] as const,
     list: (search: string) => ["pages", "list", search] as const,
   },
+  media: {
+    all: ["media"] as const,
+    list: (search: string, filter: string) =>
+      ["media", "list", filter, search] as const,
+    detail: (assetId: string) => ["media", "detail", assetId] as const,
+    preview: (assetId: string, width: number | undefined) =>
+      ["media", "preview", assetId, width ?? "full"] as const,
+  },
   system: {
     info: ["system", "info"] as const,
   },

@@ -16,6 +16,7 @@ export interface WebhookProcessResult {
 export interface JobPorts {
   purgeExpiredWebhooks(): Promise<number>;
   purgeDeletedAccounts(): Promise<number>;
+  purgeUnconfirmedMedia(): Promise<number>;
   checkNeonUsage(): Promise<void>;
   alertStuckWebhooks(): Promise<void>;
   processWebhookEvent(
@@ -73,10 +74,13 @@ function createMaintenanceFunction(client: Inngest, ports: JobPorts) {
       const purgedAccounts = await step.run("purge-deleted-accounts", () =>
         ports.purgeDeletedAccounts(),
       );
+      const purgedMedia = await step.run("purge-unconfirmed-media", () =>
+        ports.purgeUnconfirmedMedia(),
+      );
       await step.run("check-neon-usage", () => ports.checkNeonUsage());
       await step.run("alert-stuck-webhooks", () => ports.alertStuckWebhooks());
       await ports.finishRun(runId, "succeeded");
-      return { deleted, purgedAccounts };
+      return { deleted, purgedAccounts, purgedMedia };
     },
   );
 }

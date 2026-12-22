@@ -6,7 +6,7 @@ One object describes every route: method, path, request schema, response schemas
 
 ## Status
 
-Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block and destination validators, T06.01/D233–D235), and the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212). `stub: false`.
+Implemented for M0 (`system.info`), Spec 4 (`auth.*`, `account.*`, `slug.*`, `onboarding.*`), Spec 6's versioned page document contract (`lib/page-document.ts`: draft, publish, future-version and union entry schemas plus the shared block and destination validators, T06.01/D233–D235), and the Spec 6 pages management contract (`lib/pages-management.ts`: `pages.list` with search and cursor batches, `pages.create`, `pages.renameTitle`, `pages.duplicate` and `pages.delete` behind the typed slug confirmation, plus the onboarding claim that now carries the page title with the slug atomically, T06.02/D234/D212); and the Spec 6 image media contract (`lib/media.ts`: `media.list`, `media.initUpload`, `media.confirmUpload`, `media.get`, `media.previewAccess`, `media.replacePlacements`, `media.delete`, `media.holds.acquire` and `media.holds.release`, with `kind: "image" | "avatar"`, strict bounds from `limits.media`, and the T06.11 media schemas, D228/D234/D238–D240). `stub: false`.
 
 Object schemas use `z.strictObject`, never `z.object`: unknown keys are rejected rather than stripped. `tests/strict-objects.test.ts` fails on a loose object, and `dependency-cruiser` keeps Node core modules out of the bundle. The single sanctioned `z.looseObject` is `futurePageDocumentSchema`, which preserves unknown future versions verbatim (D233).
 
@@ -48,7 +48,24 @@ KiB of UTF-8 JSON excluding the request envelope. The eight M1 block types are
 `link`, `header`, `text`, `divider`, `image`, `social-icons`, `video` and
 `music`; the shared `linkDestinationSchema` accepts absolute https/http URLs
 without embedded credentials, single-recipient `mailto:` and normalized
-`tel:+1234567890123` destinations (D235).
+`tel:+1234567890123` destinations (D235). Image block data carries `assetId`,
+optional `role` (`meaningful`/`decorative`) with its matching alt rule
+(nonblank alt for meaningful, `alt=""` for decorative), optional `caption`, and
+optional `crop` (`original`/`1:1`/`4:5`/`16:9` with optional focal point), so
+each placement stores its own presentation (D238).
+
+## Media contract
+
+`lib/media.ts` defines the T06.11 owner-scoped image media surface and exports
+its schemas and types. Every bound is read from `@saas/config/limits`
+(`limits.media.*`, `limits.uploads.*`, `limits.content.imageAlt` and
+`imageCaption`), including the 5 MiB image byte cap exposed as
+`MAX_MEDIA_IMAGE_BYTES`. Asset kinds are `image` and `avatar`; statuses are
+`processing`, `ready` and `failed`; holds carry `scopeKind` (`working_copy` or
+`page`) and release with `mode` (`reconciled` or `discarded`); filters are
+`all`, `images` and `unused`. Preview access returns only short-lived signed
+variant URLs, replacement targets explicit draft placements, and every
+procedure declares the shared error map (D132).
 
 ## Entry points
 

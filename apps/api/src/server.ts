@@ -47,6 +47,7 @@ import { toWebHeaders, type RpcDeps } from "./rpc/context";
 import { createRpcRouter } from "./rpc/router";
 import type { DraftBackupStorage } from "./storage/r2-drafts";
 import type { ExportStorage } from "./storage/r2-exports";
+import type { MediaStorage } from "./storage/r2-media";
 import {
   receiveWebhook,
   type WebhookQueue,
@@ -106,6 +107,7 @@ export interface AppDeps {
   slugLimiter?: LimiterCheck | undefined;
   exportStorage?: ExportStorage | undefined;
   draftBackupStorage?: DraftBackupStorage | undefined;
+  mediaStorage?: MediaStorage | undefined;
   analytics?: AnalyticsTracker | undefined;
   exportQueue?: RpcDeps["exportQueue"] | undefined;
   cachePurger?: RpcDeps["cachePurger"] | undefined;
@@ -391,6 +393,7 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
     nowMs: () => deps.clock.nowMs(),
     exportStorage: deps.exportStorage,
     draftBackupStorage: deps.draftBackupStorage,
+    mediaStorage: deps.mediaStorage,
     analytics: deps.analytics,
     exportQueue: deps.exportQueue,
     cachePurger: deps.cachePurger,
