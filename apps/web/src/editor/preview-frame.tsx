@@ -11,7 +11,10 @@ import { Button } from "@saas/ui";
 import type { RendererLabels } from "@saas/page-renderer";
 
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
-import { parsePreviewSelectProfileMessage } from "../preview/preview-message";
+import {
+  parsePreviewReadyMessage,
+  parsePreviewSelectProfileMessage,
+} from "../preview/preview-message";
 import {
   PREVIEW_ENTRY_PATH,
   PREVIEW_MESSAGE_TYPE,
@@ -128,12 +131,14 @@ function useFullScreenExit(
 }
 
 /**
- * Posts the current draft into the frame: on every change, and again on the
- * entry's load event, which fires once its message listener is installed.
+ * Posts the current draft into the frame: on every change, on the entry's load
+ * event, and whenever the entry announces its listener is ready, so a load
+ * event that lands before React installs the listener still gets the draft.
  */
 interface PreviewFrameHandle {
   readonly frameRef: RefObject<HTMLIFrameElement | null>;
   readonly onFrameLoad: () => void;
+  readonly postPreviewMessage: () => void;
 }
 
 function usePreviewMessagePosting(
@@ -164,7 +169,7 @@ function usePreviewMessagePosting(
     postPreviewMessage();
   }, [postPreviewMessage]);
 
-  return { frameRef, onFrameLoad: postPreviewMessage };
+  return { frameRef, onFrameLoad: postPreviewMessage, postPreviewMessage };
 }
 
 export function PreviewFrame({
@@ -178,17 +183,17 @@ export function PreviewFrame({
 }: PreviewFrameProps): ReactElement {
   const translator = useWebTranslator();
   const frameTitle = translator.format("editor.preview.frameTitle");
-  const { frameRef, onFrameLoad } = usePreviewMessagePosting(
-    pageDocument,
-    now,
-    width,
-    labels,
-  );
+  const { frameRef, onFrameLoad, postPreviewMessage } =
+    usePreviewMessagePosting(pageDocument, now, width, labels);
   useFullScreenExit(fullScreen, onExitFullScreen);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<unknown>): void => {
       if (event.source !== frameRef.current?.contentWindow) {
+        return;
+      }
+      if (parsePreviewReadyMessage(event.data) !== undefined) {
+        postPreviewMessage();
         return;
       }
       if (parsePreviewSelectProfileMessage(event.data) === undefined) {
@@ -198,7 +203,7 @@ export function PreviewFrame({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [frameRef, onSelectProfile]);
+  }, [frameRef, onSelectProfile, postPreviewMessage]);
 
   return (
     <div

@@ -4,8 +4,10 @@ import { PageRenderer } from "@saas/page-renderer";
 
 import { parsePreviewMessage } from "./preview-message";
 import {
+  PREVIEW_READY_MESSAGE_TYPE,
   PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
   type PreviewMessage,
+  type PreviewReadyMessage,
   type PreviewSelectProfileMessage,
 } from "./preview-protocol";
 
@@ -44,6 +46,11 @@ function postProfileSelection(): void {
   window.parent.postMessage(message, SELF_ORIGIN);
 }
 
+function announceReady(): void {
+  const message: PreviewReadyMessage = { type: PREVIEW_READY_MESSAGE_TYPE };
+  window.parent.postMessage(message, SELF_ORIGIN);
+}
+
 export function PreviewApp(): ReactElement | null {
   const [message, setMessage] = useState<PreviewMessage | null>(null);
 
@@ -55,6 +62,9 @@ export function PreviewApp(): ReactElement | null {
       }
     };
     window.addEventListener("message", onMessage);
+    // The listener is installed before this notification, so the host reposts
+    // the current draft even when its earlier load post beat this entry.
+    announceReady();
     return () => window.removeEventListener("message", onMessage);
   }, []);
 

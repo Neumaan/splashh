@@ -218,7 +218,14 @@ test("preview renders inert embed presentation with zero provider requests", asy
     await expect(videoLink).not.toHaveAttribute("href", /.*/u);
     await expect(musicLink).not.toHaveAttribute("href", /.*/u);
     await expect(page.locator("iframe")).toHaveCount(0);
-    await expect(page.getByRole("button")).toHaveCount(0);
+    // The host profile selector is the only button; no provider control loads.
+    await expect(page.getByRole("button")).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Select public profile" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /Load|Play/u })).toHaveCount(
+      0,
+    );
     await page.waitForTimeout(OBSERVATION_WAIT_MS);
     expect(requests).toEqual([]);
   } finally {

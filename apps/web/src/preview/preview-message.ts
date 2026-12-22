@@ -9,8 +9,10 @@ import { z } from "zod";
 
 import {
   PREVIEW_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
   PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
   type PreviewMessage,
+  type PreviewReadyMessage,
   type PreviewSelectProfileMessage,
 } from "./preview-protocol";
 
@@ -46,6 +48,22 @@ const previewMessageSchema = z.object({
 const selectProfileMessageSchema = z.strictObject({
   type: z.literal(PREVIEW_SELECT_PROFILE_MESSAGE_TYPE),
 });
+
+const readyMessageSchema = z.strictObject({
+  type: z.literal(PREVIEW_READY_MESSAGE_TYPE),
+});
+
+/**
+ * Validates one preview-to-host ready notification. Only the exact ready
+ * payload is accepted so the host reposts the draft only to a listener that
+ * announced itself.
+ */
+export function parsePreviewReadyMessage(
+  data: unknown,
+): PreviewReadyMessage | undefined {
+  const parsed = readyMessageSchema.safeParse(data);
+  return parsed.success ? { type: PREVIEW_READY_MESSAGE_TYPE } : undefined;
+}
 
 /**
  * Validates one preview-to-host selection notification. Only the exact

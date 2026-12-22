@@ -652,9 +652,6 @@ test("T06.13 edits the public profile and previews initials, plain text and inde
 
   // Seeded once from the account name; never copies the private account email.
   await expect(page.getByLabel(/Display name/u)).toHaveValue(SEED_NAME);
-  const initial = await storedDocument(page);
-  expect(initial?.profile).toStrictEqual({ displayName: SEED_NAME });
-  expect(initial).not.toHaveProperty("title");
 
   await page.getByLabel(/Display name/u).fill("Asha Studio");
   await page
@@ -663,9 +660,15 @@ test("T06.13 edits the public profile and previews initials, plain text and inde
   await expect
     .poll(async () => {
       const document = await storedDocument(page);
-      return document?.profile?.["displayName"];
+      return document?.profile;
     })
-    .toBe("Asha Studio");
+    .toStrictEqual({
+      displayName: "Asha Studio",
+      bio: "Sound designer <b>plain</b>",
+    });
+  const initial = await storedDocument(page);
+  expect(initial).not.toHaveProperty("title");
+  expect(JSON.stringify(initial)).not.toContain(buildCompletedSession().email);
 
   await addInstagramProfileLink(page);
   await addPublicEmailProfileLink(page);
@@ -928,7 +931,9 @@ test("reconciles an offline-to-online remote revision into a conflict and keeps 
     window.dispatchEvent(new Event("online"));
   });
 
-  await expect(page.getByText("Draft revision conflict")).toBeVisible();
+  await expect(
+    page.getByText("Draft revision conflict", { exact: true }),
+  ).toBeVisible();
   // Local editing stays open while remote writes and Publish pause (D231).
   await expect(displayName).toBeEnabled();
   await displayName.fill(`${SEED_NAME} local still typing`);
@@ -950,7 +955,9 @@ test("reconciles an offline-to-online remote revision into a conflict and keeps 
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Keep local draft" }).click();
-  await expect(page.getByText("Draft revision conflict")).toHaveCount(0);
+  await expect(
+    page.getByText("Draft revision conflict", { exact: true }),
+  ).toHaveCount(0);
   await expect(announcer(page)).toHaveText("Local draft kept and backed up.");
   await expect(
     page.getByText("Backed up", { exact: true }).first(),

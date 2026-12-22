@@ -84,7 +84,7 @@ contact disclosure (D235, D238). Tests: `tests/content-fields.test.tsx` and
 - **Writer lock (`writer-lock.ts`)** holds one Web Lock per owner/page and coordinates handoff over `BroadcastChannel`. When the lock is unavailable or held in another tab, the readable draft opens read-only with Retry; the second tab offers "Edit in this tab", the current writer completes a successful local save before releasing, the new writer reloads saved state, failed handoffs retain unsaved input and copy-draft recovery, navigation is guarded on failure, and a loaded lock holder can keep editing locally while offline while opening the editor/media/publish requires connectivity (D232).
 - **Schedule and validation (`schedule.ts`, `validation.ts`, `media-picker.ts`)** enter schedule bounds in creator time-zone semantics and expose a media-picker seam for T06.11 while T06.10 owns full timezone/DST semantics and T06.12 owns full validation/publish handoff (D237).
 - **Publish readiness (`publish-review.ts`, `publish-review-panel.tsx`, T06.12)** renders the validate-and-review surface: every field-level issue — structural, incomplete input, destinations, schedules, server asset verdicts and the creator's own saved invalid input — linked to its field with a Go-to-field path that selects and focuses the owning block. The local list comes from the shared contract collector (`collectPublishReviewIssues` through `evaluateDocumentPublishReadiness`), so the editor's early feedback and the server's binding validation share one vocabulary and can never drift; pending invalid input never leaves the browser (D232) and always blocks. Check with the server calls `pages.reviewPublish` with the current working state — the valid last local edit before its next backup, so full-state publishing needs no prior sync (D231) — and merges the server verdict (including asset readiness/ownership) into the list; it needs connectivity, and an unresolved revision conflict pauses the review and the check exactly as it pauses remote writes and Publish (D231). All copy lives under the `editor.review` catalog namespace.
-- **Preview and headers (`preview-frame.tsx`, `public/_headers`)** keep the preview frame sandboxed to scripts only and skip it in the editor tab order unless profile selection is wired, while serving `assets/*` with `Access-Control-Allow-Origin: *` so the opaque-origin frame can load its module entry in production and in built-server tests (D230). With T06.13 the frame is keyboard reachable and accepts only the exact profile-selection notification from its own content window.
+- **Preview and headers (`preview-frame.tsx`, `public/_headers`)** keep the preview frame sandboxed to scripts only and skip it in the editor tab order unless profile selection is wired, while serving `assets/*` with `Access-Control-Allow-Origin: *` so the opaque-origin frame can load its module entry in production and in built-server tests (D230). With T06.13 the frame is keyboard reachable and accepts only the exact ready and profile-selection notifications from its own content window, reposting the current draft when the entry announces its listener is ready.
 
 ## Public page profile (T06.13)
 
@@ -111,11 +111,14 @@ every block social list. Pending fields are `displayName`, `bio`,
 `avatarAssetId` and `links.<index>.url` / `links.<index>.network`.
 
 The preview entry (`src/preview/preview-app.tsx`) passes the opt-in
-`profileSelection` control to `@saas/page-renderer` and posts back the strict
-`PREVIEW_SELECT_PROFILE_MESSAGE_TYPE` (`saas.page.select-profile`) message;
-`src/editor/preview-frame.tsx` validates the payload and `event.source`
-against its own frame window before the workspace selects the profile card,
-moves focus to the profile region and announces `editor.profile.selected`.
+`profileSelection` control to `@saas/page-renderer`, posts the strict
+`PREVIEW_READY_MESSAGE_TYPE` (`saas.page.preview-ready`) handshake once its
+listener is installed so the host reposts the current draft, and posts back
+the strict `PREVIEW_SELECT_PROFILE_MESSAGE_TYPE` (`saas.page.select-profile`)
+message; `src/editor/preview-frame.tsx` validates the payload and `event.source`
+against its own frame window before reposting the draft on ready or selecting
+the profile card, moving focus to the profile region and announcing
+`editor.profile.selected`.
 The public host omits `profileSelection`, so public markup stays scriptless.
 Renaming the internal page title stays dashboard metadata (D234); public
 browser metadata derives from public fields and belongs to Spec 7's public

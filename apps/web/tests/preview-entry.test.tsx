@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PreviewApp } from "../src/preview/preview-app";
 import {
   PREVIEW_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
   PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
 } from "../src/preview/preview-protocol";
 
@@ -118,6 +119,15 @@ describe("PreviewApp — valid messages", () => {
   it("renders nothing before any message arrives", () => {
     const { container } = render(<PreviewApp />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("announces readiness after installing its message listener", () => {
+    const postMessageSpy = vi.spyOn(window, "postMessage");
+    render(<PreviewApp />);
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      { type: PREVIEW_READY_MESSAGE_TYPE },
+      SELF_ORIGIN,
+    );
   });
 
   it("renders the validated draft with inert links and the width", () => {

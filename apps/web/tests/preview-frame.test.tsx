@@ -30,6 +30,7 @@ import { WebI18nProvider } from "../src/lib/i18n";
 import {
   PREVIEW_ENTRY_PATH,
   PREVIEW_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
   PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
 } from "../src/preview/preview-protocol";
 
@@ -216,6 +217,65 @@ describe("PreviewFrame — the sandboxed frame (D230)", () => {
       },
       "*",
     );
+  });
+
+  it("reposts the draft when the entry announces its listener is ready", () => {
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+    });
+    const postMessage = vi.spyOn(frameWindow(), "postMessage");
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_READY_MESSAGE_TYPE },
+          source: frameWindow(),
+        }),
+      );
+    });
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith(
+      {
+        type: PREVIEW_MESSAGE_TYPE,
+        document: DRAFT,
+        now: NOW,
+        width: "phone",
+        labels: LABELS,
+      },
+      "*",
+    );
+  });
+
+  it("ignores ready notifications from another source or with another shape", () => {
+    renderFrame({
+      document: DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+    });
+    const postMessage = vi.spyOn(frameWindow(), "postMessage");
+    const payloads: unknown[] = [
+      { type: PREVIEW_READY_MESSAGE_TYPE, extra: true },
+      { type: "saas.page.other" },
+      "saas.page.preview-ready",
+      null,
+    ];
+    for (const data of payloads) {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", { data, source: frameWindow() }),
+        );
+      });
+    }
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_READY_MESSAGE_TYPE },
+          source: window,
+        }),
+      );
+    });
+    expect(postMessage).not.toHaveBeenCalled();
   });
 
   it("notifies the host when the frame window reports a profile selection", () => {
