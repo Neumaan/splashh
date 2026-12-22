@@ -62,7 +62,8 @@ function fieldFromPath(path: readonly PropertyKey[]): string {
           .map((part) => String(part))
           .join(".")
       : path.map((part) => String(part)).join(".");
-  return joined.length > 0 ? joined : DOCUMENT_FIELD;
+  const raw = joined.length > 0 ? joined : DOCUMENT_FIELD;
+  return raw.slice(0, limits.content.reviewFieldMaxChars);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

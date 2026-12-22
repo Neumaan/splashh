@@ -191,16 +191,58 @@ interface ServerCheckInput {
   readonly conflict: boolean;
   readonly isOnline: boolean;
   readonly document: PageDocumentV1Draft;
+  readonly pendingCount: number;
   readonly translator: WebTranslator;
   readonly onAnnounce: (message: string) => void;
+}
+
+interface ServerCheckApplyResult {
+  readonly nextState: ServerCheckState;
+  readonly announcement: string;
+}
+
+function resolveServerOutcome(
+  outcome: Awaited<ReturnType<PublishReviewPort["reviewPublish"]>>,
+  pendingCount: number,
+  translator: WebTranslator,
+): ServerCheckApplyResult {
+  if (outcome.status === "ready") {
+    return {
+      nextState: { status: "ready", issues: [] },
+      announcement: translator.format(
+        pendingCount > 0
+          ? "editor.review.announced.passedWithPending"
+          : "editor.review.announced.passed",
+      ),
+    };
+  }
+  if (outcome.status === "blocked") {
+    return {
+      nextState: { status: "blocked", issues: outcome.issues },
+      announcement: translator.format("editor.review.announced.issues", {
+        count: outcome.issues.length,
+      }),
+    };
+  }
+  return {
+    nextState: { status: "unavailable", issues: [] },
+    announcement: translator.format("editor.review.announced.unavailable"),
+  };
 }
 
 function useServerCheck(input: ServerCheckInput): {
   readonly serverCheck: ServerCheckState;
   readonly run: () => void;
 } {
-  const { reviewPort, conflict, isOnline, document, translator, onAnnounce } =
-    input;
+  const {
+    reviewPort,
+    conflict,
+    isOnline,
+    document,
+    pendingCount,
+    translator,
+    onAnnounce,
+  } = input;
   const [serverCheck, setServerCheck] =
     useState<ServerCheckState>(SERVER_CHECK_IDLE);
   const requestIdRef = useRef(0);
@@ -223,49 +265,53 @@ function useServerCheck(input: ServerCheckInput): {
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     setServerCheck({ status: "running", issues: [] });
-    const outcome = await reviewPort.reviewPublish(document);
+    let outcome: Awaited<ReturnType<PublishReviewPort["reviewPublish"]>>;
+    try {
+      outcome = await reviewPort.reviewPublish(document);
+    } catch {
+      outcome = { status: "unavailable" };
+    }
     if (requestIdRef.current !== requestId) {
       return;
     }
-    if (outcome.status === "ready") {
-      setServerCheck({ status: "ready", issues: [] });
-      onAnnounce(translator.format("editor.review.announced.passed"));
-      return;
-    }
-    if (outcome.status === "blocked") {
-      setServerCheck({ status: "blocked", issues: outcome.issues });
-      onAnnounce(
-        translator.format("editor.review.announced.issues", {
-          count: outcome.issues.length,
-        }),
-      );
-      return;
-    }
-    setServerCheck({ status: "unavailable", issues: [] });
-    onAnnounce(translator.format("editor.review.announced.unavailable"));
-  }, [reviewPort, conflict, isOnline, document, translator, onAnnounce]);
+    const resolved = resolveServerOutcome(outcome, pendingCount, translator);
+    setServerCheck(resolved.nextState);
+    onAnnounce(resolved.announcement);
+  }, [
+    reviewPort,
+    conflict,
+    isOnline,
+    document,
+    pendingCount,
+    translator,
+    onAnnounce,
+  ]);
   return { serverCheck, run: () => void run() };
 }
 
 interface SummaryProps {
   readonly translator: WebTranslator;
   readonly conflict: boolean;
+  readonly serverUnavailable: boolean;
   readonly issueCount: number;
   readonly expanded: boolean;
+  readonly hasRows: boolean;
   readonly detailsId: string;
   readonly onToggleExpanded: () => void;
 }
 
 function ReviewSummary(props: SummaryProps): ReactElement {
-  const { translator, conflict, issueCount } = props;
-  const isReady = !conflict && issueCount === 0;
+  const { translator, conflict, serverUnavailable, issueCount } = props;
+  const isReady = !conflict && !serverUnavailable && issueCount === 0;
   const summary = conflict
     ? translator.format("editor.review.pausedConflict")
-    : isReady
-      ? translator.format("editor.review.summary.ready")
-      : translator.format("editor.review.summary.issues", {
+    : issueCount > 0
+      ? translator.format("editor.review.summary.issues", {
           count: issueCount,
-        });
+        })
+      : serverUnavailable
+        ? translator.format("editor.review.serverCheckUnavailable")
+        : translator.format("editor.review.summary.ready");
   return (
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="text-heading font-semibold">
@@ -278,7 +324,9 @@ function ReviewSummary(props: SummaryProps): ReactElement {
         variant="secondary"
         size="sm"
         aria-expanded={props.expanded}
-        aria-controls={props.detailsId}
+        aria-controls={
+          props.expanded && props.hasRows ? props.detailsId : undefined
+        }
         onClick={props.onToggleExpanded}
       >
         {props.expanded
@@ -292,6 +340,7 @@ function ReviewSummary(props: SummaryProps): ReactElement {
 interface ServerCheckProps {
   readonly translator: WebTranslator;
   readonly serverCheck: ServerCheckState;
+  readonly pendingCount: number;
   readonly conflict: boolean;
   readonly isOnline: boolean;
   readonly canRun: boolean;
@@ -301,11 +350,16 @@ interface ServerCheckProps {
 function serverCheckStatusText(
   translator: WebTranslator,
   serverCheck: ServerCheckState,
+  pendingCount: number,
   isOnline: boolean,
 ): string | null {
   switch (serverCheck.status) {
     case "ready":
-      return translator.format("editor.review.serverCheckPassed");
+      return translator.format(
+        pendingCount > 0
+          ? "editor.review.serverCheckPassedWithPending"
+          : "editor.review.serverCheckPassed",
+      );
     case "blocked":
       return translator.format("editor.review.serverCheckIssues", {
         count: serverCheck.issues.length,
@@ -322,12 +376,17 @@ function serverCheckStatusText(
 }
 
 function ServerCheckControls(props: ServerCheckProps): ReactElement {
-  const { translator, serverCheck, isOnline } = props;
+  const { translator, serverCheck, pendingCount, isOnline } = props;
   const label =
     serverCheck.status === "running"
       ? translator.format("editor.review.serverCheckRunning")
       : translator.format("editor.review.serverCheck");
-  const statusText = serverCheckStatusText(translator, serverCheck, isOnline);
+  const statusText = serverCheckStatusText(
+    translator,
+    serverCheck,
+    pendingCount,
+    isOnline,
+  );
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -403,13 +462,14 @@ export function PublishReviewPanel(
 ): ReactElement {
   const translator = useWebTranslator();
   const detailsId = useId();
-  const [expanded, setExpanded] = useState<boolean>(() => true);
+  const [expanded, setExpanded] = useState(true);
   const { document, pending, conflict, isOnline, reviewPort } = props;
   const { serverCheck, run: runServerCheck } = useServerCheck({
     reviewPort,
     conflict,
     isOnline,
     document,
+    pendingCount: pending.length,
     translator,
     onAnnounce: props.onAnnounce,
   });
@@ -427,8 +487,10 @@ export function PublishReviewPanel(
         <ReviewSummary
           translator={translator}
           conflict={conflict}
+          serverUnavailable={serverCheck.status === "unavailable"}
           issueCount={issueCount}
           expanded={expanded}
+          hasRows={rows.length > 0}
           detailsId={detailsId}
           onToggleExpanded={() => setExpanded((next) => !next)}
         />
@@ -436,6 +498,7 @@ export function PublishReviewPanel(
           <ServerCheckControls
             translator={translator}
             serverCheck={serverCheck}
+            pendingCount={pending.length}
             conflict={conflict}
             isOnline={isOnline}
             canRun={!conflict && isOnline && serverCheck.status !== "running"}

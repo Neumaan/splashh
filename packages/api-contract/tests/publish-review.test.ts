@@ -542,6 +542,51 @@ describe("pages.reviewPublish contract", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("accepts a v1 draft with invalid destination or schedule so the handler classifies it", () => {
+    const parsed = pagesReviewPublishInputSchema.safeParse({
+      pageId: BLOCK_ID,
+      document: {
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [
+          envelope({
+            type: "link",
+            visibility: {
+              hidden: false,
+              pinned: false,
+              startsAt: "2026-12-23T10:00:00Z",
+              endsAt: "2026-12-23T09:00:00Z",
+              timeZone: "Europe/Berlin",
+            },
+            data: {
+              title: "Latest album",
+              destination: "ftp://asha.example/album",
+            },
+          }),
+        ],
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("caps deeply nested field paths to the contract limit", () => {
+    const nestedKey = "a".repeat(300);
+    const issues = collectPublishReviewIssues({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        envelope({
+          type: "link",
+          data: { [nestedKey]: "unexpected" },
+        }),
+      ],
+    });
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) {
+      expect(publishReviewIssueSchema.safeParse(issue).success).toBe(true);
+    }
+  });
+
   it("rejects a malformed document at the boundary", () => {
     expect(
       pagesReviewPublishInputSchema.safeParse({

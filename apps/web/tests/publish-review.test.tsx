@@ -432,7 +432,8 @@ describe("PublishReviewPanel (T06.12)", () => {
     expect(announce).not.toHaveBeenCalled();
   });
 
-  it("links the details toggle button to the issue list via aria-controls", () => {
+  it("links the details toggle button to the issue list via aria-controls", async () => {
+    const user = userEvent.setup();
     renderPanel({
       document: withBlocks([]),
     });
@@ -442,6 +443,73 @@ describe("PublishReviewPanel (T06.12)", () => {
     const controlledId = toggle.getAttribute("aria-controls");
     expect(controlledId).toBeTruthy();
     expect(screen.getByRole("list").id).toBe(controlledId);
+    await user.click(toggle);
+    expect(
+      screen.getByRole("button", { name: "Show readiness details" }),
+    ).not.toHaveAttribute("aria-controls");
+  });
+
+  it("omits aria-controls when there are no issues to list", () => {
+    renderPanel();
+    expect(
+      screen.getByRole("button", { name: "Hide readiness details" }),
+    ).not.toHaveAttribute("aria-controls");
+  });
+
+  it("does not announce ready when the server passes while pending input exists", async () => {
+    const user = userEvent.setup();
+    const reviewPort: PublishReviewPort = {
+      reviewPublish: vi.fn().mockResolvedValue({ status: "ready" }),
+    };
+    const { announce } = renderPanel({
+      reviewPort,
+      pending: [
+        {
+          blockId: LINK_BLOCK_ID,
+          field: "data.title",
+          value: "a".repeat(120),
+          error: "Use at most 80 characters.",
+        },
+      ],
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Check with the server" }),
+    );
+    await waitFor(() => {
+      expect(announce).toHaveBeenCalledWith(
+        "Server check passed, but saved invalid input still blocks publishing.",
+      );
+    });
+    expect(
+      screen.getByText(
+        "The server check passed, but saved invalid input still blocks publishing.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("recovers to unavailable when the review port rejects", async () => {
+    const user = userEvent.setup();
+    const reviewPort: PublishReviewPort = {
+      reviewPublish: vi.fn().mockRejectedValue(new Error("network down")),
+    };
+    const { announce } = renderPanel({ reviewPort });
+    await user.click(
+      screen.getByRole("button", { name: "Check with the server" }),
+    );
+    await waitFor(() => {
+      expect(announce).toHaveBeenCalledWith(
+        "The server check could not run. Try again.",
+      );
+    });
+    const button = screen.getByRole("button", {
+      name: "Check with the server",
+    });
+    expect(button).not.toBeDisabled();
+    expect(
+      screen.queryByText(
+        "Ready to publish. Publish itself arrives with the paid plan.",
+      ),
+    ).toBeNull();
   });
 
   it("keeps the server check disabled while offline", () => {

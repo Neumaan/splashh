@@ -89,7 +89,7 @@ Spec 8 T08.09 owns the explicit Publish/Unpublish workflow. Spec 7 owns live sna
 **Tests.**
 
 - `packages/api-contract/tests/publish-review.test.ts` (35 tests): table-driven coverage for every issue kind, field linkage and blockId resolution; destination, schedule, structural and future-version classification; the draft-vs-publish completeness split; `collectAssetReferences` behavior; the review procedure input/output schemas.
-- `apps/web/tests/publish-review.test.tsx` (12 tests): panel summary and field-linked rows, pending-input visibility, the conflict pause, offline gating, the server check (merge of asset issues, announcements, current-state submission), and the `mergeReviewIssues` dedupe.
+- `apps/web/tests/publish-review.test.tsx` (18 tests): panel summary and field-linked rows, pending-input visibility, the conflict pause, offline gating, the server check (merge of asset issues, announcements, current-state submission, stale-response invalidation, rejection handling, pending-input honesty, unavailable badge), `aria-controls` lifecycle, and the `mergeReviewIssues` dedupe.
 - `apps/api/tests/publish-review.db.test.ts` (10 tests, real isolated Postgres + Fastify + Better Auth): owner scoping (404 for another owner's page, 401 unauthenticated), ready/blocked outcomes, draft preservation on refusal (no writes, no events), current-state-not-backup validation, fail-closed assets without a resolver, resolver verdicts (`ready`/`unready`/`unowned`/absent) owner-scoped through the port double, destination/schedule kinds and future-version input.
 - `apps/api/tests/contract.test.ts` now lists `/pages/review-publish` in the OpenAPI path inventory.
 
