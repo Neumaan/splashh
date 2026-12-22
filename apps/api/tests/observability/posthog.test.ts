@@ -15,6 +15,7 @@ import { createPosthogTracker } from "../../src/observability/posthog";
 const USER_ID = "user-1";
 const PAGE_ID = "page-1";
 const SOURCE_PAGE_ID = "page-2";
+const ASSET_ID = "asset-1";
 
 describe("createPosthogTracker", () => {
   it("no-ops cleanly when POSTHOG_API_KEY is absent", async () => {
@@ -27,6 +28,8 @@ describe("createPosthogTracker", () => {
     tracker.trackPageRenamed(USER_ID, PAGE_ID);
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
     tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
+    tracker.trackAssetUploaded(USER_ID, ASSET_ID);
+    tracker.trackAssetDeleted(USER_ID, ASSET_ID);
     await tracker.shutdown();
     expect(capture).not.toHaveBeenCalled();
   });
@@ -45,6 +48,8 @@ describe("createPosthogTracker", () => {
     tracker.trackPageRenamed(USER_ID, PAGE_ID);
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
     tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
+    tracker.trackAssetUploaded(USER_ID, ASSET_ID);
+    tracker.trackAssetDeleted(USER_ID, ASSET_ID);
     await tracker.shutdown();
 
     expect(capture).toHaveBeenNthCalledWith(1, {
@@ -81,6 +86,16 @@ describe("createPosthogTracker", () => {
       distinctId: USER_ID,
       event: "page_draft_saved",
       properties: { pageId: PAGE_ID },
+    });
+    expect(capture).toHaveBeenNthCalledWith(8, {
+      distinctId: USER_ID,
+      event: "asset_uploaded",
+      properties: { assetId: ASSET_ID, category: "image" },
+    });
+    expect(capture).toHaveBeenNthCalledWith(9, {
+      distinctId: USER_ID,
+      event: "asset_deleted",
+      properties: { assetId: ASSET_ID, category: "image" },
     });
     expect(shutdown).toHaveBeenCalledTimes(1);
   });

@@ -12,6 +12,8 @@ import {
   type WebTranslator,
 } from "./i18n";
 
+type ErrorMessageTranslator = Pick<WebTranslator, "format">;
+
 export interface FieldErrorItem {
   readonly path: string;
   readonly code: string;
@@ -184,7 +186,7 @@ function extractQuota(rawDetails: unknown): QuotaDetails | null {
  */
 export function localizeErrorCode(
   code: ErrorCode,
-  translator: WebTranslator = createWebTranslator(),
+  translator: ErrorMessageTranslator = createWebTranslator(),
 ): string {
   return translator.format(ERROR_CODE_KEYS[code]);
 }
@@ -193,7 +195,7 @@ function localizeParsedError(
   code: ErrorCode | null,
   retryAfter: number | null,
   quota: QuotaDetails | null,
-  translator: WebTranslator,
+  translator: ErrorMessageTranslator,
 ): string {
   if (code === "RATE_LIMITED" && retryAfter !== null) {
     return translator.format("errors.rateLimitedWithRetry", {
@@ -218,7 +220,7 @@ function localizeParsedError(
  */
 export function parseApiError(
   error: unknown,
-  translator: WebTranslator = createWebTranslator(),
+  translator: ErrorMessageTranslator = createWebTranslator(),
 ): ParsedApiError {
   const { rawCode, rawStatus, rawDetails } = extractRawPayload(error);
   const code = toErrorCode(rawCode, rawStatus);
@@ -245,7 +247,7 @@ export { isFormFieldPath };
 export function applyServerErrorsToForm<TFieldValues extends FieldValues>(
   parsedError: ParsedApiError,
   setError: UseFormSetError<TFieldValues>,
-  translator: WebTranslator = createWebTranslator(),
+  translator: ErrorMessageTranslator = createWebTranslator(),
 ): string {
   for (const field of parsedError.fieldErrors) {
     if (isFormFieldPath<TFieldValues>(field.path)) {

@@ -1,5 +1,26 @@
 import type { Limits } from "./lib/types";
 
+const MEDIA_WIDTH_320 = 320;
+const MEDIA_WIDTH_640 = 640;
+const MEDIA_WIDTH_960 = 960;
+const MEDIA_WIDTH_1440 = 1440;
+const MEDIA_WIDTH_1920 = 1920;
+const MEDIA_WIDTH_96 = 96;
+const MEDIA_WIDTH_192 = 192;
+const MEDIA_WIDTH_384 = 384;
+const MEDIA_IMAGE_VARIANT_WIDTHS = [
+  MEDIA_WIDTH_320,
+  MEDIA_WIDTH_640,
+  MEDIA_WIDTH_960,
+  MEDIA_WIDTH_1440,
+  MEDIA_WIDTH_1920,
+] as const;
+const MEDIA_THUMBNAIL_VARIANT_WIDTHS = [
+  MEDIA_WIDTH_96,
+  MEDIA_WIDTH_192,
+  MEDIA_WIDTH_384,
+] as const;
+
 /**
  * Every numeric abuse/operations limit the tickets name (D86, D87, D113,
  * D114, D116, D119, D123, D140, D160-D162). Quotas are plan entitlements and
@@ -107,6 +128,32 @@ export const limits = {
   pages: { batchSize: 20, searchMaxChars: 100 },
   // D237: page-builder schedule input and creator-zone bounds.
   schedule: { timeZoneMaxChars: 100, inputMaxChars: 64 },
+  // D228/D234/D238/D239: image media pipeline, storage quota and library bounds.
+  media: {
+    maxPixels: 40_000_000,
+    maxDimension: 8_192,
+    variantWidths: {
+      image: MEDIA_IMAGE_VARIANT_WIDTHS,
+      avatar: MEDIA_THUMBNAIL_VARIANT_WIDTHS,
+    },
+    thumbnailWidths: MEDIA_THUMBNAIL_VARIANT_WIDTHS,
+    previewWidth: MEDIA_WIDTH_640,
+    allowedFormats: ["jpeg", "png", "webp", "avif"],
+    cropRatios: ["original", "1:1", "4:5", "16:9"],
+    storageBudgetMib: 500,
+    assetCeiling: 1_000,
+    listBatchSize: 24,
+    searchMaxChars: 100,
+    unconfirmedCleanupHours: 24,
+    uploadAccessTtlSeconds: 300,
+    previewAccessTtlSeconds: 300,
+    webpQuality: 80,
+    filenameMaxChars: 255,
+    contentTypeMaxChars: 128,
+    cursorMaxChars: 256,
+    holdScopeIdMaxChars: 128,
+    failureReasonMaxChars: 64,
+  },
   // D232: the page-editor recovery bounds. The pending-input entry count has
   // no decided value; 200 covers two fields per block at the 100-block cap
   // and is recorded as an open item against T06.04. D231: changed validated

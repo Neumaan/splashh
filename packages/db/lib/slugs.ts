@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import { addDays } from "./dates";
+import { releasePageMediaHolds } from "./media";
 import { ownedBy } from "./owned-by";
 import { schema } from "../schema";
 
@@ -268,6 +269,14 @@ export function releasePageSlugToCooldown(
       return undefined;
     }
     await moveSlugToCooldown(tx, page.slug, reusableAt);
+    // D239: permanent page deletion ends recovery for that page, so every
+    // active hold associated with it (including working-copy holds whose own
+    // scope id is arbitrary) is released explicitly before the FK nulls them.
+    await releasePageMediaHolds(tx, {
+      userId: input.userId,
+      pageId: page.id,
+      now: input.now,
+    });
     await tx
       .delete(schema.pages)
       .where(

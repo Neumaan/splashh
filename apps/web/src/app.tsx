@@ -39,6 +39,9 @@ const lazyPagesPage = async () => ({
 const lazyEditorPage = async () => ({
   Component: (await import("./pages/editor")).EditorPage,
 });
+const lazyMediaPage = async () => ({
+  Component: (await import("./pages/media")).MediaPage,
+});
 const lazyReactivatePage = async () => ({
   Component: (await import("./pages/reactivate")).ReactivatePage,
 });
@@ -99,6 +102,10 @@ const EDITOR_HANDLE = {
   title: (translator) => translator.format("editor.documentTitle"),
 } satisfies AppRouteHandle;
 
+const MEDIA_HANDLE = {
+  title: (translator) => translator.format("nav.media"),
+} satisfies AppRouteHandle;
+
 const NOT_FOUND_HANDLE = {
   title: (translator) => translator.format("shell.pageNotFoundTitle"),
 } satisfies AppRouteHandle;
@@ -139,6 +146,11 @@ const router = createBrowserRouter([
             path: routes.app.pageEditorPattern(),
             lazy: lazyEditorPage,
             handle: EDITOR_HANDLE,
+          },
+          {
+            path: routes.app.media(),
+            lazy: lazyMediaPage,
+            handle: MEDIA_HANDLE,
           },
         ],
       },

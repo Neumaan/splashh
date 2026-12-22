@@ -17,6 +17,7 @@ function ports() {
   return {
     purgeExpiredWebhooks: vi.fn().mockResolvedValue(3),
     purgeDeletedAccounts: vi.fn().mockResolvedValue(1),
+    purgeUnconfirmedMedia: vi.fn().mockResolvedValue(0),
     checkNeonUsage: vi.fn().mockResolvedValue(undefined),
     alertStuckWebhooks: vi.fn().mockResolvedValue(undefined),
     processWebhookEvent: vi.fn().mockResolvedValue({ handled: true }),

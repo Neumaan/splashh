@@ -826,7 +826,9 @@ test("reconciles an offline-to-online remote revision into a conflict and keeps 
     window.dispatchEvent(new Event("online"));
   });
 
-  await expect(page.getByText("Draft revision conflict")).toBeVisible();
+  await expect(
+    page.getByText("Draft revision conflict", { exact: true }),
+  ).toBeVisible();
   // Local editing stays open while remote writes and Publish pause (D231).
   await expect(displayName).toBeEnabled();
   await displayName.fill(`${SEED_NAME} local still typing`);
@@ -848,7 +850,9 @@ test("reconciles an offline-to-online remote revision into a conflict and keeps 
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Keep local draft" }).click();
-  await expect(page.getByText("Draft revision conflict")).toHaveCount(0);
+  await expect(
+    page.getByText("Draft revision conflict", { exact: true }),
+  ).toHaveCount(0);
   await expect(announcer(page)).toHaveText("Local draft kept and backed up.");
   await expect(
     page.getByText("Backed up", { exact: true }).first(),
