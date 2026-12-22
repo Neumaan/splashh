@@ -220,9 +220,10 @@ export function collectPublishReviewIssues(
   );
 }
 
-/** One referenced media asset with the field that references it (T06.11 seam). */
+/** One referenced media asset with the field that references it (T06.11, T06.13 seam). */
 export interface PublishAssetReference {
-  readonly blockId: string;
+  /** Owning block `id`, or `null` for a page-profile reference such as the avatar. */
+  readonly blockId: string | null;
   readonly field: string;
   readonly assetId: string;
 }
@@ -274,12 +275,31 @@ function collectAssetReferencesFromBlock(
   }
 }
 
+function collectProfileAssetReferences(
+  document: Record<string, unknown>,
+  references: PublishAssetReference[],
+): void {
+  const profile = document["profile"];
+  if (!isRecord(profile)) {
+    return;
+  }
+  const assetId = profile["avatarAssetId"];
+  if (typeof assetId === "string" && assetId.length > 0) {
+    references.push({
+      blockId: null,
+      field: "profile.avatarAssetId",
+      assetId,
+    });
+  }
+}
+
 /**
- * Collects the media assets referenced by a draft document (T06.11, T06.12):
- * Image placements by `data.assetId` and Link thumbnails by
- * `data.thumbnailAssetId`. Accepts `unknown` so server review can still surface
- * unready/unowned asset issues on valid blocks even when another block fails
- * draft-schema validation.
+ * Collects the media assets referenced by a draft document (T06.11, T06.12,
+ * T06.13): the page-profile avatar by `profile.avatarAssetId`, Image
+ * placements by `data.assetId` and Link thumbnails by `data.thumbnailAssetId`.
+ * Accepts `unknown` so server review can still surface unready/unowned asset
+ * issues on valid blocks even when another block or the profile fails
+ * draft-schema validation; an unready or unowned avatar blocks Publish (D238).
  */
 export function collectAssetReferences(
   document: unknown,
@@ -287,11 +307,12 @@ export function collectAssetReferences(
   if (!isRecord(document)) {
     return [];
   }
+  const references: PublishAssetReference[] = [];
+  collectProfileAssetReferences(document, references);
   const blocks = document["blocks"];
   if (!Array.isArray(blocks)) {
-    return [];
+    return references;
   }
-  const references: PublishAssetReference[] = [];
   for (const block of blocks) {
     collectAssetReferencesFromBlock(block, references);
   }

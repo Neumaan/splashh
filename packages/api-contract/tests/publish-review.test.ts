@@ -448,6 +448,30 @@ describe("collectAssetReferences", () => {
     ]);
   });
 
+  it("collects the page-profile avatar reference with a null block id (T06.13)", () => {
+    const document = draftDocument([], {
+      displayName: "Asha Brown",
+      avatarAssetId: ASSET_ID,
+    });
+    expect(collectAssetReferences(document)).toEqual([
+      { blockId: null, field: "profile.avatarAssetId", assetId: ASSET_ID },
+    ]);
+    expect(
+      collectAssetReferences({
+        schemaVersion: 1,
+        profile: { displayName: "Asha Brown", avatarAssetId: ASSET_ID },
+      }),
+    ).toEqual([
+      { blockId: null, field: "profile.avatarAssetId", assetId: ASSET_ID },
+    ]);
+    expect(
+      collectAssetReferences({
+        schemaVersion: 1,
+        profile: { displayName: "Asha Brown" },
+      }),
+    ).toEqual([]);
+  });
+
   it("skips placements whose asset id is still unset", () => {
     const document = draftDocument([envelope({ type: "image", data: {} })]);
     expect(collectAssetReferences(document)).toEqual([]);

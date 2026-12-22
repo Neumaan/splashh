@@ -120,8 +120,9 @@ each to its block and field. Because draft and publish share their field
 validators (D233), a present value that violates one fails the draft schema
 first and is classified through the same vocabulary, while only absent
 creator-facing values are publish-completeness issues. `collectAssetReferences`
-lists the Image `data.assetId` and Link `data.thumbnailAssetId` references the
-server must revalidate for readiness and ownership at Publish (D228, D238).
+lists the page-profile avatar `profile.avatarAssetId` (with `blockId: null`),
+Image `data.assetId` and Link `data.thumbnailAssetId` references the server
+must revalidate for readiness and ownership at Publish (D228, D238, T06.13).
 `pages.reviewPublish` carries the current working state — the valid last local
 edit before its next backup, per D231 — and returns `{ status, issues }`;
 the real Publish workflow (T08.09, D241) consumes this contract and adds the
