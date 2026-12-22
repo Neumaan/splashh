@@ -512,6 +512,61 @@ describe("PublishReviewPanel (T06.12)", () => {
     ).toBeNull();
   });
 
+  it("clears prior server verdict text and ignores in-flight results when conflict turns true", async () => {
+    const user = userEvent.setup();
+    const reviewPublish = vi.fn().mockResolvedValue({ status: "ready" });
+    const reviewPort: PublishReviewPort = { reviewPublish };
+    const doc = withBlocks([], { displayName: "Ada" });
+    const { rerender } = render(
+      <WebI18nProvider>
+        <PublishReviewPanel
+          document={doc}
+          pending={[]}
+          conflict={false}
+          isOnline={true}
+          reviewPort={reviewPort}
+          onGoToField={vi.fn()}
+          onAnnounce={vi.fn()}
+        />
+      </WebI18nProvider>,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Check with the server" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "The server confirmed this draft is ready to publish.",
+        ),
+      ).toBeInTheDocument();
+    });
+    rerender(
+      <WebI18nProvider>
+        <PublishReviewPanel
+          document={doc}
+          pending={[]}
+          conflict={true}
+          isOnline={true}
+          reviewPort={reviewPort}
+          onGoToField={vi.fn()}
+          onAnnounce={vi.fn()}
+        />
+      </WebI18nProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByText(
+          "The server confirmed this draft is ready to publish.",
+        ),
+      ).toBeNull();
+    });
+    expect(
+      screen.getByText(
+        "Publishing is paused while the draft revision conflict is unresolved.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the server check disabled while offline", () => {
     const reviewPublish = vi.fn();
     const reviewPort: PublishReviewPort = { reviewPublish };

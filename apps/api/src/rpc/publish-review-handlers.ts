@@ -2,7 +2,6 @@ import {
   collectAssetReferences,
   contract,
   collectPublishReviewIssues,
-  pageDocumentV1DraftSchema,
   type PublishAssetReference,
   type PublishReviewIssue,
 } from "@saas/api-contract";
@@ -57,21 +56,18 @@ export function buildReviewPublishHandler(deps: RpcDeps) {
     const issues: PublishReviewIssue[] = [
       ...collectPublishReviewIssues(input.document),
     ];
-    const draft = pageDocumentV1DraftSchema.safeParse(input.document);
-    if (draft.success) {
-      const references = collectAssetReferences(draft.data);
-      const resolver: AssetReadinessResolver | undefined = deps.assetReadiness;
-      if (references.length > 0 && resolver !== undefined) {
-        const assetIds = [...new Set(references.map((ref) => ref.assetId))];
-        const statuses = await resolver.resolveReferencedAssets(
-          ctx.state.id,
-          assetIds,
-        );
-        issues.push(...assetIssues(references, statuses));
-      } else if (references.length > 0) {
-        // No asset authority exists yet: every reference fails closed (D238).
-        issues.push(...assetIssues(references, new Map()));
-      }
+    const references = collectAssetReferences(input.document);
+    const resolver: AssetReadinessResolver | undefined = deps.assetReadiness;
+    if (references.length > 0 && resolver !== undefined) {
+      const assetIds = [...new Set(references.map((ref) => ref.assetId))];
+      const statuses = await resolver.resolveReferencedAssets(
+        ctx.state.id,
+        assetIds,
+      );
+      issues.push(...assetIssues(references, statuses));
+    } else if (references.length > 0) {
+      // No asset authority exists yet: every reference fails closed (D238).
+      issues.push(...assetIssues(references, new Map()));
     }
     return {
       status: issues.length === 0 ? ("ready" as const) : ("blocked" as const),

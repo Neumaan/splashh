@@ -249,14 +249,14 @@ function useServerCheck(input: ServerCheckInput): {
   const previousDocumentRef = useRef(document);
 
   // Invalidate any in-flight or prior server verdict whenever the draft changes
-  // so stale server issues never stay merged after the creator edits a field.
+  // or a revision conflict appears so stale verdicts never show or announce.
   useEffect(() => {
-    if (previousDocumentRef.current !== document) {
+    if (previousDocumentRef.current !== document || conflict) {
       previousDocumentRef.current = document;
       requestIdRef.current += 1;
       setServerCheck(SERVER_CHECK_IDLE);
     }
-  }, [document]);
+  }, [document, conflict]);
 
   const run = useCallback(async (): Promise<void> => {
     if (reviewPort === undefined || conflict || !isOnline) {
@@ -351,8 +351,12 @@ function serverCheckStatusText(
   translator: WebTranslator,
   serverCheck: ServerCheckState,
   pendingCount: number,
+  conflict: boolean,
   isOnline: boolean,
 ): string | null {
+  if (conflict) {
+    return null;
+  }
   switch (serverCheck.status) {
     case "ready":
       return translator.format(
@@ -376,7 +380,7 @@ function serverCheckStatusText(
 }
 
 function ServerCheckControls(props: ServerCheckProps): ReactElement {
-  const { translator, serverCheck, pendingCount, isOnline } = props;
+  const { translator, serverCheck, pendingCount, conflict, isOnline } = props;
   const label =
     serverCheck.status === "running"
       ? translator.format("editor.review.serverCheckRunning")
@@ -385,6 +389,7 @@ function ServerCheckControls(props: ServerCheckProps): ReactElement {
     translator,
     serverCheck,
     pendingCount,
+    conflict,
     isOnline,
   );
   return (

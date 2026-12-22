@@ -142,9 +142,16 @@ const reviewDocumentEnvelopeSchema = z
     { message: "document must carry a positive integer schemaVersion" },
   )
   .refine(
-    (value) =>
-      new TextEncoder().encode(JSON.stringify(value)).byteLength <=
-      MAX_REVIEW_DOCUMENT_JSON_BYTES,
+    (value) => {
+      try {
+        return (
+          new TextEncoder().encode(JSON.stringify(value)).byteLength <=
+          MAX_REVIEW_DOCUMENT_JSON_BYTES
+        );
+      } catch {
+        return false;
+      }
+    },
     { message: "document exceeds the maximum JSON byte budget" },
   );
 

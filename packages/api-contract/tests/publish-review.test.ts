@@ -475,6 +475,32 @@ describe("collectAssetReferences", () => {
       collectAssetReferences(document).every((ref) => ref.assetId === ASSET_ID),
     ).toBe(true);
   });
+
+  it("still collects asset references on valid blocks when another block fails draft validation", () => {
+    const references = collectAssetReferences({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        envelope(
+          {
+            type: "link",
+            data: { title: "Bad", destination: "ftp://asha.example/bad" },
+          },
+          BLOCK_ID,
+        ),
+        envelope(
+          {
+            type: "image",
+            data: { assetId: ASSET_ID },
+          },
+          OTHER_BLOCK_ID,
+        ),
+      ],
+    });
+    expect(references).toEqual([
+      { blockId: OTHER_BLOCK_ID, field: "data.assetId", assetId: ASSET_ID },
+    ]);
+  });
 });
 
 describe("collectBlockPublishReadinessIssues", () => {

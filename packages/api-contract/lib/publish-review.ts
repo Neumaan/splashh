@@ -248,32 +248,52 @@ export function collectBlockPublishReadinessIssues(
   return parsed.error.issues.map((issue) => toReviewIssue(issue, blockId));
 }
 
+function collectAssetReferencesFromBlock(
+  block: unknown,
+  references: PublishAssetReference[],
+): void {
+  if (!isRecord(block)) {
+    return;
+  }
+  const blockId = validBlockIdOrNull(block["id"]);
+  const data = block["data"];
+  if (blockId === null || !isRecord(data)) {
+    return;
+  }
+  const type = block["type"];
+  if (type === "image") {
+    const assetId = data["assetId"];
+    if (typeof assetId === "string" && assetId.length > 0) {
+      references.push({ blockId, field: "data.assetId", assetId });
+    }
+  } else if (type === "link") {
+    const assetId = data["thumbnailAssetId"];
+    if (typeof assetId === "string" && assetId.length > 0) {
+      references.push({ blockId, field: "data.thumbnailAssetId", assetId });
+    }
+  }
+}
+
 /**
- * Collects the media assets a draft document references (T06.11, T06.12):
+ * Collects the media assets referenced by a draft document (T06.11, T06.12):
  * Image placements by `data.assetId` and Link thumbnails by
- * `data.thumbnailAssetId`. The server revalidates readiness and ownership of
- * exactly these ids at Publish; a referenced unready asset blocks it (D228).
+ * `data.thumbnailAssetId`. Accepts `unknown` so server review can still surface
+ * unready/unowned asset issues on valid blocks even when another block fails
+ * draft-schema validation.
  */
 export function collectAssetReferences(
-  document: PageDocumentV1Draft,
+  document: unknown,
 ): readonly PublishAssetReference[] {
+  if (!isRecord(document)) {
+    return [];
+  }
+  const blocks = document["blocks"];
+  if (!Array.isArray(blocks)) {
+    return [];
+  }
   const references: PublishAssetReference[] = [];
-  for (const block of document.blocks ?? []) {
-    if (block.type === "image") {
-      const assetId = block.data.assetId;
-      if (assetId !== undefined) {
-        references.push({ blockId: block.id, field: "data.assetId", assetId });
-      }
-    } else if (block.type === "link") {
-      const assetId = block.data.thumbnailAssetId;
-      if (assetId !== undefined) {
-        references.push({
-          blockId: block.id,
-          field: "data.thumbnailAssetId",
-          assetId,
-        });
-      }
-    }
+  for (const block of blocks) {
+    collectAssetReferencesFromBlock(block, references);
   }
   return references;
 }
