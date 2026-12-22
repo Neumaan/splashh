@@ -8,7 +8,10 @@ import {
 } from "@saas/api-contract";
 import { implement } from "@orpc/server";
 
-import type { AssetReadinessResolver } from "../pages/asset-readiness";
+import type {
+  AssetReadinessResolver,
+  ReferencedAssetReadiness,
+} from "../pages/asset-readiness";
 import { requireOwnedDraftTarget } from "./owned-page";
 import type { RpcContext, RpcDeps } from "./context";
 
@@ -23,7 +26,7 @@ const base = implement(contract).$context<RpcContext>();
  */
 function assetIssues(
   references: readonly PublishAssetReference[],
-  statuses: ReadonlyMap<string, string>,
+  statuses: ReadonlyMap<string, ReferencedAssetReadiness>,
 ): readonly PublishReviewIssue[] {
   const issues: PublishReviewIssue[] = [];
   for (const reference of references) {

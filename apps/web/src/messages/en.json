@@ -764,7 +764,7 @@
       "title": "Publish readiness",
       "summary": {
         "ready": "Ready to publish. Publish itself arrives with the paid plan.",
-        "issues": "{count} items need attention before publishing."
+        "issues": "{count, plural, one {# item needs} other {# items need}} attention before publishing."
       },
       "pausedConflict": "Publishing is paused while the draft revision conflict is unresolved.",
       "showDetails": "Show readiness details",
@@ -772,7 +772,7 @@
       "serverCheck": "Check with the server",
       "serverCheckRunning": "Checking with the server...",
       "serverCheckPassed": "The server confirmed this draft is ready to publish.",
-      "serverCheckIssues": "The server check reported {count} items.",
+      "serverCheckIssues": "The server check reported {count, plural, one {# item} other {# items}}.",
       "serverCheckUnavailable": "The server check is unavailable right now. Try again.",
       "serverCheckOffline": "Connect to the internet to check with the server.",
       "goToField": "Go to field",
@@ -790,7 +790,7 @@
       },
       "announced": {
         "passed": "Server check passed. The draft is ready to hand to Publish.",
-        "issues": "Server check found {count} items that need attention.",
+        "issues": "Server check found {count, plural, one {# item} other {# items}} that {count, plural, one {needs} other {need}} attention.",
         "unavailable": "The server check could not run. Try again."
       }
     }

@@ -576,4 +576,25 @@ describe("pages.reviewPublish contract", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("maps malformed non-UUID block ids to null so issues satisfy the output schema", () => {
+    const issues = collectPublishReviewIssues({
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [
+        {
+          id: "not-a-uuid",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "link",
+          data: {},
+        },
+      ],
+    });
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) {
+      expect(issue.blockId).toBeNull();
+      expect(publishReviewIssueSchema.safeParse(issue).success).toBe(true);
+    }
+  });
 });

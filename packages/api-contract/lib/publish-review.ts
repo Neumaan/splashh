@@ -1,3 +1,4 @@
+import { limits } from "@saas/config/limits";
 import { z } from "zod";
 
 import {
@@ -31,16 +32,13 @@ export type PublishReviewIssueKind = z.infer<
   typeof publishReviewIssueKindSchema
 >;
 
-/** The longest field path a readiness issue may carry (bounded by the document). */
-const REVIEW_FIELD_MAX_CHARS = 256;
-
 /** One readiness issue linked to the field it belongs to (T06.12). */
 export const publishReviewIssueSchema = z.strictObject({
   kind: publishReviewIssueKindSchema,
   /** The block the issue belongs to, or `null` for page-profile/document fields. */
   blockId: z.uuid().nullable(),
   /** Field key relative to the block (`data.alt`) or the document (`profile.displayName`). */
-  field: z.string().min(1).max(REVIEW_FIELD_MAX_CHARS),
+  field: z.string().min(1).max(limits.content.reviewFieldMaxChars),
 });
 export type PublishReviewIssue = z.infer<typeof publishReviewIssueSchema>;
 
@@ -71,34 +69,57 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+const uuidSchema = z.uuid();
+
+function blockIndexFromPath(path: readonly PropertyKey[]): number | null {
+  if (path[0] !== "blocks" || typeof path[1] !== "number") {
+    return null;
+  }
+  return path[1];
+}
+
+function validBlockIdOrNull(value: unknown): string | null {
+  const parsed = uuidSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 function blockIdFromDraft(
   document: PageDocumentV1Draft,
   path: readonly PropertyKey[],
 ): string | null {
-  if (path[0] !== "blocks" || typeof path[1] !== "number") {
+  const index = blockIndexFromPath(path);
+  if (index === null) {
     return null;
   }
-  return document.blocks?.[path[1]]?.id ?? null;
+  return validBlockIdOrNull(document.blocks?.[index]?.id);
 }
 
 function blockIdFromUnknown(
   document: unknown,
   path: readonly PropertyKey[],
 ): string | null {
-  if (
-    path[0] !== "blocks" ||
-    typeof path[1] !== "number" ||
-    !isRecord(document)
-  ) {
+  const index = blockIndexFromPath(path);
+  if (index === null || !isRecord(document)) {
     return null;
   }
   const blocks = document["blocks"];
-  if (!Array.isArray(blocks) || path[1] >= blocks.length) {
+  if (!Array.isArray(blocks) || index >= blocks.length) {
     return null;
   }
-  const block = blocks[path[1]];
-  const id = isRecord(block) ? block["id"] : undefined;
-  return typeof id === "string" ? id : null;
+  const block = blocks[index];
+  return isRecord(block) ? validBlockIdOrNull(block["id"]) : null;
+}
+
+function toReviewIssue(
+  issue: ZodIssueLike,
+  blockId: string | null,
+): PublishReviewIssue {
+  const field = fieldFromPath(issue.path);
+  return {
+    kind: classifyIssue(issue, field),
+    blockId,
+    field,
+  };
 }
 
 /**
@@ -185,21 +206,17 @@ export function collectPublishReviewIssues(
   }
   const draft = pageDocumentV1DraftSchema.safeParse(document);
   if (!draft.success) {
-    return draft.error.issues.map((issue) => ({
-      kind: classifyIssue(issue, fieldFromPath(issue.path)),
-      blockId: blockIdFromUnknown(document, issue.path),
-      field: fieldFromPath(issue.path),
-    }));
+    return draft.error.issues.map((issue) =>
+      toReviewIssue(issue, blockIdFromUnknown(document, issue.path)),
+    );
   }
   const publishable = pageDocumentV1PublishSchema.safeParse(draft.data);
   if (publishable.success) {
     return [];
   }
-  return publishable.error.issues.map((issue) => ({
-    kind: classifyIssue(issue, fieldFromPath(issue.path)),
-    blockId: blockIdFromDraft(draft.data, issue.path),
-    field: fieldFromPath(issue.path),
-  }));
+  return publishable.error.issues.map((issue) =>
+    toReviewIssue(issue, blockIdFromDraft(draft.data, issue.path)),
+  );
 }
 
 /** One referenced media asset with the field that references it (T06.11 seam). */
@@ -210,8 +227,7 @@ export interface PublishAssetReference {
 }
 
 function blockIdFromUnknownBlock(block: unknown): string | null {
-  const id = isRecord(block) ? block["id"] : undefined;
-  return typeof id === "string" ? id : null;
+  return isRecord(block) ? validBlockIdOrNull(block["id"]) : null;
 }
 
 /**
@@ -227,11 +243,8 @@ export function collectBlockPublishReadinessIssues(
   if (parsed.success) {
     return [];
   }
-  return parsed.error.issues.map((issue) => ({
-    kind: classifyIssue(issue, fieldFromPath(issue.path)),
-    blockId: blockIdFromUnknownBlock(block),
-    field: fieldFromPath(issue.path),
-  }));
+  const blockId = blockIdFromUnknownBlock(block);
+  return parsed.error.issues.map((issue) => toReviewIssue(issue, blockId));
 }
 
 /**

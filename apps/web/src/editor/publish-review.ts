@@ -24,7 +24,7 @@ export interface PublishReviewPort {
   reviewPublish(document: PageDocumentV1Draft): Promise<PublishReviewOutcome>;
 }
 
-function issueKey(issue: PublishReviewIssue): string {
+export function reviewIssueKey(issue: PublishReviewIssue): string {
   return `${issue.blockId ?? "page"}:${issue.field}:${issue.kind}`;
 }
 
@@ -42,7 +42,7 @@ export function mergeReviewIssues(
   const seen = new Set<string>();
   const merged: PublishReviewIssue[] = [];
   for (const issue of [...serverIssues, ...localIssues]) {
-    const key = issueKey(issue);
+    const key = reviewIssueKey(issue);
     if (seen.has(key)) {
       continue;
     }

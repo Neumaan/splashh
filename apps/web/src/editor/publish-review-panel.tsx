@@ -5,13 +5,25 @@ import type {
   PublishReviewIssueKind,
 } from "@saas/api-contract";
 import { Button, Card, CardContent, StatusChip } from "@saas/ui";
-import { useCallback, useMemo, useState, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
 
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import type { WebMessageKey } from "../lib/i18n";
 import { getBlockRegistryEntry, isRegisteredBlockType } from "./block-registry";
 import { evaluateDocumentPublishReadiness } from "./content-blocks";
-import { mergeReviewIssues, type PublishReviewPort } from "./publish-review";
+import {
+  mergeReviewIssues,
+  reviewIssueKey,
+  type PublishReviewPort,
+} from "./publish-review";
 import type { PendingInputEntry } from "./working-copy";
 
 /**
@@ -140,6 +152,7 @@ interface IssueRowProps {
 
 function IssueRow({ row, onGoToField }: IssueRowProps): ReactElement {
   const translator = useWebTranslator();
+  const blockId = row.issue.blockId;
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
       <span className="text-body font-medium">{row.whereLabel}</span>
@@ -149,12 +162,12 @@ function IssueRow({ row, onGoToField }: IssueRowProps): ReactElement {
       <span className="min-w-0 flex-1 text-body text-muted">
         {row.kindLabel}
       </span>
-      {row.navigable && row.issue.blockId !== null ? (
+      {row.navigable && blockId !== null ? (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => onGoToField(row.issue.blockId ?? "")}
+          onClick={() => onGoToField(blockId)}
         >
           {translator.format("editor.review.goToField")}
         </Button>
@@ -186,36 +199,51 @@ function useServerCheck(input: ServerCheckInput): {
   readonly serverCheck: ServerCheckState;
   readonly run: () => void;
 } {
+  const { reviewPort, conflict, isOnline, document, translator, onAnnounce } =
+    input;
   const [serverCheck, setServerCheck] =
     useState<ServerCheckState>(SERVER_CHECK_IDLE);
+  const requestIdRef = useRef(0);
+  const previousDocumentRef = useRef(document);
+
+  // Invalidate any in-flight or prior server verdict whenever the draft changes
+  // so stale server issues never stay merged after the creator edits a field.
+  useEffect(() => {
+    if (previousDocumentRef.current !== document) {
+      previousDocumentRef.current = document;
+      requestIdRef.current += 1;
+      setServerCheck(SERVER_CHECK_IDLE);
+    }
+  }, [document]);
+
   const run = useCallback(async (): Promise<void> => {
-    const { reviewPort, conflict, isOnline, document } = input;
     if (reviewPort === undefined || conflict || !isOnline) {
       return;
     }
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
     setServerCheck({ status: "running", issues: [] });
     const outcome = await reviewPort.reviewPublish(document);
+    if (requestIdRef.current !== requestId) {
+      return;
+    }
     if (outcome.status === "ready") {
       setServerCheck({ status: "ready", issues: [] });
-      input.onAnnounce(
-        input.translator.format("editor.review.announced.passed"),
-      );
+      onAnnounce(translator.format("editor.review.announced.passed"));
       return;
     }
     if (outcome.status === "blocked") {
       setServerCheck({ status: "blocked", issues: outcome.issues });
-      input.onAnnounce(
-        input.translator.format("editor.review.announced.issues", {
+      onAnnounce(
+        translator.format("editor.review.announced.issues", {
           count: outcome.issues.length,
         }),
       );
       return;
     }
     setServerCheck({ status: "unavailable", issues: [] });
-    input.onAnnounce(
-      input.translator.format("editor.review.announced.unavailable"),
-    );
-  }, [input]);
+    onAnnounce(translator.format("editor.review.announced.unavailable"));
+  }, [reviewPort, conflict, isOnline, document, translator, onAnnounce]);
   return { serverCheck, run: () => void run() };
 }
 
@@ -224,14 +252,16 @@ interface SummaryProps {
   readonly conflict: boolean;
   readonly issueCount: number;
   readonly expanded: boolean;
+  readonly detailsId: string;
   readonly onToggleExpanded: () => void;
 }
 
 function ReviewSummary(props: SummaryProps): ReactElement {
   const { translator, conflict, issueCount } = props;
+  const isReady = !conflict && issueCount === 0;
   const summary = conflict
     ? translator.format("editor.review.pausedConflict")
-    : issueCount === 0
+    : isReady
       ? translator.format("editor.review.summary.ready")
       : translator.format("editor.review.summary.issues", {
           count: issueCount,
@@ -241,19 +271,14 @@ function ReviewSummary(props: SummaryProps): ReactElement {
       <h2 className="text-heading font-semibold">
         {translator.format("editor.review.title")}
       </h2>
-      {conflict ? (
-        <StatusChip tone="warn" label={summary} />
-      ) : issueCount === 0 ? (
-        <StatusChip tone="good" label={summary} />
-      ) : (
-        <StatusChip tone="warn" label={summary} />
-      )}
+      <StatusChip tone={isReady ? "good" : "warn"} label={summary} />
       <span className="flex-1" />
       <Button
         type="button"
         variant="secondary"
         size="sm"
         aria-expanded={props.expanded}
+        aria-controls={props.detailsId}
         onClick={props.onToggleExpanded}
       >
         {props.expanded
@@ -322,6 +347,7 @@ function ServerCheckControls(props: ServerCheckProps): ReactElement {
 }
 
 interface IssueListProps {
+  readonly id: string;
   readonly rows: readonly ReviewRow[];
   readonly onGoToField: (blockId: string) => void;
 }
@@ -331,16 +357,42 @@ function ReviewIssueList(props: IssueListProps): ReactElement | null {
     return null;
   }
   return (
-    <ul className="divide-y divide-line">
+    <ul id={props.id} className="divide-y divide-line">
       {props.rows.map((row) => (
         <IssueRow
-          key={`${row.issue.blockId ?? "page"}:${row.issue.field}:${row.issue.kind}`}
+          key={reviewIssueKey(row.issue)}
           row={row}
           onGoToField={props.onGoToField}
         />
       ))}
     </ul>
   );
+}
+
+function useReviewIssues(
+  document: PageDocumentV1Draft,
+  pending: readonly PendingInputEntry[],
+  conflict: boolean,
+  serverIssues: readonly PublishReviewIssue[],
+  translator: WebTranslator,
+): {
+  readonly issueCount: number;
+  readonly rows: readonly ReviewRow[];
+} {
+  const localIssues = useMemo(
+    () => evaluateDocumentPublishReadiness(document, pending).issues,
+    [document, pending],
+  );
+  const issues = useMemo(
+    () =>
+      conflict ? localIssues : mergeReviewIssues(serverIssues, localIssues),
+    [conflict, localIssues, serverIssues],
+  );
+  const rows = useMemo(
+    () => buildReviewRows(issues, document, translator),
+    [issues, document, translator],
+  );
+  return { issueCount: issues.length, rows };
 }
 
 /**
@@ -350,6 +402,7 @@ export function PublishReviewPanel(
   props: PublishReviewPanelProps,
 ): ReactElement {
   const translator = useWebTranslator();
+  const detailsId = useId();
   const [expanded, setExpanded] = useState<boolean>(() => true);
   const { document, pending, conflict, isOnline, reviewPort } = props;
   const { serverCheck, run: runServerCheck } = useServerCheck({
@@ -360,21 +413,12 @@ export function PublishReviewPanel(
     translator,
     onAnnounce: props.onAnnounce,
   });
-
-  const localIssues = useMemo(
-    () => evaluateDocumentPublishReadiness(document, pending).issues,
-    [document, pending],
-  );
-  const issues = useMemo(
-    () =>
-      conflict
-        ? localIssues
-        : mergeReviewIssues(serverCheck.issues, localIssues),
-    [conflict, localIssues, serverCheck.issues],
-  );
-  const rows = useMemo(
-    () => buildReviewRows(issues, document, translator),
-    [issues, document, translator],
+  const { issueCount, rows } = useReviewIssues(
+    document,
+    pending,
+    conflict,
+    serverCheck.issues,
+    translator,
   );
 
   return (
@@ -383,8 +427,9 @@ export function PublishReviewPanel(
         <ReviewSummary
           translator={translator}
           conflict={conflict}
-          issueCount={issues.length}
+          issueCount={issueCount}
           expanded={expanded}
+          detailsId={detailsId}
           onToggleExpanded={() => setExpanded((next) => !next)}
         />
         {reviewPort !== undefined ? (
@@ -398,7 +443,11 @@ export function PublishReviewPanel(
           />
         ) : null}
         {expanded ? (
-          <ReviewIssueList rows={rows} onGoToField={props.onGoToField} />
+          <ReviewIssueList
+            id={detailsId}
+            rows={rows}
+            onGoToField={props.onGoToField}
+          />
         ) : null}
       </CardContent>
     </Card>

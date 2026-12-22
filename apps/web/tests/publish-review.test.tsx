@@ -163,7 +163,7 @@ describe("PublishReviewPanel (T06.12)", () => {
       ],
     });
     expect(
-      screen.getByText("1 items need attention before publishing."),
+      screen.getByText("1 item needs attention before publishing."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Finish the invalid input saved for this field."),
@@ -231,7 +231,7 @@ describe("PublishReviewPanel (T06.12)", () => {
     );
     await waitFor(() => {
       expect(announce).toHaveBeenCalledWith(
-        "Server check found 1 items that need attention.",
+        "Server check found 1 item that needs attention.",
       );
     });
     expect(
@@ -240,7 +240,7 @@ describe("PublishReviewPanel (T06.12)", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("The server check reported 1 items."),
+      screen.getByText("The server check reported 1 item."),
     ).toBeInTheDocument();
     expect(reviewPublish).toHaveBeenCalledTimes(1);
     const call = reviewPublish.mock.calls.at(0);
@@ -288,8 +288,160 @@ describe("PublishReviewPanel (T06.12)", () => {
     });
     // The local incomplete profile issue stays visible.
     expect(
-      screen.getByText("1 items need attention before publishing."),
+      screen.getByText("1 item needs attention before publishing."),
     ).toBeInTheDocument();
+  });
+
+  it("clears stale server check verdicts when the document changes", async () => {
+    const user = userEvent.setup();
+    const reviewPublish = vi.fn().mockResolvedValue({
+      status: "blocked",
+      issues: [
+        {
+          kind: "asset",
+          blockId: LINK_BLOCK_ID,
+          field: "data.thumbnailAssetId",
+        },
+      ],
+    });
+    const reviewPort: PublishReviewPort = { reviewPublish };
+    const initialDocument = withBlocks(
+      [
+        linkBlock({
+          title: "Portfolio",
+          destination: "https://ada.example",
+          thumbnailAssetId: ASSET_ID,
+        }),
+      ],
+      { displayName: "Ada" },
+    );
+    const { rerender } = render(
+      <WebI18nProvider>
+        <PublishReviewPanel
+          document={initialDocument}
+          pending={[]}
+          conflict={false}
+          isOnline={true}
+          reviewPort={reviewPort}
+          onGoToField={vi.fn()}
+          onAnnounce={vi.fn()}
+        />
+      </WebI18nProvider>,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Check with the server" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("The server check reported 1 item."),
+      ).toBeInTheDocument();
+    });
+
+    const updatedDocument = withBlocks(
+      [
+        linkBlock({
+          title: "Portfolio",
+          destination: "https://ada.example",
+        }),
+      ],
+      { displayName: "Ada" },
+    );
+    rerender(
+      <WebI18nProvider>
+        <PublishReviewPanel
+          document={updatedDocument}
+          pending={[]}
+          conflict={false}
+          isOnline={true}
+          reviewPort={reviewPort}
+          onGoToField={vi.fn()}
+          onAnnounce={vi.fn()}
+        />
+      </WebI18nProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByText("The server check reported 1 item."),
+      ).toBeNull();
+    });
+    expect(
+      screen.getByText(
+        "Ready to publish. Publish itself arrives with the paid plan.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores an older in-flight server check response after an edit", async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (value: {
+      readonly status: "blocked";
+      readonly issues: readonly PublishReviewIssue[];
+    }) => void;
+    const firstPromise = new Promise<{
+      readonly status: "blocked";
+      readonly issues: readonly PublishReviewIssue[];
+    }>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const reviewPort: PublishReviewPort = {
+      reviewPublish: vi.fn().mockReturnValue(firstPromise),
+    };
+    const announce = vi.fn();
+    const initialDocument = withBlocks([], { displayName: "Ada" });
+    const { rerender } = render(
+      <WebI18nProvider>
+        <PublishReviewPanel
+          document={initialDocument}
+          pending={[]}
+          conflict={false}
+          isOnline={true}
+          reviewPort={reviewPort}
+          onGoToField={vi.fn()}
+          onAnnounce={announce}
+        />
+      </WebI18nProvider>,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Check with the server" }),
+    );
+    rerender(
+      <WebI18nProvider>
+        <PublishReviewPanel
+          document={withBlocks([], { displayName: "Ada Byron" })}
+          pending={[]}
+          conflict={false}
+          isOnline={true}
+          reviewPort={reviewPort}
+          onGoToField={vi.fn()}
+          onAnnounce={announce}
+        />
+      </WebI18nProvider>,
+    );
+    resolveFirst({
+      status: "blocked",
+      issues: [
+        {
+          kind: "asset",
+          blockId: LINK_BLOCK_ID,
+          field: "data.thumbnailAssetId",
+        },
+      ],
+    });
+    await Promise.resolve();
+    expect(screen.queryByText("The server check reported 1 item.")).toBeNull();
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it("links the details toggle button to the issue list via aria-controls", () => {
+    renderPanel({
+      document: withBlocks([]),
+    });
+    const toggle = screen.getByRole("button", {
+      name: "Hide readiness details",
+    });
+    const controlledId = toggle.getAttribute("aria-controls");
+    expect(controlledId).toBeTruthy();
+    expect(screen.getByRole("list").id).toBe(controlledId);
   });
 
   it("keeps the server check disabled while offline", () => {
