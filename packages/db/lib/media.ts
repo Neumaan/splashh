@@ -25,8 +25,6 @@ type DbReader = Pick<Db, "select">;
 type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const MS_PER_HOUR = 3_600_000;
-const MAX_FILENAME_LENGTH = 255;
-const MAX_FAILURE_REASON_LENGTH = 64;
 
 function escapeLike(value: string): string {
   return value.replace(/([\\%_])/gu, "\\$1");
@@ -163,7 +161,7 @@ async function readAssetUsage(
 
 function normalizeFilename(filename: string): string {
   const trimmed = filename.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_FILENAME_LENGTH) {
+  if (trimmed.length === 0 || trimmed.length > limits.media.filenameMaxChars) {
     return "image";
   }
   return trimmed;
@@ -211,13 +209,13 @@ export type ReserveMediaUploadOutcome =
 export function reserveOwnedMediaUpload(
   db: Db,
   input: {
-    readonly assetId: string;
     readonly userId: string;
     readonly filename: string;
     readonly kind?: "image" | "avatar" | undefined;
     readonly contentType: string;
     readonly byteLength: number;
-    readonly uploadKey: string;
+    /** Derives the private staging key once Postgres assigns the asset id. */
+    readonly uploadKeyFor: (assetId: string) => string;
     readonly now: Date;
   },
 ): Promise<ReserveMediaUploadOutcome> {
@@ -230,23 +228,35 @@ export function reserveOwnedMediaUpload(
     if (usage.usedBytes + input.byteLength > usage.budgetBytes) {
       return { ok: false, reason: "quota_exceeded" as const };
     }
-    const [asset] = await tx
+    const [inserted] = await tx
       .insert(schema.mediaAssets)
       .values({
-        id: input.assetId,
         userId: input.userId,
         filename: normalizeFilename(input.filename),
         kind: input.kind ?? "image",
         status: "processing",
         contentType: input.contentType,
         byteLength: input.byteLength,
-        uploadKey: input.uploadKey,
+        uploadKey: "",
         createdAt: input.now,
         updatedAt: input.now,
       })
+      .returning({ id: schema.mediaAssets.id });
+    if (inserted === undefined) {
+      return { ok: false, reason: "quota_exceeded" as const };
+    }
+    const [asset] = await tx
+      .update(schema.mediaAssets)
+      .set({ uploadKey: input.uploadKeyFor(inserted.id), updatedAt: input.now })
+      .where(
+        and(
+          eq(schema.mediaAssets.id, inserted.id),
+          ownedBy(schema.mediaAssets, input.userId),
+        ),
+      )
       .returning();
     if (asset === undefined) {
-      return { ok: false, reason: "quota_exceeded" as const };
+      throw new Error("Reserved media asset could not be initialized");
     }
     return { ok: true as const, asset };
   });
@@ -413,7 +423,7 @@ export function failOwnedMediaAsset(
     .update(schema.mediaAssets)
     .set({
       status: "failed",
-      failureReason: input.reason.slice(0, MAX_FAILURE_REASON_LENGTH),
+      failureReason: input.reason.slice(0, limits.media.failureReasonMaxChars),
       updatedAt: input.now,
     })
     .where(
@@ -484,8 +494,8 @@ function buildMediaListConditions(
   }
   if (input.filter === "unused") {
     conditions.push(
-      sql`not exists (select 1 from ${schema.mediaPlacements} where ${schema.mediaPlacements.assetId} = ${schema.mediaAssets.id} and ${schema.mediaPlacements.userId} = ${input.userId})`,
-      sql`not exists (select 1 from ${schema.mediaHolds} where ${schema.mediaHolds.assetId} = ${schema.mediaAssets.id} and ${schema.mediaHolds.releasedAt} is null and ${schema.mediaHolds.userId} = ${input.userId})`,
+      sql`not exists (select 1 from ${schema.mediaPlacements} where ${schema.mediaPlacements.assetId} = ${schema.mediaAssets.id} and ${ownedBy(schema.mediaPlacements, input.userId)})`,
+      sql`not exists (select 1 from ${schema.mediaHolds} where ${schema.mediaHolds.assetId} = ${schema.mediaAssets.id} and ${schema.mediaHolds.releasedAt} is null and ${ownedBy(schema.mediaHolds, input.userId)})`,
     );
   }
   if (cursor !== undefined) {
@@ -615,7 +625,8 @@ export type AcquireMediaHoldOutcome =
   | { readonly ok: true; readonly hold: MediaHoldRecord }
   | {
       readonly ok: false;
-      readonly reason: "not_found" | "deletion_claimed" | "not_ready";
+      readonly reason:
+        "not_found" | "deletion_claimed" | "not_ready" | "page_not_found";
     };
 
 function findActiveHold(
@@ -643,6 +654,24 @@ function findActiveHold(
     .then((rows) => rows[0]);
 }
 
+async function ownedPageExists(
+  tx: DbTransaction,
+  input: { readonly userId: string; readonly pageId: string },
+): Promise<boolean> {
+  const page = await tx
+    .select({ id: schema.pages.id })
+    .from(schema.pages)
+    .where(
+      and(
+        eq(schema.pages.id, input.pageId),
+        ownedBy(schema.pages, input.userId),
+      ),
+    )
+    .limit(1)
+    .then((rows) => rows[0]);
+  return page !== undefined;
+}
+
 /**
  * Acquires a durable hold inside a transaction holding the asset row lock.
  * Deletion claims take the same lock, so one always wins cleanly (D239).
@@ -654,9 +683,12 @@ export function acquireOwnedMediaHold(
     readonly assetId: string;
     readonly scopeKind: MediaHoldScopeKind;
     readonly scopeId: string;
+    readonly pageId?: string | undefined;
     readonly now: Date;
   },
 ): Promise<AcquireMediaHoldOutcome> {
+  const pageId =
+    input.pageId ?? (input.scopeKind === "page" ? input.scopeId : undefined);
   return db.transaction(async (tx) => {
     const asset = await lockOwnedAsset(tx, input.userId, input.assetId);
     if (asset === undefined) {
@@ -667,6 +699,12 @@ export function acquireOwnedMediaHold(
     }
     if (asset.deletionClaimedAt !== null) {
       return { ok: false, reason: "deletion_claimed" };
+    }
+    if (
+      pageId !== undefined &&
+      !(await ownedPageExists(tx, { userId: input.userId, pageId }))
+    ) {
+      return { ok: false, reason: "page_not_found" };
     }
     const existing = await findActiveHold(tx, input);
     if (existing !== undefined) {
@@ -679,6 +717,7 @@ export function acquireOwnedMediaHold(
         assetId: input.assetId,
         scopeKind: input.scopeKind,
         scopeId: input.scopeId,
+        pageId: pageId ?? null,
         acquiredAt: input.now,
       })
       .returning();
@@ -690,35 +729,68 @@ export function acquireOwnedMediaHold(
 }
 
 export type ReleaseMediaHoldOutcome =
-  { readonly ok: true } | { readonly ok: false; readonly reason: "not_found" };
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "confirmation_mismatch";
+    };
 
 /**
  * Releases a hold only through an explicit reconciled/discarded mode (D239).
- * No inactivity timeout is applied.
+ * Discarded holds require the caller to echo the asset filename (explicit
+ * abandonment); no inactivity timeout is applied.
  */
-export async function releaseOwnedMediaHold(
+export function releaseOwnedMediaHold(
   db: Db,
   input: {
     readonly userId: string;
     readonly holdId: string;
     readonly mode: "reconciled" | "discarded";
+    readonly confirmFilename?: string | undefined;
     readonly now: Date;
   },
 ): Promise<ReleaseMediaHoldOutcome> {
-  const [updated] = await db
-    .update(schema.mediaHolds)
-    .set({ releasedAt: input.now, releaseMode: input.mode })
-    .where(
-      and(
-        eq(schema.mediaHolds.id, input.holdId),
-        isNull(schema.mediaHolds.releasedAt),
-        ownedBy(schema.mediaHolds, input.userId),
-      ),
-    )
-    .returning({ id: schema.mediaHolds.id });
-  return updated === undefined
-    ? { ok: false, reason: "not_found" }
-    : { ok: true };
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        holdId: schema.mediaHolds.id,
+        filename: schema.mediaAssets.filename,
+      })
+      .from(schema.mediaHolds)
+      .innerJoin(
+        schema.mediaAssets,
+        eq(schema.mediaHolds.assetId, schema.mediaAssets.id),
+      )
+      .where(
+        and(
+          eq(schema.mediaHolds.id, input.holdId),
+          isNull(schema.mediaHolds.releasedAt),
+          ownedBy(schema.mediaHolds, input.userId),
+          ownedBy(schema.mediaAssets, input.userId),
+        ),
+      )
+      .limit(1);
+    if (row === undefined) {
+      return { ok: false, reason: "not_found" };
+    }
+    if (input.mode === "discarded" && input.confirmFilename !== row.filename) {
+      return { ok: false, reason: "confirmation_mismatch" };
+    }
+    const [updated] = await tx
+      .update(schema.mediaHolds)
+      .set({ releasedAt: input.now, releaseMode: input.mode })
+      .where(
+        and(
+          eq(schema.mediaHolds.id, input.holdId),
+          isNull(schema.mediaHolds.releasedAt),
+          ownedBy(schema.mediaHolds, input.userId),
+        ),
+      )
+      .returning({ id: schema.mediaHolds.id });
+    return updated === undefined
+      ? { ok: false, reason: "not_found" }
+      : { ok: true };
+  });
 }
 
 export type ClaimMediaDeletionOutcome =
@@ -989,18 +1061,12 @@ export function upsertDraftMediaPlacement(
     if (asset.status !== "ready") {
       return { ok: false, reason: "not_ready" };
     }
-    const page = await tx
-      .select({ id: schema.pages.id })
-      .from(schema.pages)
-      .where(
-        and(
-          eq(schema.pages.id, input.pageId),
-          ownedBy(schema.pages, input.userId),
-        ),
-      )
-      .limit(1)
-      .then((rows) => rows[0]);
-    if (page === undefined) {
+    if (
+      !(await ownedPageExists(tx, {
+        userId: input.userId,
+        pageId: input.pageId,
+      }))
+    ) {
       return { ok: false, reason: "page_not_found" };
     }
     await tx
@@ -1117,7 +1183,7 @@ export function promotePageMediaPlacements(
  * released explicitly as discarded.
  */
 export async function releasePageMediaHolds(
-  db: Db,
+  db: Pick<Db, "update">,
   input: {
     readonly userId: string;
     readonly pageId: string;
@@ -1129,7 +1195,10 @@ export async function releasePageMediaHolds(
     .set({ releasedAt: input.now, releaseMode: "discarded" })
     .where(
       and(
-        eq(schema.mediaHolds.scopeId, input.pageId),
+        or(
+          eq(schema.mediaHolds.pageId, input.pageId),
+          eq(schema.mediaHolds.scopeId, input.pageId),
+        ),
         isNull(schema.mediaHolds.releasedAt),
         ownedBy(schema.mediaHolds, input.userId),
       ),
@@ -1235,9 +1304,14 @@ export function cleanupExpiredUnconfirmedMedia(
       .where(
         and(
           isNull(schema.mediaAssets.confirmedAt),
-          isNull(schema.mediaAssets.deletionClaimedAt),
           lt(schema.mediaAssets.createdAt, cutoff),
           gt(schema.mediaAssets.byteLength, 0),
+          // Fresh claims belong to an in-flight purge; only stale claims
+          // (crashed after claiming) are re-claimed on a later run.
+          or(
+            isNull(schema.mediaAssets.deletionClaimedAt),
+            lt(schema.mediaAssets.deletionClaimedAt, cutoff),
+          ),
         ),
       )
       .for("update", { skipLocked: true });
@@ -1248,7 +1322,7 @@ export function cleanupExpiredUnconfirmedMedia(
         .where(
           and(
             eq(schema.mediaAssets.id, row.id),
-            eq(schema.mediaAssets.userId, row.userId),
+            ownedBy(schema.mediaAssets, row.userId),
           ),
         );
     }

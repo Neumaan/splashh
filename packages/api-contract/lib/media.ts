@@ -12,11 +12,6 @@ import { declaredErrors } from "./errors";
  * serialized with deletion claims. Every bound comes from `@saas/config`.
  */
 
-const MAX_CURSOR_LENGTH = 256;
-const MAX_FILENAME_LENGTH = 255;
-const MAX_CONTENT_TYPE_LENGTH = 128;
-const MAX_SCOPE_ID_LENGTH = 128;
-const MAX_FAILURE_REASON_LENGTH = 64;
 const MAX_IMAGE_BYTES =
   limits.uploads.imagesMib * limits.budgets.kibBytes * limits.budgets.kibBytes;
 
@@ -55,14 +50,14 @@ export type MediaAssetUsage = z.infer<typeof mediaAssetUsageSchema>;
 
 export const mediaAssetSchema = z.strictObject({
   id: z.uuid(),
-  filename: z.string().min(1).max(MAX_FILENAME_LENGTH),
+  filename: z.string().min(1).max(limits.media.filenameMaxChars),
   kind: mediaAssetKindSchema,
   status: mediaAssetStatusSchema,
-  contentType: z.string().max(MAX_CONTENT_TYPE_LENGTH).nullable(),
+  contentType: z.string().max(limits.media.contentTypeMaxChars).nullable(),
   byteLength: z.number().int().nonnegative(),
   width: z.number().int().positive().nullable(),
   height: z.number().int().positive().nullable(),
-  failureReason: z.string().max(MAX_FAILURE_REASON_LENGTH).nullable(),
+  failureReason: z.string().max(limits.media.failureReasonMaxChars).nullable(),
   suggestedAlt: z.string().max(limits.content.imageAlt),
   createdAt: z.iso.datetime(),
   readyAt: z.iso.datetime().nullable(),
@@ -89,7 +84,7 @@ export const mediaHoldSchema = z.strictObject({
   id: z.uuid(),
   assetId: z.uuid(),
   scopeKind: mediaHoldScopeKindSchema,
-  scopeId: z.string().min(1).max(MAX_SCOPE_ID_LENGTH),
+  scopeId: z.string().min(1).max(limits.media.holdScopeIdMaxChars),
   acquiredAt: z.iso.datetime(),
 });
 export type MediaHold = z.infer<typeof mediaHoldSchema>;
@@ -104,7 +99,7 @@ export type MediaAssetDetail = z.infer<typeof mediaAssetDetailSchema>;
 export const mediaListInputSchema = z.strictObject({
   search: z.string().trim().max(limits.media.searchMaxChars).optional(),
   filter: mediaFilterSchema.optional(),
-  cursor: z.string().min(1).max(MAX_CURSOR_LENGTH).optional(),
+  cursor: z.string().min(1).max(limits.media.cursorMaxChars).optional(),
 });
 export type MediaListInput = z.infer<typeof mediaListInputSchema>;
 
@@ -117,8 +112,8 @@ export type MediaListOutput = z.infer<typeof mediaListOutputSchema>;
 
 export const mediaInitUploadInputSchema = z.strictObject({
   kind: mediaAssetKindSchema.optional(),
-  filename: z.string().trim().min(1).max(MAX_FILENAME_LENGTH),
-  contentType: z.string().min(1).max(MAX_CONTENT_TYPE_LENGTH),
+  filename: z.string().trim().min(1).max(limits.media.filenameMaxChars),
+  contentType: z.string().min(1).max(limits.media.contentTypeMaxChars),
   byteLength: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
 });
 export type MediaInitUploadInput = z.infer<typeof mediaInitUploadInputSchema>;
@@ -193,16 +188,41 @@ export const mediaDeleteOutputSchema = z.strictObject({
 });
 export type MediaDeleteOutput = z.infer<typeof mediaDeleteOutputSchema>;
 
-export const mediaAcquireHoldInputSchema = z.strictObject({
-  assetId: z.uuid(),
-  scopeKind: mediaHoldScopeKindSchema,
-  scopeId: z.string().trim().min(1).max(MAX_SCOPE_ID_LENGTH),
-});
+export const mediaAcquireHoldInputSchema = z
+  .strictObject({
+    assetId: z.uuid(),
+    scopeKind: mediaHoldScopeKindSchema,
+    scopeId: z.string().trim().min(1).max(limits.media.holdScopeIdMaxChars),
+    /** D239: working-copy holds are associated with the page they protect. */
+    pageId: z.uuid().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.scopeKind === "working_copy" && value.pageId === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["pageId"],
+        message: "working-copy holds require a pageId",
+      });
+    }
+    if (
+      value.scopeKind === "page" &&
+      value.pageId !== undefined &&
+      value.pageId !== value.scopeId
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["pageId"],
+        message: "page holds must reference their own page",
+      });
+    }
+  });
 export type MediaAcquireHoldInput = z.infer<typeof mediaAcquireHoldInputSchema>;
 
 export const mediaReleaseHoldInputSchema = z.strictObject({
   holdId: z.uuid(),
-  mode: mediaHoldReleaseModeSchema,
+  /** D239: the owner-facing release is explicit abandonment only. */
+  mode: z.literal("discarded"),
+  confirmFilename: z.string().min(1).max(limits.media.filenameMaxChars),
 });
 export type MediaReleaseHoldInput = z.infer<typeof mediaReleaseHoldInputSchema>;
 

@@ -15,7 +15,7 @@ const MEDIA_IMAGE_VARIANT_WIDTHS = [
   MEDIA_WIDTH_1440,
   MEDIA_WIDTH_1920,
 ] as const;
-const MEDIA_AVATAR_VARIANT_WIDTHS = [
+const MEDIA_THUMBNAIL_VARIANT_WIDTHS = [
   MEDIA_WIDTH_96,
   MEDIA_WIDTH_192,
   MEDIA_WIDTH_384,
@@ -132,8 +132,9 @@ export const limits = {
     maxDimension: 8_192,
     variantWidths: {
       image: MEDIA_IMAGE_VARIANT_WIDTHS,
-      avatar: MEDIA_AVATAR_VARIANT_WIDTHS,
+      avatar: MEDIA_THUMBNAIL_VARIANT_WIDTHS,
     },
+    thumbnailWidths: MEDIA_THUMBNAIL_VARIANT_WIDTHS,
     previewWidth: MEDIA_WIDTH_640,
     allowedFormats: ["jpeg", "png", "webp", "avif"],
     cropRatios: ["original", "1:1", "4:5", "16:9"],
@@ -145,6 +146,11 @@ export const limits = {
     uploadAccessTtlSeconds: 300,
     previewAccessTtlSeconds: 300,
     webpQuality: 80,
+    filenameMaxChars: 255,
+    contentTypeMaxChars: 128,
+    cursorMaxChars: 256,
+    holdScopeIdMaxChars: 128,
+    failureReasonMaxChars: 64,
   },
   // D232: the page-editor recovery bounds. The pending-input entry count has
   // no decided value; 200 covers two fields per block at the 100-block cap

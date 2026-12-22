@@ -35,13 +35,19 @@ export interface JobLogger {
 
 export interface AccountCleanupPorts {
   purgeCreatorMedia(userId: string): Promise<void>;
-  cancelBilling(userId: string): Promise<void>;
+  cancelBilling?: ((userId: string) => Promise<void>) | undefined;
+}
+
+export interface MediaMaintenancePorts {
   purgeUnconfirmedMedia(now: Date): Promise<number>;
 }
 
 const DEFAULT_CLEANUP_PORTS: AccountCleanupPorts = {
   purgeCreatorMedia: () => Promise.resolve(),
   cancelBilling: () => Promise.resolve(),
+};
+
+const DEFAULT_MEDIA_MAINTENANCE_PORTS: MediaMaintenancePorts = {
   purgeUnconfirmedMedia: () => Promise.resolve(0),
 };
 
@@ -72,7 +78,7 @@ async function purgeAccounts(
   const now = new Date(nowMs());
   const claimedIds = await claimExpiredDeletions(db, now);
   for (const userId of claimedIds) {
-    await cleanup.cancelBilling(userId);
+    await cleanup.cancelBilling?.(userId);
     await cleanup.purgeCreatorMedia(userId);
     await hardDeleteClaimedUser(db, {
       userId,
@@ -301,6 +307,7 @@ function buildMaintenanceJobPorts(
   production: boolean,
   logger: JobLogger | undefined,
   cleanup: AccountCleanupPorts,
+  mediaMaintenance: MediaMaintenancePorts,
 ) {
   return {
     async startRun(runId: string, jobName: string) {
@@ -328,7 +335,7 @@ function buildMaintenanceJobPorts(
       return purgeAccounts(db, nowMs, cleanup, logger);
     },
     purgeUnconfirmedMedia() {
-      return cleanup.purgeUnconfirmedMedia(new Date(nowMs()));
+      return mediaMaintenance.purgeUnconfirmedMedia(new Date(nowMs()));
     },
     async checkNeonUsage() {
       await checkNeon(db, alertEnv, nowMs, production, logger);
@@ -405,9 +412,12 @@ export function createJobPorts(
   options?: {
     readonly exportStorage?: ExportStorage;
     readonly cleanup?: AccountCleanupPorts;
+    readonly mediaMaintenance?: MediaMaintenancePorts;
   },
 ): JobPorts {
   const cleanup = options?.cleanup ?? DEFAULT_CLEANUP_PORTS;
+  const mediaMaintenance =
+    options?.mediaMaintenance ?? DEFAULT_MEDIA_MAINTENANCE_PORTS;
   return {
     ...buildMaintenanceJobPorts(
       db,
@@ -416,6 +426,7 @@ export function createJobPorts(
       production,
       logger,
       cleanup,
+      mediaMaintenance,
     ),
     ...buildWebhookAndExportJobPorts(
       db,

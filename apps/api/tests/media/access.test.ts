@@ -3,23 +3,19 @@ import { describe, expect, it, vi } from "vitest";
 
 const dbMocks = vi.hoisted(() => ({
   findLiveMediaAsset: vi.fn(),
-  listPageLiveMediaAssetIds: vi.fn(),
-  clearPageLiveMediaPlacements: vi.fn(),
   hasLiveMediaReference: vi.fn(),
 }));
 
 vi.mock("@saas/db", () => ({
   findLiveMediaAsset: dbMocks.findLiveMediaAsset,
-  listPageLiveMediaAssetIds: dbMocks.listPageLiveMediaAssetIds,
-  clearPageLiveMediaPlacements: dbMocks.clearPageLiveMediaPlacements,
   hasLiveMediaReference: dbMocks.hasLiveMediaReference,
 }));
 
 import {
   authorizeLiveMediaAccess,
   LIVE_MEDIA_CACHE_CONTROL,
+  purgeLostLiveMediaReferences,
   REVOKED_MEDIA_CACHE_CONTROL,
-  releaseLiveMediaReferences,
 } from "../../src/media/access";
 
 /**
@@ -38,16 +34,8 @@ import {
 const db = {} as PlatformDb;
 
 const OWNER_ID = "01950000-0000-7000-8000-000000000001";
-const PAGE_ID = "01950000-0000-7000-8000-000000000011";
 const ASSET_A = "01950000-0000-7000-8000-000000000101";
 const ASSET_B = "01950000-0000-7000-8000-000000000102";
-const DEPLOY_ID = "deploy-1";
-
-const purgeEnv = {
-  CLOUDFLARE_API_BASE_URL: "https://cloudflare.test",
-  CLOUDFLARE_API_TOKEN: "token",
-  CLOUDFLARE_ZONE_ID: "zone",
-};
 
 function fakeAsset(id: string) {
   return {
@@ -152,38 +140,22 @@ describe("authorizeLiveMediaAccess", () => {
   });
 });
 
-describe("releaseLiveMediaReferences", () => {
-  it("clears page live placements and purges only assets losing their last live reference", async () => {
-    const calls: Array<{ url: string; files: string[] }> = [];
-    dbMocks.listPageLiveMediaAssetIds.mockResolvedValue([ASSET_A, ASSET_B]);
-    dbMocks.clearPageLiveMediaPlacements.mockResolvedValue(undefined);
+describe("purgeLostLiveMediaReferences", () => {
+  it("purges only assets losing their last live reference along with the page URLs", async () => {
+    const purgeMediaAssets = vi.fn().mockResolvedValue(undefined);
+    const purgeSlug = vi.fn().mockResolvedValue(undefined);
     dbMocks.hasLiveMediaReference.mockImplementation(
       (_db: unknown, input: { assetId: string }) =>
         Promise.resolve(input.assetId === ASSET_B),
     );
 
-    const result = await releaseLiveMediaReferences(db, {
+    const result = await purgeLostLiveMediaReferences(db, {
       userId: OWNER_ID,
-      pageId: PAGE_ID,
+      assetIds: [ASSET_A, ASSET_B],
       pageSlugs: ["asha"],
-      deployId: DEPLOY_ID,
-      env: purgeEnv,
-      fetcher: {
-        post: (url, options) => {
-          calls.push({ url, files: options.json.files });
-          return Promise.resolve(undefined);
-        },
-      },
+      cachePurger: { purgeMediaAssets, purgeSlug },
     });
 
-    expect(dbMocks.listPageLiveMediaAssetIds).toHaveBeenCalledWith(db, {
-      userId: OWNER_ID,
-      pageId: PAGE_ID,
-    });
-    expect(dbMocks.clearPageLiveMediaPlacements).toHaveBeenCalledWith(db, {
-      userId: OWNER_ID,
-      pageId: PAGE_ID,
-    });
     expect(dbMocks.hasLiveMediaReference).toHaveBeenCalledWith(db, {
       userId: OWNER_ID,
       assetId: ASSET_A,
@@ -192,34 +164,29 @@ describe("releaseLiveMediaReferences", () => {
       userId: OWNER_ID,
       assetId: ASSET_B,
     });
-    expect(result.removedLiveAssets).toStrictEqual([ASSET_A]);
-    expect(result.purge).toStrictEqual({ status: "sent" });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe(
-      "https://cloudflare.test/zones/zone/purge_cache",
-    );
-    expect(calls[0]?.files).toStrictEqual([
-      "https://splashh.me/media/01950000-0000-7000-8000-000000000101?v=deploy-1",
-      "https://splashh.me/@asha?v=deploy-1",
-    ]);
+    expect(result).toStrictEqual({
+      removedLiveAssets: [ASSET_A],
+      purged: "media",
+    });
+    expect(purgeMediaAssets).toHaveBeenCalledTimes(1);
+    expect(purgeMediaAssets).toHaveBeenCalledWith([ASSET_A], ["asha"]);
+    expect(purgeSlug).not.toHaveBeenCalled();
   });
 
-  it("returns no purge when every asset still has another live reference", async () => {
-    const post = vi.fn();
-    dbMocks.listPageLiveMediaAssetIds.mockResolvedValue([ASSET_A]);
-    dbMocks.clearPageLiveMediaPlacements.mockResolvedValue(undefined);
+  it("purges affected page URLs when every asset still has another live reference", async () => {
+    const purgeMediaAssets = vi.fn().mockResolvedValue(undefined);
+    const purgeSlug = vi.fn().mockResolvedValue(undefined);
     dbMocks.hasLiveMediaReference.mockResolvedValue(true);
 
-    const result = await releaseLiveMediaReferences(db, {
+    const result = await purgeLostLiveMediaReferences(db, {
       userId: OWNER_ID,
-      pageId: PAGE_ID,
+      assetIds: [ASSET_A],
       pageSlugs: ["asha"],
-      deployId: DEPLOY_ID,
-      env: purgeEnv,
-      fetcher: { post },
+      cachePurger: { purgeMediaAssets, purgeSlug },
     });
 
-    expect(result).toStrictEqual({ removedLiveAssets: [], purge: null });
-    expect(post).not.toHaveBeenCalled();
+    expect(result).toStrictEqual({ removedLiveAssets: [], purged: "slug" });
+    expect(purgeMediaAssets).not.toHaveBeenCalled();
+    expect(purgeSlug).toHaveBeenCalledWith("asha");
   });
 });

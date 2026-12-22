@@ -347,9 +347,12 @@ export interface Limits {
       readonly image: readonly number[];
       readonly avatar: readonly number[];
     };
+    /** D238: 96/192/384 WebP widths for avatars and library thumbnails. */
+    readonly thumbnailWidths: readonly number[];
     readonly previewWidth: number;
     readonly allowedFormats: readonly string[];
-    readonly cropRatios: readonly string[];
+    /** D238: placement crop ratios, shared with the page-document contract. */
+    readonly cropRatios: readonly ["original", "1:1", "4:5", "16:9"];
     readonly storageBudgetMib: number;
     readonly assetCeiling: number;
     readonly listBatchSize: number;
@@ -358,6 +361,11 @@ export interface Limits {
     readonly uploadAccessTtlSeconds: number;
     readonly previewAccessTtlSeconds: number;
     readonly webpQuality: number;
+    readonly filenameMaxChars: number;
+    readonly contentTypeMaxChars: number;
+    readonly cursorMaxChars: number;
+    readonly holdScopeIdMaxChars: number;
+    readonly failureReasonMaxChars: number;
   };
   /** D232: page-editor undo history and local recovery bounds. */
   readonly editor: {

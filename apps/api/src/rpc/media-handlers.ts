@@ -4,7 +4,6 @@ import type {
   MediaAssetUsage,
   MediaHold,
   MediaInitUploadInput,
-  MediaUsage,
   MediaVariant,
 } from "@saas/api-contract";
 import { mediaContract } from "@saas/api-contract";
@@ -25,15 +24,14 @@ import {
   type MediaAssetRecord,
   type MediaAssetWithUsage,
   type MediaHoldRecord,
-  type MediaUsageRecord,
   type MediaVariantInput,
   type MediaVariantRecord,
 } from "@saas/db";
 import { AppError } from "@saas/errors";
-import { newUuidv7 } from "@saas/security";
 import { implement } from "@orpc/server";
 
 import {
+  mediaAssetStorageKeys,
   mediaOriginalKey,
   mediaUploadKey,
   mediaVariantKey,
@@ -64,23 +62,6 @@ const ALLOWED_CONTENT_TYPES = new Set(
   ),
 );
 
-function toUsage(usage: MediaUsageRecord): MediaUsage {
-  return {
-    usedBytes: usage.usedBytes,
-    budgetBytes: usage.budgetBytes,
-    assetCount: usage.assetCount,
-    assetCeiling: usage.assetCeiling,
-  };
-}
-
-function toAssetUsage(counts: MediaAssetUsage): MediaAssetUsage {
-  return {
-    draftCount: counts.draftCount,
-    liveCount: counts.liveCount,
-    holdCount: counts.holdCount,
-  };
-}
-
 function toMediaAsset(
   record: MediaAssetRecord,
   usage: MediaAssetUsage,
@@ -98,7 +79,11 @@ function toMediaAsset(
     suggestedAlt: record.suggestedAlt,
     createdAt: record.createdAt.toISOString(),
     readyAt: record.readyAt?.toISOString() ?? null,
-    usage: toAssetUsage(usage),
+    usage: {
+      draftCount: usage.draftCount,
+      liveCount: usage.liveCount,
+      holdCount: usage.holdCount,
+    },
   };
 }
 
@@ -177,7 +162,7 @@ function buildListHandler(deps: RpcDeps) {
     return {
       assets: listed.result.assets.map(toMediaAssetFromRow),
       nextCursor: listed.result.nextCursor,
-      usage: toUsage(listed.result.usage),
+      usage: listed.result.usage,
     };
   });
 }
@@ -212,20 +197,19 @@ function buildInitUploadHandler(deps: RpcDeps) {
         "Media storage is unconfigured",
       );
     }
-    const assetId = newUuidv7();
     const reserved = await reserveOwnedMediaUpload(ctx.db, {
-      assetId,
       userId: ctx.state.id,
       filename: input.filename,
       kind,
       contentType: input.contentType,
       byteLength: input.byteLength,
-      uploadKey: mediaUploadKey(ctx.state.id, assetId),
+      uploadKeyFor: (assetId) => mediaUploadKey(ctx.state.id, assetId),
       now: ctx.now,
     });
     if (!reserved.ok) {
       handleReserveFailure(reserved.reason);
     }
+    const assetId = reserved.asset.id;
     let access: MediaStorageOutcome<MediaUploadAccess>;
     try {
       access = await storage.createUploadAccess({
@@ -249,7 +233,7 @@ function buildInitUploadHandler(deps: RpcDeps) {
     }
     return {
       assetId,
-      uploadKey: access.value.uploadKey,
+      uploadKey: reserved.asset.uploadKey,
       uploadUrl: access.value.uploadUrl,
       uploadHeaders: { ...access.value.uploadHeaders },
       expiresAt: access.value.expiresAt.toISOString(),
@@ -636,39 +620,9 @@ function replacementError(
   );
 }
 
-async function assertReplacementAssets(
-  ctx: AuthenticatedSession,
-  input: { readonly fromAssetId: string; readonly toAssetId: string },
-): Promise<void> {
-  const source = await findOwnedMediaAsset(ctx.db, {
-    assetId: input.fromAssetId,
-    userId: ctx.state.id,
-  });
-  if (source === undefined) {
-    throw new AppError("NOT_FOUND", "Asset not found");
-  }
-  const target = await findOwnedMediaAsset(ctx.db, {
-    assetId: input.toAssetId,
-    userId: ctx.state.id,
-  });
-  if (target === undefined) {
-    throw new AppError("NOT_FOUND", "Asset not found");
-  }
-  if (target.status !== "ready") {
-    throw new AppError("CONFLICT", "Replacement asset is not ready");
-  }
-  if (target.deletionClaimedAt !== null) {
-    throw new AppError("CONFLICT", "Replacement asset is being deleted");
-  }
-}
-
 function buildReplacePlacementsHandler(deps: RpcDeps) {
   return base.replacePlacements.handler(async ({ input, context }) => {
     const ctx = await requireActiveSession(deps, context);
-    await assertReplacementAssets(ctx, {
-      fromAssetId: input.fromAssetId,
-      toAssetId: input.toAssetId,
-    });
     const saved = await rewriteDraftBackupsForReplacement(deps, ctx, {
       fromAssetId: input.fromAssetId,
       toAssetId: input.toAssetId,
@@ -719,11 +673,10 @@ async function deleteClaimedAssetObjects(
     // instead of stranding stored bytes.
     throw new AppError("UPSTREAM_UNAVAILABLE", "Media storage is unconfigured");
   }
-  const keys = [
-    claimed.asset.uploadKey,
-    ...(claimed.asset.originalKey === null ? [] : [claimed.asset.originalKey]),
-    ...claimed.variants.map((variant) => variant.storageKey),
-  ];
+  const keys = mediaAssetStorageKeys(
+    claimed.asset,
+    claimed.variants.map((variant) => variant.storageKey),
+  );
   for (const key of keys) {
     let removed: Awaited<ReturnType<MediaStorage["deleteObject"]>>;
     try {
@@ -799,6 +752,7 @@ function buildAcquireHoldHandler(deps: RpcDeps) {
       assetId: input.assetId,
       scopeKind: input.scopeKind,
       scopeId: input.scopeId,
+      pageId: input.pageId,
       now: ctx.now,
     });
     if (!result.ok) {
@@ -807,6 +761,9 @@ function buildAcquireHoldHandler(deps: RpcDeps) {
       }
       if (result.reason === "not_ready") {
         throw new AppError("CONFLICT", "Asset is not ready");
+      }
+      if (result.reason === "page_not_found") {
+        throw new AppError("NOT_FOUND", "Page not found");
       }
       throw new AppError("CONFLICT", "Asset deletion has been claimed");
     }
@@ -817,13 +774,22 @@ function buildAcquireHoldHandler(deps: RpcDeps) {
 function buildReleaseHoldHandler(deps: RpcDeps) {
   return base.holds.release.handler(async ({ input, context }) => {
     const ctx = await requireActiveSession(deps, context);
+    // The owner-facing release is an explicit abandonment (D239); reconciled
+    // releases happen server-side when recovery paths are proven gone.
     const result = await releaseOwnedMediaHold(ctx.db, {
       userId: ctx.state.id,
       holdId: input.holdId,
-      mode: input.mode,
+      mode: "discarded",
+      confirmFilename: input.confirmFilename,
       now: ctx.now,
     });
     if (!result.ok) {
+      if (result.reason === "confirmation_mismatch") {
+        throw new AppError(
+          "VALIDATION_FAILED",
+          "Confirmation does not match the asset filename",
+        );
+      }
       throw new AppError("NOT_FOUND", "Active hold not found");
     }
     return { released: true };

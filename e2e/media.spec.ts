@@ -441,13 +441,25 @@ async function exerciseHoldReleaseAndTypedDelete(
   await page
     .getByRole("button", { name: enCatalog.media.releaseHoldButton })
     .click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  const confirmButton = dialog.getByRole("button", {
+    name: enCatalog.media.releaseHoldConfirmButton,
+  });
+  await expect(confirmButton).toBeDisabled();
+  await dialog.getByRole("textbox").fill(HELD_FILENAME);
+  await expect(confirmButton).toBeEnabled();
+  await confirmButton.click();
   await expect(page.getByRole("status")).toContainText(
     enCatalog.media.holdReleasedNotice,
   );
   await waitForRequest(
     state,
     HOLD_RELEASE_PATH,
-    (body) => body["holdId"] === HELD_HOLD_ID && body["mode"] === "discarded",
+    (body) =>
+      body["holdId"] === HELD_HOLD_ID &&
+      body["mode"] === "discarded" &&
+      body["confirmFilename"] === HELD_FILENAME,
   );
   await expect(page.getByText(enCatalog.media.holdsEmpty)).toBeVisible();
   await expect(deleteButton).toBeEnabled();

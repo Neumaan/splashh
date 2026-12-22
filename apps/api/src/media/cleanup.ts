@@ -9,7 +9,7 @@ import {
 } from "@saas/db";
 import { AppError } from "@saas/errors";
 
-import type { MediaStorage } from "../storage/r2-media";
+import { mediaAssetStorageKeys, type MediaStorage } from "../storage/r2-media";
 
 /**
  * Media cleanup jobs (T06.11, D239): unconfirmed upload objects older than 24h
@@ -18,11 +18,7 @@ import type { MediaStorage } from "../storage/r2-media";
  */
 
 function keysOf(entry: MediaStorageKeys): readonly string[] {
-  return [
-    entry.uploadKey,
-    ...(entry.originalKey === null ? [] : [entry.originalKey]),
-    ...entry.variantKeys,
-  ];
+  return mediaAssetStorageKeys(entry, entry.variantKeys);
 }
 
 function configuredForDelete(

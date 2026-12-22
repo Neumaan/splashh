@@ -310,7 +310,9 @@ describe("processImageBytes", () => {
     expect(imageResult.width).toBe(800);
     expect(imageResult.height).toBe(400);
     expect(imageResult.suggestedAlt).toBe("banner image");
-    expect(imageResult.variants.map((v) => v.width)).toStrictEqual([320, 640]);
+    expect(imageResult.variants.map((v) => v.width)).toStrictEqual([
+      96, 192, 320, 384, 640,
+    ]);
 
     const avatarResult = await processImageBytes(
       source,

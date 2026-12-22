@@ -127,6 +127,17 @@ export function mediaVariantKey(
   return `${MEDIA_KEY_PREFIX}/${ownerId}/${assetId}/w-${String(width)}.webp`;
 }
 
+export function mediaAssetStorageKeys(
+  entry: { readonly uploadKey: string; readonly originalKey: string | null },
+  variantKeys: readonly string[],
+): readonly string[] {
+  return [
+    entry.uploadKey,
+    ...(entry.originalKey === null ? [] : [entry.originalKey]),
+    ...variantKeys,
+  ];
+}
+
 function errorStatus(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null || !("$metadata" in error)) {
     return undefined;

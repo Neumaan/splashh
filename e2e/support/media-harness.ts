@@ -77,7 +77,8 @@ const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_PAYLOAD_TOO_LARGE = 413;
-const HTTP_UNPROCESSABLE = 422;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 const RPC_PREFIX = "/api/rpc";
 const MEDIA_RPC_PREFIX = "/api/rpc/media/";
 const UPLOAD_PREFIX = "/api/media-upload/";
@@ -538,7 +539,7 @@ function parseInitInput(body: Record<string, unknown>):
     !Number.isInteger(byteLength) ||
     byteLength <= 0
   ) {
-    return { ok: false, status: HTTP_UNPROCESSABLE, code: "VALIDATION_FAILED" };
+    return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
   }
   const kind = stringField(body, "kind") === "avatar" ? "avatar" : "image";
   const limitMib =
@@ -553,7 +554,7 @@ function parseInitInput(body: Record<string, unknown>):
   if (!ALLOWED_IMAGE_TYPES.has(contentType)) {
     return {
       ok: false,
-      status: HTTP_UNPROCESSABLE,
+      status: HTTP_UNSUPPORTED_MEDIA_TYPE,
       code: "UNSUPPORTED_MEDIA_TYPE",
     };
   }
@@ -611,7 +612,7 @@ function confirmUploadResult(
     return { ok: false, status: HTTP_NOT_FOUND, code: "NOT_FOUND" };
   }
   if (stored.asset.status === "failed") {
-    return { ok: false, status: HTTP_UNPROCESSABLE, code: "VALIDATION_FAILED" };
+    return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
   }
   if (stored.asset.status === "ready") {
     return { ok: true, payload: toMediaAsset(stored) };
@@ -628,7 +629,7 @@ function confirmUploadResult(
     pending.bytes.byteLength !== pending.byteLength
   ) {
     markConfirmationFailed(stored);
-    return { ok: false, status: HTTP_UNPROCESSABLE, code: "VALIDATION_FAILED" };
+    return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
   }
   applyProcessedImage(stored, pending, sniffed);
   return { ok: true, payload: toMediaAsset(stored) };
@@ -677,7 +678,7 @@ function listResult(
     if (!Number.isInteger(parsed) || parsed < 0) {
       return {
         ok: false,
-        status: HTTP_UNPROCESSABLE,
+        status: HTTP_BAD_REQUEST,
         code: "VALIDATION_FAILED",
       };
     }
@@ -785,7 +786,7 @@ function replacePlacementsResult(
   }
   const placements = parsePlacements(body["placements"]);
   if (placements === null) {
-    return { ok: false, status: HTTP_UNPROCESSABLE, code: "VALIDATION_FAILED" };
+    return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
   }
   if (!placements.every((p) => hasDraftPlacement(from, p))) {
     return { ok: false, status: HTTP_CONFLICT, code: "CONFLICT" };
@@ -825,15 +826,28 @@ function releaseHoldResult(
   body: Record<string, unknown>,
 ): JsonResult {
   const holdId = stringField(body, "holdId");
-  if (holdId === undefined) {
-    return { ok: false, status: HTTP_UNPROCESSABLE, code: "VALIDATION_FAILED" };
+  const confirmFilename = stringField(body, "confirmFilename");
+  if (
+    holdId === undefined ||
+    body["mode"] !== "discarded" ||
+    confirmFilename === undefined
+  ) {
+    return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
   }
   for (const stored of state.assets.values()) {
-    const before = stored.holds.length;
-    stored.holds = stored.holds.filter((hold) => hold.id !== holdId);
-    if (stored.holds.length !== before) {
-      return { ok: true, payload: { released: true } };
+    const matching = stored.holds.find((hold) => hold.id === holdId);
+    if (matching === undefined) {
+      continue;
     }
+    if (stored.asset.filename !== confirmFilename) {
+      return {
+        ok: false,
+        status: HTTP_BAD_REQUEST,
+        code: "VALIDATION_FAILED",
+      };
+    }
+    stored.holds = stored.holds.filter((hold) => hold.id !== holdId);
+    return { ok: true, payload: { released: true } };
   }
   return { ok: false, status: HTTP_NOT_FOUND, code: "NOT_FOUND" };
 }
@@ -853,7 +867,8 @@ function acquireHoldResult(
   if (
     stored.asset.status !== "ready" ||
     scopeId === undefined ||
-    scopeId.length === 0
+    scopeId.length === 0 ||
+    (scopeKind === "working_copy" && stringField(body, "pageId") === undefined)
   ) {
     return { ok: false, status: HTTP_CONFLICT, code: "CONFLICT" };
   }

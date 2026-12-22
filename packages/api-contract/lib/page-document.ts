@@ -282,7 +282,7 @@ const dividerBlockDataSchema = z.strictObject({});
 export const imageRoleSchema = z.enum(["meaningful", "decorative"]);
 export type ImageRole = z.infer<typeof imageRoleSchema>;
 
-export const imageCropRatioSchema = z.enum(["original", "1:1", "4:5", "16:9"]);
+export const imageCropRatioSchema = z.enum(limits.media.cropRatios);
 export type ImageCropRatio = z.infer<typeof imageCropRatioSchema>;
 
 export const imageFocalPointSchema = z.strictObject({

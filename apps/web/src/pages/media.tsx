@@ -7,6 +7,7 @@ import type {
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 import { safeFetch } from "@saas/errors";
+import type { Formatters } from "@saas/i18n";
 import {
   AlertBanner,
   Button,
@@ -17,7 +18,6 @@ import {
   CardTitle,
   FormField,
   Input,
-  ListRow,
   PageHeader,
   StatusChip,
   type BadgeTone,
@@ -76,24 +76,30 @@ const FILTER_OPTIONS: readonly {
 const KIB = limits.budgets.kibBytes;
 const MIB = KIB * KIB;
 const PREVIEW_WIDTH = limits.media.previewWidth;
+const TILE_WIDTH =
+  limits.media.thumbnailWidths[limits.media.thumbnailWidths.length - 1] ??
+  PREVIEW_WIDTH;
 
-function formatBytes(bytes: number, locale: string): string {
-  const formatter = new Intl.NumberFormat(locale, {
-    maximumFractionDigits: 1,
-  });
+function formatBytes(
+  bytes: number,
+  formatters: Formatters,
+  translator: WebTranslator,
+): string {
+  const number = (value: number, digits: number): string =>
+    formatters.formatNumber(value, { maximumFractionDigits: digits });
   if (bytes >= MIB) {
-    return `${formatter.format(bytes / MIB)} MB`;
+    return translator.format("media.sizeMib", {
+      value: number(bytes / MIB, 1),
+    });
   }
   if (bytes >= KIB) {
-    return `${formatter.format(bytes / KIB)} KB`;
+    return translator.format("media.sizeKib", {
+      value: number(bytes / KIB, 1),
+    });
   }
-  return `${new Intl.NumberFormat(locale).format(bytes)} B`;
-}
-
-function formatDate(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-  }).format(new Date(iso));
+  return translator.format("media.sizeBytes", {
+    value: number(bytes, 0),
+  });
 }
 
 function isAssetInUse(asset: MediaAsset): boolean {
@@ -110,22 +116,22 @@ function placementKey(pageId: string, blockId: string): string {
 
 function QuotaSummary({ usage }: { readonly usage: MediaUsage }): ReactElement {
   const translator = useWebTranslator();
-  const { locale } = useWebI18n();
+  const { formatters } = useWebI18n();
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{translator.format("media.quotaLabel")}</CardTitle>
         <CardDescription>
           {translator.format("media.quotaValue", {
-            used: formatBytes(usage.usedBytes, locale),
-            limit: formatBytes(usage.budgetBytes, locale),
+            used: formatBytes(usage.usedBytes, formatters, translator),
+            limit: formatBytes(usage.budgetBytes, formatters, translator),
           })}
         </CardDescription>
       </CardHeader>
       <CardContent className="text-sm text-muted-foreground">
         {translator.format("media.quotaCount", {
-          used: new Intl.NumberFormat(locale).format(usage.assetCount),
-          limit: new Intl.NumberFormat(locale).format(usage.assetCeiling),
+          used: formatters.formatNumber(usage.assetCount),
+          limit: formatters.formatNumber(usage.assetCeiling),
         })}
       </CardContent>
     </Card>
@@ -253,9 +259,6 @@ function UploadCard({ onUploaded, onError }: UploadCardProps): ReactElement {
           translator={translator}
           onChange={(event) => void handleFileChange(event)}
         />
-        <p className="text-xs text-muted-foreground">
-          {translator.format("media.filesDeferredHint")}
-        </p>
       </CardContent>
     </Card>
   );
@@ -348,7 +351,11 @@ function useAssetDetailController(args: DetailControllerArgs) {
 
   const handleReleaseHold = (holdId: string): Promise<void> =>
     run(async () => {
-      await apiClient.media.holds.release({ holdId, mode: "discarded" });
+      await apiClient.media.holds.release({
+        holdId,
+        mode: "discarded",
+        confirmFilename: detail.filename,
+      });
       await queryClient.invalidateQueries({ queryKey: queryKeys.media.all });
       onHoldReleased();
     });
@@ -444,7 +451,6 @@ function AssetDetailLoaded({
   readonly onError: (message: string) => void;
 }): ReactElement {
   const translator = useWebTranslator();
-  const { locale } = useWebI18n();
   const previewQuery = useQuery({
     queryKey: queryKeys.media.preview(detail.id, PREVIEW_WIDTH),
     queryFn: () =>
@@ -470,7 +476,6 @@ function AssetDetailLoaded({
       detail={detail}
       previewUrl={previewQuery.data?.url ?? null}
       statusMeta={STATUS_META[detail.status]}
-      locale={locale}
       translator={translator}
       otherReady={otherReady}
       controller={controller}
@@ -508,7 +513,6 @@ function AssetDetailHeader({
 function DetailStatusRow({
   detail,
   statusMeta,
-  locale,
   translator,
 }: {
   readonly detail: MediaAssetDetail;
@@ -516,28 +520,45 @@ function DetailStatusRow({
     readonly labelKey: WebMessageKey;
     readonly tone: BadgeTone;
   };
-  readonly locale: string;
   readonly translator: WebTranslator;
 }): ReactElement {
+  const { formatters } = useWebI18n();
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <StatusChip
-        tone={statusMeta.tone}
-        label={translator.format(statusMeta.labelKey)}
-      />
-      <StatusChip
-        tone={isAssetInUse(detail) ? "neutral" : "good"}
-        label={translator.format(
-          isAssetInUse(detail)
-            ? "media.usageStatusInUse"
-            : "media.usageStatusUnused",
-        )}
-      />
-      <span className="text-xs text-muted-foreground">
-        {translator.format("media.statusUploaded", {
-          date: formatDate(detail.createdAt, locale),
-        })}
-      </span>
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusChip
+          tone={statusMeta.tone}
+          label={translator.format(statusMeta.labelKey)}
+        />
+        <StatusChip
+          tone={isAssetInUse(detail) ? "neutral" : "good"}
+          label={translator.format(
+            isAssetInUse(detail)
+              ? "media.usageStatusInUse"
+              : "media.usageStatusUnused",
+          )}
+        />
+        <span className="text-xs text-muted-foreground">
+          {translator.format("media.statusUploaded", {
+            date: formatters.formatDate(detail.createdAt),
+          })}
+        </span>
+      </div>
+      {detail.status === "failed" ? (
+        <AlertBanner
+          tone="danger"
+          title={translator.format("media.statusFailedTitle")}
+          role="alert"
+        >
+          <p>
+            {detail.failureReason ??
+              translator.format("media.statusFailedGuidance")}
+          </p>
+          <p className="mt-1">
+            {translator.format("media.statusFailedGuidance")}
+          </p>
+        </AlertBanner>
+      ) : null}
     </div>
   );
 }
@@ -571,13 +592,12 @@ function DetailPreview({
 
 function DetailMetadata({
   detail,
-  locale,
   translator,
 }: {
   readonly detail: MediaAssetDetail;
-  readonly locale: string;
   readonly translator: WebTranslator;
 }): ReactElement {
+  const { formatters } = useWebI18n();
   return (
     <>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -588,8 +608,8 @@ function DetailMetadata({
           <dd>
             {detail.width !== null && detail.height !== null
               ? translator.format("media.dimensionsValue", {
-                  width: detail.width,
-                  height: detail.height,
+                  width: formatters.formatNumber(detail.width),
+                  height: formatters.formatNumber(detail.height),
                 })
               : translator.format("media.unknownValue")}
           </dd>
@@ -598,7 +618,7 @@ function DetailMetadata({
           <dt className="text-xs text-muted-foreground">
             {translator.format("media.sizeLabel")}
           </dt>
-          <dd>{formatBytes(detail.byteLength, locale)}</dd>
+          <dd>{formatBytes(detail.byteLength, formatters, translator)}</dd>
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">
@@ -695,15 +715,59 @@ function DetailPlacements({
   );
 }
 
+function DetailHoldItem({
+  hold,
+  filename,
+  translator,
+  busy,
+  onReleaseHold,
+}: {
+  readonly hold: MediaAssetDetail["holds"][number];
+  readonly filename: string;
+  readonly translator: WebTranslator;
+  readonly busy: boolean;
+  readonly onReleaseHold: (holdId: string) => void;
+}): ReactElement {
+  const { formatters } = useWebI18n();
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2">
+      <span className="break-words">
+        {translator.format("media.holdItem", {
+          scopeKind: translator.format(
+            hold.scopeKind === "page"
+              ? "media.holdScopePage"
+              : "media.holdScopeWorkingCopy",
+          ),
+          scopeId: hold.scopeId,
+          date: formatters.formatDate(hold.acquiredAt),
+        })}
+      </span>
+      <TypedConfirmDialog
+        trigger={
+          <Button type="button" size="sm" variant="secondary" disabled={busy}>
+            {translator.format("media.releaseHoldButton")}
+          </Button>
+        }
+        title={translator.format("media.releaseHoldDialogTitle")}
+        description={translator.format("media.releaseHoldDialogDescription", {
+          filename,
+        })}
+        requiredPhrase={filename}
+        confirmLabel={translator.format("media.releaseHoldConfirmButton")}
+        pending={busy}
+        onConfirm={() => onReleaseHold(hold.id)}
+      />
+    </li>
+  );
+}
+
 function DetailHolds({
   detail,
-  locale,
   translator,
   busy,
   onReleaseHold,
 }: {
   readonly detail: MediaAssetDetail;
-  readonly locale: string;
   readonly translator: WebTranslator;
   readonly busy: boolean;
   readonly onReleaseHold: (holdId: string) => void;
@@ -718,31 +782,14 @@ function DetailHolds({
       ) : (
         <ul className="mt-1 space-y-2">
           {detail.holds.map((hold) => (
-            <li
+            <DetailHoldItem
               key={hold.id}
-              className="flex flex-wrap items-center justify-between gap-2"
-            >
-              <span className="break-words">
-                {translator.format("media.holdItem", {
-                  scopeKind: translator.format(
-                    hold.scopeKind === "page"
-                      ? "media.holdScopePage"
-                      : "media.holdScopeWorkingCopy",
-                  ),
-                  scopeId: hold.scopeId,
-                  date: formatDate(hold.acquiredAt, locale),
-                })}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => onReleaseHold(hold.id)}
-              >
-                {translator.format("media.releaseHoldButton")}
-              </Button>
-            </li>
+              hold={hold}
+              filename={detail.filename}
+              translator={translator}
+              busy={busy}
+              onReleaseHold={onReleaseHold}
+            />
           ))}
         </ul>
       )}
@@ -752,13 +799,12 @@ function DetailHolds({
 
 function DetailVariants({
   detail,
-  locale,
   translator,
 }: {
   readonly detail: MediaAssetDetail;
-  readonly locale: string;
   readonly translator: WebTranslator;
 }): ReactElement {
+  const { formatters } = useWebI18n();
   return (
     <div>
       <h3 className="font-medium">
@@ -773,9 +819,9 @@ function DetailVariants({
           {detail.variants.map((variant) => (
             <li key={variant.width}>
               {translator.format("media.variantItem", {
-                width: variant.width,
-                height: variant.height,
-                size: formatBytes(variant.byteLength, locale),
+                width: formatters.formatNumber(variant.width),
+                height: formatters.formatNumber(variant.height),
+                size: formatBytes(variant.byteLength, formatters, translator),
               })}
             </li>
           ))}
@@ -958,7 +1004,6 @@ interface AssetDetailContentProps {
     readonly labelKey: WebMessageKey;
     readonly tone: BadgeTone;
   };
-  readonly locale: string;
   readonly translator: WebTranslator;
   readonly otherReady: readonly MediaAsset[];
   readonly controller: DetailController;
@@ -969,7 +1014,6 @@ function AssetDetailSections({
   detail,
   previewUrl,
   statusMeta,
-  locale,
   translator,
   otherReady,
   controller,
@@ -980,7 +1024,6 @@ function AssetDetailSections({
       <DetailStatusRow
         detail={detail}
         statusMeta={statusMeta}
-        locale={locale}
         translator={translator}
       />
       <DetailPreview
@@ -988,17 +1031,16 @@ function AssetDetailSections({
         previewUrl={previewUrl}
         translator={translator}
       />
-      <DetailMetadata detail={detail} locale={locale} translator={translator} />
+      <DetailMetadata detail={detail} translator={translator} />
       <DetailUsage detail={detail} translator={translator} />
       <DetailPlacements detail={detail} translator={translator} />
       <DetailHolds
         detail={detail}
-        locale={locale}
         translator={translator}
         busy={controller.busy}
         onReleaseHold={(holdId) => void controller.handleReleaseHold(holdId)}
       />
-      <DetailVariants detail={detail} locale={locale} translator={translator} />
+      <DetailVariants detail={detail} translator={translator} />
       <DetailReplaceSection
         draftPlacements={controller.draftPlacements}
         otherReady={otherReady}
@@ -1020,7 +1062,6 @@ function AssetDetailContent({
   detail,
   previewUrl,
   statusMeta,
-  locale,
   translator,
   otherReady,
   controller,
@@ -1037,7 +1078,6 @@ function AssetDetailContent({
         detail={detail}
         previewUrl={previewUrl}
         statusMeta={statusMeta}
-        locale={locale}
         translator={translator}
         otherReady={otherReady}
         controller={controller}
@@ -1097,41 +1137,100 @@ function MediaFilterBar({
   );
 }
 
-function MediaAssetRow({
+function MediaTileThumbnail({
+  asset,
+}: {
+  readonly asset: MediaAsset;
+}): ReactElement {
+  const previewQuery = useQuery({
+    queryKey: queryKeys.media.preview(asset.id, TILE_WIDTH),
+    queryFn: () =>
+      apiClient.media.previewAccess({
+        assetId: asset.id,
+        width: TILE_WIDTH,
+      }),
+    enabled: asset.status === "ready",
+  });
+  const previewUrl = previewQuery.data?.url;
+  if (asset.status === "ready" && previewUrl !== undefined) {
+    return (
+      <img
+        src={previewUrl}
+        alt=""
+        className="h-32 w-full rounded-md border border-border object-cover"
+      />
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="h-32 rounded-md border border-dashed border-border bg-muted/40"
+    />
+  );
+}
+
+function MediaTileStatus({
+  asset,
+  translator,
+}: {
+  readonly asset: MediaAsset;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  const statusMeta = STATUS_META[asset.status];
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-1">
+        <StatusChip
+          tone={statusMeta.tone}
+          label={translator.format(statusMeta.labelKey)}
+        />
+        <StatusChip
+          tone={isAssetInUse(asset) ? "neutral" : "good"}
+          label={translator.format(
+            isAssetInUse(asset)
+              ? "media.usageStatusInUse"
+              : "media.usageStatusUnused",
+          )}
+        />
+      </div>
+      {asset.status === "failed" && asset.failureReason ? (
+        <p className="break-words text-xs text-muted-foreground">
+          {asset.failureReason}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function MediaAssetTile({
   asset,
   selected,
-  locale,
   translator,
   onSelect,
 }: {
   readonly asset: MediaAsset;
   readonly selected: boolean;
-  readonly locale: string;
   readonly translator: WebTranslator;
   readonly onSelect: () => void;
 }): ReactElement {
-  const statusMeta = STATUS_META[asset.status];
+  const { formatters } = useWebI18n();
   return (
-    <ListRow
-      title={asset.filename}
-      note={`${formatBytes(asset.byteLength, locale)} · ${translator.format(
-        "media.statusUploaded",
-        { date: formatDate(asset.createdAt, locale) },
-      )}`}
-      trailing={
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusChip
-            tone={statusMeta.tone}
-            label={translator.format(statusMeta.labelKey)}
-          />
-          <StatusChip
-            tone={isAssetInUse(asset) ? "neutral" : "good"}
-            label={translator.format(
-              isAssetInUse(asset)
-                ? "media.usageStatusInUse"
-                : "media.usageStatusUnused",
-            )}
-          />
+    <li className="min-w-0">
+      <div
+        className={`flex h-full flex-col gap-2 rounded-md border p-2 ${
+          selected ? "border-primary" : "border-border"
+        }`}
+      >
+        <MediaTileThumbnail asset={asset} />
+        <div className="min-w-0 break-words font-medium">{asset.filename}</div>
+        <p className="text-xs text-muted-foreground">
+          {formatBytes(asset.byteLength, formatters, translator)} ·{" "}
+          {translator.format("media.statusUploaded", {
+            date: formatters.formatDate(asset.createdAt),
+          })}
+        </p>
+        <MediaTileStatus asset={asset} translator={translator} />
+        <div className="mt-auto">
           <Button
             type="button"
             size="sm"
@@ -1144,35 +1243,32 @@ function MediaAssetRow({
             {translator.format("media.detailTitle")}
           </Button>
         </div>
-      }
-    />
+      </div>
+    </li>
   );
 }
 
 function MediaAssetRows({
   assets,
   selectedAssetId,
-  locale,
   translator,
   onSelect,
 }: {
   readonly assets: readonly MediaAsset[];
   readonly selectedAssetId: string | null;
-  readonly locale: string;
   readonly translator: WebTranslator;
   readonly onSelect: (assetId: string) => void;
 }): ReactElement {
   return (
     <ul
       aria-label={translator.format("media.listLabel")}
-      className="divide-y divide-border rounded-md border border-border"
+      className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
     >
       {assets.map((asset) => (
-        <MediaAssetRow
+        <MediaAssetTile
           key={asset.id}
           asset={asset}
           selected={selectedAssetId === asset.id}
-          locale={locale}
           translator={translator}
           onSelect={() => onSelect(asset.id)}
         />
@@ -1188,7 +1284,6 @@ interface MediaLibraryCardProps {
   readonly filter: MediaFilter;
   readonly trimmedSearch: string;
   readonly selectedAssetId: string | null;
-  readonly locale: string;
   readonly translator: WebTranslator;
   readonly onSearchChange: (value: string) => void;
   readonly onFilterChange: (value: MediaFilter) => void;
@@ -1226,7 +1321,6 @@ function MediaLibraryCard({
   filter,
   trimmedSearch,
   selectedAssetId,
-  locale,
   translator,
   onSearchChange,
   onFilterChange,
@@ -1260,7 +1354,6 @@ function MediaLibraryCard({
           <MediaAssetRows
             assets={assets}
             selectedAssetId={selectedAssetId}
-            locale={locale}
             translator={translator}
             onSelect={onSelect}
           />
@@ -1386,7 +1479,6 @@ function MediaDetailSlot({
 
 export function MediaPage(): ReactElement {
   const translator = useWebTranslator();
-  const { locale } = useWebI18n();
   const controller = useMediaPageController();
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
@@ -1418,7 +1510,6 @@ export function MediaPage(): ReactElement {
         filter={controller.filter}
         trimmedSearch={controller.trimmedSearch}
         selectedAssetId={controller.selectedAssetId}
-        locale={locale}
         translator={translator}
         onSearchChange={controller.setSearch}
         onFilterChange={controller.setFilter}

@@ -164,6 +164,10 @@ export const mediaHolds = pgTable(
       .references(() => mediaAssets.id, { onDelete: "cascade" }),
     scopeKind: mediaHoldScopeKind("scope_kind").notNull(),
     scopeId: text("scope_id").notNull(),
+    /** D239: the page whose recovery this hold protects, released on deletion. */
+    pageId: uuid("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     acquiredAt: timestamp("acquired_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -175,6 +179,7 @@ export const mediaHolds = pgTable(
       .on(table.assetId, table.scopeKind, table.scopeId)
       .where(sql`${table.releasedAt} is null`),
     index("media_holds_user_asset_idx").on(table.userId, table.assetId),
+    index("media_holds_user_page_idx").on(table.userId, table.pageId),
     check(
       "media_holds_release_consistency",
       sql`(${table.releasedAt} is null and ${table.releaseMode} is null) or (${table.releasedAt} is not null and ${table.releaseMode} is not null)`,

@@ -414,10 +414,22 @@ describe("media RPC handlers", () => {
   describe("initUpload", () => {
     it("reserves the image kind by default and returns scoped upload access", async () => {
       const { app } = makeApp();
-      mocks.reserveOwnedMediaUpload.mockResolvedValue({
-        ok: true,
-        asset: assetRecord({ status: "processing" }),
-      });
+      let uploadKeyFor: ((assetId: string) => string) | undefined;
+      mocks.reserveOwnedMediaUpload.mockImplementationOnce(
+        (
+          _db: unknown,
+          input: { readonly uploadKeyFor: (id: string) => string },
+        ) => {
+          uploadKeyFor = input.uploadKeyFor;
+          return Promise.resolve({
+            ok: true,
+            asset: assetRecord({
+              status: "processing",
+              uploadKey: input.uploadKeyFor(assetId),
+            }),
+          });
+        },
+      );
       mocks.claimOwnedMediaDeletion.mockResolvedValue({
         ok: true,
         asset: assetRecord(),
@@ -445,11 +457,10 @@ describe("media RPC handlers", () => {
           kind: "image",
           contentType: "image/png",
           byteLength: 1234,
-          uploadKey: expect.stringMatching(
-            new RegExp(`^media/${ownerId}/[0-9a-f-]+/upload$`, "u"),
-          ),
+          uploadKeyFor: expect.any(Function),
         }),
       );
+      expect(uploadKeyFor?.(assetId)).toBe(uploadKey);
     });
 
     it("reserves avatar uploads and enforces the 2 MiB avatar cap", async () => {
@@ -608,22 +619,20 @@ describe("media RPC handlers", () => {
         width: 800,
         height: 400,
       });
-      expect(storage.putObject).toHaveBeenCalledTimes(3);
+      expect(storage.putObject).toHaveBeenCalledTimes(6);
       expect(storage.putObject).toHaveBeenNthCalledWith(1, {
         key: originalKey,
         bytes: pngBytes,
         contentType: "image/png",
       });
-      expect(storage.putObject).toHaveBeenNthCalledWith(2, {
-        key: `media/${ownerId}/${assetId}/w-320.webp`,
-        bytes: expect.any(Uint8Array),
-        contentType: "image/webp",
-      });
-      expect(storage.putObject).toHaveBeenNthCalledWith(3, {
-        key: `media/${ownerId}/${assetId}/w-640.webp`,
-        bytes: expect.any(Uint8Array),
-        contentType: "image/webp",
-      });
+      const expectedWidths = [96, 192, 320, 384, 640];
+      for (const [index, width] of expectedWidths.entries()) {
+        expect(storage.putObject).toHaveBeenNthCalledWith(index + 2, {
+          key: `media/${ownerId}/${assetId}/w-${String(width)}.webp`,
+          bytes: expect.any(Uint8Array),
+          contentType: "image/webp",
+        });
+      }
       expect(storage.deleteObject).toHaveBeenCalledWith(uploadKey);
       expect(mocks.confirmOwnedMediaAsset).toHaveBeenCalledWith(
         expect.anything(),
@@ -635,20 +644,14 @@ describe("media RPC handlers", () => {
           width: 800,
           height: 400,
           originalKey,
-          variants: [
+          variants: expectedWidths.map((width) =>
             expect.objectContaining({
-              width: 320,
-              height: 160,
+              width,
+              height: width / 2,
               format: "webp",
-              storageKey: `media/${ownerId}/${assetId}/w-320.webp`,
+              storageKey: `media/${ownerId}/${assetId}/w-${String(width)}.webp`,
             }),
-            expect.objectContaining({
-              width: 640,
-              height: 320,
-              format: "webp",
-              storageKey: `media/${ownerId}/${assetId}/w-640.webp`,
-            }),
-          ],
+          ),
         }),
       );
       expect(analytics.trackAssetUploaded).toHaveBeenCalledTimes(1);
@@ -1081,7 +1084,7 @@ describe("media RPC handlers", () => {
   });
 
   describe("holds", () => {
-    it("acquires and releases durable holds with explicit modes", async () => {
+    it("acquires working-copy holds with their page and releases explicit abandonment", async () => {
       const { app } = makeApp();
       const hold = {
         id: holdId,
@@ -1089,6 +1092,7 @@ describe("media RPC handlers", () => {
         userId: ownerId,
         scopeKind: "working_copy" as const,
         scopeId: pageId,
+        pageId,
         acquiredAt: now,
         releasedAt: null,
         releaseMode: null,
@@ -1100,6 +1104,7 @@ describe("media RPC handlers", () => {
         assetId,
         scopeKind: "working_copy",
         scopeId: pageId,
+        pageId,
       });
       expect(acquired.statusCode).toBe(200);
       expect(rpcJson(acquired.body)).toMatchObject({
@@ -1115,13 +1120,15 @@ describe("media RPC handlers", () => {
           assetId,
           scopeKind: "working_copy",
           scopeId: pageId,
+          pageId,
           now,
         },
       );
 
       const released = await callMedia(app, "holds/release", {
         holdId,
-        mode: "reconciled",
+        mode: "discarded",
+        confirmFilename: "cover_image.png",
       });
       expect(released.statusCode).toBe(200);
       expect(rpcJson(released.body)).toStrictEqual({ released: true });
@@ -1130,10 +1137,34 @@ describe("media RPC handlers", () => {
         {
           userId: ownerId,
           holdId,
-          mode: "reconciled",
+          mode: "discarded",
+          confirmFilename: "cover_image.png",
           now,
         },
       );
+    });
+
+    it("rejects working-copy acquisition without a pageId", async () => {
+      const { app } = makeApp();
+      const invalid = await callMedia(app, "holds/acquire", {
+        assetId,
+        scopeKind: "working_copy",
+        scopeId: pageId,
+      });
+      expect(invalid.statusCode).toBe(400);
+      expect(rpcJson(invalid.body)).toMatchObject({
+        code: "BAD_REQUEST",
+        status: 400,
+        data: {
+          issues: [
+            {
+              message: "working-copy holds require a pageId",
+              path: ["pageId"],
+            },
+          ],
+        },
+      });
+      expect(mocks.acquireOwnedMediaHold).not.toHaveBeenCalled();
     });
 
     it("maps acquisition failures and missing holds", async () => {
@@ -1142,6 +1173,7 @@ describe("media RPC handlers", () => {
         { reason: "not_found", status: 404, code: "NOT_FOUND" },
         { reason: "not_ready", status: 409, code: "CONFLICT" },
         { reason: "deletion_claimed", status: 409, code: "CONFLICT" },
+        { reason: "page_not_found", status: 404, code: "NOT_FOUND" },
       ] as const;
       for (const entry of cases) {
         mocks.acquireOwnedMediaHold.mockResolvedValueOnce({
@@ -1163,64 +1195,47 @@ describe("media RPC handlers", () => {
       const missing = await callMedia(app, "holds/release", {
         holdId,
         mode: "discarded",
+        confirmFilename: "cover_image.png",
       });
       expect(missing.statusCode).toBe(404);
+
+      mocks.releaseOwnedMediaHold.mockResolvedValueOnce({
+        ok: false,
+        reason: "confirmation_mismatch",
+      });
+      const mismatch = await callMedia(app, "holds/release", {
+        holdId,
+        mode: "discarded",
+        confirmFilename: "wrong.png",
+      });
+      expect(mismatch.statusCode).toBe(400);
+      expect(rpcErrorCode(mismatch.body)).toBe("VALIDATION_FAILED");
     });
   });
 
   describe("replacePlacements", () => {
-    it("rejects missing, unready or deleting assets and unmatched placements", async () => {
+    it("maps replacement asset and placement failures from the database transaction", async () => {
       const { app } = makeApp();
       const placements = [{ pageId, blockId }];
-      mocks.findOwnedMediaAsset.mockResolvedValueOnce(undefined);
-      const missingSource = await callMedia(app, "replacePlacements", {
-        fromAssetId: assetId,
-        toAssetId: secondAssetId,
-        placements,
-      });
-      expect(missingSource.statusCode).toBe(404);
-
-      mocks.findOwnedMediaAsset
-        .mockResolvedValueOnce(assetRecord())
-        .mockResolvedValueOnce(
-          assetRecord({ id: secondAssetId, status: "processing" }),
-        );
-      const unready = await callMedia(app, "replacePlacements", {
-        fromAssetId: assetId,
-        toAssetId: secondAssetId,
-        placements,
-      });
-      expect(unready.statusCode).toBe(409);
-
-      mocks.findOwnedMediaAsset
-        .mockResolvedValueOnce(assetRecord())
-        .mockResolvedValueOnce(
-          assetRecord({
-            id: secondAssetId,
-            deletionClaimedAt: now,
-          }),
-        );
-      const claimed = await callMedia(app, "replacePlacements", {
-        fromAssetId: assetId,
-        toAssetId: secondAssetId,
-        placements,
-      });
-      expect(claimed.statusCode).toBe(409);
-
-      mocks.findOwnedMediaAsset
-        .mockResolvedValueOnce(assetRecord())
-        .mockResolvedValueOnce(assetRecord({ id: secondAssetId }));
-      mocks.replaceOwnedMediaPlacements.mockResolvedValueOnce({
-        ok: false,
-        reason: "placements_unmatched",
-      });
-      const unmatched = await callMedia(app, "replacePlacements", {
-        fromAssetId: assetId,
-        toAssetId: secondAssetId,
-        placements,
-      });
-      expect(unmatched.statusCode).toBe(409);
-      expect(rpcErrorCode(unmatched.body)).toBe("CONFLICT");
+      const cases = [
+        { reason: "not_found", status: 404, code: "NOT_FOUND" },
+        { reason: "asset_not_ready", status: 409, code: "CONFLICT" },
+        { reason: "deletion_claimed", status: 409, code: "CONFLICT" },
+        { reason: "placements_unmatched", status: 409, code: "CONFLICT" },
+      ] as const;
+      for (const entry of cases) {
+        mocks.replaceOwnedMediaPlacements.mockResolvedValueOnce({
+          ok: false,
+          reason: entry.reason,
+        });
+        const response = await callMedia(app, "replacePlacements", {
+          fromAssetId: assetId,
+          toAssetId: secondAssetId,
+          placements,
+        });
+        expect(response.statusCode).toBe(entry.status);
+        expect(rpcErrorCode(response.body)).toBe(entry.code);
+      }
     });
 
     it("rewrites only selected draft backups, updates placements, and restores backups on failure", async () => {
@@ -1278,9 +1293,6 @@ describe("media RPC handlers", () => {
       );
       const { app } = makeApp({ draftBackupStorage: draftStorage });
       const target = assetRecord({ id: secondAssetId });
-      mocks.findOwnedMediaAsset
-        .mockResolvedValueOnce(assetRecord())
-        .mockResolvedValueOnce(target);
       mocks.getOwnedMediaAssetDetail.mockResolvedValueOnce(
         assetDetail(target, {
           placements: [{ pageId, blockId, kind: "draft" }],
@@ -1316,9 +1328,6 @@ describe("media RPC handlers", () => {
         etag: "etag-9",
       });
       savedWrites.length = 0;
-      mocks.findOwnedMediaAsset
-        .mockResolvedValueOnce(assetRecord())
-        .mockResolvedValueOnce(target);
       mocks.replaceOwnedMediaPlacements.mockResolvedValueOnce({
         ok: false,
         reason: "placements_unmatched",

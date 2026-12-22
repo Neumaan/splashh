@@ -552,10 +552,10 @@ describe("image media on Postgres 18", () => {
       if (isRecord(variant) && typeof variant["width"] === "number") {
         variantWidths.push(variant["width"]);
         expect(variant["format"]).toBe("webp");
-        expect(variant["height"]).toBe(variant["width"] === 320 ? 160 : 320);
+        expect(variant["height"]).toBe(variant["width"] / 2);
       }
     }
-    expect(variantWidths).toStrictEqual([320, 640]);
+    expect(variantWidths).toStrictEqual([96, 192, 320, 384, 640]);
 
     const originalKey = `media/${userId}/${assetId}/original`;
     const uploadKey = `media/${userId}/${assetId}/upload`;
@@ -712,13 +712,29 @@ describe("image media on Postgres 18", () => {
     );
     expect(heldKeys.length).toBeGreaterThan(0);
 
+    const holdPageId = await createPage(doubles.app, cookie, "hold-page");
     const acquired = await callMedia(doubles.app, cookie, "holds/acquire", {
       assetId: heldAssetId,
       scopeKind: "working_copy",
       scopeId: "local-tab-1",
+      pageId: holdPageId,
     });
     expect(acquired.statusCode).toBe(200);
     const holdId = String(rpcData(acquired.body)["id"]);
+    const [storedHold] = await db
+      .select()
+      .from(schema.mediaHolds)
+      .where(eq(schema.mediaHolds.id, holdId));
+    expect(storedHold?.pageId).toBe(holdPageId);
+
+    const unknownPage = await callMedia(doubles.app, cookie, "holds/acquire", {
+      assetId: heldAssetId,
+      scopeKind: "working_copy",
+      scopeId: "local-tab-2",
+      pageId: testUuid(999_999),
+    });
+    expect(unknownPage.statusCode).toBe(404);
+    expect(rpcErrorCode(unknownPage.body)).toBe("NOT_FOUND");
 
     const blockedByHold = await callMedia(doubles.app, cookie, "delete", {
       assetId: heldAssetId,
@@ -726,9 +742,23 @@ describe("image media on Postgres 18", () => {
     expect(blockedByHold.statusCode).toBe(409);
     expect(rpcErrorCode(blockedByHold.body)).toBe("CONFLICT");
 
+    const heldFilename = String(heldAsset["filename"]);
+    const wrongConfirm = await callMedia(doubles.app, cookie, "holds/release", {
+      holdId,
+      mode: "discarded",
+      confirmFilename: "wrong.png",
+    });
+    expect(wrongConfirm.statusCode).toBe(400);
+    expect(rpcErrorCode(wrongConfirm.body)).toBe("VALIDATION_FAILED");
+    const stillHeld = await callMedia(doubles.app, cookie, "delete", {
+      assetId: heldAssetId,
+    });
+    expect(stillHeld.statusCode).toBe(409);
+
     const released = await callMedia(doubles.app, cookie, "holds/release", {
       holdId,
       mode: "discarded",
+      confirmFilename: heldFilename,
     });
     expect(released.statusCode).toBe(200);
     expect(rpcData(released.body)).toStrictEqual({ released: true });
@@ -912,6 +942,7 @@ describe("image media on Postgres 18", () => {
           assetId: ashaAssetId,
           scopeKind: "working_copy",
           scopeId: "ben-tab",
+          pageId: benPageId,
         },
       ],
     ] as const) {
@@ -1340,13 +1371,15 @@ describe("image media on Postgres 18", () => {
     const pageHold = await callMedia(doubles.app, cookie, "holds/acquire", {
       assetId: sourceId,
       scopeKind: "working_copy",
-      scopeId: pageId,
+      scopeId: "local-tab-1",
+      pageId,
     });
     expect(pageHold.statusCode).toBe(200);
     const orphanHold = await callMedia(doubles.app, cookie, "holds/acquire", {
       assetId: targetId,
       scopeKind: "page",
       scopeId: pageId,
+      pageId,
     });
     expect(orphanHold.statusCode).toBe(200);
 
@@ -1426,11 +1459,26 @@ describe("image media on Postgres 18", () => {
       entry.uploadKey.includes(readyId),
     );
     expect(readyKeys?.originalKey).toContain(`${readyId}/original`);
-    expect(readyKeys?.variantKeys).toHaveLength(2);
+    expect(readyKeys?.variantKeys).toHaveLength(5);
 
-    // Nothing newer than 24h or already confirmed is claimed a second time.
+    // Nothing newer than 24h, already confirmed, or freshly claimed by an
+    // in-flight purge is returned by a later run.
     const again = await cleanupExpiredUnconfirmedMedia(db, { now: FIXED_NOW });
     expect(again).toStrictEqual([]);
+
+    // A stale claim left behind by a crashed purge is re-claimed.
+    await db
+      .update(schema.mediaAssets)
+      .set({ deletionClaimedAt: new Date(BASE_MS - 30 * 3_600_000) })
+      .where(eq(schema.mediaAssets.id, staleId));
+    const reclaimed = await cleanupExpiredUnconfirmedMedia(db, {
+      now: FIXED_NOW,
+    });
+    expect(reclaimed.map((asset) => asset.id)).toStrictEqual([staleId]);
+    const reclaimedAgain = await cleanupExpiredUnconfirmedMedia(db, {
+      now: FIXED_NOW,
+    });
+    expect(reclaimedAgain).toStrictEqual([]);
     const oldButConfirmed = await db
       .update(schema.mediaAssets)
       .set({ createdAt: new Date(BASE_MS - 25 * 3_600_000) })

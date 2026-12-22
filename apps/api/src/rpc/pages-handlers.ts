@@ -6,10 +6,8 @@ import {
   deleteOwnedPagePermanently,
   duplicateOwnedPage,
   findOwnedPageById,
-  hasLiveMediaReference,
   listOwnedPages,
   listPageLiveMediaAssetIds,
-  releasePageMediaHolds,
   updateOwnedPageTitle,
   upsertDraftMediaPlacement,
   type PageMetadata,
@@ -18,6 +16,8 @@ import { AppError } from "@saas/errors";
 import { implement } from "@orpc/server";
 import { newUuidv7 } from "@saas/security";
 
+import { purgeLostLiveMediaReferences } from "../media/access";
+import { collectImagePlacements } from "../media/placements";
 import {
   copyPageDocumentForDuplicate,
   emptyPageDocument,
@@ -149,66 +149,6 @@ async function saveDuplicateDraftBackup(
   return copy;
 }
 
-interface ImagePlacementInput {
-  readonly blockId: string;
-  readonly assetId: string;
-}
-
-function imagePlacementOf(node: object): ImagePlacementInput | undefined {
-  if (
-    !("type" in node) ||
-    node.type !== "image" ||
-    !("id" in node) ||
-    typeof node.id !== "string" ||
-    !("data" in node) ||
-    typeof node.data !== "object" ||
-    node.data === null ||
-    !("assetId" in node.data) ||
-    typeof node.data.assetId !== "string"
-  ) {
-    return undefined;
-  }
-  return { blockId: node.id, assetId: node.data.assetId };
-}
-
-function collectImagePlacementNodes(
-  nodes: unknown,
-  placements: ImagePlacementInput[],
-): void {
-  if (!Array.isArray(nodes)) {
-    return;
-  }
-  for (const node of nodes) {
-    if (typeof node !== "object" || node === null) {
-      continue;
-    }
-    const placement = imagePlacementOf(node);
-    if (placement !== undefined) {
-      placements.push(placement);
-    }
-    if ("blocks" in node) {
-      collectImagePlacementNodes(node.blocks, placements);
-    }
-    if ("children" in node) {
-      collectImagePlacementNodes(node.children, placements);
-    }
-  }
-}
-
-function collectImagePlacements(
-  document: unknown,
-): readonly ImagePlacementInput[] {
-  const placements: ImagePlacementInput[] = [];
-  if (
-    typeof document === "object" &&
-    document !== null &&
-    "blocks" in document
-  ) {
-    collectImagePlacementNodes(document.blocks, placements);
-  }
-  return placements;
-}
-
 async function registerDuplicateDraftPlacements(
   deps: RpcDeps,
   ctx: AuthenticatedSession,
@@ -216,6 +156,9 @@ async function registerDuplicateDraftPlacements(
   document: unknown,
 ): Promise<void> {
   for (const placement of collectImagePlacements(document)) {
+    if (placement.blockId === undefined) {
+      continue;
+    }
     const outcome = await upsertDraftMediaPlacement(ctx.db, {
       userId: ctx.state.id,
       assetId: placement.assetId,
@@ -353,32 +296,6 @@ function buildDuplicateHandler(deps: RpcDeps) {
   });
 }
 
-async function purgeDeletedPageCaches(
-  deps: RpcDeps,
-  ctx: AuthenticatedSession,
-  slug: string,
-  liveAssetIds: readonly string[],
-): Promise<void> {
-  const lostAssetIds: string[] = [];
-  for (const assetId of liveAssetIds) {
-    const stillReferenced = await hasLiveMediaReference(ctx.db, {
-      userId: ctx.state.id,
-      assetId,
-    });
-    if (!stillReferenced) {
-      lostAssetIds.push(assetId);
-    }
-  }
-  if (
-    lostAssetIds.length > 0 &&
-    deps.cachePurger?.purgeMediaAssets !== undefined
-  ) {
-    await deps.cachePurger.purgeMediaAssets(lostAssetIds, [slug]);
-    return;
-  }
-  await deps.cachePurger?.purgeSlug(slug);
-}
-
 function buildDeleteHandler(deps: RpcDeps) {
   return base.pages.delete.handler(async ({ input, context }) => {
     const ctx = await requireActiveSession(deps, context);
@@ -407,13 +324,13 @@ function buildDeleteHandler(deps: RpcDeps) {
     if (released === undefined) {
       throw new AppError("NOT_FOUND", "Page not found");
     }
-    await releasePageMediaHolds(ctx.db, {
-      userId: ctx.state.id,
-      pageId: page.id,
-      now: ctx.now,
-    });
     await removeDraftBackup(deps, ctx.state.id, page.id);
-    await purgeDeletedPageCaches(deps, ctx, released, liveAssetIds);
+    await purgeLostLiveMediaReferences(ctx.db, {
+      userId: ctx.state.id,
+      assetIds: liveAssetIds,
+      pageSlugs: [released],
+      cachePurger: deps.cachePurger,
+    });
     deps.analytics?.trackPageDeleted(ctx.state.id, page.id);
     return { deleted: true };
   });

@@ -62,7 +62,9 @@ its schemas and types. Every bound is read from `@saas/config/limits`
 `imageCaption`), including the 5 MiB image byte cap exposed as
 `MAX_MEDIA_IMAGE_BYTES`. Asset kinds are `image` and `avatar`; statuses are
 `processing`, `ready` and `failed`; holds carry `scopeKind` (`working_copy` or
-`page`) and release with `mode` (`reconciled` or `discarded`); filters are
+`page`), a page association (`pageId`, required for working-copy holds and
+matching `scopeId` for page holds), and the owner-facing release is explicit
+`discarded` with the asset's exact filename as `confirmFilename`; filters are
 `all`, `images` and `unused`. Preview access returns only short-lived signed
 variant URLs, replacement targets explicit draft placements, and every
 procedure declares the shared error map (D132).

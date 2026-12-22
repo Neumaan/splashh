@@ -5,7 +5,8 @@
  *
  * 1. Renders quota usage summary (bytes and asset count), search input capped
  *    at `limits.media.searchMaxChars`, filter buttons (`All`, `Images`,
- *    `Unused`), and list rows with processing/ready/failed and usage chips.
+ *    `Unused`), and media tiles with thumbnails, processing/ready/failed and
+ *    usage chips.
  * 2. Shows the empty state when there are no assets, and filter empty state
  *    when a search or filter returns no matches.
  * 3. Sends filter and search changes to `media/list` and loads subsequent
@@ -17,7 +18,9 @@
  * 6. Replaces only selected draft placements with another ready asset.
  * 7. Allows deleting an unused, unheld asset only after typing the confirm
  *    phrase in the typed confirmation dialog.
- * 8. Releases an explicit abandoned hold from the detail panel.
+ * 8. Releases an explicit abandoned hold from the detail panel only after
+ *    typing the asset filename.
+ * 9. Shows a persisted failure reason with recovery guidance.
  */
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type {
@@ -549,6 +552,12 @@ describe("MediaPage", () => {
     await user.click(
       await screen.findByRole("button", { name: "Release hold" }),
     );
+    const confirmButton = screen.getByRole("button", { name: "Abandon hold" });
+    expect(confirmButton).toBeDisabled();
+    const confirmInput = screen.getByRole("textbox");
+    await user.type(confirmInput, held.filename);
+    expect(confirmButton).toBeEnabled();
+    await user.click(confirmButton);
 
     await waitFor(() => {
       expect(calls.some((call) => call.path === HOLD_RELEASE_PATH)).toBe(true);
@@ -557,7 +566,38 @@ describe("MediaPage", () => {
     expect(releaseCall?.body).toStrictEqual({
       holdId,
       mode: "discarded",
+      confirmFilename: held.filename,
     });
+  });
+
+  it("shows the persisted failure reason with recovery guidance", async () => {
+    const failed = buildAsset({
+      status: "failed",
+      readyAt: null,
+      failureReason: "Image contains animated frames",
+    });
+    installApi({
+      [LIST_PATH]: () =>
+        jsonResponse({
+          assets: [failed],
+          nextCursor: null,
+          usage: buildUsage(),
+        }),
+      [GET_PATH]: () => jsonResponse(buildDetail(failed)),
+    });
+
+    const user = userEvent.setup();
+    renderMedia();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Select hero-banner.png" }),
+    );
+    expect(
+      (await screen.findAllByText("Image contains animated frames")).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText("Upload a different still image to use in your pages."),
+    ).toBeInTheDocument();
   });
 
   it("deletes an unused asset after typing the DELETE confirmation phrase", async () => {

@@ -449,9 +449,13 @@ function widthTargets(
   kind: "image" | "avatar",
   sourceWidth: number,
 ): readonly number[] {
-  const widths = limits.media.variantWidths[kind].filter(
-    (width) => width <= sourceWidth,
-  );
+  const configured =
+    kind === "avatar"
+      ? limits.media.variantWidths.avatar
+      : [...limits.media.thumbnailWidths, ...limits.media.variantWidths.image];
+  const widths = [...new Set(configured)]
+    .toSorted((left, right) => left - right)
+    .filter((width) => width <= sourceWidth);
   return widths.length > 0 ? widths : [sourceWidth];
 }
 

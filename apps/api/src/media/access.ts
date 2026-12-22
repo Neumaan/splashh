@@ -1,20 +1,9 @@
 import type { PlatformDb } from "@saas/db";
 import {
-  clearPageLiveMediaPlacements,
   findLiveMediaAsset,
   hasLiveMediaReference,
-  listPageLiveMediaAssetIds,
   type MediaAssetRecord,
 } from "@saas/db";
-
-import {
-  cacheKey,
-  mediaCacheKey,
-  purgeUrls,
-  type PostPort,
-  type PurgeEnv,
-  type PurgeResult,
-} from "../cache/purge";
 
 /**
  * Live media authorization seam (T06.11, D228/D238): the check runs before
@@ -50,37 +39,35 @@ export async function authorizeLiveMediaAccess(
   };
 }
 
+/** Cache purger seam shared with the pages RPC and the production adapter. */
+export interface LiveMediaCachePurger {
+  purgeSlug(slug: string): Promise<void>;
+  purgeMediaAssets?(
+    assetIds: readonly string[],
+    pageSlugs: readonly string[],
+  ): Promise<void>;
+}
+
 export interface ReleaseLiveReferencesResult {
   readonly removedLiveAssets: readonly string[];
-  readonly purge: PurgeResult | null;
+  readonly purged: "media" | "slug" | "none";
 }
 
 /**
- * Removes one page's live media references. Only assets whose last live
- * reference disappeared are purged, together with the affected page URLs;
- * draft/version/hold protected bytes are untouched.
+ * Purges affected page URLs and every media cache key whose last live
+ * reference disappeared. Draft/version/hold protected bytes are untouched.
  */
-export async function releaseLiveMediaReferences(
+export async function purgeLostLiveMediaReferences(
   db: PlatformDb,
   input: {
     readonly userId: string;
-    readonly pageId: string;
+    readonly assetIds: readonly string[];
     readonly pageSlugs: readonly string[];
-    readonly deployId: string;
-    readonly env: PurgeEnv;
-    readonly fetcher?: PostPort | undefined;
+    readonly cachePurger?: LiveMediaCachePurger | undefined;
   },
 ): Promise<ReleaseLiveReferencesResult> {
-  const assetIds = await listPageLiveMediaAssetIds(db, {
-    userId: input.userId,
-    pageId: input.pageId,
-  });
-  await clearPageLiveMediaPlacements(db, {
-    userId: input.userId,
-    pageId: input.pageId,
-  });
   const removedLiveAssets: string[] = [];
-  for (const assetId of assetIds) {
+  for (const assetId of input.assetIds) {
     const stillReferenced = await hasLiveMediaReference(db, {
       userId: input.userId,
       assetId,
@@ -89,17 +76,16 @@ export async function releaseLiveMediaReferences(
       removedLiveAssets.push(assetId);
     }
   }
-  if (removedLiveAssets.length === 0) {
-    return { removedLiveAssets, purge: null };
+  const purger = input.cachePurger;
+  if (removedLiveAssets.length > 0 && purger?.purgeMediaAssets !== undefined) {
+    await purger.purgeMediaAssets(removedLiveAssets, input.pageSlugs);
+    return { removedLiveAssets, purged: "media" };
   }
-  const files = [
-    ...new Set([
-      ...removedLiveAssets.map((assetId) =>
-        mediaCacheKey(assetId, input.deployId),
-      ),
-      ...input.pageSlugs.map((slug) => cacheKey(slug, input.deployId)),
-    ]),
-  ];
-  const purge = await purgeUrls(files, input.env, input.fetcher);
-  return { removedLiveAssets, purge };
+  if (input.pageSlugs.length > 0 && purger !== undefined) {
+    for (const slug of input.pageSlugs) {
+      await purger.purgeSlug(slug);
+    }
+    return { removedLiveAssets, purged: "slug" };
+  }
+  return { removedLiveAssets, purged: "none" };
 }

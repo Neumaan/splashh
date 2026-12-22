@@ -246,10 +246,8 @@ const functions = createFunctions(
   inngest,
   createJobPorts(database, env, nowMs, production, app.log, {
     exportStorage,
-    cleanup: {
-      ...mediaCleanup,
-      cancelBilling: () => Promise.resolve(),
-    },
+    cleanup: mediaCleanup,
+    mediaMaintenance: mediaCleanup,
   }),
 );
 
