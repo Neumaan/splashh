@@ -100,17 +100,10 @@ function buildCredentialHandlers(deps: RpcDeps) {
           throw new AppError("CONFLICT", "Password already set");
         }
         assertValidPassword(input.newPassword);
-        await ctx.auth.api.setPassword({
-          headers: ctx.headers,
-          body: { newPassword: input.newPassword },
-        });
-        await sendSecurityNotice(
-          deps.env ?? {},
-          ctx.state.email,
-          "password-changed",
-          deps.logger,
+        throw new AppError(
+          "VALIDATION_FAILED",
+          "Manage your password in your Clerk profile",
         );
-        return { set: true };
       },
     ),
   };

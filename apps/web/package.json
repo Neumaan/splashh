@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clerk/react": "^6.22.4",
     "@hookform/resolvers": "^7.0.10",
     "@orpc/client": "^1.17.3",
     "@orpc/react-query": "^1.17.3",

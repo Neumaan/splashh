@@ -15,7 +15,8 @@ import { apiEnvKeys, createApiEnv, type EnvSource } from "../src/env";
  */
 const EXAMPLE = fileURLToPath(new URL("../.env.example", import.meta.url));
 const SECRET_KEYS = [
-  "BETTER_AUTH_SECRET",
+  "CLERK_SECRET_KEY",
+  "CLERK_WEBHOOK_SECRET",
   "UPSTASH_REDIS_REST_TOKEN",
   "RATE_LIMIT_SALT",
   "SENSITIVE_DATA_KEYS",
@@ -30,7 +31,6 @@ const SECRET_KEYS = [
   "CLOUDFLARE_API_TOKEN",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET_KEY",
-  "GOOGLE_CLIENT_SECRET",
   "POSTHOG_API_KEY",
 ];
 
@@ -38,8 +38,8 @@ function validEnv(overrides: EnvSource = {}): EnvSource {
   return {
     NODE_ENV: "development",
     DATABASE_URL: "postgres://app:app@localhost:5432/app",
-    BETTER_AUTH_SECRET: "a-long-development-secret",
-    BETTER_AUTH_URL: "http://localhost:3000",
+    CLERK_SECRET_KEY: "sk_test_local_secret",
+    CLERK_PUBLISHABLE_KEY: "pk_test_local_publishable",
     UPSTASH_REDIS_REST_URL: "http://localhost:8079",
     UPSTASH_REDIS_REST_TOKEN: "local-token",
     SENSITIVE_DATA_KEY_ID: "1",
@@ -74,13 +74,13 @@ describe("API environment schema", () => {
     expect(env.DATABASE_URL).toBe("postgres://app:app@localhost:5432/app");
     expect(env.PORT).toBe(3000);
     expect(env.NODE_ENV).toBe("development");
-    expect(env.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(env.CLERK_WEBHOOK_SECRET).toBeUndefined();
   });
 
   it.each([
     "DATABASE_URL",
-    "BETTER_AUTH_SECRET",
-    "BETTER_AUTH_URL",
+    "CLERK_SECRET_KEY",
+    "CLERK_PUBLISHABLE_KEY",
     "UPSTASH_REDIS_REST_URL",
     "UPSTASH_REDIS_REST_TOKEN",
     "RATE_LIMIT_SALT",
@@ -101,8 +101,8 @@ describe("API environment schema", () => {
     // D81's required set: operational keys with defaults are not in it.
     const required = [
       "DATABASE_URL",
-      "BETTER_AUTH_SECRET",
-      "BETTER_AUTH_URL",
+      "CLERK_SECRET_KEY",
+      "CLERK_PUBLISHABLE_KEY",
       "UPSTASH_REDIS_REST_URL",
       "UPSTASH_REDIS_REST_TOKEN",
       "RATE_LIMIT_SALT",

@@ -1,5 +1,7 @@
+import { ClerkProvider, useAuth } from "@clerk/react";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, type ReactNode } from "react";
 import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
 
 import {
@@ -12,6 +14,8 @@ import {
 import { ProtectedRoute } from "./components/auth-guard";
 import { PwaNotices } from "./components/pwa-notices";
 import { ToastHost } from "./components/toast-host";
+import { loadWebEnv } from "./env";
+import { setAuthTokenGetter } from "./lib/client";
 import { DirtyWorkProvider } from "./lib/dirty-work";
 import { WebI18nProvider } from "./lib/i18n";
 import { PwaProvider } from "./lib/pwa";
@@ -199,8 +203,28 @@ const router = createBrowserRouter([
   },
 ]);
 
+function ClerkTokenBridge({ children }: { readonly children: ReactNode }) {
+  const { getToken } = useAuth();
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+    return () => {
+      setAuthTokenGetter(null);
+    };
+  }, [getToken]);
+  return <>{children}</>;
+}
+
+function resolveClerkPublishableKey(): string | undefined {
+  try {
+    return loadWebEnv().VITE_CLERK_PUBLISHABLE_KEY;
+  } catch {
+    return undefined;
+  }
+}
+
 export function App() {
-  return (
+  const clerkKey = resolveClerkPublishableKey();
+  const content = (
     <WebI18nProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
@@ -214,5 +238,15 @@ export function App() {
         </ThemeProvider>
       </QueryClientProvider>
     </WebI18nProvider>
+  );
+
+  if (clerkKey === undefined || clerkKey.length === 0) {
+    return content;
+  }
+
+  return (
+    <ClerkProvider publishableKey={clerkKey}>
+      <ClerkTokenBridge>{content}</ClerkTokenBridge>
+    </ClerkProvider>
   );
 }

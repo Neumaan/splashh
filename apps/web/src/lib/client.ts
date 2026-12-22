@@ -18,11 +18,33 @@ export function resolveApiBaseUrl(): string {
   }
 }
 
+type AuthTokenGetter = () => Promise<string | null>;
+
+let authTokenGetter: AuthTokenGetter | null = null;
+
+/** Wires Clerk's `getToken` into outgoing oRPC requests without circular imports. */
+export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
+  authTokenGetter = getter;
+}
+
 export const apiHttp = ky.create({
   credentials: "include",
   timeout: REQUEST_TIMEOUT_MS,
   retry: 0,
   throwHttpErrors: false,
+  hooks: {
+    beforeRequest: [
+      async ({ request }) => {
+        if (authTokenGetter === null) {
+          return;
+        }
+        const token = await authTokenGetter();
+        if (token !== null && token.length > 0) {
+          request.headers.set("authorization", `Bearer ${token}`);
+        }
+      },
+    ],
+  },
 });
 
 function createRpcClient(baseUrl: string): AppClient {

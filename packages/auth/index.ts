@@ -1,26 +1,4 @@
-import { limits } from "@saas/config/limits";
-import { site } from "@saas/config/site";
-import {
-  findLatestGoogleIdToken,
-  findUserByEmail,
-  findUserSessionState,
-  touchSessionVerifiedAt,
-  type PlatformDb,
-} from "@saas/db";
-import { authSchema } from "@saas/db/auth-schema";
-import { AppError } from "@saas/errors";
-import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
-import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, twoFactor } from "better-auth/plugins";
-
-import {
-  assertAutoLinkAllowed,
-  assertPasswordSignUpEmailAvailable,
-  extractGoogleAuthTime,
-} from "./lib/guards";
-import { assertValidPassword } from "./lib/password-policy";
-import type { SecondaryStorage } from "./lib/rate-limit-storage";
+import { createClerkClient } from "@clerk/backend";
 
 export {
   assertAutoLinkAllowed,
@@ -44,278 +22,184 @@ export {
   type SecondaryStorageClient,
 } from "./lib/rate-limit-storage";
 
-const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_HOUR = 3600;
-const SECONDS_PER_DAY = 86_400;
-const STALE_EPOCH = new Date(0);
-const PLAINTEXT_PASSWORD_PATHS = new Set([
-  "/sign-up/email",
-  "/reset-password",
-  "/change-password",
-  "/set-password",
-]);
+const MS_PER_SECOND = 1000;
 
-export interface CreateAuthDeps {
-  readonly db: PlatformDb;
-  readonly secret: string;
-  readonly baseURL: string;
-  readonly trustedOrigins: readonly string[];
-  readonly production: boolean;
-  readonly secondaryStorage?: SecondaryStorage | undefined;
-  readonly google?:
-    { readonly clientId: string; readonly clientSecret: string } | undefined;
-  readonly sendResetPassword?: (input: {
-    readonly email: string;
-    readonly url: string;
-    readonly token: string;
-  }) => Promise<void>;
-  readonly onPasswordReset?: (email: string) => Promise<void>;
-  readonly onAccountCreated?: (
-    userId: string,
-    method: "credential" | "google",
-  ) => void;
+export interface VerifiedClerkSession {
+  readonly clerkUserId: string;
+  readonly sessionId: string;
+  readonly authTime: Date;
 }
 
-function buildRateLimitOptions(deps: CreateAuthDeps) {
-  return {
-    enabled: true,
-    storage:
-      deps.secondaryStorage === undefined
-        ? ("memory" as const)
-        : ("secondary-storage" as const),
-    window: SECONDS_PER_HOUR,
-    max: limits.rate.auth.signUp.ip,
-    customRules: {
-      "/sign-up/email": {
-        window: SECONDS_PER_HOUR,
-        max: limits.rate.auth.signUp.ip,
-      },
-      "/sign-in/email": {
-        window: limits.auth.signInWindowMinutes * SECONDS_PER_MINUTE,
-        max: limits.rate.auth.signIn.ip,
-      },
-      "/request-password-reset": {
-        window: SECONDS_PER_HOUR,
-        max: limits.rate.auth.reset.ip,
-      },
-    },
-  };
+export interface ClerkUserProfile {
+  readonly clerkUserId: string;
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly name: string;
+  readonly image: string | null;
+  readonly twoFactorEnabled: boolean;
+  readonly hasPassword: boolean;
+  readonly linkedProviders: readonly ("credential" | "google")[];
 }
 
-function buildDatabaseHooks(deps: CreateAuthDeps) {
-  return {
-    user: {
-      create: {
-        before: async (userData: { readonly email: string }) => {
-          const existing = await findUserByEmail(deps.db, userData.email);
-          assertPasswordSignUpEmailAvailable(existing);
-          return { data: userData };
-        },
-        after: (created: {
-          readonly id: string;
-          readonly emailVerified: boolean;
-        }) => {
-          deps.onAccountCreated?.(
-            created.id,
-            created.emailVerified ? "google" : "credential",
-          );
-          return Promise.resolve();
-        },
-      },
-    },
-    account: {
-      create: {
-        before: async (acct: {
-          readonly userId: string;
-          readonly providerId: string;
-        }) => {
-          if (acct.providerId === "google") {
-            const target = await findUserSessionState(deps.db, acct.userId);
-            if (target !== undefined) {
-              assertAutoLinkAllowed({ emailVerified: target.emailVerified });
-            }
-          }
-          return { data: acct };
-        },
-      },
-    },
-    session: {
-      create: {
-        before: <T extends Record<string, unknown>>(sess: T) =>
-          Promise.resolve({
-            data: { ...sess, ipAddress: null },
-          }),
-      },
-    },
-  };
+export interface ClerkSessionSummary {
+  readonly id: string;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly expiresAt: Date;
 }
 
-function buildPlugins() {
-  return [
-    admin({
-      defaultRole: "creator",
-      adminRoles: ["admin"],
-      allowImpersonatingAdmins: false,
-    }),
-    twoFactor({
-      issuer: site.name,
-      allowPasswordless: true,
-      totpOptions: {
-        digits: limits.auth.totpDigits,
-        period: limits.auth.totpPeriodSeconds,
-      },
-      backupCodeOptions: {
-        amount: limits.auth.backupCodesCount,
-        length: limits.auth.backupCodeLength,
-      },
-    }),
-  ];
+export interface CreateClerkAuthDeps {
+  readonly secretKey: string;
+  readonly publishableKey: string;
+  readonly authorizedParties?: readonly string[] | undefined;
+  readonly jwtKey?: string | undefined;
+  /** Optional seam for unit tests without contacting Clerk's API. */
+  readonly verifyRequest?: (
+    request: Request,
+  ) => Promise<VerifiedClerkSession | null>;
 }
 
-function buildEmailAndPasswordOptions(deps: CreateAuthDeps) {
-  return {
-    enabled: true,
-    requireEmailVerification: false,
-    minPasswordLength: limits.auth.passwordMinLength,
-    maxPasswordLength: limits.auth.passwordMaxLength,
-    resetPasswordTokenExpiresIn:
-      limits.auth.resetTokenTtlMinutes * SECONDS_PER_MINUTE,
-    revokeSessionsOnPasswordReset: true,
-    async sendResetPassword(data: {
-      readonly user: { readonly email: string };
-      readonly url: string;
-      readonly token: string;
-    }) {
-      await deps.sendResetPassword?.({
-        email: data.user.email,
-        url: data.url,
-        token: data.token,
-      });
-    },
-    async onPasswordReset(data: { readonly user: { readonly email: string } }) {
-      await deps.onPasswordReset?.(data.user.email);
-    },
-  };
-}
-
-function buildSessionAndCookieOptions(deps: CreateAuthDeps) {
-  return {
-    session: {
-      expiresIn: limits.auth.sessionDays * SECONDS_PER_DAY,
-      updateAge: limits.auth.sessionRefreshHours * SECONDS_PER_HOUR,
-      cookieCache: {
-        enabled: true,
-        maxAge: limits.auth.cookieCacheMinutes * SECONDS_PER_MINUTE,
-      },
-    },
-    advanced: {
-      database: { generateId: false as const },
-      useSecureCookies: deps.production,
-      defaultCookieAttributes: {
-        httpOnly: true,
-        sameSite: "lax" as const,
-        secure: deps.production,
-      },
-    },
-  };
-}
-
-function extractPasswordCandidate(body: unknown): string | undefined {
-  if (body === null || typeof body !== "object") {
-    return undefined;
+function resolvePrimaryEmail(user: {
+  readonly primaryEmailAddressId: string | null;
+  readonly emailAddresses: readonly {
+    readonly id: string;
+    readonly emailAddress: string;
+    readonly verification?: { readonly status?: string | null } | null;
+  }[];
+}): { readonly email: string; readonly verified: boolean } | null {
+  const primary =
+    user.emailAddresses.find((e) => e.id === user.primaryEmailAddressId) ??
+    user.emailAddresses[0];
+  if (primary === undefined) {
+    return null;
   }
-  const pw: unknown = Reflect.get(body, "password");
-  if (typeof pw === "string") {
-    return pw;
-  }
-  const next: unknown = Reflect.get(body, "newPassword");
-  return typeof next === "string" ? next : undefined;
+  return {
+    email: primary.emailAddress.trim().toLowerCase(),
+    verified: primary.verification?.status === "verified",
+  };
 }
 
-function buildHooks(deps: CreateAuthDeps) {
-  return {
-    before: createAuthMiddleware((ctx) => {
-      if (!PLAINTEXT_PASSWORD_PATHS.has(ctx.path)) {
-        return Promise.resolve();
-      }
-      const password = extractPasswordCandidate(ctx.body);
-      if (password === undefined) {
-        return Promise.resolve();
-      }
-      try {
-        assertValidPassword(password);
-      } catch (error) {
-        const message =
-          error instanceof AppError ? error.message : "Invalid password";
-        throw new APIError("BAD_REQUEST", { message });
-      }
-      return Promise.resolve();
-    }),
-    after: createAuthMiddleware(async (ctx) => {
-      if (
-        ctx.path !== "/callback/:id" &&
-        !ctx.path.startsWith("/callback/google")
-      ) {
-        return;
-      }
-      const created = ctx.context.newSession;
-      if (created === null) {
-        return;
-      }
-      const idToken = await findLatestGoogleIdToken(deps.db, created.user.id);
-      const authTime =
-        idToken === null ? undefined : extractGoogleAuthTime(idToken);
-      await touchSessionVerifiedAt(
-        deps.db,
-        created.session.id,
-        created.user.id,
-        authTime ?? STALE_EPOCH,
-      );
-    }),
-  };
+function extractProviders(user: {
+  readonly passwordEnabled: boolean;
+  readonly externalAccounts: readonly { readonly provider: string }[];
+}): ("credential" | "google")[] {
+  const providers = new Set<"credential" | "google">();
+  if (user.passwordEnabled) {
+    providers.add("credential");
+  }
+  for (const acct of user.externalAccounts) {
+    if (acct.provider === "oauth_google" || acct.provider === "google") {
+      providers.add("google");
+    }
+  }
+  return [...providers];
+}
+
+function resolveAuthTime(claims: unknown, fallbackNowMs: number): Date {
+  if (claims !== null && typeof claims === "object") {
+    const iat: unknown = Reflect.get(claims, "iat");
+    if (typeof iat === "number" && iat > 0) {
+      return new Date(iat * MS_PER_SECOND);
+    }
+  }
+  return new Date(fallbackNowMs);
 }
 
 /**
- * Configures cookie-only Better Auth with Drizzle (`generateId: false`),
- * email+password (15-128 chars, local blocklist), optional Google OAuth with
- * pre-hijack protection, admin plugin (impersonation off) and TOTP 2FA.
+ * Configures Clerk authentication using `@clerk/backend`.
+ * Verifies Clerk session JWTs from `__session` cookies or `Authorization: Bearer`
+ * headers and exposes minimal user/session operations for `apps/api`.
  */
-export function createAuth(deps: CreateAuthDeps) {
-  const { session, advanced } = buildSessionAndCookieOptions(deps);
-  return betterAuth({
-    appName: site.name,
-    secret: deps.secret,
-    baseURL: deps.baseURL,
-    basePath: "/api/auth",
-    trustedOrigins: [...deps.trustedOrigins],
-    database: drizzleAdapter(deps.db, { provider: "pg", schema: authSchema }),
-    ...(deps.secondaryStorage === undefined
-      ? {}
-      : { secondaryStorage: deps.secondaryStorage }),
-    emailAndPassword: buildEmailAndPasswordOptions(deps),
-    socialProviders:
-      deps.google === undefined
-        ? {}
-        : {
-            google: {
-              clientId: deps.google.clientId,
-              clientSecret: deps.google.clientSecret,
-            },
-          },
-    account: {
-      accountLinking: {
-        enabled: true,
-        trustedProviders: ["google"],
-        requireLocalEmailVerified: true,
-      },
-    },
-    session,
-    rateLimit: buildRateLimitOptions(deps),
-    advanced,
-    databaseHooks: buildDatabaseHooks(deps),
-    hooks: buildHooks(deps),
-    plugins: buildPlugins(),
+export function createAuth(deps: CreateClerkAuthDeps) {
+  const client = createClerkClient({
+    secretKey: deps.secretKey,
+    publishableKey: deps.publishableKey,
   });
+
+  async function verifySession(
+    request: Request,
+  ): Promise<VerifiedClerkSession | null> {
+    if (deps.verifyRequest !== undefined) {
+      return deps.verifyRequest(request);
+    }
+    const options = {
+      ...(deps.authorizedParties === undefined
+        ? {}
+        : { authorizedParties: [...deps.authorizedParties] }),
+      ...(deps.jwtKey === undefined ? {} : { jwtKey: deps.jwtKey }),
+    };
+    const state = await client.authenticateRequest(request, options);
+    if (!state.isSignedIn) {
+      return null;
+    }
+    const auth = state.toAuth();
+    if (
+      auth.tokenType !== "session_token" ||
+      auth.userId === null ||
+      auth.sessionId === null
+    ) {
+      return null;
+    }
+    return {
+      clerkUserId: auth.userId,
+      sessionId: auth.sessionId,
+      authTime: resolveAuthTime(auth.sessionClaims, Date.now()),
+    };
+  }
+
+  async function getUserProfile(
+    clerkUserId: string,
+  ): Promise<ClerkUserProfile | null> {
+    const user = await client.users.getUser(clerkUserId);
+    const primary = resolvePrimaryEmail(user);
+    if (primary === null) {
+      return null;
+    }
+    const fallbackName = primary.email.split("@")[0] ?? "Creator";
+    const name = (user.fullName ?? user.firstName ?? fallbackName).trim();
+    return {
+      clerkUserId: user.id,
+      email: primary.email,
+      emailVerified: primary.verified,
+      name: name.length > 0 ? name : fallbackName,
+      image: user.imageUrl.length > 0 ? user.imageUrl : null,
+      twoFactorEnabled: user.twoFactorEnabled,
+      hasPassword: user.passwordEnabled,
+      linkedProviders: extractProviders(user),
+    };
+  }
+
+  async function listSessions(
+    clerkUserId: string,
+  ): Promise<ClerkSessionSummary[]> {
+    const result = await client.sessions.getSessionList({
+      userId: clerkUserId,
+    });
+    return result.data.map((sess) => ({
+      id: sess.id,
+      createdAt: new Date(sess.createdAt),
+      updatedAt: new Date(sess.updatedAt),
+      expiresAt: new Date(sess.expireAt),
+    }));
+  }
+
+  async function revokeSession(sessionId: string): Promise<void> {
+    await client.sessions.revokeSession(sessionId);
+  }
+
+  async function deleteUser(clerkUserId: string): Promise<void> {
+    await client.users.deleteUser(clerkUserId);
+  }
+
+  return {
+    provider: "clerk" as const,
+    client,
+    verifySession,
+    getUserProfile,
+    listSessions,
+    revokeSession,
+    deleteUser,
+  };
 }
 
 export type AuthInstance = ReturnType<typeof createAuth>;

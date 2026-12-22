@@ -12,6 +12,7 @@ const client = {
   VITE_SENTRY_DSN: z.string().optional(),
   VITE_SENTRY_RELEASE: z.string().optional(),
   VITE_TURNSTILE_SITE_KEY: z.string().optional(),
+  VITE_CLERK_PUBLISHABLE_KEY: z.string().optional(),
 } satisfies Record<string, z.ZodType>;
 
 export const webEnvKeys = Object.keys(client).toSorted();

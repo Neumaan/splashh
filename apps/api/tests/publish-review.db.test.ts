@@ -28,7 +28,6 @@ import {
 const pool = testPool();
 const db = drizzle(pool, { casing: "snake_case", schema });
 const APP_ORIGIN = site.urls.app;
-const SECRET = "0123456789abcdef0123456789abcdef";
 const FIXED_NOW_MS = new Date("2026-12-22T10:00:00.000Z").getTime();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -102,11 +101,9 @@ function buildReviewApp(
   overrides: Partial<AppDeps> = {},
 ) {
   const auth = createAuth({
-    db,
-    secret: SECRET,
-    baseURL: site.urls.api,
-    trustedOrigins: [site.urls.app, site.urls.marketing],
-    production: false,
+    secretKey: "sk_test_local_secret",
+    publishableKey: "pk_test_local_publishable",
+    authorizedParties: [site.urls.app, site.urls.marketing],
   });
   const draftCache: DraftCache = {
     refresh: vi.fn((_input: DraftCacheRefreshInput): Promise<void> =>

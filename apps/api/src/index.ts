@@ -1,4 +1,4 @@
-import { createAuth, createSecondaryStorage } from "@saas/auth";
+import { createAuth } from "@saas/auth";
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
@@ -14,10 +14,8 @@ import { Redis } from "@upstash/redis";
 import { serve } from "inngest/fastify";
 
 import pkg from "../package.json" with { type: "json" };
-import { sendSecurityNotice } from "./auth/hooks";
 import { createDraftCache } from "./cache/drafts";
 import { purgeProfile } from "./cache/purge";
-import { sendPlainEmail } from "./email/resend-rest";
 import { loadApiEnv } from "./env";
 import { createInngest } from "./jobs/client";
 import {
@@ -87,22 +85,6 @@ const draftCache = createDraftCache({
   set: (key, value, options) =>
     redis.set(key, value, { ex: options.ex }).then(() => undefined),
 });
-const secondaryStorage = createSecondaryStorage({
-  get: (key) => redis.get<string>(key),
-  getAndDelete: (key) => redis.getdel<string>(key),
-  incr: async (key, ttl) => {
-    const next = await redis.incr(key);
-    if (next === 1) {
-      await redis.expire(key, ttl);
-    }
-    return next;
-  },
-  set: (key, value, ttl) =>
-    ttl === undefined
-      ? redis.set(key, value).then(() => undefined)
-      : redis.set(key, value, { ex: ttl }).then(() => undefined),
-  del: (key) => redis.del(key).then(() => undefined),
-});
 function buildEmailLimiter(
   limit: number,
   window: `${number} ${"s" | "m" | "h" | "d"}`,
@@ -151,34 +133,10 @@ const slugLimiter = buildEmailLimiter(
   "rl:slug:check",
 );
 
-const google =
-  env.GOOGLE_CLIENT_ID !== undefined && env.GOOGLE_CLIENT_SECRET !== undefined
-    ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
-    : undefined;
-
 const auth = createAuth({
-  db: database,
-  secret: env.BETTER_AUTH_SECRET,
-  baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins,
-  production,
-  secondaryStorage,
-  google,
-  sendResetPassword: async ({ email, url }) => {
-    await sendPlainEmail(
-      {
-        to: email,
-        subject: `Reset your ${site.name} password`,
-        text: `Use this single-use link to reset your password (valid for ${String(limits.auth.resetTokenTtlMinutes)} minutes): ${url}`,
-      },
-      env,
-    );
-  },
-  onPasswordReset: (email) =>
-    sendSecurityNotice(env, email, "password-changed"),
-  onAccountCreated: (userId, method) => {
-    analytics.trackAccountCreated(userId, method);
-  },
+  secretKey: env.CLERK_SECRET_KEY,
+  publishableKey: env.CLERK_PUBLISHABLE_KEY,
+  authorizedParties: trustedOrigins,
 });
 
 const exportQueue = {

@@ -453,3 +453,83 @@ export async function findTwoFactorRecord(
     .limit(1);
   return row;
 }
+
+export async function findUserByClerkId(
+  db: Db,
+  clerkUserId: string,
+): Promise<{ readonly id: string } | undefined> {
+  const [row] = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.clerkUserId, clerkUserId))
+    .limit(1);
+  return row;
+}
+
+export interface UpsertClerkUserInput {
+  readonly clerkUserId: string;
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly name: string;
+  readonly image?: string | null | undefined;
+  readonly twoFactorEnabled?: boolean | undefined;
+  readonly now: Date;
+}
+
+/**
+ * Resolves a verified Clerk identity to an internal UUIDv7 `user.id` row (D10),
+ * linking by normalized email if an unlinked record exists or inserting one.
+ */
+export async function upsertClerkUser(
+  db: Db,
+  input: UpsertClerkUserInput,
+): Promise<string> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const byClerk = await findUserByClerkId(db, input.clerkUserId);
+  if (byClerk !== undefined) {
+    await db
+      .update(schema.user)
+      .set({
+        email: normalizedEmail,
+        emailVerified: input.emailVerified,
+        name: input.name,
+        image: input.image ?? null,
+        twoFactorEnabled: input.twoFactorEnabled ?? false,
+        updatedAt: input.now,
+      })
+      .where(eq(schema.user.id, byClerk.id));
+    return byClerk.id;
+  }
+  const existingEmail = await findUserByEmail(db, normalizedEmail);
+  if (existingEmail !== undefined) {
+    await db
+      .update(schema.user)
+      .set({
+        clerkUserId: input.clerkUserId,
+        emailVerified: input.emailVerified,
+        name: input.name,
+        image: input.image ?? null,
+        twoFactorEnabled: input.twoFactorEnabled ?? false,
+        updatedAt: input.now,
+      })
+      .where(eq(schema.user.id, existingEmail.id));
+    return existingEmail.id;
+  }
+  const [inserted] = await db
+    .insert(schema.user)
+    .values({
+      clerkUserId: input.clerkUserId,
+      email: normalizedEmail,
+      emailVerified: input.emailVerified,
+      name: input.name,
+      image: input.image ?? null,
+      twoFactorEnabled: input.twoFactorEnabled ?? false,
+      createdAt: input.now,
+      updatedAt: input.now,
+    })
+    .returning({ id: schema.user.id });
+  if (inserted === undefined) {
+    throw new Error("Failed to insert Clerk user record");
+  }
+  return inserted.id;
+}

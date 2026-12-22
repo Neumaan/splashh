@@ -6,8 +6,9 @@ import {
 } from "@saas/auth";
 import { limits } from "@saas/config/limits";
 import {
-  findLiveSession,
+  findUserByClerkId,
   findUserSessionState,
+  upsertClerkUser,
   type LiveSessionInfo,
   type PlatformDb,
   type UserSessionState,
@@ -103,10 +104,46 @@ export function toSessionView(
 export interface AuthenticatedSession {
   readonly db: PlatformDb;
   readonly auth: AuthInstance;
+  readonly clerkUserId: string;
   readonly headers: Headers;
   readonly state: UserSessionState;
   readonly live: LiveSessionInfo;
   readonly now: Date;
+}
+
+const DEFAULT_SESSION_TTL_MS =
+  limits.auth.sessionDays * 24 * 60 * 60 * MS_PER_SECOND;
+
+function toAuthRequest(headers: Headers): Request {
+  return new Request("https://api.local/api/rpc", {
+    method: "POST",
+    headers,
+  });
+}
+
+async function resolveOrProvisionUserId(
+  db: PlatformDb,
+  auth: AuthInstance,
+  clerkUserId: string,
+  now: Date,
+): Promise<string | undefined> {
+  const existing = await findUserByClerkId(db, clerkUserId);
+  if (existing !== undefined) {
+    return existing.id;
+  }
+  const profile = await auth.getUserProfile(clerkUserId);
+  if (profile === null) {
+    return undefined;
+  }
+  return upsertClerkUser(db, {
+    clerkUserId: profile.clerkUserId,
+    email: profile.email,
+    emailVerified: profile.emailVerified,
+    name: profile.name,
+    image: profile.image,
+    twoFactorEnabled: profile.twoFactorEnabled,
+    now,
+  });
 }
 
 export async function resolveOptionalSession(
@@ -117,28 +154,41 @@ export async function resolveOptionalSession(
     return undefined;
   }
   const headers = toWebHeaders(context.headers);
-  const raw = await deps.auth.api.getSession({
-    headers,
-    query: { disableCookieCache: true },
-  });
-  if (raw === null) {
+  const verified = await deps.auth.verifySession(toAuthRequest(headers));
+  if (verified === null) {
     return undefined;
   }
-  const state = await findUserSessionState(deps.db, raw.user.id);
-  const live = await findLiveSession(deps.db, raw.session.id, raw.user.id);
-  if (state === undefined || live === undefined) {
+  const now = new Date(deps.nowMs());
+  const userId = await resolveOrProvisionUserId(
+    deps.db,
+    deps.auth,
+    verified.clerkUserId,
+    now,
+  );
+  if (userId === undefined) {
+    return undefined;
+  }
+  const state = await findUserSessionState(deps.db, userId);
+  if (state === undefined) {
     return undefined;
   }
   if (state.banned) {
     throw new AppError("FORBIDDEN", state.banReason ?? "Account banned");
   }
+  const live: LiveSessionInfo = {
+    id: verified.sessionId,
+    userId: state.id,
+    expiresAt: new Date(now.getTime() + DEFAULT_SESSION_TTL_MS),
+    lastVerifiedAt: verified.authTime,
+  };
   return {
     db: deps.db,
     auth: deps.auth,
+    clerkUserId: verified.clerkUserId,
     headers,
     state,
     live,
-    now: new Date(deps.nowMs()),
+    now,
   };
 }
 

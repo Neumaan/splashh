@@ -20,16 +20,13 @@ import { createR2ExportStorage } from "../src/storage/r2-exports";
 const pool = testPool();
 const db = drizzle(pool, { casing: "snake_case", schema });
 const APP_ORIGIN = site.urls.app;
-const SECRET = "0123456789abcdef0123456789abcdef";
 const FIXED_NOW_MS = new Date("2026-12-14T10:00:00.000Z").getTime();
 
 function buildRealAuthApp(overrides: Partial<AppDeps> = {}) {
   const auth = createAuth({
-    db,
-    secret: SECRET,
-    baseURL: site.urls.api,
-    trustedOrigins: [site.urls.app, site.urls.marketing],
-    production: false,
+    secretKey: "sk_test_local_secret",
+    publishableKey: "pk_test_local_publishable",
+    authorizedParties: [site.urls.app, site.urls.marketing],
   });
   return buildApp({
     db: { ping: () => pool.query("select 1").then(() => undefined) },

@@ -26,6 +26,7 @@ export const user = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`uuidv7()`),
+    clerkUserId: text("clerk_user_id"),
     name: text("name").notNull(),
     email: text("email").notNull(),
     emailVerified: boolean("email_verified").notNull().default(false),
@@ -63,6 +64,7 @@ export const user = pgTable(
   },
   (table) => [
     uniqueIndex("user_email_unique").on(table.email),
+    uniqueIndex("user_clerk_user_id_unique").on(table.clerkUserId),
     check(
       "user_timezone_length",
       sql`char_length(${table.timezone}) between 1 and ${sql.raw(String(MAX_TIMEZONE_LENGTH))}`,

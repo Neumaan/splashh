@@ -1,3 +1,4 @@
+import { useClerk, UserButton } from "@clerk/react";
 import type { Role, SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
@@ -34,6 +35,7 @@ import {
   useRouteError,
 } from "react-router";
 
+import { loadWebEnv } from "../env";
 import { authHttp } from "../lib/client";
 import {
   DirtyWorkProvider,
@@ -245,6 +247,15 @@ function NavigationBlocker({
   );
 }
 
+function hasClerkKey(): boolean {
+  try {
+    const key = loadWebEnv().VITE_CLERK_PUBLISHABLE_KEY;
+    return key !== undefined && key.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function SidebarFooterControls({
   email,
   onSignOut,
@@ -254,6 +265,7 @@ function SidebarFooterControls({
 }): ReactElement {
   const translator = useWebTranslator();
   const { mode, setMode } = useTheme();
+  const clerkEnabled = hasClerkKey();
 
   return (
     <div className="flex flex-col gap-4 px-2 pb-2">
@@ -268,21 +280,41 @@ function SidebarFooterControls({
         }}
       />
       <div className="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
-        <p className="truncate text-help text-muted" title={email}>
-          {email}
-        </p>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          onClick={onSignOut}
-        >
-          <UiIcon icon={SignOut} size={18} />
-          {translator.format("shell.signOutLabel")}
-        </Button>
+        {clerkEnabled ? (
+          <div className="px-1">
+            <UserButton showName />
+          </div>
+        ) : (
+          <>
+            <p className="truncate text-help text-muted" title={email}>
+              {email}
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-start"
+              onClick={onSignOut}
+            >
+              <UiIcon icon={SignOut} size={18} />
+              {translator.format("shell.signOutLabel")}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+function ClerkSignOutBridge({
+  onReady,
+}: {
+  readonly onReady: (signOut: () => Promise<void>) => void;
+}): null {
+  const clerk = useClerk();
+  useEffect(() => {
+    onReady(() => clerk.signOut());
+  }, [clerk, onReady]);
+  return null;
 }
 
 function AuthenticatedShell({
@@ -299,11 +331,19 @@ function AuthenticatedShell({
   const { pathname } = useLocation();
   const renderLink = useShellLinkRenderer();
   const signingOutRef = useRef(false);
+  const clerkSignOutRef = useRef<(() => Promise<void>) | null>(null);
+  const registerClerkSignOut = useCallback((fn: () => Promise<void>) => {
+    clerkSignOutRef.current = fn;
+  }, []);
 
   const handleSignOut = useCallback(async (): Promise<void> => {
     signingOutRef.current = true;
     try {
-      await authHttp.signOut();
+      if (clerkSignOutRef.current !== null) {
+        await clerkSignOutRef.current();
+      } else {
+        await authHttp.signOut();
+      }
       queryClient.setQueryData(SESSION_QUERY_KEY, null);
       await navigate(routes.app.signIn());
     } finally {
@@ -313,6 +353,9 @@ function AuthenticatedShell({
 
   return (
     <SessionContext.Provider value={session}>
+      {hasClerkKey() ? (
+        <ClerkSignOutBridge onReady={registerClerkSignOut} />
+      ) : null}
       <SidebarShell
         brand={<AppBrand />}
         groups={buildSidebarGroups(session.role, pathname, translator)}

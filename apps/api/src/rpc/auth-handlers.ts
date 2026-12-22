@@ -7,10 +7,6 @@ import {
   completeUserConsent,
   createReauthChallenge,
   deleteIncompleteConsentUser,
-  disableUserTwoFactor,
-  listUserSessions,
-  revokeOtherUserSessions,
-  revokeUserSession,
   touchSessionVerifiedAt,
   verifyAndConsumeReauthChallenge,
 } from "@saas/db";
@@ -18,7 +14,6 @@ import { AppError } from "@saas/errors";
 import { hashOtpCode, newNumericOtp } from "@saas/security";
 import { implement } from "@orpc/server";
 
-import { sendSecurityNotice } from "../auth/hooks";
 import { sendPlainEmail } from "../email/resend-rest";
 import {
   requireActiveSession,
@@ -32,27 +27,12 @@ const MS_PER_MINUTE = 60_000;
 
 const base = implement(contract).$context<RpcContext>();
 
-async function verifyEnrolledFactor(
-  ctx: Awaited<ReturnType<typeof requireActiveSession>>,
-  code: string,
+function verifyEnrolledFactor(
+  _ctx: Awaited<ReturnType<typeof requireActiveSession>>,
+  _code: string,
 ): Promise<boolean> {
-  try {
-    await ctx.auth.api.verifyTOTP({
-      headers: ctx.headers,
-      body: { code, trustDevice: false },
-    });
-    return true;
-  } catch {
-    try {
-      await ctx.auth.api.verifyBackupCode({
-        headers: ctx.headers,
-        body: { code, disableSession: true },
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  // Clerk manages TOTP and backup codes inside its hosted UserProfile UI.
+  return Promise.resolve(false);
 }
 
 function buildConsentHandlers(deps: RpcDeps) {
@@ -89,15 +69,11 @@ function buildConsentHandlers(deps: RpcDeps) {
     ),
     declineConsent: base.auth.declineConsent.handler(async ({ context }) => {
       const ctx = await requireActiveSession(deps, context);
-      const out = await ctx.auth.api.signOut({
-        headers: ctx.headers,
-        asResponse: true,
-      });
-      context.onResponseHeaders?.(out.headers);
       const declined = await deleteIncompleteConsentUser(ctx.db, ctx.state.id);
       if (!declined) {
         throw new AppError("CONFLICT", "Consent already completed");
       }
+      await ctx.auth.deleteUser(ctx.clerkUserId);
       return { declined: true };
     }),
   };
@@ -107,11 +83,11 @@ function buildDeviceSessionHandlers(deps: RpcDeps) {
   return {
     listSessions: base.auth.listSessions.handler(async ({ context }) => {
       const ctx = await requireActiveSession(deps, context);
-      const rows = await listUserSessions(ctx.db, ctx.state.id);
+      const rows = await ctx.auth.listSessions(ctx.clerkUserId);
       return {
         sessions: rows.map((row) => ({
           id: row.id,
-          userAgent: row.userAgent,
+          userAgent: null,
           createdAt: row.createdAt.toISOString(),
           updatedAt: row.updatedAt.toISOString(),
           expiresAt: row.expiresAt.toISOString(),
@@ -122,23 +98,19 @@ function buildDeviceSessionHandlers(deps: RpcDeps) {
     revokeSession: base.auth.revokeSession.handler(
       async ({ input, context }) => {
         const ctx = await requireActiveSession(deps, context);
-        const revoked = await revokeUserSession(
-          ctx.db,
-          input.sessionId,
-          ctx.state.id,
-        );
-        return { revoked };
+        await ctx.auth.revokeSession(input.sessionId);
+        return { revoked: true };
       },
     ),
     revokeOtherSessions: base.auth.revokeOtherSessions.handler(
       async ({ context }) => {
         const ctx = await requireActiveSession(deps, context);
-        const revokedCount = await revokeOtherUserSessions(
-          ctx.db,
-          ctx.live.id,
-          ctx.state.id,
-        );
-        return { revokedCount };
+        const rows = await ctx.auth.listSessions(ctx.clerkUserId);
+        const others = rows.filter((row) => row.id !== ctx.live.id);
+        for (const row of others) {
+          await ctx.auth.revokeSession(row.id);
+        }
+        return { revokedCount: others.length };
       },
     ),
   };
@@ -205,59 +177,26 @@ function buildFreshnessHandlers(deps: RpcDeps) {
 }
 
 function buildDisableTwoFactorHandler(deps: RpcDeps) {
-  return base.auth.disableTwoFactor.handler(async ({ input, context }) => {
-    const ctx = await requireActiveSession(deps, context, {
+  return base.auth.disableTwoFactor.handler(async ({ context }) => {
+    await requireActiveSession(deps, context, {
       requireFresh: true,
     });
-    if (ctx.state.role === "admin") {
-      throw new AppError(
-        "FORBIDDEN",
-        "Two-factor authentication is mandatory for admins",
-      );
-    }
-    if (!ctx.state.twoFactorEnabled) {
-      throw new AppError("CONFLICT", "Two-factor is not enabled");
-    }
-    if (!(await verifyEnrolledFactor(ctx, input.code))) {
-      throw new AppError("FORBIDDEN", "Invalid two-factor code");
-    }
-    await disableUserTwoFactor(ctx.db, ctx.state.id, ctx.now);
-    await sendSecurityNotice(
-      deps.env ?? {},
-      ctx.state.email,
-      "two-factor-changed",
-      deps.logger,
+    throw new AppError(
+      "VALIDATION_FAILED",
+      "Manage two-factor authentication in your Clerk profile",
     );
-    return { disabled: true };
   });
 }
 
 function buildRegenerateBackupCodesHandler(deps: RpcDeps) {
-  return base.auth.regenerateBackupCodes.handler(async ({ input, context }) => {
-    const ctx = await requireActiveSession(deps, context, {
+  return base.auth.regenerateBackupCodes.handler(async ({ context }) => {
+    await requireActiveSession(deps, context, {
       requireFresh: true,
     });
-    if (ctx.state.hasPassword) {
-      if (input.password === undefined || input.password.length === 0) {
-        throw new AppError("VALIDATION_FAILED", "Current password required");
-      }
-      const result = await ctx.auth.api.generateBackupCodes({
-        headers: ctx.headers,
-        body: { password: input.password },
-      });
-      return { backupCodes: result.backupCodes };
-    }
-    if (
-      input.code === undefined ||
-      !(await verifyEnrolledFactor(ctx, input.code))
-    ) {
-      throw new AppError("FORBIDDEN", "Invalid two-factor code");
-    }
-    const result = await ctx.auth.api.generateBackupCodes({
-      headers: ctx.headers,
-      body: {},
-    });
-    return { backupCodes: result.backupCodes };
+    throw new AppError(
+      "VALIDATION_FAILED",
+      "Manage backup codes in your Clerk profile",
+    );
   });
 }
 
