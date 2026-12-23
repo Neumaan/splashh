@@ -282,7 +282,7 @@ describe("system transport", () => {
       "timeout",
       "Request exceeded its time budget",
     ],
-    [new Error("boom"), "request-failed", "Fetch failed: https://example.com/"],
+    [new Error("boom"), "request-failed", "Fetch failed"],
   ] as const)(
     "maps a transport failure to %s",
     async (error, reason, message) => {

@@ -1,7 +1,6 @@
-import { ClerkProvider, useAuth } from "@clerk/react";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter, Outlet, RouterProvider } from "react-router";
 
 import {
@@ -11,11 +10,13 @@ import {
   RouteErrorBoundary,
   type AppRouteHandle,
 } from "./components/app-shell";
-import { ProtectedRoute } from "./components/auth-guard";
+import {
+  ClerkSessionBridgeContext,
+  ProtectedRoute,
+} from "./components/auth-guard";
 import { PwaNotices } from "./components/pwa-notices";
 import { ToastHost } from "./components/toast-host";
 import { resolveClerkPublishableKey } from "./env";
-import { setAuthTokenGetter } from "./lib/client";
 import { DirtyWorkProvider } from "./lib/dirty-work";
 import { WebI18nProvider } from "./lib/i18n";
 import { PwaProvider } from "./lib/pwa";
@@ -215,26 +216,16 @@ const router = createBrowserRouter([
   },
 ]);
 
-function ClerkTokenBridge({ children }: { readonly children: ReactNode }) {
-  const { getToken } = useAuth();
-  const getTokenRef = useRef(getToken);
-  getTokenRef.current = getToken;
-  const getter = () => getTokenRef.current();
-  // Register synchronously for first render and re-register in useEffect so
-  // React StrictMode's simulated unmount/remount leaves the getter active.
-  setAuthTokenGetter(getter);
-  useEffect(() => {
-    setAuthTokenGetter(getter);
-    return () => {
-      setAuthTokenGetter(null);
-    };
-  }, []);
-  return <>{children}</>;
-}
+const LazyClerkSessionProvider = lazy(async () => ({
+  default: (await import("./components/clerk-session-provider"))
+    .ClerkSessionProvider,
+}));
+
+const LOADING_CLERK_BRIDGE = { isLoaded: false, signOut: null } as const;
 
 export function App() {
   const clerkKey = resolveClerkPublishableKey();
-  const content = (
+  const content: ReactNode = (
     <WebI18nProvider>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
@@ -255,8 +246,16 @@ export function App() {
   }
 
   return (
-    <ClerkProvider publishableKey={clerkKey}>
-      <ClerkTokenBridge>{content}</ClerkTokenBridge>
-    </ClerkProvider>
+    <Suspense
+      fallback={
+        <ClerkSessionBridgeContext.Provider value={LOADING_CLERK_BRIDGE}>
+          {content}
+        </ClerkSessionBridgeContext.Provider>
+      }
+    >
+      <LazyClerkSessionProvider publishableKey={clerkKey}>
+        {content}
+      </LazyClerkSessionProvider>
+    </Suspense>
   );
 }

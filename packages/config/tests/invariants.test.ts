@@ -420,6 +420,12 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       slugCooldownDays: 30,
       exportThrottleHours: 24,
       exportDownloadLinkHours: 24,
+      sessionIdMaxChars: 128,
+      nameMaxChars: 100,
+      emailMaxChars: 254,
+      termsVersionMaxChars: 32,
+      otpMinLength: 6,
+      otpMaxLength: 24,
     });
   });
 
@@ -529,6 +535,8 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     expect(limits.pages).toStrictEqual({
       batchSize: 20,
       searchMaxChars: 100,
+      slugInputMaxChars: 64,
+      etagMaxChars: 512,
     });
   });
 

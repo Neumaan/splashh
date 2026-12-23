@@ -250,7 +250,8 @@ const systemTransport: Transport = async (url, target, timeoutMs) => {
         cause: error,
       });
     }
-    throw new SsrfError("request-failed", `Fetch failed: ${url.href}`, {
+    throw new SsrfError("request-failed", "Fetch failed", {
+      host: url.host,
       cause: error,
     });
   } finally {

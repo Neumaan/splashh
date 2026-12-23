@@ -20,6 +20,7 @@ export interface VerifiedClerkSession {
   readonly clerkUserId: string;
   readonly sessionId: string;
   readonly authTime: Date;
+  readonly expiresAt?: Date | null | undefined;
 }
 
 export interface ClerkUserProfile {
@@ -101,6 +102,118 @@ function resolveAuthTime(claims: unknown): Date {
   return STALE_EPOCH;
 }
 
+function resolveExpiresAt(claims: unknown): Date | null {
+  if (claims !== null && typeof claims === "object") {
+    const exp: unknown = Reflect.get(claims, "exp");
+    if (typeof exp === "number" && exp > 0) {
+      return new Date(exp * MS_PER_SECOND);
+    }
+  }
+  return null;
+}
+
+const SESSION_PAGE_SIZE = 100;
+const MAX_SESSION_PAGES = 10;
+const HTTP_NOT_FOUND = 404;
+
+type ClerkClientInstance = ReturnType<typeof createClerkClient>;
+
+async function verifyClerkSession(
+  client: ClerkClientInstance,
+  deps: CreateClerkAuthDeps,
+  request: Request,
+): Promise<VerifiedClerkSession | null> {
+  if (deps.verifyRequest !== undefined) {
+    return deps.verifyRequest(request);
+  }
+  const options = {
+    ...(deps.authorizedParties === undefined
+      ? {}
+      : { authorizedParties: [...deps.authorizedParties] }),
+    ...(deps.jwtKey === undefined ? {} : { jwtKey: deps.jwtKey }),
+  };
+  const state = await client.authenticateRequest(request, options);
+  if (!state.isSignedIn) {
+    return null;
+  }
+  const auth = state.toAuth();
+  return {
+    clerkUserId: auth.userId,
+    sessionId: auth.sessionId,
+    authTime: resolveAuthTime(auth.sessionClaims),
+    expiresAt: resolveExpiresAt(auth.sessionClaims),
+  };
+}
+
+async function fetchClerkUserProfile(
+  client: ClerkClientInstance,
+  clerkUserId: string,
+): Promise<ClerkUserProfile | null> {
+  const user = await client.users.getUser(clerkUserId);
+  const primary = resolvePrimaryEmail(user);
+  if (primary === null) {
+    return null;
+  }
+  const fallbackName = primary.email.split("@")[0] ?? "Creator";
+  const name = (user.fullName ?? user.firstName ?? fallbackName).trim();
+  return {
+    clerkUserId: user.id,
+    email: primary.email,
+    emailVerified: primary.verified,
+    name: name.length > 0 ? name : fallbackName,
+    image: user.imageUrl.length > 0 ? user.imageUrl : null,
+    twoFactorEnabled: user.twoFactorEnabled,
+    hasPassword: user.passwordEnabled,
+    linkedProviders: extractProviders(user),
+  };
+}
+
+async function listClerkSessions(
+  client: ClerkClientInstance,
+  clerkUserId: string,
+): Promise<ClerkSessionSummary[]> {
+  const sessions: ClerkSessionSummary[] = [];
+  for (let page = 0; page < MAX_SESSION_PAGES; page += 1) {
+    const result = await client.sessions.getSessionList({
+      userId: clerkUserId,
+      limit: SESSION_PAGE_SIZE,
+      offset: page * SESSION_PAGE_SIZE,
+    });
+    for (const sess of result.data) {
+      sessions.push({
+        id: sess.id,
+        createdAt: new Date(sess.createdAt),
+        updatedAt: new Date(sess.updatedAt),
+        expiresAt: new Date(sess.expireAt),
+      });
+    }
+    if (result.data.length < SESSION_PAGE_SIZE) {
+      break;
+    }
+  }
+  return sessions;
+}
+
+async function deleteClerkUserIdempotent(
+  client: ClerkClientInstance,
+  clerkUserId: string,
+): Promise<void> {
+  try {
+    await client.users.deleteUser(clerkUserId);
+  } catch (error) {
+    // Idempotent on retry (e.g. account purge job retried after Clerk deletion).
+    if (
+      error !== null &&
+      typeof error === "object" &&
+      "status" in error &&
+      error.status === HTTP_NOT_FOUND
+    ) {
+      return;
+    }
+    throw error;
+  }
+}
+
 /**
  * Configures Clerk authentication using `@clerk/backend`.
  * Verifies Clerk session JWTs from `__session` cookies or `Authorization: Bearer`
@@ -112,97 +225,25 @@ export function createAuth(deps: CreateClerkAuthDeps) {
     publishableKey: deps.publishableKey,
   });
 
-  async function verifySession(
-    request: Request,
-  ): Promise<VerifiedClerkSession | null> {
-    if (deps.verifyRequest !== undefined) {
-      return deps.verifyRequest(request);
-    }
-    const options = {
-      ...(deps.authorizedParties === undefined
-        ? {}
-        : { authorizedParties: [...deps.authorizedParties] }),
-      ...(deps.jwtKey === undefined ? {} : { jwtKey: deps.jwtKey }),
-    };
-    const state = await client.authenticateRequest(request, options);
-    if (!state.isSignedIn) {
-      return null;
-    }
-    const auth = state.toAuth();
-    if (
-      auth.tokenType !== "session_token" ||
-      auth.userId === null ||
-      auth.sessionId === null
-    ) {
-      return null;
-    }
-    return {
-      clerkUserId: auth.userId,
-      sessionId: auth.sessionId,
-      authTime: resolveAuthTime(auth.sessionClaims),
-    };
-  }
-
-  async function getUserProfile(
-    clerkUserId: string,
-  ): Promise<ClerkUserProfile | null> {
-    const user = await client.users.getUser(clerkUserId);
-    const primary = resolvePrimaryEmail(user);
-    if (primary === null) {
-      return null;
-    }
-    const fallbackName = primary.email.split("@")[0] ?? "Creator";
-    const name = (user.fullName ?? user.firstName ?? fallbackName).trim();
-    return {
-      clerkUserId: user.id,
-      email: primary.email,
-      emailVerified: primary.verified,
-      name: name.length > 0 ? name : fallbackName,
-      image: user.imageUrl.length > 0 ? user.imageUrl : null,
-      twoFactorEnabled: user.twoFactorEnabled,
-      hasPassword: user.passwordEnabled,
-      linkedProviders: extractProviders(user),
-    };
-  }
-
-  async function listSessions(
-    clerkUserId: string,
-  ): Promise<ClerkSessionSummary[]> {
-    const result = await client.sessions.getSessionList({
-      userId: clerkUserId,
-    });
-    return result.data.map((sess) => ({
-      id: sess.id,
-      createdAt: new Date(sess.createdAt),
-      updatedAt: new Date(sess.updatedAt),
-      expiresAt: new Date(sess.expireAt),
-    }));
-  }
-
-  async function revokeSession(
-    clerkUserId: string,
-    sessionId: string,
-  ): Promise<boolean> {
-    const owned = await listSessions(clerkUserId);
-    if (!owned.some((sess) => sess.id === sessionId)) {
-      return false;
-    }
-    await client.sessions.revokeSession(sessionId);
-    return true;
-  }
-
-  async function deleteUser(clerkUserId: string): Promise<void> {
-    await client.users.deleteUser(clerkUserId);
-  }
-
   return {
     provider: "clerk" as const,
     client,
-    verifySession,
-    getUserProfile,
-    listSessions,
-    revokeSession,
-    deleteUser,
+    verifySession: (request: Request) =>
+      verifyClerkSession(client, deps, request),
+    getUserProfile: (clerkUserId: string) =>
+      fetchClerkUserProfile(client, clerkUserId),
+    listSessions: (clerkUserId: string) =>
+      listClerkSessions(client, clerkUserId),
+    revokeSession: async (clerkUserId: string, sessionId: string) => {
+      const owned = await listClerkSessions(client, clerkUserId);
+      if (!owned.some((sess) => sess.id === sessionId)) {
+        return false;
+      }
+      await client.sessions.revokeSession(sessionId);
+      return true;
+    },
+    deleteUser: (clerkUserId: string) =>
+      deleteClerkUserIdempotent(client, clerkUserId),
   };
 }
 

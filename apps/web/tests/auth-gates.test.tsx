@@ -12,7 +12,6 @@ import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -90,9 +89,8 @@ describe("nextGateRoute", () => {
   });
 });
 
-describe("SignUpPage legal consent validation", () => {
-  it("blocks Google sign-up until the 18+ and Terms checkbox is checked", async () => {
-    const user = userEvent.setup();
+describe("SignUpPage Clerk shell", () => {
+  it("renders the hosted sign-up shell with sign-in link without legacy Better Auth buttons", () => {
     const client = new QueryClient();
     render(
       <WebI18nProvider>
@@ -106,11 +104,11 @@ describe("SignUpPage legal consent validation", () => {
       </WebI18nProvider>,
     );
 
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.googleSignUp }),
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Confirm you are 18+ and accept the Terms and Privacy Policy before continuing.",
-    );
+    expect(
+      screen.getByRole("link", { name: enCatalog.auth.haveAccountLink }),
+    ).toHaveAttribute("href", routes.app.signIn());
+    expect(
+      screen.queryByRole("button", { name: enCatalog.auth.googleSignUp }),
+    ).toBeNull();
   });
 });

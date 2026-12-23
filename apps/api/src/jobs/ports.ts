@@ -4,6 +4,7 @@ import {
   claimExpiredDeletions,
   claimWebhookEvent,
   deleteWebhookEventsBefore,
+  findClerkIdByUserId,
   finishJobRun,
   getExportBundleData,
   hardDeleteClaimedUser,
@@ -36,6 +37,7 @@ export interface JobLogger {
 export interface AccountCleanupPorts {
   purgeCreatorMedia(userId: string): Promise<void>;
   cancelBilling?: ((userId: string) => Promise<void>) | undefined;
+  deleteAuthUser?: ((clerkUserId: string) => Promise<void>) | undefined;
 }
 
 export interface MediaMaintenancePorts {
@@ -80,6 +82,10 @@ async function purgeAccounts(
   for (const userId of claimedIds) {
     await cleanup.cancelBilling?.(userId);
     await cleanup.purgeCreatorMedia(userId);
+    const clerkUserId = await findClerkIdByUserId(db, userId);
+    if (clerkUserId !== null) {
+      await cleanup.deleteAuthUser?.(clerkUserId);
+    }
     await hardDeleteClaimedUser(db, {
       userId,
       cooldownDays: limits.auth.slugCooldownDays,

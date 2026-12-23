@@ -7,25 +7,20 @@
  *    `#main-content`, configured product name (`Splashh`), `ThemeSelector`
  *    (`System`/`Light`/`Dark`), no language switcher (`D207`), and optional
  *    embedded-browser copy-link fallback (`D222`).
- * 2. `SignInPage` preserves `autoComplete` password-manager attributes, toggles
- *    password visibility, supports keyboard navigation, and handles TOTP +
- *    recovery-code two-factor verification with non-enumerating errors.
- * 3. `SignUpPage` enforces 15–128 character password policy, blocks email and
- *    Google sign-up until 18+ & Terms consent is checked, preserves typed
- *    inputs on validation errors, and omits any email-verification gate (`D187`).
- * 4. `ForgotPasswordPage` announces the non-enumerating reset status flash.
- * 5. `ResetPasswordPage` displays an actionable `AlertBanner` with a recovery
- *    link when the token is missing, and enforces 15–128 password bounds when
- *    a token is present.
- * 6. `ConsentPage` and `ReactivatePage` render inside their route gates and
+ * 2. `SignInPage` renders the shared auth shell around Clerk's hosted flow
+ *    (or an offline fallback notice when the publishable key is unset).
+ * 3. `SignUpPage` renders the shared auth shell around Clerk's hosted sign-up
+ *    flow (or an offline fallback notice when the publishable key is unset).
+ * 4. `ForgotPasswordPage` and `ResetPasswordPage` redirect to `/sign-in` so
+ *    password resets stay on Clerk's hosted flow with no dead `/api/auth/*` calls.
+ * 5. `ConsentPage` and `ReactivatePage` render inside their route gates and
  *    format the deletion-grace date in `en-US` using `session.timezone`.
  */
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { SessionView } from "@saas/api-contract";
-import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -138,15 +133,8 @@ function renderWithProviders(
   };
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 describe("SignInPage", () => {
-  it("renders password-manager attributes, theme selector without language switcher, and skip link", async () => {
+  it("renders theme selector without language switcher, skip link, and sign-up link", async () => {
     const user = userEvent.setup();
     renderWithProviders(<SignInPage />);
 
@@ -161,13 +149,6 @@ describe("SignInPage", () => {
     ).toBeVisible();
     expect(screen.getByText("Splashh")).toBeVisible();
 
-    const emailInput = screen.getByLabelText(/^Email address/u);
-    const passwordInput = screen.getByLabelText(/^Password/u);
-    expect(emailInput).toHaveAttribute("type", "email");
-    expect(emailInput).toHaveAttribute("autocomplete", "email");
-    expect(passwordInput).toHaveAttribute("type", "password");
-    expect(passwordInput).toHaveAttribute("autocomplete", "current-password");
-
     const themeGroup = screen.getByRole("group", {
       name: enCatalog.shell.themeLabel,
     });
@@ -179,34 +160,8 @@ describe("SignInPage", () => {
     expect(screen.queryByRole("combobox", { name: /language/i })).toBeNull();
 
     expect(
-      screen.getByRole("link", { name: enCatalog.auth.forgotPasswordLink }),
-    ).toHaveAttribute("href", routes.app.forgotPassword());
-    expect(
       screen.getByRole("link", { name: enCatalog.auth.needAccountLink }),
     ).toHaveAttribute("href", routes.app.signUp());
-  });
-
-  it("toggles password visibility with aria-pressed state", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<SignInPage />);
-
-    const passwordInput = screen.getByLabelText(/^Password/u);
-    const toggle = screen.getByRole("button", {
-      name: enCatalog.auth.showPassword,
-    });
-    expect(passwordInput).toHaveAttribute("type", "password");
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    await user.click(toggle);
-    expect(passwordInput).toHaveAttribute("type", "text");
-    expect(
-      screen.getByRole("button", { name: enCatalog.auth.hidePassword }),
-    ).toHaveAttribute("aria-pressed", "true");
-
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.hidePassword }),
-    );
-    expect(passwordInput).toHaveAttribute("type", "password");
   });
 
   it("provides embedded-browser copy-link fallback using window.location.href", async () => {
@@ -230,214 +185,61 @@ describe("SignInPage", () => {
       screen.getByRole("button", { name: enCatalog.auth.copiedPageLink }),
     ).toBeVisible();
   });
-
-  it("supports keyboard navigation and switching between TOTP and recovery code", async () => {
-    const user = userEvent.setup();
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation((input) => {
-        const url =
-          typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.toString()
-              : input.url;
-        if (url.endsWith("/api/auth/sign-in/email")) {
-          return Promise.resolve(jsonResponse({ twoFactorRedirect: true }));
-        }
-        if (url.endsWith("/api/auth/two-factor/verify-backup-code")) {
-          return Promise.resolve(
-            jsonResponse({ message: "Invalid code" }, 400),
-          );
-        }
-        return Promise.resolve(jsonResponse({}));
-      });
-
-    renderWithProviders(<SignInPage />);
-
-    await user.tab();
-    expect(
-      screen.getByRole("link", { name: enCatalog.shell.skipToContent }),
-    ).toHaveFocus();
-
-    await user.type(
-      screen.getByLabelText(/^Email address/u),
-      "asha@example.com",
-    );
-    await user.type(
-      screen.getByLabelText(/^Password/u),
-      "my-unique-passphrase-2026",
-    );
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.signInSubmit }),
-    );
-
-    expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: enCatalog.auth.totpPromptTitle,
-      }),
-    ).toBeVisible();
-    expect(
-      screen.getByLabelText("6-digit code or recovery code", { exact: false }),
-    ).toHaveAttribute("autocomplete", "one-time-code");
-
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.useRecoveryCode }),
-    );
-    expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: enCatalog.auth.recoveryCodePromptTitle,
-      }),
-    ).toBeVisible();
-
-    const recoveryInput = screen.getByLabelText(
-      enCatalog.auth.recoveryCodeLabel,
-      { exact: false },
-    );
-    await user.type(recoveryInput, "ABCD-EFGH-12");
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.totpVerifySubmit }),
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("Invalid code");
-    });
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.useAuthenticatorCode }),
-    );
-    expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: enCatalog.auth.totpPromptTitle,
-      }),
-    ).toBeVisible();
-  });
 });
 
 describe("SignUpPage", () => {
-  it("enforces 15-128 password policy and preserves typed values on validation error", async () => {
-    const user = userEvent.setup();
+  it("renders the shared auth shell with sign-in link", () => {
     renderWithProviders(<SignUpPage />, {
       initialEntries: [routes.app.signUp()],
     });
 
-    const nameInput = screen.getByLabelText(/Full name/u);
-    const emailInput = screen.getByLabelText(/Email address/u);
-    const passwordInput = screen.getByLabelText(/Password/u);
-    expect(passwordInput).toHaveAttribute("autocomplete", "new-password");
-    expect(passwordInput).toHaveAttribute(
-      "minlength",
-      String(limits.auth.passwordMinLength),
-    );
-    expect(passwordInput).toHaveAttribute(
-      "maxlength",
-      String(limits.auth.passwordMaxLength),
-    );
-
-    await user.type(nameInput, "Asha Verma");
-    await user.type(emailInput, "asha@example.com");
-    await user.type(passwordInput, "short-password");
-    await user.click(screen.getByRole("checkbox", { name: /18 years old/u }));
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.signUpSubmit }),
-    );
-
-    expect(passwordInput).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Use at least 15 characters.",
-    );
-    expect(nameInput).toHaveValue("Asha Verma");
-    expect(emailInput).toHaveValue("asha@example.com");
-    expect(passwordInput).toHaveValue("short-password");
-    expect(screen.queryByText(/resend/i)).toBeNull();
-  });
-
-  it("refuses email sign-up without 18+ and Terms consent while preserving input", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<SignUpPage />, {
-      initialEntries: [routes.app.signUp()],
-    });
-
-    const nameInput = screen.getByLabelText(/Full name/u);
-    const emailInput = screen.getByLabelText(/Email address/u);
-    const passwordInput = screen.getByLabelText(/Password/u);
-
-    await user.type(nameInput, "Asha Verma");
-    await user.type(emailInput, "asha@example.com");
-    await user.type(passwordInput, "valid-passphrase-2026");
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.signUpSubmit }),
-    );
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Confirm you are 18+ and accept the Terms and Privacy Policy before continuing.",
-    );
-    expect(nameInput).toHaveValue("Asha Verma");
-    expect(emailInput).toHaveValue("asha@example.com");
-    expect(passwordInput).toHaveValue("valid-passphrase-2026");
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Create your Splashh account",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: enCatalog.auth.haveAccountLink }),
+    ).toHaveAttribute("href", routes.app.signIn());
   });
 });
 
 describe("ForgotPasswordPage & ResetPasswordPage", () => {
-  it("shows non-enumerating status flash when requesting a password reset", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      jsonResponse({ status: true }),
+  it("redirects forgot-password directly to Clerk sign-in", () => {
+    renderWithProviders(
+      <Routes>
+        <Route
+          path={routes.app.forgotPassword()}
+          element={<ForgotPasswordPage />}
+        />
+        <Route
+          path={routes.app.signIn()}
+          element={<div>Redirected to sign-in</div>}
+        />
+      </Routes>,
+      { initialEntries: [routes.app.forgotPassword()] },
     );
 
-    renderWithProviders(<ForgotPasswordPage />, {
-      initialEntries: [routes.app.forgotPassword()],
-    });
-
-    await user.type(
-      screen.getByLabelText(/Email address/u),
-      "asha@example.com",
-    );
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.requestResetSubmit }),
-    );
-
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      enCatalog.auth.resetSentNotice,
-    );
+    expect(screen.getByText("Redirected to sign-in")).toBeVisible();
   });
 
-  it("shows an actionable error banner with forgot-password link when reset token is missing", () => {
-    renderWithProviders(<ResetPasswordPage />, {
-      initialEntries: [routes.app.resetPassword()],
-    });
-
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(enCatalog.auth.missingResetToken);
-    expect(
-      screen.getByRole("link", { name: enCatalog.auth.requestResetSubmit }),
-    ).toHaveAttribute("href", routes.app.forgotPassword());
-    expect(screen.queryByLabelText(/New password/u)).toBeNull();
-  });
-
-  it("enforces 15-128 password minimum on ResetPasswordPage when token is present", async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<ResetPasswordPage />, {
-      initialEntries: [`${routes.app.resetPassword()}?token=reset-tok-123`],
-    });
-
-    const newPasswordInput = screen.getByLabelText(/New password/u);
-    expect(newPasswordInput).toHaveAttribute("autocomplete", "new-password");
-
-    await user.type(newPasswordInput, "too-short");
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.auth.resetConfirmSubmit }),
+  it("redirects reset-password directly to Clerk sign-in", () => {
+    renderWithProviders(
+      <Routes>
+        <Route
+          path={routes.app.resetPassword()}
+          element={<ResetPasswordPage />}
+        />
+        <Route
+          path={routes.app.signIn()}
+          element={<div>Redirected to sign-in</div>}
+        />
+      </Routes>,
+      { initialEntries: [`${routes.app.resetPassword()}?token=reset-tok-123`] },
     );
 
-    expect(newPasswordInput).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Use at least 15 characters.",
-    );
-    expect(newPasswordInput).toHaveValue("too-short");
+    expect(screen.getByText("Redirected to sign-in")).toBeVisible();
   });
 });
 

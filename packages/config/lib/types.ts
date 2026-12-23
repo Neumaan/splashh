@@ -247,6 +247,12 @@ export interface Limits {
     readonly slugCooldownDays: number;
     readonly exportThrottleHours: number;
     readonly exportDownloadLinkHours: number;
+    readonly sessionIdMaxChars: number;
+    readonly nameMaxChars: number;
+    readonly emailMaxChars: number;
+    readonly termsVersionMaxChars: number;
+    readonly otpMinLength: number;
+    readonly otpMaxLength: number;
   };
   readonly budget: {
     readonly upstash: {
@@ -339,6 +345,12 @@ export interface Limits {
   readonly pages: {
     readonly batchSize: number;
     readonly searchMaxChars: number;
+    readonly slugInputMaxChars: number;
+    readonly etagMaxChars: number;
+  };
+  /** Client HTTP transport defaults shared across apps. */
+  readonly http: {
+    readonly requestTimeoutMs: number;
   };
   /** D237: page-builder schedule input and creator-zone bounds. */
   readonly schedule: {

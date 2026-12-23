@@ -9,10 +9,11 @@ import {
   nextGateRoute,
   ProtectedRoute,
   SESSION_QUERY_KEY,
+  useClerkSessionBridge,
 } from "../components/auth-guard";
 import { AuthLayout } from "../components/auth-layout";
 import { FormRootError } from "../components/forms";
-import { apiClient, authHttp } from "../lib/client";
+import { apiClient } from "../lib/client";
 import { parseApiError } from "../lib/error-map";
 import { useWebI18n } from "../lib/i18n";
 
@@ -82,6 +83,7 @@ function ReactivateGateContent({
     }
   }
 
+  const { signOut: clerkSignOut } = useClerkSessionBridge();
   return (
     <AuthLayout title={translator.format("reactivate.title")}>
       <div className="flex flex-col gap-4">
@@ -100,7 +102,9 @@ function ReactivateGateContent({
           }}
           onSignOut={() => {
             void runAction(async () => {
-              await authHttp.signOut();
+              if (clerkSignOut !== null) {
+                await clerkSignOut();
+              }
               queryClient.setQueryData(SESSION_QUERY_KEY, null);
               await navigate(routes.app.signIn());
             });

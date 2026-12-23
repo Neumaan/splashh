@@ -1223,11 +1223,13 @@ function MediaAssetTile({
       >
         <MediaTileThumbnail asset={asset} />
         <div className="min-w-0 break-words font-medium">{asset.filename}</div>
-        <p className="text-xs text-muted-foreground">
-          {formatBytes(asset.byteLength, formatters, translator)} ·{" "}
-          {translator.format("media.statusUploaded", {
-            date: formatters.formatDate(asset.createdAt),
-          })}
+        <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+          <span>{formatBytes(asset.byteLength, formatters, translator)}</span>
+          <span>
+            {translator.format("media.statusUploaded", {
+              date: formatters.formatDate(asset.createdAt),
+            })}
+          </span>
         </p>
         <MediaTileStatus asset={asset} translator={translator} />
         <div className="mt-auto">

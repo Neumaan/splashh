@@ -17,7 +17,7 @@ const MAX_TERMS_VERSION_LENGTH = 32;
 const MAX_TIMEZONE_LENGTH = 100;
 
 /**
- * Better Auth tables + Spec 4 account/consent/onboarding/deletion columns.
+ * Auth tables (Clerk-mapped user + session step-up freshness) + Spec 4 account/consent/onboarding/deletion columns.
  * Private to `@saas/db` and `@saas/auth`; `apps/*` must never import this module.
  */
 export const user = pgTable(

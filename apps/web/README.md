@@ -23,7 +23,7 @@ pnpm --filter @saas/web build
 
 ## Auth sessions
 
-Cookie-only Better Auth sessions in every supported environment (`D133`, `D185`); previews are disabled in `wrangler.jsonc` and bearer token mode is removed.
+Clerk sessions (`<ClerkProvider>` + `ClerkTokenBridge`) attaching Bearer JWTs on outgoing oRPC requests while `apiHttp` keeps `credentials: "include"`; previews remain disabled in `wrangler.jsonc`.
 
 ## App shell
 

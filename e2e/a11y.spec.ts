@@ -432,7 +432,7 @@ test("forced-colors and reduced-motion preserve focus visibility and suppress tr
     reducedMotion: true,
   });
 
-  const button = page.getByRole("button", { name: "Continue with Google" });
+  const button = page.getByRole("button", { name: "Copy sign-in link" });
   await button.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");

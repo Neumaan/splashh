@@ -283,17 +283,9 @@ test.afterAll(async () => {
   });
 });
 
-async function runSignUpAndOnboarding(page: Page): Promise<void> {
-  await page.goto(`${webBaseUrl}/sign-up`);
-  await page.getByLabel("Full name").fill("Asha");
-  await page.getByLabel("Email address").fill("asha@example.com");
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill("my-unique-passphrase-2026");
-  await page.getByLabel(/18 years old/u).check();
-  await page.getByRole("button", { name: "Create account" }).click();
+async function runOnboarding(page: Page): Promise<void> {
+  await page.goto(`${webBaseUrl}/onboarding`);
 
-  await expect(page).toHaveURL(/\/onboarding$/u);
   await page.getByLabel("Page title").fill("Asha Studio");
   await page.getByLabel("Your page handle").fill("asha");
   await expect(page.getByText("Available")).toBeVisible();
@@ -319,27 +311,15 @@ async function runSignUpAndOnboarding(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/$/u);
 }
 
-test("sign-up, onboarding, sign-in, session management, export, soft-delete and reactivate", async ({
+test("onboarding, session management, export, soft-delete and reactivate", async ({
   page,
 }, testInfo) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => {
     pageErrors.push(error.message);
   });
-  await installApiRoutes(page, webBaseUrl);
-  await runSignUpAndOnboarding(page);
-
-  if (testInfo.project.name === "mobile") {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-  }
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/sign-in$/u);
-  await page.getByLabel("Email address").fill("asha@example.com");
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill("my-unique-passphrase-2026");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/$/u);
+  await installApiRoutes(page, webBaseUrl, defaultSession(false));
+  await runOnboarding(page);
 
   if (testInfo.project.name === "mobile") {
     await page.getByRole("button", { name: "Open navigation" }).click();

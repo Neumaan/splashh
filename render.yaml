@@ -34,14 +34,9 @@ services:
       - key: DIRECT_URL
         sync: false
 
-      - key: BETTER_AUTH_SECRET
-        generateValue: true
-      - key: BETTER_AUTH_URL
-        value: https://api.splashh.me
-
-      - key: GOOGLE_CLIENT_ID
+      - key: CLERK_SECRET_KEY
         sync: false
-      - key: GOOGLE_CLIENT_SECRET
+      - key: CLERK_PUBLISHABLE_KEY
         sync: false
 
       - key: UPSTASH_REDIS_REST_URL

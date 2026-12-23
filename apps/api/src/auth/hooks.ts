@@ -1,4 +1,3 @@
-import { site } from "@saas/config/site";
 import { RateLimitedError } from "@saas/errors";
 import {
   buildRateLimitKey,
@@ -7,7 +6,7 @@ import {
   type LimiterCheck,
 } from "@saas/security";
 
-import { sendPlainEmail, type ResendEnv } from "../email/resend-rest";
+import type { ResendEnv } from "../email/resend-rest";
 
 export interface AuthHookEnv extends ResendEnv {
   readonly RATE_LIMIT_SALT?: string | undefined;
@@ -41,27 +40,4 @@ export async function enforceRateLimit(input: {
       input.message,
     );
   }
-}
-
-export async function sendSecurityNotice(
-  env: ResendEnv,
-  to: string,
-  kind: "email-changed" | "password-changed" | "two-factor-changed",
-  logger?: { warn(v: unknown): void },
-): Promise<void> {
-  const subjects = {
-    "email-changed": `${site.name} email address changed`,
-    "password-changed": `${site.name} password updated`,
-    "two-factor-changed": `${site.name} two-factor settings updated`,
-  } as const;
-  const texts = {
-    "email-changed": `The email address on your ${site.name} account was changed. Contact ${site.supportEmail} if this was not you.`,
-    "password-changed": `Your ${site.name} password was updated. Contact ${site.supportEmail} if this was not you.`,
-    "two-factor-changed": `Two-factor authentication settings on your ${site.name} account were updated. Contact ${site.supportEmail} if this was not you.`,
-  } as const;
-  await sendPlainEmail(
-    { to, subject: subjects[kind], text: texts[kind] },
-    env,
-    logger,
-  );
 }

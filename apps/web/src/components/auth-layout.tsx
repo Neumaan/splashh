@@ -1,4 +1,3 @@
-import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
 import {
   Card,
@@ -8,7 +7,6 @@ import {
   CardHeader,
   CopyButton,
   QuietPanel,
-  Separator,
   ThemeSelector,
 } from "@saas/ui";
 import type { ReactElement, ReactNode } from "react";
@@ -140,40 +138,4 @@ export function AuthLayout({
       </div>
     </div>
   );
-}
-
-/**
- * Horizontal divider separating Google OAuth from email/password fields.
- */
-export function AuthEmailDivider(): ReactElement {
-  const translator = useWebTranslator();
-  return (
-    <div className="flex items-center gap-3">
-      <Separator className="flex-1" />
-      <span className="shrink-0 text-help text-muted">
-        {translator.format("auth.orWithEmail")}
-      </span>
-      <Separator className="flex-1" />
-    </div>
-  );
-}
-
-/**
- * Validates the shared 15–128 character password policy (`D188`).
- */
-export function validatePasswordLength(
-  password: string,
-  translator: WebTranslator,
-): string | undefined {
-  if (password.length < limits.auth.passwordMinLength) {
-    return translator.format("auth.passwordTooShort", {
-      minLength: limits.auth.passwordMinLength,
-    });
-  }
-  if (password.length > limits.auth.passwordMaxLength) {
-    return translator.format("auth.passwordTooLong", {
-      maxLength: limits.auth.passwordMaxLength,
-    });
-  }
-  return undefined;
 }

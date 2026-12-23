@@ -28,6 +28,7 @@ import {
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useDeferredValue,
+  useEffect,
   useState,
   type FormEvent,
   type ReactElement,
@@ -344,6 +345,10 @@ function usePageRenameForm(
   const [title, setTitle] = useState(page.title ?? "");
   const [titleError, setTitleError] = useState<string | null>(null);
   const action = usePageAction();
+
+  useEffect(() => {
+    setTitle(page.title ?? "");
+  }, [page.id, page.title]);
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,

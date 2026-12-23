@@ -20,7 +20,7 @@ export default defineConfig({
 
   adapter: cloudflare({ imageService: "compile" }),
 
-  // No Astro sessions: auth lives in Better Auth on the API, so the adapter
+  // No Astro sessions: auth lives in Clerk on the API and SPA, so the adapter
   // must not provision a KV namespace for this site.
   session: false,
 

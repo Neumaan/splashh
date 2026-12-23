@@ -11,6 +11,16 @@ const isLoopback =
   window.location.hostname === "localhost" ||
   window.location.hostname === "127.0.0.1";
 const sentryRequired = import.meta.env.PROD && !isLoopback;
+if (
+  import.meta.env.PROD &&
+  !isLoopback &&
+  (env.VITE_CLERK_PUBLISHABLE_KEY === undefined ||
+    env.VITE_CLERK_PUBLISHABLE_KEY.length === 0)
+) {
+  throw new Error(
+    "Missing required environment variable: VITE_CLERK_PUBLISHABLE_KEY",
+  );
+}
 const sentryDsn = assertSentryDsn(env.VITE_SENTRY_DSN, sentryRequired);
 if (sentryDsn !== undefined) {
   void (async () => {

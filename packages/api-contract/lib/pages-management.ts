@@ -15,9 +15,6 @@ import { publishReviewIssueSchema } from "./publish-review";
  * (D231, D232). Every bound comes from `@saas/config`.
  */
 
-const MAX_SLUG_INPUT_LENGTH = 64;
-const MAX_CURSOR_LENGTH = 256;
-
 /** The page lifecycle statuses the dashboard can show (D234). */
 export const pageStatusSchema = z.enum(["unpublished", "live"]);
 export type PageStatus = z.infer<typeof pageStatusSchema>;
@@ -35,13 +32,17 @@ export type PageSummary = z.infer<typeof pageSummarySchema>;
 
 const pageTitleSchema = z.string().trim().min(1).max(limits.text.pageTitle);
 
-const pageSlugSchema = z.string().trim().min(1).max(MAX_SLUG_INPUT_LENGTH);
+const pageSlugSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(limits.pages.slugInputMaxChars);
 
 export const pagesListInputSchema = z.strictObject({
   /** Owner-scoped search over title and slug, capped by D234. */
   search: z.string().trim().max(limits.pages.searchMaxChars).optional(),
   /** Opaque keyset cursor from the previous batch; absent is the first batch. */
-  cursor: z.string().min(1).max(MAX_CURSOR_LENGTH).optional(),
+  cursor: z.string().min(1).max(limits.media.cursorMaxChars).optional(),
 });
 export type PagesListInput = z.infer<typeof pagesListInputSchema>;
 
@@ -82,10 +83,8 @@ export const pagesDeleteOutputSchema = z.strictObject({
 });
 export type PagesDeleteOutput = z.infer<typeof pagesDeleteOutputSchema>;
 
-const MAX_ETAG_LENGTH = 512;
-
 /** Opaque private-R2 revision token returned by a verified commit (D231). */
-const draftEtagSchema = z.string().min(1).max(MAX_ETAG_LENGTH);
+const draftEtagSchema = z.string().min(1).max(limits.pages.etagMaxChars);
 
 export const pagesGetDraftInputSchema = z.strictObject({
   pageId: z.uuid(),
@@ -131,6 +130,65 @@ export type PagesSaveDraftOutput = z.infer<typeof pagesSaveDraftOutputSchema>;
 
 const MAX_REVIEW_DOCUMENT_JSON_BYTES =
   limits.content.documentJsonKib * limits.budgets.kibBytes;
+const MAX_REVIEW_DEPTH = 32;
+const MAX_REVIEW_NODES = limits.blocksPerPage * limits.content.nodesPerBlock;
+const JSON_QUOTE_BYTES = 2;
+const JSON_CONTAINER_BYTES = 2;
+const JSON_KEY_OVERHEAD_BYTES = 3;
+
+interface ReviewWalkFrame {
+  readonly value: unknown;
+  readonly depth: number;
+}
+
+function pushContainerEntries(
+  value: object,
+  depth: number,
+  stack: ReviewWalkFrame[],
+): number {
+  let added = JSON_CONTAINER_BYTES;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      stack.push({ value: item, depth: depth + 1 });
+    }
+    return added;
+  }
+  for (const [key, item] of Object.entries(value)) {
+    added += key.length + JSON_KEY_OVERHEAD_BYTES;
+    if (added > MAX_REVIEW_DOCUMENT_JSON_BYTES) {
+      return added;
+    }
+    stack.push({ value: item, depth: depth + 1 });
+  }
+  return added;
+}
+
+function withinReviewEnvelopeBudget(root: unknown): boolean {
+  const seen = new WeakSet<object>();
+  let visited = 0;
+  let estimatedBytes = 0;
+  const stack: ReviewWalkFrame[] = [{ value: root, depth: 0 }];
+  while (stack.length > 0) {
+    const entry = stack.pop();
+    if (entry === undefined) break;
+    visited += 1;
+    if (visited > MAX_REVIEW_NODES || entry.depth > MAX_REVIEW_DEPTH) {
+      return false;
+    }
+    const { value, depth } = entry;
+    if (typeof value === "string") {
+      estimatedBytes += value.length + JSON_QUOTE_BYTES;
+    } else if (value === null || typeof value !== "object") {
+      estimatedBytes += 1;
+    } else {
+      if (seen.has(value)) return false;
+      seen.add(value);
+      estimatedBytes += pushContainerEntries(value, depth, stack);
+    }
+    if (estimatedBytes > MAX_REVIEW_DOCUMENT_JSON_BYTES) return false;
+  }
+  return true;
+}
 
 const reviewDocumentEnvelopeSchema = z
   .record(z.string(), z.unknown())
@@ -143,6 +201,9 @@ const reviewDocumentEnvelopeSchema = z
   )
   .refine(
     (value) => {
+      if (!withinReviewEnvelopeBudget(value)) {
+        return false;
+      }
       try {
         return (
           new TextEncoder().encode(JSON.stringify(value)).byteLength <=

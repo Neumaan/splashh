@@ -5,12 +5,10 @@ import { useState, type ReactElement } from "react";
 
 import { useSession } from "../components/app-shell";
 import {
-  EmailAndGoogleSection,
+  ClerkAccountSection,
   LifecycleSection,
-  PasswordSection,
   ProfileSection,
   SessionsSection,
-  TwoFactorSection,
 } from "../components/settings-sections";
 import { apiClient } from "../lib/client";
 import { useWebTranslator, type WebMessageKey } from "../lib/i18n";
@@ -33,18 +31,15 @@ function toSettingsTab(value: string): SettingsTab {
 
 function SettingsAccountTab({
   session,
-  onReload,
   onUpdated,
 }: {
   readonly session: ReturnType<typeof useSession>;
-  readonly onReload: () => Promise<void>;
   readonly onUpdated: (next: ReturnType<typeof useSession>) => void;
 }): ReactElement {
   return (
     <TabsContent value="account" className="flex flex-col gap-6">
       <ProfileSection session={session} onUpdated={onUpdated} />
-      <EmailAndGoogleSection session={session} onUpdated={onUpdated} />
-      <PasswordSection hasPassword={session.hasPassword} onReload={onReload} />
+      <ClerkAccountSection />
     </TabsContent>
   );
 }
@@ -73,7 +68,6 @@ function SettingsSecurityAndDataTabs({
   return (
     <>
       <TabsContent value="security" className="flex flex-col gap-6">
-        <TwoFactorSection session={session} onReload={onReload} />
         <SessionsSection
           sessions={sessionsQuery.data?.sessions ?? []}
           onReload={onReload}
@@ -144,7 +138,6 @@ function SettingsContent(): ReactElement {
 
         <SettingsAccountTab
           session={session}
-          onReload={reloadAll}
           onUpdated={(next) =>
             queryClient.setQueryData(queryKeys.auth.session, next)
           }

@@ -13,14 +13,14 @@ Product name is Splashh. The registered domain is `splashh.me`. Every hostname, 
 | Public frontend       | Astro (`apps/marketing`)                                                   | Landing page, blog, creator pages. `output: 'static'`, with `prerender = false` on the creator-page route. Zero client JavaScript by default     | Cloudflare Workers, behind the edge cache                       |
 | Creator dashboard     | Vite + React (`apps/web`)                                                  | Authenticated app: pages, links, analytics, settings. React Router (data router) and TanStack Query. React Compiler via `@rolldown/plugin-babel` | Cloudflare Workers, assets only, SPA fallback                   |
 | Client state machines | XState                                                                     | Multi-step SPA flows (onboarding, publish, checkout) instead of boolean flags. Installed when the first real flow needs it                       | `apps/web`                                                      |
-| Backend API           | Fastify 5 on Node 26 (`apps/api`)                                          | oRPC procedures, Better Auth, Inngest handler, Dodo and Resend webhooks, link redirects, rate limiting                                           | Render Free web service, Virginia                               |
+| Backend API           | Fastify 5 on Node 26 (`apps/api`)                                          | oRPC procedures, Clerk JWT verification, Inngest handler, Dodo and Resend webhooks, link redirects, rate limiting                                | Render Free web service, Virginia                               |
 | Database              | Neon PostgreSQL 18                                                         | Single source of truth. Free plan with guardrails (section 5). Region `aws-us-east-1`, fixed at project creation                                 | Neon                                                            |
 | Internal IDs          | UUIDv7                                                                     | Primary and foreign keys                                                                                                                         | Postgres column default `uuidv7()`, never generated in app code |
 | Public short links    | `nanoid`                                                                   | 8-character codes for `/l/{code}` redirects only                                                                                                 | Fastify                                                         |
 | Database driver       | `node-postgres` (`pg`)                                                     | Pooled client for the persistent Fastify process                                                                                                 | `@saas/db`                                                      |
 | ORM                   | Drizzle ORM + `drizzle-kit`                                                | Schema, queries, generated migrations. `casing: "snake_case"` on both the runtime client and `drizzle.config.ts`                                 | `@saas/db`                                                      |
 | Vector search         | `pgvector`                                                                 | Embeddings for the AI assistant, if the PRD keeps it                                                                                             | Neon extension                                                  |
-| Authentication        | Better Auth                                                                | Email and password plus Google OAuth. Admin plugin for roles and bans. Drizzle adapter from `@better-auth/drizzle-adapter`                       | `@saas/auth`, mounted on Fastify                                |
+| Authentication        | Clerk (`@clerk/backend` + `@clerk/react`)                                  | Hosted sign-in/sign-up/MFA/OAuth. Internal UUIDv7 `user` rows map via `user.clerk_user_id`                                                       | `@saas/auth` & `apps/web`                                       |
 | Typed API layer       | oRPC                                                                       | Contract, server, client, OpenAPI and React Query utilities on Zod 4 (Standard Schema)                                                           | `@saas/api-contract`                                            |
 | Outbound HTTP         | `ky`                                                                       | General calls go through `safeFetch` (8 s timeout, retries on `GET` only). The SSRF fetcher has its own instance                                 | `@saas/errors`, `@saas/security`                                |
 | Logging               | `pino`                                                                     | Fastify's built-in logger, `requestId` on every line, IP and auth headers redacted                                                               | `apps/api`                                                      |
@@ -34,7 +34,7 @@ Product name is Splashh. The registered domain is `splashh.me`. Every hostname, 
 | OG image rendering    | `satori` + `resvg`                                                         | Per-creator preview images, rendered in Node on publish and written to R2 as `og/{slug}.png`                                                     | Fastify                                                         |
 | Link unfurling        | `cheerio` behind `fetchUserUrl`                                            | Title, description and OG image from a creator-supplied URL                                                                                      | Fastify                                                         |
 | Invoices and PDF      | `@react-pdf/renderer`                                                      | Downloadable invoices. Scope depends on the PRD                                                                                                  | Universal                                                       |
-| Cache and rate limits | Upstash Redis, Free plan (500K commands/month)                             | Sliding-window rate limits, click counters, draft cache, Better Auth's limiter storage. Region `us-east-1`                                       | Fastify `preHandler` and Better Auth `secondary-storage`        |
+| Cache and rate limits | Upstash Redis, Free plan (500K commands/month)                             | Sliding-window rate limits, click counters, draft cache. Region `us-east-1`                                                                      | Fastify                                                         |
 | Billing               | Dodo Payments                                                              | One paid plan, `pro`, billed monthly or yearly. Webhooks verified with the `dodopayments` SDK                                                    | Fastify webhook route                                           |
 | Bot protection        | Cloudflare Turnstile                                                       | Dashboard sign-up, sign-in and password reset only                                                                                               | `apps/web` and `@saas/auth`                                     |
 | Secret scanning       | `gitleaks`                                                                 | Blocks committed credentials                                                                                                                     | Lefthook `pre-commit` and GitHub CI                             |
@@ -131,7 +131,7 @@ Feature flags have two homes. Static, deploy-time product flags live in `@saas/c
 
 ### 4.2 Identity: UUIDv7, nanoid and slugs
 
-1. Database keys use UUIDv7. Postgres 18 supplies them through a `uuidv7()` column default, and Better Auth defers to it with `generateId: false`. Timestamp ordering keeps B-tree inserts fast while ids stay globally unique. Drizzle has no `uuidv7()` helper, so the default is `sql\`uuidv7()\``.
+1. Database keys use UUIDv7. Postgres 18 supplies them through a `uuidv7()` column default. Timestamp ordering keeps B-tree inserts fast while ids stay globally unique. Drizzle has no `uuidv7()` helper, so the default is `sql\`uuidv7()\``.
 2. Short link codes use `nanoid(8)`, for `/l/{code}` only. They are inserted under a unique constraint and retried on collision.
 3. Creator page slugs are chosen by the creator, not generated. A slug is 3 to 30 characters of lowercase `a-z0-9-`, starts and ends alphanumeric, has no `--`, is not all digits, and is stored lowercase. The `@` in `/@{slug}` is a fixed prefix, not part of the slug. Because `/@{slug}` cannot collide with a product route, the reserved list holds only brand, impersonation and system names: `admin`, `administrator`, `root`, `mod`, `moderator`, `staff`, `team`, `official`, `verified`, `support`, `help`, `security`, `abuse`, `billing`, `payments`, `legal`, `privacy`, `terms`, `dmca`, `copyright`, `splashh`, `splash`, `www`, `mail`, `email`, `api`, `app`. Matching is exact and case-insensitive.
 
@@ -140,8 +140,8 @@ Feature flags have two homes. Static, deploy-time product flags live in `@saas/c
 - Sign-in methods at launch are email and password, plus Google OAuth. There is no magic link and no passkey yet.
 - Cookies are SameSite=Lax, Secure, HttpOnly and host-only on `api.splashh.me`, with no `Domain=` attribute. No other subdomain can read them.
 - Production is cookie-only. There is no bearer auth and no preview-host auth path.
-- Better Auth rate-limits its own `/api/auth/*` routes, and its `rateLimit.storage` points at Upstash through `secondary-storage`. There is one limiter on those routes, not two.
-- Roles are `creator` (default) and `admin`, using Better Auth's admin plugin for `role`, `banned`, `banReason` and `banExpires`. Impersonation is disabled. `requireRole` lives in `packages/auth`. Admin bootstrap is an operator command that takes an email and refuses to run in production without `--confirm`. There is no hardcoded admin address. A `support` role is added when a support person exists.
+- Clerk handles sign-in, sign-up, password reset, MFA, and hosted auth throttling. API step-up freshness challenges are rate-limited through Upstash.
+- Roles are `creator` (default) and `admin`, stored on `user` (`role`, `banned`, `banReason` and `banExpires`). `requireRole` lives in `packages/auth`. Admin bootstrap is an operator command that takes an email and refuses to run in production without `--confirm`. There is no hardcoded admin address. A `support` role is added when a support person exists.
 - A creator can create, read, update and delete their own pages, links, themes, quizzes, events, bookings, subscribers, forms and media, publish and unpublish, read their own analytics, export their data, manage their billing and delete their account. They have no access to another creator's data and no admin endpoints.
 - An admin can search creators, view their pages and subscribers, suspend a page, pause sending, review abuse reports, set per-creator plan, limit and flag overrides (audited, no deploy), ban and unban with a reason and expiry, force sign-out, resend verification, purge cache, take down abusive content and read the audit log. An admin cannot impersonate, decrypt Google tokens or edit creator content outside moderation. Refunds are later work.
 - A banned creator's public page returns 404 with no data and the cache is purged. The dashboard shows the ban reason.
@@ -150,7 +150,7 @@ Feature flags have two homes. Static, deploy-time product flags live in `@saas/c
 
 - Enforcement is API-only. A Fastify `preHandler` uses `@upstash/ratelimit` with a sliding window. `@saas/security` is Node-only, so the hook cannot run on the marketing Worker. The `preHandler` is a hard gate that must exist before any auth or public write route ships.
 - Rate-limit keys are the route, an HMAC-SHA256 of the IP or email under `RATE_LIMIT_SALT` (truncated), and a user, email or creator id. Redis never sees a raw IP or email. The client IP comes from `request.ip` with `trustProxy: 1`.
-- Better Auth owns `/api/auth/*`. Our hook owns newsletter signup, the contact form, booking creation, quiz submission and checkout. `/l/:code` has an in-memory per-IP limiter and no Upstash call. Every ceiling, window and store choice lives in `limits.ts`. Per-IP ceilings are burst protection, and the per-email and per-creator limits do the real work.
+- Clerk handles sign-in/sign-up/reset throttling. Our hook owns step-up freshness OTP, newsletter signup, the contact form, booking creation, quiz submission and checkout. `/l/:code` has an in-memory per-IP limiter and no Upstash call. Every ceiling, window and store choice lives in `limits.ts`. Per-IP ceilings are burst protection, and the per-email and per-creator limits do the real work.
 - A limit hit returns 429 with `Retry-After` in seconds, `RATE_LIMITED`, a generic message and no `X-RateLimit-*` headers. If Upstash is down, the limiter fails open with a Sentry error and a per-minute warning log.
 - Bot protection is layered. Newsletter signup uses double opt-in. Public forms carry a honeypot and a signed timing token (minimum fill 2 seconds, maximum age 30 minutes). Turnstile guards dashboard sign-up, sign-in and password reset. On a siteverify network error or timeout (2 to 3 seconds) Turnstile fails open with an alert. A missing or explicitly invalid token fails closed. Bot Fight Mode stays off, and there is no Cloudflare edge rate rule because the API is unproxied.
 - The Upstash budget is 500K commands per month, split in `limits.budget` across rate-limit checks, the auth limiter, draft sync, the click buffer and headroom, with alerts at 70% and 90%.
@@ -158,7 +158,7 @@ Feature flags have two homes. Static, deploy-time product flags live in `@saas/c
 ### 4.5 CORS, CSRF and request origin
 
 - Allowed origins are `https://app.splashh.me` and `https://splashh.me`, read from `site.ts`. Credentials are on. Methods are `GET`, `POST` and `OPTIONS`. Allowed headers are `content-type` and `x-request-id`. `maxAge` is 600. Local development uses exact-match dev origins from env.
-- Cookie-bearing unsafe routes (`/api/rpc`, `/api/auth/*`) require an `Origin` header that is present and allowlisted. Webhook routes and `/api/inngest` are exempt because signature verification gates them. Better Auth's `trustedOrigins` comes from the same allowlist.
+- Unsafe routes (`/api/rpc`) require an `Origin` header that is present and allowlisted. Webhook routes and `/api/inngest` are exempt because signature verification gates them. Clerk's `authorizedParties` comes from the same allowlist.
 
 ### 4.6 SSRF
 
@@ -167,7 +167,7 @@ Every user-supplied URL goes through `fetchUserUrl` in `packages/security`. Ther
 ### 4.7 Secrets and environment
 
 - Each app validates its environment at boot in `src/env.ts` with `@t3-oss/env-core`, using `emptyStringAsUndefined: true`. The API reads unprefixed variables, marketing uses `PUBLIC_`, and web uses `VITE_`. Invalid required env exits non-zero and prints names only. A test asserts every schema key appears in that app's `.env.example`.
-- Required API variables include `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SENSITIVE_DATA_KEYS`, `SENSITIVE_DATA_KEY_ID`, `RATE_LIMIT_SALT`, `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `DODO_PAYMENTS_WEBHOOK_KEY`. `SENTRY_DSN` is required in production. Other provider keys are optional, and a missing key turns its feature off. `/health` reports booleans, never values.
+- Required API variables include `DATABASE_URL`, `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SENSITIVE_DATA_KEYS`, `SENSITIVE_DATA_KEY_ID`, `RATE_LIMIT_SALT`, `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and `DODO_PAYMENTS_WEBHOOK_KEY`. `SENTRY_DSN` is required in production. Other provider keys are optional, and a missing key turns its feature off. `/health` reports booleans, never values.
 - Secrets live in platform-native stores: Render env for the API, `wrangler secret` only if a Worker needs one, GitHub Actions secrets for CI, and a local `.env` copied from `.env.example`. Infisical is deferred until a second operator or a real rotation need exists. `docs/secrets.md` lists each secret's owner, rotation cadence and leak response.
 - `gitleaks` runs in the Lefthook `pre-commit` stage (when installed) and in CI. `.gitleaks.toml` is checked in. A missing local binary skips only the local scan, and CI still blocks the merge.
 
@@ -289,14 +289,14 @@ Spec 6 verifies and re-encodes supported still images and keeps originals and va
 
 Routes are unversioned and internal. A breaking contract change is expand-then-contract, because the Workers and Render deploy at different speeds and open tabs keep the old bundle until reload.
 
-| Route                  | Purpose                                             |
-| ---------------------- | --------------------------------------------------- |
-| `/health`              | Liveness only. 200 plus uptime. No Postgres query   |
-| `/api/rpc`             | oRPC procedures. M0 has `system.info`               |
-| `/api/inngest`         | Inngest handler                                     |
-| `/api/webhooks/dodo`   | Dodo webhook, signature-verified                    |
-| `/api/webhooks/resend` | Resend webhook, signature-verified                  |
-| `/api/auth/*`          | Better Auth. Arrives with the auth spec, not before |
+| Route                  | Purpose                                                         |
+| ---------------------- | --------------------------------------------------------------- |
+| `/health`              | Liveness only. 200 plus uptime. No Postgres query               |
+| `/api/rpc`             | oRPC procedures. M0 has `system.info`                           |
+| `/api/inngest`         | Inngest handler                                                 |
+| `/api/webhooks/dodo`   | Dodo webhook, signature-verified                                |
+| `/api/webhooks/resend` | Resend webhook, signature-verified                              |
+| `/api/auth/*`          | Removed — replaced by Clerk (`@clerk/backend` + `@clerk/react`) |
 
 `system.info` is public, returns `{ version, commit }` (short SHA) with `no-store`, and exposes no database, runtime or library versions. OpenAPI is deferred to M1.
 
@@ -360,7 +360,7 @@ The layers:
 6. Mutation audits (Stryker, weekly) gate `packages/auth` at 100% and `packages/security` at 90%. A surviving mutant is a test gap or dead code, not automatically a bug.
 7. Guardrail fixtures. `tests/guardrails/` holds one deliberately broken fixture per rule: a boundary violation, a lint violation, a hardcoded URL, a direct `fetch`, a raw `process.env` read, an empty catch, a TODO throw, an unscoped query, hand-written crypto and a literal route. A meta-test runs the real command against each fixture and asserts a non-zero exit. The fixtures are excluded from the tools they test.
 8. Repo tests in `tests/repo.test.ts` cover per-package docs (section 10), `exports` targets, route-on-disk checks and import smoke tests for the public entries of `@saas/config`, `@saas/errors` and `@saas/security`.
-9. Schemathesis is planned for M1, not M0. It needs a checked-in `openapi.json` generated from the oRPC contract and drift-checked in CI. It will run as its own weekly job with pinned seeds, never inside `pnpm verify`, and assert four things: no 5xx, only documented status codes, bodies that match their schemas, and no operation reachable without a session. Better Auth and the webhook routes sit outside the generated document.
+9. Schemathesis is planned for M1, not M0. It needs a checked-in `openapi.json` generated from the oRPC contract and drift-checked in CI. It will run as its own weekly job with pinned seeds, never inside `pnpm verify`, and assert four things: no 5xx, only documented status codes, bodies that match their schemas, and no operation reachable without a session. Webhook routes sit outside the generated document.
 
 Flaky tests are never re-run until green. A flaky test is quarantined the same day with an issue link in the test and fixed or deleted within five working days. One re-run is allowed when the failure is infrastructure (a runner timeout or a download outage), because the code did not change.
 
@@ -468,12 +468,12 @@ project/
 ├── apps/
 │   ├── marketing/               # Astro on Cloudflare Workers (marketing, blog, creator pages via prerender = false)
 │   ├── web/                     # Vite + React dashboard SPA on Cloudflare Workers (noindex)
-│   └── api/                     # Fastify on Render (oRPC, Better Auth, Inngest, webhooks, redirects)
+│   └── api/                     # Fastify on Render (oRPC, Clerk JWT auth, Inngest, webhooks, redirects)
 ├── packages/
 │   ├── config/                  # Five root entries: site, plans, routes, limits, defaults
 │   ├── api-contract/            # oRPC + Zod contracts, AppClient type. Browser-safe
 │   ├── db/                      # Drizzle schema, pg pool, ownedBy helpers, migrations
-│   ├── auth/                    # Better Auth configuration and role checks
+│   ├── auth/                    # Clerk backend verification, session/user helpers, and role checks
 │   ├── ui/                      # shadcn/ui + Phosphor Icons + Tailwind v4
 │   ├── email/                   # Resend client + React Email templates
 │   ├── security/                # SSRF guard, crypto, constant-time HMAC, rate-limit hook

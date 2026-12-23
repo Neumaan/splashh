@@ -136,7 +136,8 @@ function scrubUnknown(value: unknown): unknown {
       .replace(/\bBearer\s+\S+/giu, "Bearer [TOKEN]")
       .replace(/\bsp1\.[A-Za-z0-9._-]+/gu, "sp1.[TOKEN]")
       .replace(/\bsk_[A-Za-z0-9_]+/gu, "sk_[TOKEN]")
-      .replace(/\bre_[A-Za-z0-9_]+/gu, "re_[TOKEN]");
+      .replace(/\bre_[A-Za-z0-9_]+/gu, "re_[TOKEN]")
+      .replace(/\bwhsec_[A-Za-z0-9_+/=-]+/gu, "whsec_[TOKEN]");
   }
   if (Array.isArray(value)) {
     return value.map(scrubSensitive);
@@ -145,7 +146,9 @@ function scrubUnknown(value: unknown): unknown {
     return Object.fromEntries(
       Object.entries(value).map(([key, child]) => [
         key,
-        /(?:password|token|secret|authorization|cookie)/iu.test(key)
+        /(?:password|token|secret|authorization|cookie|api[-_]?key|svix-signature|webhook-signature)/iu.test(
+          key,
+        )
           ? "[REDACTED]"
           : scrubSensitive(child),
       ]),

@@ -1,6 +1,6 @@
 # Project
 
-Link-in-bio SaaS monorepo. Three apps and eight packages (plus `packages/example`, a permanent template). No application code yet — every package `index.ts` is a placeholder and the product surface waits on the PRD.
+Link-in-bio SaaS monorepo. Three apps and nine packages (plus `packages/example`, a permanent template), actively implementing Specs 1–6 with Clerk authentication.
 
 ## Repository map
 
@@ -12,7 +12,7 @@ Link-in-bio SaaS monorepo. Three apps and eight packages (plus `packages/example
 | `packages/config`       | Site, plans, routes, limits — leaf, read by everyone                       |
 | `packages/api-contract` | oRPC + Zod contract, the only channel across the API boundary              |
 | `packages/db`           | Drizzle schema and scoped query helpers                                    |
-| `packages/auth`         | Better Auth configuration and session model                                |
+| `packages/auth`         | Clerk backend verification, session/user helpers, and RBAC guards          |
 | `packages/ui`           | shadcn/ui primitives and Tailwind tokens, source-only                      |
 | `packages/email`        | Resend client and React Email templates                                    |
 | `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                                    |

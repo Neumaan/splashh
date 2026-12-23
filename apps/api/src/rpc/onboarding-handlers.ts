@@ -3,6 +3,7 @@ import { validateSlug } from "@saas/config/routes";
 import {
   checkSlugStatus,
   claimInitialPageSlug,
+  findUserSessionState,
   updateUserOnboardingStep,
 } from "@saas/db";
 import { AppError } from "@saas/errors";
@@ -84,11 +85,14 @@ function buildClaimSlugHandler(deps: RpcDeps) {
     }
     deps.analytics?.trackPageCreated(ctx.state.id, claimed.pageId);
     deps.analytics?.trackOnboardingStepCompleted(ctx.state.id, "slug", false);
-    const refreshed = await requireActiveSession(deps, context);
+    const refreshedState = await findUserSessionState(ctx.db, ctx.state.id);
+    if (refreshedState === undefined) {
+      throw new AppError("NOT_FOUND", "User not found");
+    }
     return {
       pageId: claimed.pageId,
       slug: claimed.slug,
-      session: toSessionView(refreshed.state, refreshed.live, refreshed.now),
+      session: toSessionView(refreshedState, ctx.live, ctx.now),
     };
   });
 }

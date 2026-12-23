@@ -1,60 +1,37 @@
 import type { SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { Spinner } from "@saas/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { createContext, useContext, type ReactNode } from "react";
+import { Navigate, useLocation } from "react-router";
 
-import { apiClient, type AuthResponse } from "../lib/client";
+import { apiClient } from "../lib/client";
 import { useWebTranslator } from "../lib/i18n";
 
 export const SESSION_QUERY_KEY = ["auth", "session"] as const;
 
-export function useAuthFormSubmit(fallbackRoute: string) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const translator = useWebTranslator();
-  const [turnstileToken, setTurnstileToken] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+export interface ClerkSessionBridgeValue {
+  readonly isLoaded: boolean;
+  readonly signOut: (() => Promise<void>) | null;
+}
 
-  async function submitAuthAction(
-    run: () => Promise<AuthResponse>,
-    onExtra?: (res: AuthResponse) => boolean,
-  ): Promise<void> {
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await run();
-      if (!res.ok) {
-        setError(res.message ?? translator.format("common.submitError"));
-        return;
-      }
-      if (onExtra?.(res) === true) {
-        return;
-      }
-      const session = await apiClient.auth.session({});
-      queryClient.setQueryData(SESSION_QUERY_KEY, session);
-      await navigate(nextGateRoute(session) ?? fallbackRoute);
-    } finally {
-      setSubmitting(false);
-    }
-  }
+export const ClerkSessionBridgeContext = createContext<ClerkSessionBridgeValue>(
+  {
+    isLoaded: true,
+    signOut: null,
+  },
+);
 
-  return {
-    turnstileToken,
-    setTurnstileToken,
-    error,
-    setError,
-    submitting,
-    submitAuthAction,
-  };
+export function useClerkSessionBridge(): ClerkSessionBridgeValue {
+  return useContext(ClerkSessionBridgeContext);
 }
 
 export function useSessionQuery() {
+  const { isLoaded } = useClerkSessionBridge();
   return useQuery({
     queryKey: SESSION_QUERY_KEY,
     queryFn: () => apiClient.auth.session({}),
+    enabled: isLoaded,
   });
 }
 
@@ -120,11 +97,12 @@ export function ProtectedRoute({
   allowIncompleteOnboarding = false,
   children,
 }: ProtectedRouteProps) {
+  const { isLoaded } = useClerkSessionBridge();
   const { data: session, isPending } = useSessionQuery();
   const location = useLocation();
   const translator = useWebTranslator();
 
-  if (isPending) {
+  if (!isLoaded || isPending) {
     return (
       <div
         role="status"

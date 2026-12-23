@@ -1,12 +1,8 @@
+import { limits } from "@saas/config/limits";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { declaredErrors, emptyInputSchema } from "./errors";
-
-const MAX_TERMS_VERSION_LENGTH = 32;
-const MAX_TIMEZONE_LENGTH = 100;
-const MIN_OTP_LENGTH = 6;
-const MAX_OTP_LENGTH = 24;
 
 export const roleSchema = z.enum(["creator", "admin"]);
 export type Role = z.infer<typeof roleSchema>;
@@ -44,7 +40,7 @@ export const sessionViewSchema = z.strictObject({
 export type SessionView = z.infer<typeof sessionViewSchema>;
 
 export const sessionRecordSchema = z.strictObject({
-  id: z.uuid(),
+  id: z.string().min(1).max(limits.auth.sessionIdMaxChars),
   userAgent: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -56,8 +52,8 @@ export type SessionRecord = z.infer<typeof sessionRecordSchema>;
 export const completeConsentInputSchema = z.strictObject({
   ageConfirmed: z.literal(true),
   termsAccepted: z.literal(true),
-  termsVersion: z.string().min(1).max(MAX_TERMS_VERSION_LENGTH),
-  timezone: z.string().min(1).max(MAX_TIMEZONE_LENGTH),
+  termsVersion: z.string().min(1).max(limits.auth.termsVersionMaxChars),
+  timezone: z.string().min(1).max(limits.schedule.timeZoneMaxChars),
 });
 export type CompleteConsentInput = z.infer<typeof completeConsentInputSchema>;
 
@@ -72,7 +68,7 @@ export const listSessionsOutputSchema = z.strictObject({
 export type ListSessionsOutput = z.infer<typeof listSessionsOutputSchema>;
 
 export const revokeSessionInputSchema = z.strictObject({
-  sessionId: z.uuid(),
+  sessionId: z.string().min(1).max(limits.auth.sessionIdMaxChars),
 });
 export type RevokeSessionInput = z.infer<typeof revokeSessionInputSchema>;
 
@@ -97,7 +93,11 @@ export type RequestFreshnessChallengeOutput = z.infer<
 >;
 
 export const verifyFreshnessChallengeInputSchema = z.strictObject({
-  code: z.string().trim().min(MIN_OTP_LENGTH).max(MAX_OTP_LENGTH),
+  code: z
+    .string()
+    .trim()
+    .min(limits.auth.otpMinLength)
+    .max(limits.auth.otpMaxLength),
 });
 export type VerifyFreshnessChallengeInput = z.infer<
   typeof verifyFreshnessChallengeInputSchema
@@ -111,13 +111,22 @@ export type VerifyFreshnessChallengeOutput = z.infer<
 >;
 
 export const twoFactorCodeInputSchema = z.strictObject({
-  code: z.string().trim().min(MIN_OTP_LENGTH).max(MAX_OTP_LENGTH),
+  code: z
+    .string()
+    .trim()
+    .min(limits.auth.otpMinLength)
+    .max(limits.auth.otpMaxLength),
 });
 export type TwoFactorCodeInput = z.infer<typeof twoFactorCodeInputSchema>;
 
 export const optionalTwoFactorCodeInputSchema = z.strictObject({
-  code: z.string().trim().min(MIN_OTP_LENGTH).max(MAX_OTP_LENGTH).optional(),
-  password: z.string().min(1).optional(),
+  code: z
+    .string()
+    .trim()
+    .min(limits.auth.otpMinLength)
+    .max(limits.auth.otpMaxLength)
+    .optional(),
+  password: z.string().min(1).max(limits.auth.passwordMaxLength).optional(),
 });
 export type OptionalTwoFactorCodeInput = z.infer<
   typeof optionalTwoFactorCodeInputSchema

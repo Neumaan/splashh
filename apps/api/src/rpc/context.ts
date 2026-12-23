@@ -8,6 +8,7 @@ import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {
+  findClerkSessionVerifiedAt,
   findUserByClerkId,
   findUserSessionState,
   upsertClerkUser,
@@ -64,6 +65,8 @@ export interface RpcDeps {
     | undefined;
   readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
   readonly slugLimiter?: LimiterCheck | undefined;
+  readonly freshnessRequestLimiter?: LimiterCheck | undefined;
+  readonly freshnessVerifyLimiter?: LimiterCheck | undefined;
   readonly draftBackupStorage?: DraftBackupStorage | undefined;
   readonly draftCache?: DraftCache | undefined;
   /** T06.11/T06.12 seam: referenced-asset readiness, absent until media ships. */
@@ -125,8 +128,14 @@ export interface AuthenticatedSession {
   readonly now: Date;
 }
 
+const HOURS_PER_DAY = 24;
+const MINUTES_PER_HOUR = 60;
 const DEFAULT_SESSION_TTL_MS =
-  limits.auth.sessionDays * 24 * 60 * 60 * MS_PER_SECOND;
+  limits.auth.sessionDays *
+  HOURS_PER_DAY *
+  MINUTES_PER_HOUR *
+  SECONDS_PER_MINUTE *
+  MS_PER_SECOND;
 
 function toAuthRequest(headers: Headers, context: RpcContext): Request {
   const url = context.url ?? `${site.urls.api}${routes.api.rpc()}`;
@@ -192,11 +201,22 @@ export async function resolveOptionalSession(
   if (state.banned) {
     throw new AppError("FORBIDDEN", state.banReason ?? "Account banned");
   }
+  const dbVerifiedAt = await findClerkSessionVerifiedAt(
+    deps.db,
+    verified.sessionId,
+    state.id,
+  );
+  const lastVerifiedAt =
+    dbVerifiedAt !== undefined &&
+    dbVerifiedAt.getTime() > verified.authTime.getTime()
+      ? dbVerifiedAt
+      : verified.authTime;
   const live: LiveSessionInfo = {
     id: verified.sessionId,
     userId: state.id,
-    expiresAt: new Date(now.getTime() + DEFAULT_SESSION_TTL_MS),
-    lastVerifiedAt: verified.authTime,
+    expiresAt:
+      verified.expiresAt ?? new Date(now.getTime() + DEFAULT_SESSION_TTL_MS),
+    lastVerifiedAt,
   };
   return {
     db: deps.db,

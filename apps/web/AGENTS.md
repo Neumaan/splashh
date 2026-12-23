@@ -36,7 +36,7 @@ The authenticated React dashboard: routing, server-state wiring (`src/lib/query-
 - **No nested `<main>`.** `SidebarShell` owns the skip-link target; pages render headers and sections only.
 - **Theme policy is shared.** Use `@saas/ui/theme` behind `src/lib/theme.tsx`; never write `data-theme` or the preference cookie directly.
 - **Multi-step flows are XState machines.** Onboarding (`/onboarding`), editor/publish and checkout use explicit `xstate` machines (`src/lib/onboarding-machine.ts`); do not encode them as a pile of `isLoading`/`step` booleans.
-- **Cookie-only sessions.** Use `credentials: "include"` via `apiHttp` in all environments (`D133`, `D185`); bearer preview mode is removed.
+- **Clerk sessions.** `<ClerkProvider>` manages auth; `ClerkTokenBridge` attaches Clerk's `getToken()` bearer token on outgoing oRPC requests while `apiHttp` keeps `credentials: "include"`. Wait for Clerk `isLoaded` via `ClerkSessionBridgeContext` before calling `apiClient.auth.session({})`.
 - **`noindex` everywhere.** This app must never appear in a search result.
 - **Sentry is required in production.** `src/observability/sentry.ts` refuses a missing `VITE_SENTRY_DSN` when `import.meta.env.PROD`; `src/main.tsx` exempts loopback (`localhost` / `127.0.0.1`) so offline `pnpm build && pnpm test:e2e` runs without secrets while deployed hosts still fail closed (D153, O-S3-07).
 

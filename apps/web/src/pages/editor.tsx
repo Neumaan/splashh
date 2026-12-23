@@ -6,11 +6,11 @@ import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { isValidTimeZone } from "@saas/i18n";
 import { AlertBanner, EmptyState, Spinner } from "@saas/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router";
 
-import { useSessionQuery } from "../components/auth-guard";
+import { SESSION_QUERY_KEY, useSessionQuery } from "../components/auth-guard";
 import { EditorWorkspace } from "../editor/editor-workspace";
 import type {
   RemoteDraftPort,
@@ -23,6 +23,7 @@ import {
 } from "../editor/remote-draft";
 import type { PublishReviewPort } from "../editor/publish-review";
 import { apiClient, browserTimezone } from "../lib/client";
+import { parseApiError } from "../lib/error-map";
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import { queryKeys } from "../lib/query-keys";
 
@@ -136,6 +137,8 @@ function useRemotePort(pageId: string | undefined): RemoteDraftPort {
 function useReviewPort(
   pageId: string | undefined,
 ): PublishReviewPort | undefined {
+  const queryClient = useQueryClient();
+  const translator = useWebTranslator();
   return useMemo<PublishReviewPort | undefined>(() => {
     if (pageId === undefined) {
       return undefined;
@@ -150,12 +153,18 @@ function useReviewPort(
           return output.status === "ready"
             ? { status: "ready" }
             : { status: "blocked", issues: output.issues };
-        } catch {
+        } catch (error) {
+          const parsed = parseApiError(error, translator);
+          if (parsed.code === "UNAUTHENTICATED") {
+            void queryClient.invalidateQueries({
+              queryKey: SESSION_QUERY_KEY,
+            });
+          }
           return { status: "unavailable" } as const;
         }
       },
     };
-  }, [pageId]);
+  }, [pageId, queryClient, translator]);
 }
 
 function resolveTimeZone(sessionZone: string): string {
@@ -319,18 +328,33 @@ function EditorRoute(props: EditorRouteProps): ReactElement | null {
 /**
  * Authenticated page editor route (`/pages/:pageId/edit`).
  */
+const MAX_PAGE_LOOKUP_BATCHES = 20;
+
 export function EditorPage(): ReactElement {
   const translator = useWebTranslator();
   const allowOpen = useOnlineGate();
   const { pageId } = useParams<{ pageId: string }>();
   const sessionQuery = useSessionQuery();
   const session = sessionQuery.data ?? null;
-  const pagesQuery = useQuery({
-    queryKey: queryKeys.pages.list(""),
-    queryFn: () => apiClient.pages.list({}),
-    enabled: allowOpen && session !== null,
+  const pageQuery = useQuery({
+    queryKey: ["pages", "findById", pageId ?? ""],
+    queryFn: async (): Promise<PageRecord | null> => {
+      if (pageId === undefined) return null;
+      let cursor: string | undefined;
+      for (let batch = 0; batch < MAX_PAGE_LOOKUP_BATCHES; batch += 1) {
+        const result = await apiClient.pages.list(
+          cursor === undefined ? {} : { cursor },
+        );
+        const match = result.pages.find((entry) => entry.id === pageId);
+        if (match !== undefined) return match;
+        if (result.nextCursor === null) return null;
+        cursor = result.nextCursor;
+      }
+      return null;
+    },
+    enabled: allowOpen && session !== null && pageId !== undefined,
   });
-  const page = pagesQuery.data?.pages.find((entry) => entry.id === pageId);
+  const page = pageQuery.data ?? undefined;
   const draftQuery = useInitialDraft(page?.id, allowOpen);
   const port = useRemotePort(page?.id);
   const reviewPort = useReviewPort(page?.id);
@@ -341,7 +365,7 @@ export function EditorPage(): ReactElement {
       pageId={pageId}
       session={session}
       sessionPending={sessionQuery.isPending}
-      pagesPending={pagesQuery.isPending}
+      pagesPending={pageQuery.isPending}
       page={page}
       draftPending={draftQuery.isPending}
       draftOutcome={draftQuery.data}

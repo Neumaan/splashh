@@ -128,13 +128,6 @@ function jsonRpcResponse(payload: unknown, status = 200): Response {
   });
 }
 
-function jsonHttpResponse(payload: unknown, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-}
-
 function orpcErrorResponse(
   code: string,
   status: number,
@@ -339,7 +332,7 @@ describe("SettingsPage navigation and scope boundaries", () => {
     ).toBeVisible();
     expect(
       screen.getByRole("heading", {
-        name: enCatalog.settings.twoFactorHeading,
+        name: enCatalog.settings.sessionsHeading,
       }),
     ).toBeVisible();
 
@@ -435,261 +428,16 @@ describe("Profile & timezone", () => {
   });
 });
 
-describe("Email & Google provider controls", () => {
-  it("disables Unlink Google account with explanatory text when passwordless", () => {
-    renderSettings({
-      session: buildSession({
-        hasPassword: false,
-        linkedProviders: ["google"],
-      }),
-    });
+describe("Clerk-managed account controls", () => {
+  it("renders the Clerk account section without calling removed legacy /api/auth/* routes", () => {
+    const { calls } = renderSettings();
 
-    const unlinkBtn = screen.getByRole("button", {
-      name: enCatalog.settings.unlinkGoogleButton,
-    });
-    expect(unlinkBtn).toBeDisabled();
-    expect(
-      screen.getByText(enCatalog.settings.googleUnlinkNeedsPassword),
-    ).toBeVisible();
-  });
-
-  it("unlinks Google account when password exists and updates email with localized error handling", async () => {
-    const user = userEvent.setup();
-    const withoutGoogle = buildSession({
-      hasPassword: true,
-      linkedProviders: ["credential"],
-    });
-    const { calls } = renderSettings({
-      session: buildSession({
-        hasPassword: true,
-        linkedProviders: ["credential", "google"],
-      }),
-      handlers: {
-        [`${routes.api.rpc()}/account/unlinkGoogle`]: () =>
-          jsonRpcResponse({ unlinked: true }),
-        [`${routes.api.rpc()}/auth/session`]: () =>
-          jsonRpcResponse(withoutGoogle),
-        [`${routes.api.rpc()}/account/changeEmail`]: () =>
-          orpcErrorResponse("CONFLICT", 409),
-      },
-    });
-
-    const unlinkBtn = screen.getByRole("button", {
-      name: enCatalog.settings.unlinkGoogleButton,
-    });
-    expect(unlinkBtn).toBeEnabled();
-    await user.click(unlinkBtn);
-
-    await waitFor(() => {
-      expect(
-        calls.some(
-          (c) => c.path === `${routes.api.rpc()}/account/unlinkGoogle`,
-        ),
-      ).toBe(true);
-    });
-
-    const emailInput = screen.getByLabelText(
-      new RegExp(`^${enCatalog.settings.newEmailLabel}`),
-    );
-    await user.clear(emailInput);
-    await user.type(emailInput, "taken@example.com");
-    await user.click(
-      screen.getByRole("button", {
-        name: enCatalog.settings.changeEmailButton,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        enCatalog.errors.CONFLICT,
-      );
-    });
+    expect(screen.getByText(enCatalog.settings.passwordHeading)).toBeVisible();
+    expect(calls.some((c) => c.path.startsWith(routes.api.auth()))).toBe(false);
   });
 });
 
-describe("Password management", () => {
-  it("enforces 15-128 character bounds and submits changePassword when hasPassword is true", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderSettings({
-      session: buildSession({ hasPassword: true }),
-      handlers: {
-        [`${routes.api.auth()}/change-password`]: () =>
-          jsonHttpResponse({ ok: true }),
-      },
-    });
-
-    const currentInput = screen.getByLabelText(
-      new RegExp(`^${enCatalog.settings.currentPasswordLabel}`),
-    );
-    const newInput = screen.getByLabelText(
-      new RegExp(`^${enCatalog.settings.newPasswordLabel}`),
-    );
-    const submitBtn = screen.getByRole("button", {
-      name: enCatalog.settings.changePasswordButton,
-    });
-
-    await user.type(currentInput, "Existing-Secret-Pass-123");
-    await user.type(newInput, "too-short");
-    await user.click(submitBtn);
-
-    await waitFor(() => {
-      expect(newInput).toHaveAttribute("aria-invalid", "true");
-    });
-    expect(
-      calls.filter((c) => c.path === `${routes.api.auth()}/change-password`),
-    ).toHaveLength(0);
-
-    await user.clear(newInput);
-    await user.type(newInput, "Longer-Valid-Secret-Password-2026");
-    await user.click(submitBtn);
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(enCatalog.settings.passwordUpdatedNotice),
-      ).toBeVisible();
-    });
-    expect(
-      calls.find((c) => c.path === `${routes.api.auth()}/change-password`)
-        ?.body,
-    ).toStrictEqual({
-      currentPassword: "Existing-Secret-Pass-123",
-      newPassword: "Longer-Valid-Secret-Password-2026",
-    });
-  });
-
-  it("renders setPassword flow for passwordless accounts", async () => {
-    const user = userEvent.setup();
-    const { calls } = renderSettings({
-      session: buildSession({
-        hasPassword: false,
-        linkedProviders: ["google"],
-      }),
-      handlers: {
-        [`${routes.api.rpc()}/account/setPassword`]: () =>
-          jsonRpcResponse({ set: true }),
-      },
-    });
-
-    expect(
-      screen.queryByLabelText(
-        new RegExp(`^${enCatalog.settings.currentPasswordLabel}`),
-      ),
-    ).toBeNull();
-    const newInput = screen.getByLabelText(
-      new RegExp(`^${enCatalog.settings.newPasswordLabel}`),
-    );
-    await user.type(newInput, "Initial-Password-Value-2026");
-    await user.click(
-      screen.getByRole("button", {
-        name: enCatalog.settings.setPasswordButton,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(enCatalog.settings.passwordUpdatedNotice),
-      ).toBeVisible();
-    });
-    expect(
-      calls.find((c) => c.path === `${routes.api.rpc()}/account/setPassword`)
-        ?.body,
-    ).toStrictEqual({
-      newPassword: "Initial-Password-Value-2026",
-    });
-  });
-});
-
-describe("Two-factor authentication and active sessions", () => {
-  it("enrolls 2FA, displays totpUri and one-time backup codes with copy controls, and clears codes on dismiss", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText },
-      configurable: true,
-    });
-
-    const enabledSession = buildSession({ twoFactorEnabled: true });
-    renderSettings({
-      session: buildSession({ twoFactorEnabled: false, hasPassword: true }),
-      handlers: {
-        [`${routes.api.auth()}/two-factor/enable`]: () =>
-          jsonHttpResponse({
-            totpURI:
-              "otpauth://totp/Splashh:asha@example.com?secret=JBSWY3DPEHPK3PXP",
-            backupCodes: ["CODE-11111", "CODE-22222"],
-          }),
-        [`${routes.api.auth()}/two-factor/verify-totp`]: () =>
-          jsonHttpResponse({ token: "verified" }),
-        [`${routes.api.rpc()}/auth/session`]: () =>
-          jsonRpcResponse(enabledSession),
-      },
-    });
-
-    await user.click(
-      screen.getByRole("tab", { name: enCatalog.settings.tabSecurity }),
-    );
-
-    const passwordInput = screen.getByLabelText(
-      new RegExp(`^${enCatalog.auth.passwordLabel}`),
-    );
-    await user.type(passwordInput, "Valid-Password-12345");
-    await user.click(
-      screen.getByRole("button", {
-        name: enCatalog.settings.enableTwoFactorButton,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          "otpauth://totp/Splashh:asha@example.com?secret=JBSWY3DPEHPK3PXP",
-        ),
-      ).toBeVisible();
-    });
-    expect(screen.getByText("CODE-11111")).toBeVisible();
-    expect(screen.getByText("CODE-22222")).toBeVisible();
-
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.settings.twoFactorUriCopy }),
-    );
-    expect(writeText).toHaveBeenCalledWith(
-      "otpauth://totp/Splashh:asha@example.com?secret=JBSWY3DPEHPK3PXP",
-    );
-
-    await user.click(
-      screen.getByRole("button", {
-        name: enCatalog.settings.twoFactorBackupCopyAll,
-      }),
-    );
-    expect(writeText).toHaveBeenCalledWith("CODE-11111\nCODE-22222");
-
-    const codeInput = screen.getByLabelText(
-      new RegExp("^6-digit code or recovery code"),
-    );
-    await user.type(codeInput, "123456");
-    await user.click(
-      screen.getByRole("button", {
-        name: enCatalog.settings.confirmTwoFactorButton,
-      }),
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(enCatalog.settings.twoFactorEnabledNotice),
-      ).toBeVisible();
-    });
-    expect(
-      screen.queryByText(
-        "otpauth://totp/Splashh:asha@example.com?secret=JBSWY3DPEHPK3PXP",
-      ),
-    ).toBeNull();
-
-    await user.click(
-      screen.getByRole("button", { name: enCatalog.common.close }),
-    );
-    expect(screen.queryByText("CODE-11111")).toBeNull();
-  });
-
+describe("Active sessions", () => {
   it("renders active sessions with Current chip and handles session revocation and QueryStateView error retry", async () => {
     const user = userEvent.setup();
     let shouldFailSessions = true;

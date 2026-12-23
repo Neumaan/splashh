@@ -11,7 +11,7 @@ M0 platform (`job_runs`, `settings`, `webhook_events`) and Spec 4 account/auth/s
 - **IDs are UUIDv7** from the Postgres 18 column default `uuidv7()`. Application code never generates them.
 - **`user` → 1:N `page`.** There is no `creator` table.
 - **`pages` carries management metadata only.** Title, slug, status and `published_at` describe the page; the working draft and published document content live outside Postgres (D231), so no content columns exist here.
-- **Auth tables are private.** The Better Auth schema module is imported by the auth package, not by route code.
+- **Auth tables are private.** The auth schema module is imported by `@saas/db` helpers, not by route code. `session` records Clerk step-up freshness via `clerk:<sessionId>` tokens.
 - **Docker Postgres 18 locally**, not a Neon branch (D34).
 - **Constraints live in the schema.** Use `check()` for row invariants and a partial unique index for "unique among live rows"; a validation-only guard in `apps/api` is not sufficient.
 

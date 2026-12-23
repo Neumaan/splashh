@@ -967,6 +967,60 @@ function dedupePlacements(
  * immutable, ready asset. Live placements and other draft blocks are untouched.
  * The target asset row lock serializes replacement with deletion claims.
  */
+async function executeReplacePlacements(
+  tx: DbTransaction,
+  input: {
+    readonly userId: string;
+    readonly fromAssetId: string;
+    readonly toAssetId: string;
+    readonly uniquePlacements: readonly {
+      readonly pageId: string;
+      readonly blockId: string;
+    }[];
+    readonly now: Date;
+    readonly onBeforeCommit?: (() => Promise<void>) | undefined;
+  },
+): Promise<ReplaceMediaPlacementsOutcome> {
+  const target = await lockOwnedAsset(tx, input.userId, input.toAssetId);
+  if (target === undefined) {
+    return { ok: false, reason: "not_found" } as const;
+  }
+  if (target.status !== "ready") {
+    return { ok: false, reason: "asset_not_ready" } as const;
+  }
+  if (target.deletionClaimedAt !== null) {
+    return { ok: false, reason: "deletion_claimed" } as const;
+  }
+  const source = await tx
+    .select({ id: schema.mediaAssets.id })
+    .from(schema.mediaAssets)
+    .where(
+      and(
+        eq(schema.mediaAssets.id, input.fromAssetId),
+        ownedBy(schema.mediaAssets, input.userId),
+      ),
+    )
+    .limit(1)
+    .then((rows) => rows[0]);
+  if (source === undefined) {
+    return { ok: false, reason: "not_found" } as const;
+  }
+  await updateSelectedDraftPlacements(tx, {
+    ...input,
+    placements: input.uniquePlacements,
+  });
+  // Allow the API layer to rewrite conditional R2 backups after DB validation
+  // passes; any R2 failure rolls back the DB update.
+  if (input.onBeforeCommit !== undefined) {
+    await input.onBeforeCommit();
+  }
+  return {
+    ok: true,
+    replaced: input.uniquePlacements.length,
+    asset: target,
+  } as const;
+}
+
 export function replaceOwnedMediaPlacements(
   db: Db,
   input: {
@@ -978,45 +1032,14 @@ export function replaceOwnedMediaPlacements(
       readonly blockId: string;
     }[];
     readonly now: Date;
+    readonly onBeforeCommit?: (() => Promise<void>) | undefined;
   },
 ): Promise<ReplaceMediaPlacementsOutcome> {
   const uniquePlacements = dedupePlacements(input.placements);
   return db
-    .transaction(async (tx) => {
-      const target = await lockOwnedAsset(tx, input.userId, input.toAssetId);
-      if (target === undefined) {
-        return { ok: false, reason: "not_found" } as const;
-      }
-      if (target.status !== "ready") {
-        return { ok: false, reason: "asset_not_ready" } as const;
-      }
-      if (target.deletionClaimedAt !== null) {
-        return { ok: false, reason: "deletion_claimed" } as const;
-      }
-      const source = await tx
-        .select({ id: schema.mediaAssets.id })
-        .from(schema.mediaAssets)
-        .where(
-          and(
-            eq(schema.mediaAssets.id, input.fromAssetId),
-            ownedBy(schema.mediaAssets, input.userId),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows[0]);
-      if (source === undefined) {
-        return { ok: false, reason: "not_found" } as const;
-      }
-      await updateSelectedDraftPlacements(tx, {
-        ...input,
-        placements: uniquePlacements,
-      });
-      return {
-        ok: true,
-        replaced: uniquePlacements.length,
-        asset: target,
-      } as const;
-    })
+    .transaction((tx) =>
+      executeReplacePlacements(tx, { ...input, uniquePlacements }),
+    )
     .catch((error: unknown) => {
       if (error instanceof ReplacePlacementsAbort) {
         return { ok: false, reason: "placements_unmatched" } as const;

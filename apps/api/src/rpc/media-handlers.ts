@@ -40,6 +40,7 @@ import {
   type MediaStorageOutcome,
 } from "../storage/r2-media";
 import {
+  type SavedDraftRewrite,
   restoreDraftBackups,
   rewriteDraftBackupsForReplacement,
 } from "../media/draft-replacement";
@@ -623,11 +624,7 @@ function replacementError(
 function buildReplacePlacementsHandler(deps: RpcDeps) {
   return base.replacePlacements.handler(async ({ input, context }) => {
     const ctx = await requireActiveSession(deps, context);
-    const saved = await rewriteDraftBackupsForReplacement(deps, ctx, {
-      fromAssetId: input.fromAssetId,
-      toAssetId: input.toAssetId,
-      placements: input.placements,
-    });
+    let saved: readonly SavedDraftRewrite[] = [];
     let result;
     try {
       result = await replaceOwnedMediaPlacements(ctx.db, {
@@ -636,6 +633,13 @@ function buildReplacePlacementsHandler(deps: RpcDeps) {
         toAssetId: input.toAssetId,
         placements: input.placements,
         now: ctx.now,
+        onBeforeCommit: async () => {
+          saved = await rewriteDraftBackupsForReplacement(deps, ctx, {
+            fromAssetId: input.fromAssetId,
+            toAssetId: input.toAssetId,
+            placements: input.placements,
+          });
+        },
       });
     } catch (error) {
       await restoreDraftBackups(deps, ctx, saved);

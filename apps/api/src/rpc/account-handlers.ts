@@ -6,14 +6,11 @@ import {
   getLatestDataExport,
   reactivateAccount,
   requestAccountDeletion,
-  unlinkUserProvider,
-  updateUserEmail,
   updateUserProfile,
 } from "@saas/db";
 import { AppError } from "@saas/errors";
 import { implement } from "@orpc/server";
 
-import { sendSecurityNotice } from "../auth/hooks";
 import {
   requireActiveSession,
   toSessionView,
@@ -42,53 +39,28 @@ function buildProfileHandlers(deps: RpcDeps) {
       },
     ),
 
-    changeEmail: base.account.changeEmail.handler(
-      async ({ input, context }) => {
-        const ctx = await requireActiveSession(deps, context, {
-          requireFresh: true,
-        });
-        const result = await updateUserEmail(ctx.db, {
-          userId: ctx.state.id,
-          newEmail: input.newEmail,
-          now: ctx.now,
-        });
-        if (!result.ok) {
-          throw new AppError(
-            result.reason === "conflict" ? "CONFLICT" : "NOT_FOUND",
-            "Unable to update email",
-          );
-        }
-        if (result.previousEmail !== result.session.email) {
-          await sendSecurityNotice(
-            deps.env ?? {},
-            result.previousEmail,
-            "email-changed",
-            deps.logger,
-          );
-        }
-        return toSessionView(result.session, ctx.live, ctx.now);
-      },
-    ),
+    changeEmail: base.account.changeEmail.handler(async ({ context }) => {
+      await requireActiveSession(deps, context, {
+        requireFresh: true,
+      });
+      throw new AppError(
+        "VALIDATION_FAILED",
+        "Manage your email address in your Clerk profile",
+      );
+    }),
   };
 }
 
 function buildCredentialHandlers(deps: RpcDeps) {
   return {
     unlinkGoogle: base.account.unlinkGoogle.handler(async ({ context }) => {
-      const ctx = await requireActiveSession(deps, context, {
+      await requireActiveSession(deps, context, {
         requireFresh: true,
       });
-      const result = await unlinkUserProvider(ctx.db, {
-        userId: ctx.state.id,
-        providerId: "google",
-      });
-      if (!result.ok) {
-        throw new AppError(
-          result.reason === "no-password" ? "FORBIDDEN" : "NOT_FOUND",
-          "Set a password before unlinking Google",
-        );
-      }
-      return { unlinked: true };
+      throw new AppError(
+        "VALIDATION_FAILED",
+        "Manage connected accounts in your Clerk profile",
+      );
     }),
 
     setPassword: base.account.setPassword.handler(

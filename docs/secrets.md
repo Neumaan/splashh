@@ -19,9 +19,9 @@ Every value is read once through that app's `src/env.ts`, which validates at boo
 | ------------------------------------------------------------------------ | ---------- | --------------------------------- | -------------------------------------------------------------------------- |
 | `DATABASE_URL`, `DIRECT_URL`                                             | operator   | on credential change, immediately | rotate the Neon role, revoke the old one, redeploy                         |
 | `TEST_DATABASE_URL`                                                      | operator   | quarterly                         | rotate the local/CI role                                                   |
-| `BETTER_AUTH_SECRET`                                                     | operator   | 90 days                           | rotate and force sign-out of all sessions                                  |
-| `BETTER_AUTH_URL`, `PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `VITE_API_URL`   | maintainer | on URL change                     | correct the value, redeploy; not a secret                                  |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                               | operator   | 90 days                           | rotate the OAuth client secret, revoke old tokens                          |
+| `CLERK_SECRET_KEY`                                                       | operator   | 90 days                           | revoke in Clerk dashboard, issue new, redeploy API                         |
+| `CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PUBLISHABLE_KEY`                    | maintainer | on Clerk app change               | public client key; correct value and redeploy                              |
+| `PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `VITE_API_URL`                      | maintainer | on URL change                     | correct the value, redeploy; not a secret                                  |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                     | operator   | 90 days                           | rotate the REST token, redeploy                                            |
 | `RATE_LIMIT_SALT`                                                        | operator   | on suspected key leak             | rotate; buckets reset, which is accepted (D91)                             |
 | `SENSITIVE_DATA_KEY_ID`, `SENSITIVE_DATA_KEYS`                           | operator   | on compromise or annually         | add a new key to the ring, advance the id, re-encrypt lazily on read (D89) |
@@ -43,7 +43,7 @@ Every value is read once through that app's `src/env.ts`, which validates at boo
 
 1. Revoke the credential at the provider first, before editing any config.
 2. Replace it in the platform store and redeploy the affected app.
-3. Rotate anything derived from it (sessions for `BETTER_AUTH_SECRET`, buckets for `RATE_LIMIT_SALT`, key ring entries for `SENSITIVE_DATA_KEYS`).
+3. Rotate anything derived from it (API keys/sessions in Clerk for `CLERK_SECRET_KEY`, buckets for `RATE_LIMIT_SALT`, key ring entries for `SENSITIVE_DATA_KEYS`).
 4. Record the incident and the rotation time here. If a value was ever committed, purge it from history and treat the repo as compromised until the provider confirms revocation.
 
 `.env.example` files carry descriptions but no secret values; the per-app parity tests enforce that.

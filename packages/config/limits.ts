@@ -29,7 +29,7 @@ const MEDIA_THUMBNAIL_VARIANT_WIDTHS = [
  */
 export const limits = {
   rate: {
-    // Better Auth owns /api/auth/*; both strict and burst values are config.
+    // Auth throttling values are config-owned (Clerk hosts /sign-in and /sign-up).
     auth: {
       signUp: { ip: 5, email: 3, window: "hour" },
       signIn: { ip: 10, email: 5, window: "15-minutes" },
@@ -67,6 +67,12 @@ export const limits = {
     slugCooldownDays: 30,
     exportThrottleHours: 24,
     exportDownloadLinkHours: 24,
+    sessionIdMaxChars: 128,
+    nameMaxChars: 100,
+    emailMaxChars: 254,
+    termsVersionMaxChars: 32,
+    otpMinLength: 6,
+    otpMaxLength: 24,
   },
   budget: {
     upstash: {
@@ -125,7 +131,16 @@ export const limits = {
   pinnedBlocks: 3,
   text: { pageTitle: 60, linkTitle: 80, bio: 160, buttonLabel: 40 },
   // D234: Pages list batch size and the owner-scoped search input cap.
-  pages: { batchSize: 20, searchMaxChars: 100 },
+  pages: {
+    batchSize: 20,
+    searchMaxChars: 100,
+    slugInputMaxChars: 64,
+    etagMaxChars: 512,
+  },
+  // Client HTTP transport defaults shared across apps.
+  http: {
+    requestTimeoutMs: 10_000,
+  },
   // D237: page-builder schedule input and creator-zone bounds.
   schedule: { timeZoneMaxChars: 100, inputMaxChars: 64 },
   // D228/D234/D238/D239: image media pipeline, storage quota and library bounds.

@@ -1,13 +1,16 @@
-import { SignUp } from "@clerk/react";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import { AlertBanner } from "@saas/ui";
-import type { ReactElement } from "react";
+import { lazy, Suspense, type ReactElement } from "react";
 import { Link } from "react-router";
 
 import { AUTH_TEXT_LINK_CLASSES, AuthLayout } from "../components/auth-layout";
 import { resolveClerkPublishableKey } from "../env";
 import { useWebTranslator } from "../lib/i18n";
+
+const LazyClerkSignUp = lazy(async () => ({
+  default: (await import("../components/clerk-session-provider")).ClerkSignUp,
+}));
 
 export function SignUpPage(): ReactElement {
   const translator = useWebTranslator();
@@ -26,12 +29,9 @@ export function SignUpPage(): ReactElement {
     >
       {clerkEnabled ? (
         <div className="flex justify-center">
-          <SignUp
-            routing="path"
-            path={routes.app.signUp()}
-            signInUrl={routes.app.signIn()}
-            fallbackRedirectUrl={routes.app.onboarding()}
-          />
+          <Suspense fallback={null}>
+            <LazyClerkSignUp />
+          </Suspense>
         </div>
       ) : (
         <AlertBanner

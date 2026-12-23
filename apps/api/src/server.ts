@@ -97,6 +97,8 @@ export interface AppDeps {
   authEnv?: AuthHookEnv | undefined;
   turnstileFetcher?: TurnstileFetcher | undefined;
   slugLimiter?: LimiterCheck | undefined;
+  freshnessRequestLimiter?: LimiterCheck | undefined;
+  freshnessVerifyLimiter?: LimiterCheck | undefined;
   exportStorage?: ExportStorage | undefined;
   draftBackupStorage?: DraftBackupStorage | undefined;
   draftCache?: RpcDeps["draftCache"] | undefined;
@@ -316,6 +318,8 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
     cachePurger: deps.cachePurger,
     cancelBilling: deps.cancelBilling,
     slugLimiter: deps.slugLimiter,
+    freshnessRequestLimiter: deps.freshnessRequestLimiter,
+    freshnessVerifyLimiter: deps.freshnessVerifyLimiter,
     logger: {
       info: (v) => app.log.info(v),
       warn: (v) => app.log.warn(v),

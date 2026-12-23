@@ -1,6 +1,6 @@
 /**
  * The role contract (D84, D105, D118). Pure data and pure checks: `apps/web`
- * imports this entry without pulling Better Auth, the database or Node. The
+ * imports this entry without pulling `@clerk/backend`, the database or Node. The
  * real helpers land in `packages/auth` in Spec 4; this file fixes the contract.
  */
 export type Role = "creator" | "admin";

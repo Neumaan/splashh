@@ -1,12 +1,9 @@
+import { limits } from "@saas/config/limits";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { sessionViewSchema } from "./auth";
 import { declaredErrors, emptyInputSchema } from "./errors";
-
-const MAX_NAME_LENGTH = 100;
-const MAX_TIMEZONE_LENGTH = 100;
-const MAX_EMAIL_LENGTH = 254;
 
 export const exportStatusSchema = z.enum([
   "pending",
@@ -17,18 +14,18 @@ export const exportStatusSchema = z.enum([
 export type ExportStatus = z.infer<typeof exportStatusSchema>;
 
 export const updateProfileInputSchema = z.strictObject({
-  name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
-  timezone: z.string().trim().min(1).max(MAX_TIMEZONE_LENGTH),
+  name: z.string().trim().min(1).max(limits.auth.nameMaxChars),
+  timezone: z.string().trim().min(1).max(limits.schedule.timeZoneMaxChars),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
 export const changeEmailInputSchema = z.strictObject({
-  newEmail: z.email().max(MAX_EMAIL_LENGTH),
+  newEmail: z.email().max(limits.auth.emailMaxChars),
 });
 export type ChangeEmailInput = z.infer<typeof changeEmailInputSchema>;
 
 export const setPasswordInputSchema = z.strictObject({
-  newPassword: z.string().min(1),
+  newPassword: z.string().min(1).max(limits.auth.passwordMaxLength),
 });
 export type SetPasswordInput = z.infer<typeof setPasswordInputSchema>;
 

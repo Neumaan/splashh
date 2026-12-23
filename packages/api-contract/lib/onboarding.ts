@@ -5,8 +5,6 @@ import { z } from "zod";
 import { onboardingStepSchema, sessionViewSchema } from "./auth";
 import { declaredErrors } from "./errors";
 
-const MAX_SLUG_INPUT_LENGTH = 64;
-
 export const slugUnavailableReasonSchema = z.enum([
   "too-short",
   "too-long",
@@ -22,7 +20,7 @@ export const slugUnavailableReasonSchema = z.enum([
 export type SlugUnavailableReason = z.infer<typeof slugUnavailableReasonSchema>;
 
 export const slugCheckInputSchema = z.strictObject({
-  slug: z.string().trim().min(1).max(MAX_SLUG_INPUT_LENGTH),
+  slug: z.string().trim().min(1).max(limits.pages.slugInputMaxChars),
 });
 export type SlugCheckInput = z.infer<typeof slugCheckInputSchema>;
 
@@ -38,7 +36,7 @@ export type SlugCheckOutput = z.infer<typeof slugCheckOutputSchema>;
  */
 export const claimSlugInputSchema = z.strictObject({
   title: z.string().trim().min(1).max(limits.text.pageTitle),
-  slug: z.string().trim().min(1).max(MAX_SLUG_INPUT_LENGTH),
+  slug: z.string().trim().min(1).max(limits.pages.slugInputMaxChars),
 });
 export type ClaimSlugInput = z.infer<typeof claimSlugInputSchema>;
 

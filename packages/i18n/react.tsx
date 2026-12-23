@@ -111,22 +111,21 @@ function renderRichSegments<Catalog extends MessageCatalog>(
   values: MessageValues | undefined,
   components: RichTextComponentMap | undefined,
 ): ReactElement {
-  const renderers: RichTextRenderers<ReactNode> = {};
-  const mutableRenderers = renderers as Record<
-    string,
-    (children: readonly (string | ReactNode)[]) => ReactNode
-  >;
-  if (components !== undefined) {
-    for (const [slotName, renderSlot] of Object.entries(components)) {
-      mutableRenderers[slotName] = (children) => {
-        const node =
-          children.length === 1
-            ? children[0]
-            : createElement(Fragment, null, ...children);
-        return renderSlot(node);
-      };
-    }
-  }
+  const renderers: RichTextRenderers<ReactNode> =
+    components === undefined
+      ? {}
+      : Object.fromEntries(
+          Object.entries(components).map(([slotName, renderSlot]) => [
+            slotName,
+            (children: readonly (string | ReactNode)[]): ReactNode => {
+              const node =
+                children.length === 1
+                  ? children[0]
+                  : createElement(Fragment, null, ...children);
+              return renderSlot(node);
+            },
+          ]),
+        );
   const segments = translator.rich(id, values, renderers);
   return createElement(Fragment, null, ...segments);
 }

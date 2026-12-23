@@ -214,7 +214,7 @@ export const publishAssetReferenceSchema = z.strictObject({
   blockId: z.uuid().nullable(),
   field: z.string().min(1).max(limits.content.reviewFieldMaxChars),
   /** Kept as a non-empty string so malformed IDs still surface as unready asset issues. */
-  assetId: z.string().min(1),
+  assetId: z.string().min(1).max(limits.content.reviewFieldMaxChars),
 });
 export type PublishAssetReference = z.infer<typeof publishAssetReferenceSchema>;
 

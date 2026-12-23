@@ -1,4 +1,3 @@
-import { useClerk, UserButton } from "@clerk/react";
 import type { Role, SessionView } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
@@ -16,6 +15,8 @@ import { SignOut, UiIcon } from "@saas/ui/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -36,7 +37,6 @@ import {
 } from "react-router";
 
 import { resolveClerkPublishableKey } from "../env";
-import { authHttp } from "../lib/client";
 import {
   DirtyWorkProvider,
   useDirtyWork,
@@ -56,7 +56,11 @@ import {
   type AppNavItem,
 } from "../lib/navigation";
 import { useTheme } from "../lib/theme";
-import { SESSION_QUERY_KEY } from "./auth-guard";
+import { SESSION_QUERY_KEY, useClerkSessionBridge } from "./auth-guard";
+
+const LazyClerkUserButton = lazy(async () => ({
+  default: (await import("./clerk-session-provider")).ClerkUserButton,
+}));
 import { DirtyLeaveDialog } from "./feedback";
 
 const SessionContext = createContext<SessionView | null>(null);
@@ -273,7 +277,9 @@ function SidebarFooterControls({
       <div className="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
         {clerkEnabled ? (
           <div className="px-1">
-            <UserButton showName />
+            <Suspense fallback={null}>
+              <LazyClerkUserButton />
+            </Suspense>
           </div>
         ) : (
           <>
@@ -296,16 +302,26 @@ function SidebarFooterControls({
   );
 }
 
-function ClerkSignOutBridge({
-  onReady,
-}: {
-  readonly onReady: (signOut: () => Promise<void>) => void;
-}): null {
-  const clerk = useClerk();
-  useEffect(() => {
-    onReady(() => clerk.signOut());
-  }, [clerk, onReady]);
-  return null;
+function useShellSignOut() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { signOut: clerkSignOut } = useClerkSessionBridge();
+  const signingOutRef = useRef(false);
+
+  const handleSignOut = useCallback(async (): Promise<void> => {
+    signingOutRef.current = true;
+    try {
+      if (clerkSignOut !== null) {
+        await clerkSignOut();
+      }
+      queryClient.setQueryData(SESSION_QUERY_KEY, null);
+      await navigate(routes.app.signIn());
+    } finally {
+      signingOutRef.current = false;
+    }
+  }, [clerkSignOut, navigate, queryClient]);
+
+  return { signingOutRef, handleSignOut };
 }
 
 function AuthenticatedShell({
@@ -316,37 +332,13 @@ function AuthenticatedShell({
   readonly children: ReactNode;
 }): ReactElement {
   const translator = useWebTranslator();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { requestNavigation } = useDirtyWork();
   const { pathname } = useLocation();
   const renderLink = useShellLinkRenderer();
-  const signingOutRef = useRef(false);
-  const clerkSignOutRef = useRef<(() => Promise<void>) | null>(null);
-  const registerClerkSignOut = useCallback((fn: () => Promise<void>) => {
-    clerkSignOutRef.current = fn;
-  }, []);
-
-  const handleSignOut = useCallback(async (): Promise<void> => {
-    signingOutRef.current = true;
-    try {
-      if (clerkSignOutRef.current !== null) {
-        await clerkSignOutRef.current();
-      } else {
-        await authHttp.signOut();
-      }
-      queryClient.setQueryData(SESSION_QUERY_KEY, null);
-      await navigate(routes.app.signIn());
-    } finally {
-      signingOutRef.current = false;
-    }
-  }, [navigate, queryClient]);
+  const { signingOutRef, handleSignOut } = useShellSignOut();
 
   return (
     <SessionContext.Provider value={session}>
-      {resolveClerkPublishableKey() !== undefined ? (
-        <ClerkSignOutBridge onReady={registerClerkSignOut} />
-      ) : null}
       <SidebarShell
         brand={<AppBrand />}
         groups={buildSidebarGroups(session.role, pathname, translator)}

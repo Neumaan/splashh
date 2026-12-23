@@ -9,7 +9,7 @@
 //
 // 2. The architectural edges this repo has pinned: Workers cannot reach the
 //    database, the SPA cannot reach the server packages, `@saas/config` and
-//    `@saas/errors` are leaves, and Better Auth's tables stay private.
+//    `@saas/errors` are leaves, and internal auth tables stay private.
 //
 // The deep-module rules are path-depth based, so a new subfolder never needs a
 // config change and adding an entry point never needs one either.
@@ -123,7 +123,7 @@ module.exports = {
       to: { dependencyTypes: ["core"] },
     },
     {
-      // Better Auth owns its tables. Application code never reaches them
+      // Auth tables stay private. Application code never reaches them
       // directly, so a schema change cannot silently break sessions.
       name: "auth-tables-are-private",
       severity: "error",

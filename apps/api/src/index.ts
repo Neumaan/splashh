@@ -79,7 +79,11 @@ const queue: WebhookQueue = {
 const production = env.NODE_ENV === "production";
 const commit = env.GIT_COMMIT_SHA ?? env.RENDER_GIT_COMMIT ?? "unknown";
 const corsDevOrigins =
-  env.CORS_DEV_ORIGINS === undefined ? [] : env.CORS_DEV_ORIGINS.split(",");
+  env.CORS_DEV_ORIGINS === undefined
+    ? []
+    : env.CORS_DEV_ORIGINS.split(",")
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
 const trustedOrigins = [
   site.urls.app,
   site.urls.marketing,
@@ -111,11 +115,22 @@ function buildEmailLimiter(
 
 const MINUTES_PER_HOUR = 1;
 const ONE_MINUTE_WINDOW = `${MINUTES_PER_HOUR} m` as const;
+const ONE_HOUR_WINDOW = "1 h" as const;
 
 const slugLimiter = buildEmailLimiter(
   limits.rate.slugCheck.perMinutePerUser,
   ONE_MINUTE_WINDOW,
   "rl:slug:check",
+);
+const freshnessRequestLimiter = buildEmailLimiter(
+  limits.rate.auth.reset.email,
+  ONE_HOUR_WINDOW,
+  "rl:auth:freshness:req",
+);
+const freshnessVerifyLimiter = buildEmailLimiter(
+  limits.rate.auth.reset.ip,
+  ONE_HOUR_WINDOW,
+  "rl:auth:freshness:ver",
 );
 
 const auth = createAuth({
@@ -172,6 +187,8 @@ const app = buildApp({
   auth,
   authEnv: env,
   slugLimiter,
+  freshnessRequestLimiter,
+  freshnessVerifyLimiter,
   exportStorage,
   draftBackupStorage,
   draftCache,
@@ -186,7 +203,10 @@ const functions = createFunctions(
   inngest,
   createJobPorts(database, env, nowMs, production, app.log, {
     exportStorage,
-    cleanup: mediaCleanup,
+    cleanup: {
+      purgeCreatorMedia: (userId) => mediaCleanup.purgeCreatorMedia(userId),
+      deleteAuthUser: (clerkUserId) => auth.deleteUser(clerkUserId),
+    },
     mediaMaintenance: mediaCleanup,
   }),
 );

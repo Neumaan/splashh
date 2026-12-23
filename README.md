@@ -1,6 +1,6 @@
 # Link-in-bio SaaS — monorepo
 
-Structure, tooling and deployment config. The product surface (pages, links, theming) is waiting on a PRD. The executable code is the guardrail layer: the SSRF guard, the shared error vocabulary, and the preview-host gate. Every rule is proven to fail on a deliberately broken fixture in `tests/guardrails/`.
+Structure, tooling, deployment config, and active Spec 1–6 implementation with Clerk authentication. The executable code includes the apps, packages, SSRF guard, shared error vocabulary, and preview-host gate. Every guardrail rule is proven to fail on a deliberately broken fixture in `tests/guardrails/`.
 
 ## Workspace
 
@@ -12,7 +12,7 @@ Structure, tooling and deployment config. The product surface (pages, links, the
 | `packages/config`       | Site, plans, routes, limits                                    | source                      |
 | `packages/api-contract` | oRPC + Zod contract                                            | source                      |
 | `packages/db`           | Drizzle schema and query helpers                               | source                      |
-| `packages/auth`         | Better Auth configuration                                      | source                      |
+| `packages/auth`         | Clerk verification, session/user helpers, and RBAC guards      | source                      |
 | `packages/ui`           | shadcn/ui + Tailwind components                                | source                      |
 | `packages/email`        | Resend client and React Email templates                        | source                      |
 | `packages/security`     | Rate limiting, HMAC, crypto, SSRF guard                        | source                      |

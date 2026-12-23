@@ -44,12 +44,9 @@ export function loadWebEnv(): ReturnType<typeof createWebEnv> {
   return createWebEnv(import.meta.env);
 }
 
-/** Reads the Clerk publishable key without crashing when env is unset in tests. */
+/** Reads the Clerk publishable key without hiding unrelated env validation errors. */
 export function resolveClerkPublishableKey(): string | undefined {
-  try {
-    const key = loadWebEnv().VITE_CLERK_PUBLISHABLE_KEY;
-    return key !== undefined && key.length > 0 ? key : undefined;
-  } catch {
-    return undefined;
-  }
+  const raw = (import.meta.env as EnvSource)["VITE_CLERK_PUBLISHABLE_KEY"];
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed.length > 0 ? trimmed : undefined;
 }

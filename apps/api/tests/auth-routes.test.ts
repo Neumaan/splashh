@@ -92,7 +92,7 @@ describe("Clerk auth boundary (unit)", () => {
     });
     expect(res.statusCode).toBe(204);
     expect(
-      String(res.headers["access-control-allow-headers"] ?? "").toLowerCase(),
+      (res.headers["access-control-allow-headers"] ?? "").toLowerCase(),
     ).toContain("authorization");
   });
 

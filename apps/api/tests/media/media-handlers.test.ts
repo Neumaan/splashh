@@ -16,6 +16,8 @@ import type { R2ConditionalPort } from "../../src/storage/r2-client";
 import type { MediaStorage } from "../../src/storage/r2-media";
 
 const mocks = vi.hoisted(() => ({
+  findUserByClerkId: vi.fn(),
+  findClerkSessionVerifiedAt: vi.fn(),
   findUserSessionState: vi.fn(),
   findLiveSession: vi.fn(),
   listOwnedMediaAssets: vi.fn(),
@@ -140,6 +142,8 @@ describe("media RPC handlers", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.findUserByClerkId.mockResolvedValue({ id: ownerId });
+    mocks.findClerkSessionVerifiedAt.mockResolvedValue(now);
     mocks.findUserSessionState.mockResolvedValue({
       id: ownerId,
       email: "asha@example.com",
@@ -280,17 +284,21 @@ describe("media RPC handlers", () => {
   ) {
     const analytics = makeAnalytics();
     const auth = {
-      handler: vi.fn(),
-      api: {
-        getSession: vi.fn().mockResolvedValue(
-          options.unauthenticated === true
-            ? null
-            : {
-                user: { id: ownerId },
-                session: { id: "session-1" },
-              },
-        ),
-      },
+      provider: "clerk" as const,
+      verifySession: vi.fn().mockResolvedValue(
+        options.unauthenticated === true
+          ? null
+          : {
+              clerkUserId: "user_clerk_test",
+              sessionId: "sess_test_1",
+              authTime: now,
+              expiresAt: new Date(now.getTime() + 86_400_000),
+            },
+      ),
+      getUserProfile: vi.fn().mockResolvedValue(null),
+      listSessions: vi.fn().mockResolvedValue([]),
+      revokeSession: vi.fn().mockResolvedValue(false),
+      deleteUser: vi.fn().mockResolvedValue(undefined),
     };
     // The router reads only the mocked db helpers; the Drizzle client type is
     // wider than this HTTP-boundary double.
@@ -1299,11 +1307,19 @@ describe("media RPC handlers", () => {
           placements: [{ pageId, blockId, kind: "draft" }],
         }),
       );
-      mocks.replaceOwnedMediaPlacements.mockResolvedValueOnce({
-        ok: true,
-        replaced: 1,
-        asset: target,
-      });
+      mocks.replaceOwnedMediaPlacements.mockImplementationOnce(
+        async (
+          _db: unknown,
+          input: { readonly onBeforeCommit?: () => Promise<void> },
+        ) => {
+          await input.onBeforeCommit?.();
+          return {
+            ok: true,
+            replaced: 1,
+            asset: target,
+          };
+        },
+      );
 
       const success = await callMedia(app, "replacePlacements", {
         fromAssetId: assetId,
@@ -1322,7 +1338,7 @@ describe("media RPC handlers", () => {
         blocks: [{ data: { assetId: secondAssetId } }, { data: { assetId } }],
       });
 
-      // Failure path: a fresh original backup is restored after DB rejection.
+      // DB validation failure path: R2 backup is never touched before DB checks pass.
       const retryBytes = new TextEncoder().encode(JSON.stringify(originalDoc));
       entries.set(draftKey(ownerId, pageId), {
         bytes: retryBytes,
@@ -1333,12 +1349,30 @@ describe("media RPC handlers", () => {
         ok: false,
         reason: "placements_unmatched",
       });
+      const rejected = await callMedia(app, "replacePlacements", {
+        fromAssetId: assetId,
+        toAssetId: secondAssetId,
+        placements: [{ pageId, blockId }],
+      });
+      expect(rejected.statusCode).toBe(409);
+      expect(savedWrites).toHaveLength(0);
+
+      // Post-rewrite commit failure path: backup is restored after an error.
+      mocks.replaceOwnedMediaPlacements.mockImplementationOnce(
+        async (
+          _db: unknown,
+          input: { readonly onBeforeCommit?: () => Promise<void> },
+        ) => {
+          await input.onBeforeCommit?.();
+          throw new Error("commit failed");
+        },
+      );
       const failed = await callMedia(app, "replacePlacements", {
         fromAssetId: assetId,
         toAssetId: secondAssetId,
         placements: [{ pageId, blockId }],
       });
-      expect(failed.statusCode).toBe(409);
+      expect(failed.statusCode).toBe(500);
       expect(savedWrites).toHaveLength(2);
       const restored: unknown = JSON.parse(
         new TextDecoder().decode(entries.get(draftKey(ownerId, pageId))?.bytes),
