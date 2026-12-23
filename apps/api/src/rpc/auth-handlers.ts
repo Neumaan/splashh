@@ -27,12 +27,11 @@ const MS_PER_MINUTE = 60_000;
 
 const base = implement(contract).$context<RpcContext>();
 
-function verifyEnrolledFactor(
-  _ctx: Awaited<ReturnType<typeof requireActiveSession>>,
-  _code: string,
-): Promise<boolean> {
-  // Clerk manages TOTP and backup codes inside its hosted UserProfile UI.
-  return Promise.resolve(false);
+function verifyEnrolledFactor(): never {
+  throw new AppError(
+    "UNAUTHENTICATED",
+    "Invalid verification code",
+  );
 }
 
 function buildConsentHandlers(deps: RpcDeps) {
@@ -165,12 +164,8 @@ function buildFreshnessHandlers(deps: RpcDeps) {
           maxAttempts: limits.auth.reauthOtpMaxAttempts,
           now: ctx.now,
         });
-        const verified =
-          status === "verified" ||
-          (ctx.state.twoFactorEnabled &&
-            (await verifyEnrolledFactor(ctx, input.code)));
-        if (!verified) {
-          throw new AppError("UNAUTHENTICATED", "Invalid verification code");
+        if (status !== "verified") {
+          verifyEnrolledFactor();
         }
         await touchSessionVerifiedAt(
           ctx.db,

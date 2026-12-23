@@ -7,7 +7,6 @@
     ".": "./index.ts",
     "./guards": "./guards.ts",
     "./password-policy": "./password-policy.ts",
-    "./rate-limit-storage": "./rate-limit-storage.ts",
     "./roles": "./roles.ts"
   },
   "types": "./index.ts",

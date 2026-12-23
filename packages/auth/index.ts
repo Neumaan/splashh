@@ -1,10 +1,7 @@
 import { createClerkClient } from "@clerk/backend";
 
 export {
-  assertAutoLinkAllowed,
-  assertPasswordSignUpEmailAvailable,
   assertValidTimezone,
-  extractGoogleAuthTime,
   isSessionFresh,
   requireFreshAuth,
   requireOwner,
@@ -16,11 +13,6 @@ export {
   type PasswordPolicyResult,
   type PasswordRejectionReason,
 } from "./lib/password-policy";
-export {
-  createSecondaryStorage,
-  type SecondaryStorage,
-  type SecondaryStorageClient,
-} from "./lib/rate-limit-storage";
 
 const MS_PER_SECOND = 1000;
 
