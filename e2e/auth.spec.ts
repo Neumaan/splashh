@@ -389,6 +389,7 @@ test("dashboard shell shows implemented nav, route titles and not-found", async 
   await expect(nav.getByRole("link")).toHaveText([
     "Home",
     "Pages",
+    "Media",
     "Account settings",
   ]);
   await expect(nav.getByRole("link", { name: "Onboarding" })).toHaveCount(0);

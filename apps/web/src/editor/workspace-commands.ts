@@ -1,8 +1,9 @@
-import type {
-  BlockDraft,
-  BlockType,
-  BlockVisibility,
-  PageDocumentV1Draft,
+import {
+  blockAssetIdSchema,
+  type BlockDraft,
+  type BlockType,
+  type BlockVisibility,
+  type PageDocumentV1Draft,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 
@@ -19,6 +20,7 @@ import {
   type ScheduleValidationError,
 } from "./block-commands";
 import { getBlockRegistryEntry } from "./block-registry";
+import type { SocialItemDraft } from "./content-blocks";
 import type { PendingInputEntry } from "./working-copy";
 import type { UseEditorStateResult } from "./use-editor-state";
 
@@ -243,10 +245,10 @@ export function redoCommand(ctx: CommandContext): void {
   ctx.announce(ctx.translator.format("editor.list.announcedRedo"));
 }
 
-export type ProfileField = "displayName" | "bio";
+export type ProfileField = "displayName" | "bio" | "avatarAssetId";
 
 function profilePendingEntry(
-  field: ProfileField,
+  field: Exclude<ProfileField, "avatarAssetId">,
   raw: string,
   translator: WebTranslator,
 ): PendingInputEntry {
@@ -265,7 +267,10 @@ function profilePendingEntry(
   };
 }
 
-function profileValueFor(field: ProfileField, raw: string): string | undefined {
+function profileValueFor(
+  field: Exclude<ProfileField, "avatarAssetId">,
+  raw: string,
+): string | undefined {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;
   const max =
@@ -274,12 +279,41 @@ function profileValueFor(field: ProfileField, raw: string): string | undefined {
   return raw;
 }
 
+function changeProfileAvatar(ctx: CommandContext, raw: string): void {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    ctx.editor.applyTyping(
+      "profile:avatarAssetId",
+      updateProfile(ctx.editor.pageState, { avatarAssetId: undefined }),
+    );
+    ctx.editor.clearPendingInput(PROFILE_BLOCK_ID, "avatarAssetId");
+    return;
+  }
+  if (!blockAssetIdSchema.safeParse(trimmed).success) {
+    ctx.editor.stagePendingInput({
+      blockId: PROFILE_BLOCK_ID,
+      field: "avatarAssetId",
+      value: raw,
+    });
+    return;
+  }
+  ctx.editor.applyTyping(
+    "profile:avatarAssetId",
+    updateProfile(ctx.editor.pageState, { avatarAssetId: trimmed }),
+  );
+  ctx.editor.clearPendingInput(PROFILE_BLOCK_ID, "avatarAssetId");
+}
+
 export function changeProfileField(
   ctx: CommandContext,
   field: ProfileField,
   raw: string,
 ): void {
   if (ctx.readOnly) return;
+  if (field === "avatarAssetId") {
+    changeProfileAvatar(ctx, raw);
+    return;
+  }
   const max =
     field === "displayName" ? limits.content.displayName : limits.text.bio;
   if (raw.trim().length > max) {
@@ -295,4 +329,86 @@ export function changeProfileField(
       : updateProfile(ctx.editor.pageState, { bio: value });
   ctx.editor.applyTyping(`profile:${field}`, next);
   ctx.editor.clearPendingInput(PROFILE_BLOCK_ID, field);
+}
+
+function profileLinks(ctx: CommandContext): readonly SocialItemDraft[] {
+  return ctx.editor.pageState.profile?.links ?? [];
+}
+
+function clearProfileLinkPending(ctx: CommandContext): void {
+  for (const entry of ctx.editor.pending) {
+    if (
+      entry.blockId === PROFILE_BLOCK_ID &&
+      entry.field.startsWith("links.")
+    ) {
+      ctx.editor.clearPendingInput(PROFILE_BLOCK_ID, entry.field);
+    }
+  }
+}
+
+export function replaceProfileLink(
+  ctx: CommandContext,
+  index: number,
+  nextItem: SocialItemDraft,
+  target: string,
+): void {
+  if (ctx.readOnly) return;
+  const links = profileLinks(ctx);
+  if (links[index] === undefined) return;
+  const nextLinks = links.map((item, current) =>
+    current === index ? nextItem : item,
+  );
+  ctx.editor.applyTyping(
+    `profile:${target}`,
+    updateProfile(ctx.editor.pageState, { links: nextLinks }),
+  );
+}
+
+export function addProfileLink(ctx: CommandContext, target: string): void {
+  if (ctx.readOnly) return;
+  const links = profileLinks(ctx);
+  if (links.length >= limits.content.linksPerPlacement) return;
+  clearProfileLinkPending(ctx);
+  const nextLinks: SocialItemDraft[] = [...links, { network: "website" }];
+  ctx.editor.applyTyping(
+    `profile:${target}`,
+    updateProfile(ctx.editor.pageState, { links: nextLinks }),
+  );
+}
+
+export function moveProfileLink(
+  ctx: CommandContext,
+  from: number,
+  to: number,
+  target: string,
+): void {
+  if (ctx.readOnly) return;
+  const links = profileLinks(ctx);
+  const source = links[from];
+  const destination = links[to];
+  if (source === undefined || destination === undefined) return;
+  const nextLinks = [...links];
+  nextLinks[from] = destination;
+  nextLinks[to] = source;
+  clearProfileLinkPending(ctx);
+  ctx.editor.applyTyping(
+    `profile:${target}`,
+    updateProfile(ctx.editor.pageState, { links: nextLinks }),
+  );
+}
+
+export function removeProfileLink(
+  ctx: CommandContext,
+  index: number,
+  target: string,
+): void {
+  if (ctx.readOnly) return;
+  const links = profileLinks(ctx);
+  if (links[index] === undefined) return;
+  clearProfileLinkPending(ctx);
+  const nextLinks = links.filter((_, current) => current !== index);
+  ctx.editor.applyTyping(
+    `profile:${target}`,
+    updateProfile(ctx.editor.pageState, { links: nextLinks }),
+  );
 }

@@ -44,6 +44,13 @@ export const APP_NAV_GROUPS: readonly AppNavGroup[] = [
         icon: Stack,
         roles: ALL_ROLES,
       },
+      {
+        id: "media",
+        href: routes.app.media(),
+        labelKey: "nav.media",
+        icon: Stack,
+        roles: ALL_ROLES,
+      },
     ],
   },
 ];

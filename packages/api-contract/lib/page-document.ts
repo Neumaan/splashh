@@ -536,7 +536,7 @@ const dividerBlockDataSchema = z.strictObject({});
 export const imageRoleSchema = z.enum(["meaningful", "decorative"]);
 export type ImageRole = z.infer<typeof imageRoleSchema>;
 
-export const imageCropRatioSchema = z.enum(["original", "1:1", "4:5", "16:9"]);
+export const imageCropRatioSchema = z.enum(limits.media.cropRatios);
 export type ImageCropRatio = z.infer<typeof imageCropRatioSchema>;
 
 export const imageFocalPointSchema = z.strictObject({
@@ -751,12 +751,45 @@ export const blockDraftSchemas = {
   music: musicBlockDraftSchema,
 } as const;
 
-// --- page profile: public draft content in one fixed region (D234) ------------
+// --- page profile: public draft content in one fixed region (D234, T06.13) ---
 
-const pageProfileSchema = z.strictObject({
+/**
+ * Publish profile (D234, D235, D238): a public display name is required, the
+ * bio is plain text, the avatar is an immutable owned asset reference and the
+ * profile's social/contact links are an independent, reorderable list that
+ * shares the block destination validators but never reads block data.
+ */
+export const pageProfileSchema = z.strictObject({
   displayName: z.string().trim().min(1).max(limits.content.displayName),
   bio: z.string().trim().max(limits.text.bio).optional(),
+  avatarAssetId: blockAssetIdSchema.optional(),
+  links: z
+    .array(socialItemSchema)
+    .max(limits.content.linksPerPlacement)
+    .optional(),
 });
+export type PageProfile = z.infer<typeof pageProfileSchema>;
+
+/**
+ * Draft profile (D233): every field may be missing while a present value still
+ * satisfies the shared field validators; profile links may be unfinished until
+ * Publish.
+ */
+export const pageProfileDraftSchema = z.strictObject({
+  displayName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(limits.content.displayName)
+    .optional(),
+  bio: z.string().trim().max(limits.text.bio).optional(),
+  avatarAssetId: blockAssetIdSchema.optional(),
+  links: z
+    .array(socialItemDraftSchema)
+    .max(limits.content.linksPerPlacement)
+    .optional(),
+});
+export type PageProfileDraft = z.infer<typeof pageProfileDraftSchema>;
 
 // --- documents ----------------------------------------------------------------
 
@@ -787,7 +820,7 @@ function enforceDocumentByteCap(value: unknown, ctx: z.RefinementCtx): void {
 export const pageDocumentV1DraftSchema = z
   .strictObject({
     schemaVersion: z.literal(PAGE_DOCUMENT_SCHEMA_VERSION),
-    profile: pageProfileSchema.partial().optional(),
+    profile: pageProfileDraftSchema.optional(),
     blocks: z.array(blockDraftSchema).max(limits.blocksPerPage).optional(),
   })
   .superRefine(enforceDocumentByteCap);

@@ -195,6 +195,7 @@ describe("routes — D79, D95, D96, D185", () => {
         onboarding: "/onboarding",
         settings: "/settings",
         pages: "/pages",
+        media: "/media",
       },
       api: {
         health: "/health",
@@ -216,6 +217,7 @@ describe("routes — D79, D95, D96, D185", () => {
     expect(routes.app.onboarding()).toBe("/onboarding");
     expect(routes.app.settings()).toBe("/settings");
     expect(routes.app.pages()).toBe("/pages");
+    expect(routes.app.media()).toBe("/media");
     expect(routes.api.health()).toBe("/health");
     expect(routes.api.rpc()).toBe("/api/rpc");
     expect(routes.api.auth()).toBe("/api/auth");
@@ -537,6 +539,34 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the Spec 6 media pipeline and library bounds (D234, D238, D239)", () => {
+    expect(limits.media).toStrictEqual({
+      maxPixels: 40_000_000,
+      maxDimension: 8_192,
+      variantWidths: {
+        image: [320, 640, 960, 1440, 1920],
+        avatar: [96, 192, 384],
+      },
+      thumbnailWidths: [96, 192, 384],
+      previewWidth: 640,
+      allowedFormats: ["jpeg", "png", "webp", "avif"],
+      cropRatios: ["original", "1:1", "4:5", "16:9"],
+      storageBudgetMib: 500,
+      assetCeiling: 1_000,
+      listBatchSize: 24,
+      searchMaxChars: 100,
+      unconfirmedCleanupHours: 24,
+      uploadAccessTtlSeconds: 300,
+      previewAccessTtlSeconds: 300,
+      webpQuality: 80,
+      filenameMaxChars: 255,
+      contentTypeMaxChars: 128,
+      cursorMaxChars: 256,
+      holdScopeIdMaxChars: 128,
+      failureReasonMaxChars: 64,
+    });
+  });
+
   it("holds new-account sending, pause, grace and export values", () => {
     expect(limits.newAccount).toStrictEqual({
       marketingEmailsPerDay: 50,
@@ -576,6 +606,25 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       ...Object.values(limits.content),
       ...Object.values(limits.pages),
       ...Object.values(limits.schedule),
+      limits.media.maxPixels,
+      limits.media.maxDimension,
+      limits.media.previewWidth,
+      limits.media.storageBudgetMib,
+      limits.media.assetCeiling,
+      limits.media.listBatchSize,
+      limits.media.searchMaxChars,
+      limits.media.unconfirmedCleanupHours,
+      limits.media.uploadAccessTtlSeconds,
+      limits.media.previewAccessTtlSeconds,
+      limits.media.webpQuality,
+      limits.media.filenameMaxChars,
+      limits.media.contentTypeMaxChars,
+      limits.media.cursorMaxChars,
+      limits.media.holdScopeIdMaxChars,
+      limits.media.failureReasonMaxChars,
+      ...limits.media.variantWidths.image,
+      ...limits.media.variantWidths.avatar,
+      ...limits.media.thumbnailWidths,
       limits.ops.retention.webhookEventsDays,
       limits.ops.retention.auditLogDays,
       limits.ops.retention.renderLogsDays,

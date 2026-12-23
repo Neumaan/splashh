@@ -15,6 +15,7 @@ describe("Inngest handshake", () => {
     const functions = createFunctions(client, {
       purgeExpiredWebhooks: () => Promise.resolve(0),
       purgeDeletedAccounts: () => Promise.resolve(0),
+      purgeUnconfirmedMedia: () => Promise.resolve(0),
       checkNeonUsage: () => Promise.resolve(),
       alertStuckWebhooks: () => Promise.resolve(),
       processWebhookEvent: () => Promise.resolve({ handled: true }),

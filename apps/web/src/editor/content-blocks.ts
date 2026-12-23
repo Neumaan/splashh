@@ -13,7 +13,6 @@ import {
   type PageDocumentV1Draft,
   type PageDocumentV1Publish,
   type PublishReviewIssue,
-  type PublishReviewIssueKind,
   type SocialNetwork,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
@@ -29,9 +28,6 @@ import type { PendingInputEntry } from "./working-copy";
  * binding validation use one vocabulary and can never drift. Every bound
  * comes from `@saas/config` or the shared contract.
  */
-
-export type PublishReadinessIssueKind = PublishReviewIssueKind;
-export type PublishReadinessIssue = PublishReviewIssue;
 
 export const CONTENT_BLOCK_TYPES = [
   "header",

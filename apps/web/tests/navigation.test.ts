@@ -30,11 +30,12 @@ describe("navigation registry", () => {
       visibleNavGroups("creator").map((group) =>
         group.items.map((item) => item.id),
       ),
-    ).toEqual([["home", "pages"]]);
+    ).toEqual([["home", "pages", "media"]]);
     expect(APP_ACCOUNT_ITEMS.map((item) => item.id)).toEqual(["settings"]);
     expect(visibleNavGroups("admin")[0]?.items.map((item) => item.id)).toEqual([
       "home",
       "pages",
+      "media",
     ]);
   });
 
@@ -94,6 +95,7 @@ describe("navigation registry", () => {
       routes.app.home(),
       routes.app.settings(),
       routes.app.pages(),
+      routes.app.media(),
     ];
     for (const href of hrefs) {
       expect(knownRoutes).toContain(href);

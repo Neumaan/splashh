@@ -1003,6 +1003,22 @@ describe("page documents", () => {
     ).toBe(false);
   });
 
+  it("keeps the internal page title outside the profile document (D234, T06.13)", () => {
+    expect(
+      pageDocumentV1DraftSchema.safeParse({
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        title: "Main links",
+        profile: { displayName: "Asha Brown" },
+      }).success,
+    ).toBe(false);
+    expect(
+      pageDocumentV1PublishSchema.safeParse({
+        ...publishDocument([]),
+        title: "Main links",
+      }).success,
+    ).toBe(false);
+  });
+
   it("publishes with zero body blocks", () => {
     const document = publishDocument([]);
     expect(pageDocumentV1PublishSchema.safeParse(document).success).toBe(true);
@@ -1061,6 +1077,103 @@ describe("page documents", () => {
         }).success,
       ).toBe(false);
     }
+  });
+
+  it("accepts a page-scoped avatar and independent profile links (D234, D235, D238)", () => {
+    const profile = {
+      displayName: "Asha Brown",
+      bio: "Sound designer.",
+      avatarAssetId: ASSET_ID,
+      links: [
+        { network: "instagram", url: "https://instagram.com/asha" },
+        { network: "email", url: "mailto:hello@asha.example" },
+        { network: "phone", url: "tel:+12345678901" },
+      ],
+    };
+    const published = pageDocumentV1PublishSchema.safeParse({
+      ...publishDocument([]),
+      profile,
+    });
+    expect(published.success).toBe(true);
+    expect(
+      published.success ? published.data.profile : undefined,
+    ).toStrictEqual(profile);
+
+    // Draft links may be unfinished until Publish.
+    expect(
+      pageDocumentV1DraftSchema.safeParse({
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        profile: {
+          avatarAssetId: ASSET_ID,
+          links: [{ network: "instagram" }],
+        },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("bounds profile avatar and links and requires complete links at publish", () => {
+    for (const avatarAssetId of ["not-a-uuid", 42, ""]) {
+      expect(
+        pageDocumentV1DraftSchema.safeParse({
+          schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+          profile: { displayName: "Asha Brown", avatarAssetId },
+        }).success,
+      ).toBe(false);
+    }
+
+    const tooManyLinks = Array.from(
+      { length: limits.content.linksPerPlacement + 1 },
+      () => ({ network: "website", url: "https://asha.example" }),
+    );
+    for (const context of ["draft", "publish"] as const) {
+      const document =
+        context === "draft"
+          ? {
+              schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+              profile: { displayName: "Asha Brown", links: tooManyLinks },
+            }
+          : {
+              ...publishDocument([]),
+              profile: { displayName: "Asha Brown", links: tooManyLinks },
+            };
+      const parsed =
+        context === "draft"
+          ? pageDocumentV1DraftSchema.safeParse(document)
+          : pageDocumentV1PublishSchema.safeParse(document);
+      expect(parsed.success).toBe(false);
+    }
+
+    // Network host rules apply to the profile list too.
+    expect(
+      pageDocumentV1DraftSchema.safeParse({
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        profile: {
+          links: [
+            { network: "instagram", url: "https://not-instagram.example/asha" },
+          ],
+        },
+      }).success,
+    ).toBe(false);
+
+    // Publishing requires each profile link to be complete.
+    expect(
+      pageDocumentV1PublishSchema.safeParse({
+        ...publishDocument([]),
+        profile: {
+          displayName: "Asha Brown",
+          links: [{ network: "instagram" }],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("keeps the bio as plain text so markup is never interpreted as document structure", () => {
+    const bio = "I write <b>plain</b> text, not HTML.";
+    const parsed = pageDocumentV1PublishSchema.parse({
+      ...publishDocument([]),
+      profile: { displayName: "Asha Brown", bio },
+    });
+    expect(parsed.profile.bio).toBe(bio);
   });
 
   it("links field errors to the offending document field", () => {

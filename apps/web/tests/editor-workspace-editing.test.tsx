@@ -5,8 +5,10 @@ import {
   pageDocumentV1DraftSchema,
   type PageDocumentV1Draft,
 } from "@saas/api-contract";
+import { limits } from "@saas/config/limits";
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -28,6 +30,7 @@ import {
 import type { WriterLockManager } from "../src/editor/writer-lock";
 import { DirtyWorkProvider } from "../src/lib/dirty-work";
 import { WebI18nProvider } from "../src/lib/i18n";
+import { PREVIEW_SELECT_PROFILE_MESSAGE_TYPE } from "../src/preview/preview-protocol";
 
 expect.extend(jestDomMatchers);
 
@@ -85,6 +88,33 @@ function headerBlock(
   };
 }
 
+const SOCIAL_ICONS_BLOCK_ID = "01950000-0000-7000-8000-0000000000e1";
+
+function socialIconsBlock(
+  items: readonly { readonly network: "github"; readonly url: string }[],
+) {
+  return {
+    id: SOCIAL_ICONS_BLOCK_ID,
+    type: "social-icons" as const,
+    placement: {},
+    visibility: { hidden: false, pinned: false },
+    data: { items: [...items] },
+  };
+}
+
+function profileLinksDocument(
+  items: readonly { readonly network: "github"; readonly url: string }[],
+): PageDocumentV1Draft {
+  return {
+    schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+    profile: {
+      displayName: "Ada Lovelace",
+      links: [{ network: "instagram", url: "https://instagram.com/ada" }],
+    },
+    blocks: [socialIconsBlock(items)],
+  };
+}
+
 function storedDocument(
   storage: WorkingCopyStorage,
 ): PageDocumentV1Draft | undefined {
@@ -105,6 +135,14 @@ function storedPending(storage: WorkingCopyStorage) {
       pageDocumentV1DraftSchema.safeParse(value).success,
   );
   return read.status === "present" ? read.entry.pending : [];
+}
+
+function storedProfile(storage: WorkingCopyStorage) {
+  return storedDocument(storage)?.profile;
+}
+
+function storedFirstBlockData(storage: WorkingCopyStorage) {
+  return storedDocument(storage)?.blocks?.[0]?.data;
 }
 
 interface RenderOptions {
@@ -433,6 +471,237 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
     expect(storedDocument(storage)?.profile?.displayName).toBe("Ada");
   });
 
+  it("edits the profile avatar through validation, reload and the media picker", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const first = renderWorkspace({ storage });
+    await waitForReady();
+    const avatarInput = screen.getByLabelText("Avatar image asset ID");
+    fireEvent.change(avatarInput, { target: { value: "not-an-asset" } });
+    expect(
+      screen.getByText("Enter a valid image asset ID."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Fix unfinished field input before publishing."),
+    ).toBeInTheDocument();
+    expect(storedDocument(storage)?.profile?.avatarAssetId).toBeUndefined();
+    expect(storedPending(storage)).toStrictEqual([
+      expect.objectContaining({
+        blockId: "profile",
+        field: "avatarAssetId",
+        value: "not-an-asset",
+      }),
+    ]);
+    first.unmount();
+
+    const second = renderWorkspace({ storage });
+    await waitForReady();
+    const restored = screen.getByLabelText("Avatar image asset ID");
+    expect(restored).toHaveValue("not-an-asset");
+    expect(
+      screen.getByText("Enter a valid image asset ID."),
+    ).toBeInTheDocument();
+    fireEvent.change(restored, {
+      target: { value: "01980100-0000-7000-8000-000000000001" },
+    });
+    expect(storedDocument(storage)?.profile?.avatarAssetId).toBe(
+      "01980100-0000-7000-8000-000000000001",
+    );
+    expect(storedPending(storage)).toStrictEqual([]);
+    fireEvent.change(restored, { target: { value: "" } });
+    expect(storedDocument(storage)?.profile?.avatarAssetId).toBeUndefined();
+    second.unmount();
+
+    const pickerStorage = memoryStorage();
+    renderWorkspace({
+      storage: pickerStorage,
+      mediaPicker: TEST_MEDIA_PICKER,
+    });
+    await waitForReady();
+    await user.click(screen.getByRole("button", { name: "Pick from library" }));
+    expect(storedDocument(pickerStorage)?.profile).toStrictEqual({
+      displayName: "Ada Lovelace",
+      avatarAssetId: "01980100-0000-7000-8000-000000000010",
+    });
+  });
+
+  it("edits independent profile links with public-contact disclosure and validation", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const blockItems = [
+      { network: "github" as const, url: "https://github.com/ada-block" },
+    ];
+    renderWorkspace({
+      storage,
+      initialDocument: profileLinksDocument(blockItems),
+    });
+    await waitForReady();
+    expect(
+      screen.getByRole("heading", { name: "Profile links" }),
+    ).toBeInTheDocument();
+    const firstGroup = screen.getByRole("group", { name: "Profile link 1" });
+    expect(within(firstGroup).getByLabelText("Network")).toHaveValue(
+      "instagram",
+    );
+    expect(
+      within(firstGroup).getByLabelText("Instagram profile link"),
+    ).toHaveValue("https://instagram.com/ada");
+
+    await user.click(screen.getByRole("button", { name: "Add profile link" }));
+    expect(storedProfile(storage)?.links).toStrictEqual([
+      { network: "instagram", url: "https://instagram.com/ada" },
+      { network: "website" },
+    ]);
+    const secondGroup = screen.getByRole("group", { name: "Profile link 2" });
+    expect(within(secondGroup).getByLabelText("Website link")).toHaveValue("");
+    expect(
+      within(secondGroup).getByText("This field is required."),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(
+      within(secondGroup).getByLabelText("Network"),
+      "email",
+    );
+    expect(
+      screen.getByText(
+        "Email and phone links are public. Anyone can see and use them to contact you.",
+      ),
+    ).toBeInTheDocument();
+    expect(storedProfile(storage)?.links).toStrictEqual([
+      { network: "instagram", url: "https://instagram.com/ada" },
+      { network: "email" },
+    ]);
+    const emailInput = within(secondGroup).getByLabelText(
+      "Public email address",
+    );
+    fireEvent.change(emailInput, { target: { value: "not-an-email" } });
+    expect(
+      within(secondGroup).getByText(
+        "Enter one email address without extra recipients or parameters.",
+      ),
+    ).toBeInTheDocument();
+    expect(storedPending(storage)).toStrictEqual([
+      expect.objectContaining({
+        blockId: "profile",
+        field: "links.1.url",
+        value: "not-an-email",
+      }),
+    ]);
+    expect(storedFirstBlockData(storage)).toStrictEqual({ items: blockItems });
+    fireEvent.change(emailInput, {
+      target: { value: "public@example.org" },
+    });
+    expect(storedPending(storage)).toStrictEqual([]);
+    expect(storedProfile(storage)?.links).toStrictEqual([
+      { network: "instagram", url: "https://instagram.com/ada" },
+      { network: "email", url: "mailto:public@example.org" },
+    ]);
+  });
+
+  it("reorders and removes profile links independently of block social lists", async () => {
+    const user = userEvent.setup();
+    const storage = memoryStorage();
+    const blockItems = [
+      { network: "github" as const, url: "https://github.com/ada-block" },
+    ];
+    renderWorkspace({
+      storage,
+      initialDocument: {
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        profile: {
+          displayName: "Ada Lovelace",
+          links: [
+            { network: "instagram", url: "https://instagram.com/ada" },
+            { network: "email", url: "mailto:public@example.org" },
+          ],
+        },
+        blocks: [socialIconsBlock(blockItems)],
+      },
+    });
+    await waitForReady();
+    await user.click(
+      screen.getByRole("button", { name: "Move profile link 2 up" }),
+    );
+    expect(storedProfile(storage)?.links).toStrictEqual([
+      { network: "email", url: "mailto:public@example.org" },
+      { network: "instagram", url: "https://instagram.com/ada" },
+    ]);
+    await user.click(
+      screen.getByRole("button", { name: "Remove profile link 1" }),
+    );
+    expect(storedProfile(storage)?.links).toStrictEqual([
+      { network: "instagram", url: "https://instagram.com/ada" },
+    ]);
+    expect(storedFirstBlockData(storage)).toStrictEqual({ items: blockItems });
+
+    // Editing the block social list never alters the profile links.
+    await user.click(
+      within(blockList()).getByRole("button", { name: "Edit Social icons" }),
+    );
+    fireEvent.change(screen.getByLabelText("Profile link"), {
+      target: { value: "https://github.com/ada-block-updated" },
+    });
+    expect(storedFirstBlockData(storage)).toStrictEqual({
+      items: [
+        {
+          network: "github",
+          url: "https://github.com/ada-block-updated",
+        },
+      ],
+    });
+    expect(storedProfile(storage)?.links).toStrictEqual([
+      { network: "instagram", url: "https://instagram.com/ada" },
+    ]);
+  });
+
+  it("disables adding profile links beyond the placement cap", () => {
+    const links = Array.from(
+      { length: limits.content.linksPerPlacement },
+      (_, index) => ({
+        network: "website" as const,
+        url: `https://ada.example/${String(index)}`,
+      }),
+    );
+    renderWorkspace({
+      storage: memoryStorage(),
+      initialDocument: {
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        profile: { displayName: "Ada Lovelace", links },
+        blocks: [],
+      },
+    });
+    expect(
+      screen.getByRole("button", { name: "Add profile link" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Your profile has reached the maximum number of links."),
+    ).toBeInTheDocument();
+  });
+
+  it("selects and focuses the profile card from the preview selection message", async () => {
+    renderWorkspace();
+    await waitForReady();
+    const frame = screen.getByTitle<HTMLIFrameElement>("Page preview");
+    const frameWindow = frame.contentWindow;
+    if (frameWindow === null) {
+      throw new Error("the jsdom frame has no content window");
+    }
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE },
+          source: frameWindow,
+        }),
+      );
+    });
+    expect(
+      screen.getByRole("region", { name: "Public profile" }),
+    ).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Editing public profile.",
+    );
+  });
+
   it("enters schedules in the creator time zone and rejects DST gaps and overlaps", async () => {
     const user = userEvent.setup();
     const storage = memoryStorage();
@@ -635,7 +904,15 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       ]),
     });
     await waitForReady();
-    await user.click(screen.getByRole("button", { name: "Pick from library" }));
+    const pickButtons = screen.getAllByRole("button", {
+      name: "Pick from library",
+    });
+    expect(pickButtons).toHaveLength(2);
+    const imagePickButton = pickButtons[1];
+    if (imagePickButton === undefined) {
+      throw new Error("missing image picker button");
+    }
+    await user.click(imagePickButton);
     expect(storedDocument(storage)?.blocks?.[0]?.data).toMatchObject({
       assetId: "01980100-0000-7000-8000-000000000010",
       alt: "Chosen alt",

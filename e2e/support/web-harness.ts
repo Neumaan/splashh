@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, resolve } from "node:path";
 
+import { limits } from "@saas/config/limits";
 import type { Page } from "@playwright/test";
 
 const HTTP_OK = 200;
@@ -250,7 +251,32 @@ function handlePagesRpc(
   return null;
 }
 
-function buildRpcPayload(
+function listSessionsPayload(): unknown {
+  return {
+    json: {
+      sessions: [
+        {
+          id: "01945000-0000-7000-8000-000000000010",
+          userAgent: "Desktop Chrome",
+          createdAt: "2026-12-14T10:00:00.000Z",
+          updatedAt: "2026-12-14T10:00:00.000Z",
+          expiresAt: "2027-01-13T10:00:00.000Z",
+          current: true,
+        },
+        {
+          id: "01945000-0000-7000-8000-000000000011",
+          userAgent: "Phone Safari",
+          createdAt: "2026-12-13T10:00:00.000Z",
+          updatedAt: "2026-12-13T10:00:00.000Z",
+          expiresAt: "2027-01-12T10:00:00.000Z",
+          current: false,
+        },
+      ],
+    },
+  };
+}
+
+export function buildRpcPayload(
   pathname: string,
   session: TestSession | null,
   body: Record<string, unknown> = {},
@@ -266,34 +292,30 @@ function buildRpcPayload(
     }
   }
   if (pathname === "/api/rpc/auth/listSessions") {
-    return {
-      json: {
-        sessions: [
-          {
-            id: "01945000-0000-7000-8000-000000000010",
-            userAgent: "Desktop Chrome",
-            createdAt: "2026-12-14T10:00:00.000Z",
-            updatedAt: "2026-12-14T10:00:00.000Z",
-            expiresAt: "2027-01-13T10:00:00.000Z",
-            current: true,
-          },
-          {
-            id: "01945000-0000-7000-8000-000000000011",
-            userAgent: "Phone Safari",
-            createdAt: "2026-12-13T10:00:00.000Z",
-            updatedAt: "2026-12-13T10:00:00.000Z",
-            expiresAt: "2027-01-12T10:00:00.000Z",
-            current: false,
-          },
-        ],
-      },
-    };
+    return listSessionsPayload();
   }
   if (pathname === "/api/rpc/account/getExportStatus") {
     return { json: null };
   }
   if (pathname === "/api/rpc/slug/checkAvailability") {
     return { json: { available: true } };
+  }
+  if (pathname === "/api/rpc/media/list") {
+    return {
+      json: {
+        assets: [],
+        nextCursor: null,
+        usage: {
+          usedBytes: 0,
+          budgetBytes:
+            limits.media.storageBudgetMib *
+            limits.budgets.kibBytes *
+            limits.budgets.kibBytes,
+          assetCount: 0,
+          assetCeiling: limits.media.assetCeiling,
+        },
+      },
+    };
   }
   return { json: {} };
 }

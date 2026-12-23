@@ -1,5 +1,6 @@
 import {
   pageDocumentV1DraftSchema,
+  type PageDocument,
   type PageSummary,
 } from "@saas/api-contract";
 import { contract } from "@saas/api-contract";
@@ -10,7 +11,9 @@ import {
   duplicateOwnedPage,
   findOwnedPageById,
   listOwnedPages,
+  listPageLiveMediaAssetIds,
   updateOwnedPageTitle,
+  upsertDraftMediaPlacement,
   type PageMetadata,
 } from "@saas/db";
 import { AppError } from "@saas/errors";
@@ -18,6 +21,8 @@ import { implement } from "@orpc/server";
 import { newUuidv7 } from "@saas/security";
 
 import { scheduleDraftCacheRefresh } from "../cache/drafts";
+import { purgeLostLiveMediaReferences } from "../media/access";
+import { collectImagePlacements } from "../media/placements";
 import {
   copyPageDocumentForDuplicate,
   emptyPageDocument,
@@ -131,12 +136,12 @@ async function saveDuplicateDraftBackup(
   ctx: AuthenticatedSession,
   pageId: string,
   document: unknown,
-): Promise<void> {
+): Promise<PageDocument> {
+  const copy = copyPageDocumentForDuplicate(document) ?? emptyPageDocument();
   const storage = deps.draftBackupStorage;
   if (storage === undefined) {
-    return;
+    return copy;
   }
-  const copy = copyPageDocumentForDuplicate(document) ?? emptyPageDocument();
   const saved = await storage.saveDraftBackup({
     ownerId: ctx.state.id,
     pageId,
@@ -147,6 +152,34 @@ async function saveDuplicateDraftBackup(
       "UPSTREAM_UNAVAILABLE",
       "Duplicate draft could not be backed up",
     );
+  }
+  return copy;
+}
+
+async function registerDuplicateDraftPlacements(
+  deps: RpcDeps,
+  ctx: AuthenticatedSession,
+  pageId: string,
+  document: unknown,
+): Promise<void> {
+  for (const placement of collectImagePlacements(document)) {
+    if (placement.blockId === undefined) {
+      continue;
+    }
+    const outcome = await upsertDraftMediaPlacement(ctx.db, {
+      userId: ctx.state.id,
+      assetId: placement.assetId,
+      pageId,
+      blockId: placement.blockId,
+      now: ctx.now,
+    });
+    if (!outcome.ok) {
+      deps.logger?.warn({
+        event: "pages.duplicate_media_placement_skipped",
+        pageId,
+        reason: outcome.reason,
+      });
+    }
   }
 }
 
@@ -236,7 +269,12 @@ function buildDuplicateHandler(deps: RpcDeps) {
 
     const sourceDocument = await readCopyableDocument(deps, ctx, source.id);
     const newPageId = newUuidv7();
-    await saveDuplicateDraftBackup(deps, ctx, newPageId, sourceDocument);
+    const duplicateDocument = await saveDuplicateDraftBackup(
+      deps,
+      ctx,
+      newPageId,
+      sourceDocument,
+    );
 
     const duplicated = await duplicateOwnedPage(ctx.db, {
       sourcePageId: source.id,
@@ -250,6 +288,12 @@ function buildDuplicateHandler(deps: RpcDeps) {
       await removeDraftBackup(deps, ctx.state.id, newPageId);
       throw pageClaimError(duplicated.reason);
     }
+    await registerDuplicateDraftPlacements(
+      deps,
+      ctx,
+      duplicated.pageId,
+      duplicateDocument,
+    );
     deps.analytics?.trackPageDuplicated(
       ctx.state.id,
       duplicated.pageId,
@@ -275,6 +319,10 @@ function buildDeleteHandler(deps: RpcDeps) {
         "Typed confirmation does not match the page address",
       );
     }
+    const liveAssetIds = await listPageLiveMediaAssetIds(ctx.db, {
+      userId: ctx.state.id,
+      pageId: page.id,
+    });
     const released = await deleteOwnedPagePermanently(ctx.db, {
       pageId: page.id,
       userId: ctx.state.id,
@@ -284,7 +332,12 @@ function buildDeleteHandler(deps: RpcDeps) {
       throw new AppError("NOT_FOUND", "Page not found");
     }
     await removeDraftBackup(deps, ctx.state.id, page.id);
-    await deps.cachePurger?.purgeSlug(released);
+    await purgeLostLiveMediaReferences(ctx.db, {
+      userId: ctx.state.id,
+      assetIds: liveAssetIds,
+      pageSlugs: [released],
+      cachePurger: deps.cachePurger,
+    });
     deps.analytics?.trackPageDeleted(ctx.state.id, page.id);
     return { deleted: true };
   });

@@ -93,6 +93,7 @@ const LABELS: RendererLabels = {
     soundcloud: "SoundCloud track",
   },
   opensInNewTab: "Opens in a new tab",
+  selectProfile: "Select public profile",
 };
 
 const MEDIA = {
@@ -1055,6 +1056,38 @@ describe("PageRenderer output for content blocks at both frame widths", () => {
       expect(markup).toContain("spr-social-label");
       expect(markup).toContain('href="tel:+15550100100"');
     }
+  });
+
+  it("passes readiness for a profile-only page and blocks a missing display name", () => {
+    const profileOnly: PageDocumentV1Draft = {
+      schemaVersion: 1,
+      profile: {
+        displayName: "Asha Brown",
+        bio: "Plain text bio",
+        avatarAssetId: ASSET_ID,
+        links: [{ network: "website", url: "https://asha.example" }],
+      },
+      blocks: [],
+    };
+    expect(evaluateDocumentPublishReadiness(profileOnly, []).ready).toBe(true);
+    expect(publishableDocument(profileOnly, [])).toBeDefined();
+    expect(
+      evaluateDocumentPublishReadiness(profileOnly, [
+        { blockId: "profile", field: "links.0.url", value: "not-a-url" },
+      ]).ready,
+    ).toBe(false);
+
+    const unnamed: PageDocumentV1Draft = {
+      schemaVersion: 1,
+      profile: { bio: "Bio without a name" },
+      blocks: [],
+    };
+    const readiness = evaluateDocumentPublishReadiness(unnamed, []);
+    expect(readiness.ready).toBe(false);
+    expect(readiness.issues).toContainEqual(
+      expect.objectContaining({ blockId: null, field: "profile.displayName" }),
+    );
+    expect(publishableDocument(unnamed, [])).toBeUndefined();
   });
 
   it("renders a decorative image with empty alt and hides it from assistive technology", () => {

@@ -7,7 +7,14 @@ import {
 import { providerEmbedProviderIds } from "@saas/config/provider-embeds";
 import { z } from "zod";
 
-import { PREVIEW_MESSAGE_TYPE, type PreviewMessage } from "./preview-protocol";
+import {
+  PREVIEW_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
+  PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
+  type PreviewMessage,
+  type PreviewReadyMessage,
+  type PreviewSelectProfileMessage,
+} from "./preview-protocol";
 
 /**
  * Incoming preview message validation (D230, T06.04): the entry accepts only
@@ -34,8 +41,43 @@ const previewMessageSchema = z.object({
     music: z.string(),
     embedTitles: labelRecordSchema,
     opensInNewTab: z.string(),
+    selectProfile: z.string(),
   }),
 });
+
+const selectProfileMessageSchema = z.strictObject({
+  type: z.literal(PREVIEW_SELECT_PROFILE_MESSAGE_TYPE),
+});
+
+const readyMessageSchema = z.strictObject({
+  type: z.literal(PREVIEW_READY_MESSAGE_TYPE),
+});
+
+/**
+ * Validates one preview-to-host ready notification. Only the exact ready
+ * payload is accepted so the host reposts the draft only to a listener that
+ * announced itself.
+ */
+export function parsePreviewReadyMessage(
+  data: unknown,
+): PreviewReadyMessage | undefined {
+  const parsed = readyMessageSchema.safeParse(data);
+  return parsed.success ? { type: PREVIEW_READY_MESSAGE_TYPE } : undefined;
+}
+
+/**
+ * Validates one preview-to-host selection notification. Only the exact
+ * selection payload is accepted; extra keys, wrong tags and other values are
+ * ignored so the host never acts on unsolicited input.
+ */
+export function parsePreviewSelectProfileMessage(
+  data: unknown,
+): PreviewSelectProfileMessage | undefined {
+  const parsed = selectProfileMessageSchema.safeParse(data);
+  return parsed.success
+    ? { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE }
+    : undefined;
+}
 
 /**
  * Reconstructs the enum-keyed label record from the validated string map: a
@@ -106,6 +148,7 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
       music: labels.music,
       embedTitles,
       opensInNewTab: labels.opensInNewTab,
+      selectProfile: labels.selectProfile,
     },
   };
   return message;

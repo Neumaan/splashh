@@ -65,6 +65,8 @@ function fieldLabelKey(
     if (field === "profile.displayName")
       return "editor.profile.displayNameLabel";
     if (field === "profile.bio") return "editor.profile.bioLabel";
+    if (field === "profile.avatarAssetId") return "editor.profile.avatarLabel";
+    if (field.startsWith("profile.links.")) return "editor.profile.linksTitle";
     return undefined;
   }
   const keys: Record<string, WebMessageKey> = {
@@ -126,8 +128,7 @@ function buildReviewRows(
       whereLabel = translator.format(getBlockRegistryEntry(blockType).labelKey);
     } else if (
       issue.field === "profile" ||
-      issue.field === "profile.displayName" ||
-      issue.field === "profile.bio"
+      issue.field.startsWith("profile.")
     ) {
       whereLabel = translator.format("editor.review.whereProfile");
     } else {

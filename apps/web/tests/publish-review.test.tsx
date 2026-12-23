@@ -151,6 +151,45 @@ describe("PublishReviewPanel (T06.12)", () => {
     ).toBe(3);
   });
 
+  it("labels profile avatar and link issues under Public profile (T06.13)", async () => {
+    const user = userEvent.setup();
+    const reviewPort: PublishReviewPort = {
+      reviewPublish: vi.fn().mockResolvedValue({
+        status: "blocked",
+        issues: [
+          {
+            kind: "asset",
+            blockId: null,
+            field: "profile.avatarAssetId",
+          },
+        ],
+      }),
+    };
+    renderPanel({
+      document: {
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        profile: {
+          displayName: "Ada Lovelace",
+          avatarAssetId: ASSET_ID,
+          links: [{ network: "website" }],
+        },
+        blocks: [],
+      },
+      reviewPort,
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Check with the server" }),
+    );
+    const list = screen.getByRole("list");
+    await waitFor(() => {
+      expect(
+        within(list).getByText("Avatar image asset ID"),
+      ).toBeInTheDocument();
+    });
+    expect(within(list).getByText("Profile links")).toBeInTheDocument();
+    expect(within(list).getAllByText("Public profile")).toHaveLength(2);
+  });
+
   it("keeps invalid local buffer entries visible as pending input", () => {
     renderPanel({
       pending: [

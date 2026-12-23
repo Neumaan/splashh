@@ -14,10 +14,15 @@ import type { PageDocumentV1Draft, SocialNetwork } from "@saas/api-contract";
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
 import type { RendererLabels } from "@saas/page-renderer";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PreviewApp } from "../src/preview/preview-app";
-import { PREVIEW_MESSAGE_TYPE } from "../src/preview/preview-protocol";
+import {
+  PREVIEW_MESSAGE_TYPE,
+  PREVIEW_READY_MESSAGE_TYPE,
+  PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
+} from "../src/preview/preview-protocol";
 
 expect.extend(jestDomMatchers);
 
@@ -48,6 +53,7 @@ const LABELS: RendererLabels = {
     soundcloud: "SoundCloud track",
   },
   opensInNewTab: "Opens in a new tab",
+  selectProfile: "Select public profile",
 };
 
 const DRAFT: PageDocumentV1Draft = {
@@ -106,12 +112,22 @@ function postMessage(
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 describe("PreviewApp — valid messages", () => {
   it("renders nothing before any message arrives", () => {
     const { container } = render(<PreviewApp />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("announces readiness after installing its message listener", () => {
+    const postMessageSpy = vi.spyOn(window, "postMessage");
+    render(<PreviewApp />);
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      { type: PREVIEW_READY_MESSAGE_TYPE },
+      SELF_ORIGIN,
+    );
   });
 
   it("renders the validated draft with inert links and the width", () => {
@@ -206,6 +222,44 @@ describe("PreviewApp — ignored messages (D230)", () => {
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
+  it("ignores labels missing the profile selection label", () => {
+    render(<PreviewApp />);
+    postMessage(
+      buildMessage({
+        labels: {
+          socialNetworks: NETWORK_LABELS,
+          video: "Video placeholder",
+          music: "Music placeholder",
+          embedTitles: LABELS.embedTitles,
+          opensInNewTab: "Opens in a new tab",
+        },
+      }),
+    );
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  });
+
+  it("posts only the exact profile selection notification to the parent", async () => {
+    const user = userEvent.setup();
+    const postMessageSpy = vi.spyOn(window, "postMessage");
+    render(<PreviewApp />);
+    postMessage(buildMessage());
+    const select = screen.getByRole("button", {
+      name: "Select public profile",
+    });
+    await user.click(select);
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE },
+      SELF_ORIGIN,
+    );
+    postMessageSpy.mockClear();
+    select.focus();
+    await user.keyboard("{Enter}");
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      { type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE },
+      SELF_ORIGIN,
+    );
+  });
+
   it("ignores labels missing an embed provider title", () => {
     render(<PreviewApp />);
     const incomplete: Partial<Record<keyof typeof LABELS.embedTitles, string>> =
@@ -250,6 +304,18 @@ describe("PreviewApp — ignored messages (D230)", () => {
     );
     expect(link.closest("a")).not.toHaveAttribute("href");
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("keeps the profile selectable when the draft has no display name yet", () => {
+    render(<PreviewApp />);
+    postMessage(
+      buildMessage({
+        document: { schemaVersion: 1, profile: {}, blocks: [] },
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Select public profile" }),
+    ).toBeInTheDocument();
   });
 
   it("renders the new-tab indication from the message without enabling navigation", () => {

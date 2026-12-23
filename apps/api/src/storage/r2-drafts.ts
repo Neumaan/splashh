@@ -62,20 +62,20 @@ export type DraftBackupDeleteResult =
   | { readonly status: "failed" };
 
 export interface DraftBackupStorage {
-  saveDraftBackup(input: {
+  readonly saveDraftBackup: (input: {
     readonly ownerId: string;
     readonly pageId: string;
     readonly body: Uint8Array;
     readonly baseEtag?: string | undefined;
-  }): Promise<DraftBackupSaveResult>;
-  readDraftBackup(input: {
+  }) => Promise<DraftBackupSaveResult>;
+  readonly readDraftBackup: (input: {
     readonly ownerId: string;
     readonly pageId: string;
-  }): Promise<DraftBackupReadResult>;
-  deleteDraftBackup(input: {
+  }) => Promise<DraftBackupReadResult>;
+  readonly deleteDraftBackup: (input: {
     readonly ownerId: string;
     readonly pageId: string;
-  }): Promise<DraftBackupDeleteResult>;
+  }) => Promise<DraftBackupDeleteResult>;
 }
 
 interface ActiveBackupStore {

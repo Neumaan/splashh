@@ -252,14 +252,19 @@ export function removeBlock(
     : { ...document, blocks: nextBlocks };
 }
 
+type ProfileDraft = NonNullable<PageDocumentV1Draft["profile"]>;
+type ProfileLinksDraft = NonNullable<ProfileDraft["links"]>;
+
 export function updateProfile(
   document: PageDocumentV1Draft,
   patch: {
     readonly displayName?: string | undefined;
     readonly bio?: string | undefined;
+    readonly avatarAssetId?: string | undefined;
+    readonly links?: ProfileLinksDraft | undefined;
   },
 ): PageDocumentV1Draft {
-  const nextProfile = {
+  const nextProfile: ProfileDraft = {
     ...document.profile,
     ...patch,
   };
@@ -271,6 +276,18 @@ export function updateProfile(
     (patch.displayName === undefined || patch.displayName === "")
   ) {
     delete nextProfile.displayName;
+  }
+  if (
+    "avatarAssetId" in patch &&
+    (patch.avatarAssetId === undefined || patch.avatarAssetId === "")
+  ) {
+    delete nextProfile.avatarAssetId;
+  }
+  if (
+    "links" in patch &&
+    (patch.links === undefined || patch.links.length === 0)
+  ) {
+    delete nextProfile.links;
   }
   return {
     ...document,

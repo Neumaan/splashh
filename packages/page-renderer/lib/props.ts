@@ -40,6 +40,14 @@ export interface RendererLabels {
   readonly embedTitles: Record<ProviderEmbedProviderId, string>;
   /** Accessible indication that a Link opens in a new tab (D235). */
   readonly opensInNewTab: string;
+  /** Accessible name of the preview-only profile selection control (T06.13). */
+  readonly selectProfile: string;
+}
+
+/** Preview-only selection hook for the fixed profile region (D230, T06.13). */
+export interface ProfileSelection {
+  readonly label: string;
+  readonly onSelect: () => void;
 }
 
 /** One resolvable image source produced by the host's media presentation. */
@@ -66,4 +74,6 @@ export interface PageRendererProps {
   readonly links?: LinkMode | undefined;
   readonly media?: MediaPresentation | undefined;
   readonly labels: RendererLabels;
+  /** Set only by the editor preview to make the profile selectable. */
+  readonly profileSelection?: ProfileSelection | undefined;
 }

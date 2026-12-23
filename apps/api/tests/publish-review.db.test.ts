@@ -59,6 +59,8 @@ function buildAnalyticsDouble() {
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
     trackPageDraftSaved: vi.fn(),
+    trackAssetUploaded: vi.fn(),
+    trackAssetDeleted: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -340,6 +342,33 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     expect(rpcData(review.body)["issues"]).toEqual([
       { kind: "asset", blockId: BLOCK_ID, field: "data.assetId" },
     ]);
+  });
+
+  it("fails closed for a referenced page-profile avatar without an asset authority (T06.13, D238)", async () => {
+    const doubles = buildReviewDoubles();
+    const app = buildReviewApp(doubles, false);
+    const cookie = await signUpAndCookie(app, "asha@example.com");
+    const pageId = await createPage(app, cookie);
+
+    const review = await callRpc(app, cookie, "review-publish", {
+      pageId,
+      document: {
+        schemaVersion: 1,
+        profile: { displayName: "Asha", avatarAssetId: ASSET_ID },
+        blocks: [],
+      },
+    });
+    expect(review.statusCode).toBe(200);
+    expect(rpcData(review.body)).toStrictEqual({
+      status: "blocked",
+      issues: [
+        {
+          kind: "asset",
+          blockId: null,
+          field: "profile.avatarAssetId",
+        },
+      ],
+    });
   });
 
   it("revalidates referenced assets through the readiness port owner-scoped", async () => {

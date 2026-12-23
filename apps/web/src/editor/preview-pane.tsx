@@ -23,6 +23,7 @@ export interface PreviewPaneProps {
   readonly labels: RendererLabels;
   readonly onWidthChange: (width: PreviewWidth) => void;
   readonly onFullScreenChange: (fullScreen: boolean) => void;
+  readonly onSelectProfile?: (() => void) | undefined;
 }
 
 interface WidthToggleProps {
@@ -90,6 +91,7 @@ export function PreviewPane({
   labels,
   onWidthChange,
   onFullScreenChange,
+  onSelectProfile,
 }: PreviewPaneProps): ReactElement {
   return (
     <Card>
@@ -108,6 +110,7 @@ export function PreviewPane({
           labels={labels}
           fullScreen={fullScreen}
           onExitFullScreen={() => onFullScreenChange(false)}
+          onSelectProfile={onSelectProfile}
         />
       </CardContent>
     </Card>

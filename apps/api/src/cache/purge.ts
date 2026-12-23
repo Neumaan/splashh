@@ -29,13 +29,17 @@ export function cacheKey(slug: string, deployId: string): string {
   return `${site.urls.marketing}${routes.public.creator(slug)}?v=${deployId}`;
 }
 
+/** Live media cache key (T06.11): revalidated against authorization on use. */
+export function mediaCacheKey(assetId: string, deployId: string): string {
+  return `${site.urls.marketing}${routes.public.media(assetId)}?v=${deployId}`;
+}
+
 /**
- * Purge by URL through Cloudflare's API (D134). No Worker cache delete is used.
- * A missing base URL, token or zone disables the helper instead of throwing.
+ * Purge explicit cache URLs through Cloudflare's API (D134). Media/page purges
+ * pass the media key with every affected page URL; no Worker cache delete.
  */
-export async function purgeProfile(
-  slug: string,
-  deployId: string,
+export async function purgeUrls(
+  files: readonly string[],
   env: PurgeEnv,
   fetcher: PostPort = safeFetch,
 ): Promise<PurgeResult> {
@@ -47,13 +51,29 @@ export async function purgeProfile(
   if (base === undefined || token === undefined || zone === undefined) {
     return { status: "disabled", reason: "cache.purge.skipped" };
   }
+  if (files.length === 0) {
+    return { status: "sent" };
+  }
   try {
     await fetcher.post(`${base}/zones/${zone}/purge_cache`, {
       headers: { authorization: `Bearer ${token}` },
-      json: { files: [cacheKey(slug, deployId)] },
+      json: { files: [...files] },
     });
     return { status: "sent" };
   } catch {
     return { status: "failed", code: "UPSTREAM_UNAVAILABLE" };
   }
+}
+
+/**
+ * Purge by URL through Cloudflare's API (D134). No Worker cache delete is used.
+ * A missing base URL, token or zone disables the helper instead of throwing.
+ */
+export async function purgeProfile(
+  slug: string,
+  deployId: string,
+  env: PurgeEnv,
+  fetcher: PostPort = safeFetch,
+): Promise<PurgeResult> {
+  return purgeUrls([cacheKey(slug, deployId)], env, fetcher);
 }

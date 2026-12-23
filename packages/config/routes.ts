@@ -23,6 +23,7 @@ export const declaredPaths = {
     onboarding: "/onboarding",
     settings: "/settings",
     pages: "/pages",
+    media: "/media",
   },
   api: {
     health: "/health",
@@ -52,6 +53,7 @@ export const routes = {
     pages: () => declaredPaths.app.pages,
     pageEditor: (pageId: string) => `${declaredPaths.app.pages}/${pageId}/edit`,
     pageEditorPattern: () => `${declaredPaths.app.pages}/:pageId/edit`,
+    media: () => declaredPaths.app.media,
   },
   api: {
     health: () => declaredPaths.api.health,
@@ -64,6 +66,7 @@ export const routes = {
   public: {
     /** The `@` prefix is fixed; a slug never includes it (D95, D96). */
     creator: (slug: string) => `/@${slug}`,
+    media: (assetId: string) => `/media/${assetId}`,
     shortLink: (code: string) => `/l/${code}`,
   },
 } as const;

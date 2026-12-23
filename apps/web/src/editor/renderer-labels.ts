@@ -31,5 +31,6 @@ export function buildRendererLabels(translator: WebTranslator): RendererLabels {
       soundcloud: translator.format("editor.inspector.embedTitles.soundcloud"),
     },
     opensInNewTab: translator.format("editor.inspector.linkOpenInNewTabLabel"),
+    selectProfile: translator.format("editor.profile.selectLabel"),
   };
 }

@@ -3,13 +3,22 @@ import { useEffect, useState, type ReactElement } from "react";
 import { PageRenderer } from "@saas/page-renderer";
 
 import { parsePreviewMessage } from "./preview-message";
-import type { PreviewMessage } from "./preview-protocol";
+import {
+  PREVIEW_READY_MESSAGE_TYPE,
+  PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
+  type PreviewMessage,
+  type PreviewReadyMessage,
+  type PreviewSelectProfileMessage,
+} from "./preview-protocol";
 
 /**
- * The preview entry surface (D230, T06.04): renders nothing until the hosting
- * editor's validated draft arrives, then renders it with the shared page
- * renderer in inert link mode — no navigation, no provider activation, no
+ * The preview entry surface (D230, T06.04, T06.13): renders nothing until the
+ * hosting editor's validated draft arrives, then renders it with the shared
+ * page renderer in inert link mode — no navigation, no provider activation, no
  * tracking, because the frame only ever receives inert markup to display.
+ * Selecting the fixed profile region posts back one exact, validated
+ * notification so the host can focus its profile fields; nothing else flows
+ * out of the frame.
  */
 
 // The sandbox strips this document of its origin, so `window.location.origin`
@@ -30,6 +39,18 @@ function acceptPreviewEvent(
   return parsePreviewMessage(event.data);
 }
 
+function postProfileSelection(): void {
+  const message: PreviewSelectProfileMessage = {
+    type: PREVIEW_SELECT_PROFILE_MESSAGE_TYPE,
+  };
+  window.parent.postMessage(message, SELF_ORIGIN);
+}
+
+function announceReady(): void {
+  const message: PreviewReadyMessage = { type: PREVIEW_READY_MESSAGE_TYPE };
+  window.parent.postMessage(message, SELF_ORIGIN);
+}
+
 export function PreviewApp(): ReactElement | null {
   const [message, setMessage] = useState<PreviewMessage | null>(null);
 
@@ -41,6 +62,9 @@ export function PreviewApp(): ReactElement | null {
       }
     };
     window.addEventListener("message", onMessage);
+    // The listener is installed before this notification, so the host reposts
+    // the current draft even when its earlier load post beat this entry.
+    announceReady();
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
@@ -55,6 +79,10 @@ export function PreviewApp(): ReactElement | null {
       width={message.width}
       links="inert"
       labels={message.labels}
+      profileSelection={{
+        label: message.labels.selectProfile,
+        onSelect: postProfileSelection,
+      }}
     />
   );
 }

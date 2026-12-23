@@ -38,6 +38,7 @@ import {
   webCatalogValidator,
 } from "../src/lib/i18n";
 import enCatalog from "../src/messages/en.json";
+import mediaCatalog from "../src/messages/media.json";
 
 afterEach(() => {
   cleanup();
@@ -93,6 +94,10 @@ describe("apps/web English JSON catalog", () => {
   it("passes validateCatalog and webCatalogValidator with zero issues", () => {
     const result = validateCatalog(enCatalog);
     expect(result).toStrictEqual({ valid: true, issues: [] });
+    expect(validateCatalog(mediaCatalog)).toStrictEqual({
+      valid: true,
+      issues: [],
+    });
     expect(() => webCatalogValidator()).not.toThrow();
   });
 
@@ -100,6 +105,7 @@ describe("apps/web English JSON catalog", () => {
     for (const ns of REQUIRED_NAMESPACES) {
       expect(Object.keys(enCatalog)).toContain(ns);
     }
+    expect(Object.keys(mediaCatalog)).toContain("media");
 
     const errorCodes = Object.keys(ERROR_CODES).filter(
       (code): code is ErrorCode => Object.hasOwn(ERROR_CODES, code),
