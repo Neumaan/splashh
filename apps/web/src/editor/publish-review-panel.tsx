@@ -202,6 +202,14 @@ interface ServerCheckApplyResult {
   readonly announcement: string;
 }
 
+function readyMessageKey(
+  pendingCount: number,
+  whenPassed: WebMessageKey,
+  whenPassedWithPending: WebMessageKey,
+): WebMessageKey {
+  return pendingCount > 0 ? whenPassedWithPending : whenPassed;
+}
+
 function resolveServerOutcome(
   outcome: Awaited<ReturnType<PublishReviewPort["reviewPublish"]>>,
   pendingCount: number,
@@ -211,9 +219,11 @@ function resolveServerOutcome(
     return {
       nextState: { status: "ready", issues: [] },
       announcement: translator.format(
-        pendingCount > 0
-          ? "editor.review.announced.passedWithPending"
-          : "editor.review.announced.passed",
+        readyMessageKey(
+          pendingCount,
+          "editor.review.announced.passed",
+          "editor.review.announced.passedWithPending",
+        ),
       ),
     };
   }
@@ -361,9 +371,11 @@ function serverCheckStatusText(
   switch (serverCheck.status) {
     case "ready":
       return translator.format(
-        pendingCount > 0
-          ? "editor.review.serverCheckPassedWithPending"
-          : "editor.review.serverCheckPassed",
+        readyMessageKey(
+          pendingCount,
+          "editor.review.serverCheckPassed",
+          "editor.review.serverCheckPassedWithPending",
+        ),
       );
     case "blocked":
       return translator.format("editor.review.serverCheckIssues", {

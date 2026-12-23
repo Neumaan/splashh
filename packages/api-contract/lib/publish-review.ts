@@ -6,7 +6,6 @@ import {
   futurePageDocumentSchema,
   pageDocumentV1DraftSchema,
   pageDocumentV1PublishSchema,
-  type PageDocumentV1Draft,
 } from "./page-document";
 
 /**
@@ -84,18 +83,7 @@ function validBlockIdOrNull(value: unknown): string | null {
   return parsed.success ? parsed.data : null;
 }
 
-function blockIdFromDraft(
-  document: PageDocumentV1Draft,
-  path: readonly PropertyKey[],
-): string | null {
-  const index = blockIndexFromPath(path);
-  if (index === null) {
-    return null;
-  }
-  return validBlockIdOrNull(document.blocks?.[index]?.id);
-}
-
-function blockIdFromUnknown(
+function blockIdFromDocument(
   document: unknown,
   path: readonly PropertyKey[],
 ): string | null {
@@ -208,7 +196,7 @@ export function collectPublishReviewIssues(
   const draft = pageDocumentV1DraftSchema.safeParse(document);
   if (!draft.success) {
     return draft.error.issues.map((issue) =>
-      toReviewIssue(issue, blockIdFromUnknown(document, issue.path)),
+      toReviewIssue(issue, blockIdFromDocument(document, issue.path)),
     );
   }
   const publishable = pageDocumentV1PublishSchema.safeParse(draft.data);
@@ -216,17 +204,19 @@ export function collectPublishReviewIssues(
     return [];
   }
   return publishable.error.issues.map((issue) =>
-    toReviewIssue(issue, blockIdFromDraft(draft.data, issue.path)),
+    toReviewIssue(issue, blockIdFromDocument(draft.data, issue.path)),
   );
 }
 
 /** One referenced media asset with the field that references it (T06.11, T06.13 seam). */
-export interface PublishAssetReference {
+export const publishAssetReferenceSchema = z.strictObject({
   /** Owning block `id`, or `null` for a page-profile reference such as the avatar. */
-  readonly blockId: string | null;
-  readonly field: string;
-  readonly assetId: string;
-}
+  blockId: z.uuid().nullable(),
+  field: z.string().min(1).max(limits.content.reviewFieldMaxChars),
+  /** Kept as a non-empty string so malformed IDs still surface as unready asset issues. */
+  assetId: z.string().min(1),
+});
+export type PublishAssetReference = z.infer<typeof publishAssetReferenceSchema>;
 
 function blockIdFromUnknownBlock(block: unknown): string | null {
   return isRecord(block) ? validBlockIdOrNull(block["id"]) : null;
