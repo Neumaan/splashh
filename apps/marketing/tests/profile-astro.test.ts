@@ -28,7 +28,7 @@ let scriptSources: string[] = [];
 
 beforeAll(async () => {
   await build({ root: FIXTURE_ROOT, logLevel: "silent" });
-  html = readFileSync(join(FIXTURE_DIST, "index.html"), "utf8");
+  html = readFileSync(join(FIXTURE_DIST, "@asha", "index.html"), "utf8");
   scriptSources = [
     ...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gu),
   ].map((match) => match[1] ?? "");
@@ -103,10 +103,12 @@ describe("built public profile HTML artifact", () => {
     expect(beacon).not.toMatch(
       /\b(localStorage|sessionStorage|document\.cookie)\b/u,
     );
-    expect(beacon).toContain("sendBeacon");
+    expect(beacon).toContain("keepalive");
+    expect(beacon).toMatch(/credentials:\s*[`"']omit[`"']/u);
     expect(beacon).toContain("visibilityState");
     expect(beacon).toContain("prerendering");
     expect(beacon).toContain("prerenderingchange");
+    expect(beacon).toContain("pageshow");
     expect(html).toContain(`src="/_astro/${beaconName}"`);
     const emittedBeaconScripts = scriptSources.filter((attributes) =>
       attributes.includes(beaconName),

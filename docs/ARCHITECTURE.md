@@ -238,11 +238,11 @@ Free gives 100 CU-hours per month, which is about 16.7 days at the 0.25 CU floor
 ### 6.1 Creator page rendering and the edge cache
 
 1. `apps/marketing` fetches the published snapshot from the Fastify API and renders `/@{slug}` in Astro using [the shared renderer](./adr/0014-shared-creator-page-renderer.md). The API owns the scoped query and public availability check.
-2. A Cloudflare Cache Rule scoped to the profile page only caches the HTML. Booking and other dynamic sub-routes are excluded. Edge TTL is long (hours) and bounded by the next block visibility transition in the published document (D237). Browser responses revalidate (`max-age=0`).
-3. Committing a live revision, unpublishing or deleting a page triggers purge-by-URL from Fastify through Cloudflare's purge API. `caches.default.delete()` inside a Worker clears one data centre only, so it is not used.
-4. The cache key is deploy-versioned (`/@{slug}?v=<deployId>`, injected at build), so a new deploy never serves HTML from an old template.
-5. `fbclid`, `igsh` and `utm_*` parameters are normalised so they neither bust the key nor escape a single-URL purge. Cached pages send no `Set-Cookie` and no needless `Vary`.
-6. Verification on a real deploy is `cf-cache-status` going HIT, MISS, HIT, documented in `docs/runbooks/cache.md`. Treat any latency number as measured, never asserted.
+2. The marketing Worker caches profile HTML explicitly through the Cloudflare Cache API (`src/middleware.ts` + `src/lib/profile-cache.ts`, using `caches.default`): a response is not cached merely by sending headers (ADR 0006). Only `/@{slug}` GETs enter the cache; allowed 200 HTML is stored under the canonical deploy-versioned URL, and hits re-check the five-minute verified-public permission (including inherited `Age`) and the next block visibility transition before serving. Expired, corrupt or transition-passed entries are deleted and re-verified; 404/503 refusals are never stored. The stored copy's edge TTL is bounded by the remaining verified permission (at most five minutes) and the next block visibility transition in the published document (D237). Browser responses revalidate (`max-age=0`).
+3. Committing a live revision, unpublishing or deleting a page triggers purge-by-URL from Fastify through Cloudflare's purge API. `caches.default.delete()` inside a Worker clears one data centre only, so global invalidation does not use it; the cache layer only deletes an individual expired/refused local entry.
+4. The cache key is deploy-versioned (`/@{slug}?v=<shortDeployId>`, injected at build as `PUBLIC_DEPLOY_ID`), so a new deploy never serves HTML from an old template. The API normalizes `GIT_COMMIT_SHA`/`RENDER_GIT_COMMIT` to the same short id for purge URLs.
+5. `src`, `fbclid`, `igsh` and `utm_*` parameters are normalised so they neither bust the key nor escape a single-URL purge, while arrival attribution stays in the visitor URL (including `src=qr`). Cached pages send no `Set-Cookie` and no needless `Vary`.
+6. Verification on a real deploy is `cf-cache-status` and the Worker HIT/MISS behavior with purge-by-URL, documented in `docs/runbooks/cache.md`; deployed proof remains open. Treat any latency number as measured, never asserted.
 
 Long edge lifetimes reduce database wake-ups. Spec 7 verifies that visibility transitions expire cached HTML by their boundary and that publication invalidates earlier responses.
 
@@ -445,7 +445,7 @@ The hook returns before the Render build finishes, so a failed build shows up as
 
 ### 11.3 Monitoring and targets
 
-- Better Stack monitors `https://splashh.me/` and `https://api.splashh.me/health` every 3 minutes, alerting after two consecutive failures. The 3-minute ping also keeps Render awake, so there is no separate keep-warm Worker. Nothing in Better Stack may query Neon. A `/@{slug}` monitor is added only after the cache rule is proven HIT.
+- Better Stack monitors `https://splashh.me/` and `https://api.splashh.me/health` every 3 minutes, alerting after two consecutive failures. The 3-minute ping also keeps Render awake, so there is no separate keep-warm Worker. Nothing in Better Stack may query Neon. A `/@{slug}` monitor is added only after the explicit cache layer is proven HIT on a real deploy.
 - Targets are 99.9% availability and LCP of 2.5 s at p75 on a mid-range Android phone, measured externally on the first published creator page and the booking route, excluding announced maintenance. On Free these are best effort and act as the trigger to upgrade before beta.
 - Sentry covers unexpected 5xx. Pino request logs are the always-on channel, with Render retaining 7 days.
 - Render's own health probes do not count as inbound traffic, so they do not prevent spin-down. A database query in `/health` is ruled out because it would keep Neon awake.

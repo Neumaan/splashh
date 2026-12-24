@@ -497,7 +497,9 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       browserTtlSeconds: 0,
       purgeTimeoutMs: 8000,
       verifiedPublicCeilingSeconds: 300,
-      normalizedQueryParameters: ["fbclid", "igsh"],
+      deployIdLength: 7,
+      deployIdFallback: "unknown",
+      normalizedQueryParameters: ["src", "fbclid", "igsh"],
       normalizedQueryPrefixes: ["utm_"],
     });
     expect(limits.publicBeacon).toStrictEqual({

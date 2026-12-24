@@ -2,8 +2,10 @@ import type { EmbedBlockHandoff } from "@saas/api-contract";
 
 /**
  * React server markup for the public profile embed stand-in. It mirrors
- * `EmbedActivation.astro`'s server HTML exactly so the shared renderer's block
- * registry can render fail-closed provider states without hydration.
+ * `EmbedActivation.astro`'s server HTML for the fail-closed denied state,
+ * except that the activation control is omitted while consent is denied (the
+ * production profile never enables a dead control before O-S6-02) and the
+ * public host supplies the provider title through `props.labels.embedTitles`.
  */
 interface Props {
   readonly handoff: EmbedBlockHandoff;
@@ -39,13 +41,15 @@ export function EmbedActivationView({
       >
         {title}
       </div>
-      <button
-        type="button"
-        className="inline-flex min-h-target-public items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
-        data-embed-activate=""
-      >
-        {activationLabel}
-      </button>
+      {consentGranted ? (
+        <button
+          type="button"
+          className="inline-flex min-h-target-public items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
+          data-embed-activate=""
+        >
+          {activationLabel}
+        </button>
+      ) : null}
       <div data-embed-frame-mount="" />
       <a
         className="inline-flex min-h-target-public items-center self-start text-help font-medium text-forest underline underline-offset-2"

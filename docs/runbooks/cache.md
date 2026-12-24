@@ -8,9 +8,12 @@ deployed Cloudflare evidence remains open.
 
 `https://splashh.me/@{slug}?v=<deployId>` where the host comes from
 `site.urls.marketing`, the `@` prefix from `routes.public.creator`, and the
-deploy id from the short commit SHA (D18a, D95, D134). `publicProfileCacheKey`
-in `@saas/config/public-cache` builds the key and normalizes source/campaign
-parameters (`fbclid`, `igsh`, `utm_*`, configured in
+deploy id is the short commit SHA (D18a, D95, D134). The marketing deploy
+workflow injects the 7-character `${GITHUB_SHA::7}` as `PUBLIC_DEPLOY_ID`;
+the API normalizes `GIT_COMMIT_SHA`/`RENDER_GIT_COMMIT` through
+`normalizeDeployId` in `@saas/config/public-cache` so purge URLs and cache keys
+match. `publicProfileCacheKey` builds the key and normalizes source/campaign
+parameters (`src`, `fbclid`, `igsh`, `utm_*`, configured in
 `limits.cache.normalizedQueryParameters`/`normalizedQueryPrefixes`) out of the
 key while retaining any other query parameters deterministically sorted. Tagged
 and untagged arrivals therefore share one cache entry and one URL purge; arrival
@@ -18,6 +21,28 @@ attribution stays in the visitor URL for the beacon request, never in the cache
 key. The beacon itself reads only `src` with `utm_source` as fallback and clips
 to `limits.publicBeacon.maxSourceChars`; fuller attribution collection and
 normalization remain T14.05.
+
+## Explicit edge cache layer
+
+ADR 0006 notes a Worker response is not cached merely by sending headers. The
+marketing Worker implements the cache explicitly in `src/middleware.ts` and
+`src/lib/profile-cache.ts` through the Cloudflare Cache API (`caches.default`);
+only `/@{slug}` GETs enter it. A fresh allowed 200 response is stored under the
+canonical deploy-versioned URL above, with internal verification/transition
+metadata headers and `cache-control: public, max-age=<edgeTtl>`. The metadata,
+`Set-Cookie` and `Vary` never reach visitors. 404/503 refusals are never stored.
+
+On a hit, the middleware re-evaluates the stored verification instant, the next
+visibility transition and any inherited cached `Age` against the five-minute
+permission before serving. The stored `Age` is charged in addition to elapsed
+time from `verifiedAtMs` (fail-closed: when Cloudflare supplies its own `Age`
+this may force an earlier re-verification, never a longer-lived copy). A
+missing/malformed/expired/transition-passed entry is deleted locally and the
+route re-renders after a fresh API verification. Purge-by-URL from Fastify
+remains the global invalidation path; `caches.default.delete()` here only clears
+one local entry. Local proof uses the injectable `EdgeCache` seam in
+`apps/marketing/tests/profile-cache.test.ts`; deployed HIT/MISS/`cf-cache-status`
+and purge-by-URL behavior still require real-deploy verification.
 
 ## Five-minute verified-public permission
 
@@ -32,8 +57,11 @@ must-revalidate` for browsers and edge/surrogate headers
   (`CDN-Cache-Control`, `Cloudflare-CDN-Cache-Control`, `Surrogate-Control`)
   bounded by the remaining verified seconds, `limits.cache.edgeTtlSeconds`, and
   the next block visibility transition (`nextVisibilityTransition`, D237).
-- **t0+4m:** renewal is allowed only after a fresh successful public-status
-  verification (`renewPublicPagePermission` with
+- **t0+4m:** there are two separate paths. A cached HIT that still has
+  permission remaining (elapsed time plus inherited `Age` under 300 seconds)
+  is served with recalculated headers and the remaining edge TTL, without an
+  API call. A fresh renewal is allowed only after a fresh successful
+  public-status verification (`renewPublicPagePermission` with
   `verificationSucceeded: true`). Copying cached HTML never resets
   `verifiedAtMs`, and inherited response `Age` counts against the same 300-second
   ceiling (a response with `Age: 240` at t0 may be cached at most 60 more

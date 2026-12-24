@@ -1,3 +1,4 @@
+import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
@@ -12,6 +13,11 @@ const client = {
   PUBLIC_API_URL: z.string().url().default(site.urls.api),
   PUBLIC_SENTRY_DSN: z.string().optional(),
   PUBLIC_SENTRY_RELEASE: z.string().optional(),
+  // Short commit SHA (same value as the API's GIT_COMMIT_SHA) injected at
+  // deploy; part of the public-profile cache key so a new template never
+  // serves old HTML and purge URLs match. The configured fallback is only for
+  // local builds where no deployment has provided it.
+  PUBLIC_DEPLOY_ID: z.string().min(1).default(limits.cache.deployIdFallback),
 } satisfies Record<string, z.ZodType>;
 
 export const marketingEnvKeys = Object.keys(client).toSorted();

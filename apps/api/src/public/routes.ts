@@ -5,6 +5,7 @@ import {
   publicPageViewInputSchema,
 } from "@saas/api-contract";
 import { routes } from "@saas/config/routes";
+import type { PublicPublishedPage } from "@saas/db";
 import { AppError, type ErrorCode } from "@saas/errors";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
@@ -23,16 +24,10 @@ import { toErrorEnvelope } from "../errors";
  * collector lands this seam validates and acknowledges the accepted envelope.
  */
 
-export interface PublicPublishedPageRecord {
-  readonly slug: string;
-  readonly publishedAt: Date;
-  readonly document: unknown;
-}
-
 export interface PublicPagesPort {
   readonly findPublishedPageBySlug: (
     slug: string,
-  ) => Promise<PublicPublishedPageRecord | undefined>;
+  ) => Promise<PublicPublishedPage | undefined>;
 }
 
 export interface PublicRouteDeps {
@@ -67,7 +62,7 @@ function parseBody(raw: unknown): unknown {
 }
 
 function snapshotResponse(
-  row: PublicPublishedPageRecord | undefined,
+  row: PublicPublishedPage | undefined,
   reply: FastifyReply,
   request: FastifyRequest,
 ): FastifyReply {
@@ -88,6 +83,10 @@ function snapshotResponse(
   if (!parsed.success) {
     return sendError(reply, request, "NOT_FOUND");
   }
+  // The snapshot is the published document, not a draft. Hidden/scheduled
+  // blocks stay in the JSON because the renderer evaluates D237 visibility and
+  // the next visibility transition against the public host's clock; only
+  // draft-only or owner/private fields are never accepted by the schema.
   return reply
     .code(HTTP_OK)
     .header("cache-control", NO_STORE)

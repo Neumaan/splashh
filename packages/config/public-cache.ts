@@ -3,10 +3,11 @@ import { routes } from "./routes";
 
 /**
  * Public profile cache-key rules (Spec 7, D134, T07.01). Source and campaign
- * parameters (`fbclid`, `igsh`, `utm_*`) are normalized out so tagged and
- * untagged arrival share one cache entry and one URL purge; other query
- * parameters stay in sorted order so the key is deterministic. The deploy id
- * remains in `?v=` so a new template never serves an old cache entry.
+ * parameters (`src` including `src=qr`, `fbclid`, `igsh`, `utm_*`) are
+ * normalized out so tagged and untagged arrival share one cache entry and one
+ * URL purge; other query parameters stay in sorted order so the key is
+ * deterministic. Any `v` parameter is stripped and replaced by the deploy id
+ * so a new template never serves an old cache entry.
  */
 
 const NORMALIZED_PARAMETERS: ReadonlySet<string> = new Set(
@@ -20,6 +21,28 @@ const NO_SECONDS = 0;
 const CACHE_EDGE_TTL_HEADER = "CDN-Cache-Control";
 const CLOUDFLARE_TTL_HEADER = "Cloudflare-CDN-Cache-Control";
 const SURROGATE_TTL_HEADER = "Surrogate-Control";
+const COMMIT_SHA_PATTERN = /^[0-9a-f]{7,64}$/iu;
+
+/**
+ * Normalizes a deployment commit id to the shared short deploy id (D18a,
+ * Spec 3). A full hex commit SHA is shortened to the configured length and
+ * lowercased; an already-short id is kept; a missing value uses the configured
+ * local fallback. The marketing build and the API purge URLs both pass through
+ * here so their deploy-versioned keys always match.
+ */
+export function normalizeDeployId(value: string | undefined): string {
+  const trimmed = value?.trim();
+  if (trimmed === undefined || trimmed.length === 0) {
+    return limits.cache.deployIdFallback;
+  }
+  if (
+    COMMIT_SHA_PATTERN.test(trimmed) &&
+    trimmed.length > limits.cache.deployIdLength
+  ) {
+    return trimmed.slice(0, limits.cache.deployIdLength).toLowerCase();
+  }
+  return trimmed;
+}
 
 export function isNormalizedQueryParameter(name: string): boolean {
   const lower = name.toLowerCase();
@@ -34,7 +57,7 @@ export function normalizePublicCacheSearch(search: string): string {
   const params = new URLSearchParams(search);
   const kept: [string, string][] = [];
   for (const [name, value] of params) {
-    if (name === "v" || isNormalizedQueryParameter(name)) {
+    if (name.toLowerCase() === "v" || isNormalizedQueryParameter(name)) {
       continue;
     }
     kept.push([name, value]);
@@ -60,7 +83,7 @@ export function publicProfileCacheKey(
 ): string {
   const origin = marketingOrigin.replace(/\/+$/u, "");
   const path = `${origin}${routes.public.creator(slug)}`;
-  const version = `v=${encodeURIComponent(deployId)}`;
+  const version = `v=${encodeURIComponent(normalizeDeployId(deployId))}`;
   const normalized = normalizePublicCacheSearch(search);
   return normalized.length === 0
     ? `${path}?${version}`
@@ -180,9 +203,11 @@ export function publicPagePermission(
     if (!isFiniteNumber(transition)) {
       return denied("invalid-input");
     }
+    // Floor (never ceil) so a cached copy cannot outlive the visibility
+    // boundary by up to one second.
     const transitionRemainingSeconds = Math.max(
       NO_SECONDS,
-      Math.ceil((transition - input.nowMs) / MILLISECONDS_PER_SECOND),
+      Math.floor((transition - input.nowMs) / MILLISECONDS_PER_SECOND),
     );
     edgeTtlSeconds = Math.min(edgeTtlSeconds, transitionRemainingSeconds);
   }
@@ -200,7 +225,6 @@ export function publicPagePermission(
  * denied/no-store decision.
  */
 export function renewPublicPagePermission(input: {
-  readonly verifiedAtMs: number;
   readonly nowMs: number;
   readonly verificationSucceeded: boolean;
   readonly inheritedAgeSeconds?: number | undefined;

@@ -11,6 +11,7 @@ import { limits } from "@saas/config/limits";
 import {
   publicPageDeniedHeaders,
   publicPagePermission,
+  renewPublicPagePermission,
 } from "@saas/config/public-cache";
 import { routes } from "@saas/config/routes";
 import { safeFetch } from "@saas/errors";
@@ -122,7 +123,9 @@ export async function loadPublicProfileSnapshot(
   fetcher: ProfileFetcher = defaultFetcher,
 ): Promise<PublicProfileSnapshotResult> {
   const slugResult = publicPageSlugSchema.safeParse(rawSlug);
-  if (!slugResult.success) {
+  if (!slugResult.success || slugResult.data !== rawSlug) {
+    // Reject padded or otherwise non-canonical aliases so the route and the
+    // cache/purge key always agree on the canonical slug.
     return { status: "not-found" };
   }
   const slug = slugResult.data;
@@ -151,6 +154,42 @@ export async function loadPublicProfileSnapshot(
   return { status: "ok", snapshot: parsed.data };
 }
 
+/**
+ * Extracts the slug from the configured public-profile pathname
+ * (`routes.marketing.profilePattern()`); any other path returns `undefined`
+ * so the cache middleware never touches static or SSR routes.
+ */
+export function publicProfileSlugFromPathname(
+  pathname: string,
+): string | undefined {
+  const marker = "{slug}";
+  const pattern = routes.marketing.profilePattern();
+  const markerIndex = pattern.indexOf(marker);
+  if (markerIndex < 0) {
+    return undefined;
+  }
+  const prefix = pattern.slice(0, markerIndex);
+  const suffix = pattern.slice(markerIndex + marker.length);
+  if (!pathname.startsWith(prefix) || !pathname.endsWith(suffix)) {
+    return undefined;
+  }
+  const raw = pathname.slice(prefix.length, pathname.length - suffix.length);
+  if (raw.length === 0 || raw.includes("/")) {
+    return undefined;
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return undefined;
+  }
+  const parsed = publicPageSlugSchema.safeParse(decoded);
+  if (!parsed.success || parsed.data !== decoded) {
+    return undefined;
+  }
+  return parsed.data;
+}
+
 export function nextVisibilityTransitionMs(
   document: PageDocumentV1Publish,
   nowMs: number,
@@ -164,19 +203,41 @@ export function nextVisibilityTransitionMs(
 }
 
 const AGE_PATTERN = /^\d+$/u;
+const TIMESTAMP_PATTERN = /^\d+$/u;
 
-export function parseInheritedAgeSeconds(header: string | null) {
-  if (header === null || !AGE_PATTERN.test(header.trim())) {
+/**
+ * Parses a trusted inherited `Age` header. Missing/empty means zero age;
+ * malformed or negative values fail closed (`undefined`) so the caller denies
+ * serving instead of resetting the permission.
+ */
+export function parseInheritedAgeSeconds(
+  header: string | null,
+): number | undefined {
+  if (header === null || header.trim().length === 0) {
     return 0;
   }
-  const parsed = Number.parseInt(header.trim(), 10);
-  return Number.isFinite(parsed) ? parsed : 0;
+  const trimmed = header.trim();
+  if (!AGE_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
+
+/**
+ * Internal response metadata written by the SSR route and read by the Worker
+ * cache layer. It never reaches visitors: middleware removes both headers
+ * before returning a response.
+ */
+export const PROFILE_VERIFIED_AT_HEADER =
+  "x-splashh-profile-verified-at" as const;
+export const PROFILE_TRANSITION_AT_HEADER =
+  "x-splashh-profile-transition-at" as const;
 
 export interface ProfileResponseHeaderInput {
   readonly apiOrigin: string;
   readonly nowMs: number;
-  readonly verifiedAtMs?: number | undefined;
+  readonly verifiedAtMs: number;
   readonly inheritedAgeSeconds?: number | undefined;
   readonly nextVisibilityTransitionMs?: number | null | undefined;
 }
@@ -191,9 +252,9 @@ export function profileResponseHeaders(
   input: ProfileResponseHeaderInput,
 ): Readonly<Record<string, string>> {
   const decision = publicPagePermission({
-    verifiedAtMs: input.verifiedAtMs ?? input.nowMs,
+    verifiedAtMs: input.verifiedAtMs,
     nowMs: input.nowMs,
-    inheritedAgeSeconds: input.inheritedAgeSeconds ?? 0,
+    inheritedAgeSeconds: input.inheritedAgeSeconds,
     nextVisibilityTransitionMs: input.nextVisibilityTransitionMs,
   });
   return {
@@ -203,6 +264,90 @@ export function profileResponseHeaders(
     }),
     ...decision.headers,
   };
+}
+
+export interface FreshProfileResponse {
+  readonly allowed: boolean;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly metadataHeaders: Readonly<Record<string, string>>;
+}
+
+/**
+ * Permission for a freshly verified public snapshot (a successful API read at
+ * `nowMs`). Renewal starts from the new verification instant; a denied
+ * decision carries only non-storable headers and never metadata that could
+ * make old HTML cacheable.
+ */
+export function freshProfileResponseHeaders(input: {
+  readonly apiOrigin: string;
+  readonly nowMs: number;
+  readonly inheritedAgeSeconds?: number | undefined;
+  readonly nextVisibilityTransitionMs?: number | null | undefined;
+}): FreshProfileResponse {
+  const decision = renewPublicPagePermission({
+    nowMs: input.nowMs,
+    verificationSucceeded: true,
+    inheritedAgeSeconds: input.inheritedAgeSeconds,
+    nextVisibilityTransitionMs: input.nextVisibilityTransitionMs,
+  });
+  const headers = {
+    ...securityHeaders,
+    "Content-Security-Policy": contentSecurityPolicy({
+      apiOrigin: input.apiOrigin,
+    }),
+    ...decision.headers,
+  };
+  if (!decision.allowed) {
+    return { allowed: false, headers, metadataHeaders: {} };
+  }
+  const transition = input.nextVisibilityTransitionMs;
+  const metadataHeaders: Record<string, string> = {
+    [PROFILE_VERIFIED_AT_HEADER]: String(input.nowMs),
+  };
+  if (transition !== undefined && transition !== null) {
+    metadataHeaders[PROFILE_TRANSITION_AT_HEADER] = String(transition);
+  }
+  return { allowed: true, headers, metadataHeaders };
+}
+
+export interface ProfileCacheMetadata {
+  readonly verifiedAtMs: number;
+  readonly nextVisibilityTransitionMs: number | null;
+}
+
+/**
+ * Reads trusted verification metadata from a cached response. Missing,
+ * malformed, negative or future instants fail closed (`undefined`) so a
+ * corrupt copy is treated as a miss and re-verified, never served.
+ */
+export function parseProfileVerificationMetadata(
+  headers: Headers,
+  nowMs: number,
+): ProfileCacheMetadata | undefined {
+  const verifiedRaw = headers.get(PROFILE_VERIFIED_AT_HEADER);
+  if (verifiedRaw === null || !TIMESTAMP_PATTERN.test(verifiedRaw)) {
+    return undefined;
+  }
+  const verifiedAtMs = Number.parseInt(verifiedRaw, 10);
+  if (
+    !Number.isFinite(verifiedAtMs) ||
+    verifiedAtMs < 0 ||
+    verifiedAtMs > nowMs
+  ) {
+    return undefined;
+  }
+  const transitionRaw = headers.get(PROFILE_TRANSITION_AT_HEADER);
+  if (transitionRaw === null || transitionRaw.length === 0) {
+    return { verifiedAtMs, nextVisibilityTransitionMs: null };
+  }
+  if (!TIMESTAMP_PATTERN.test(transitionRaw)) {
+    return undefined;
+  }
+  const transitionMs = Number.parseInt(transitionRaw, 10);
+  if (!Number.isFinite(transitionMs) || transitionMs < 0) {
+    return undefined;
+  }
+  return { verifiedAtMs, nextVisibilityTransitionMs: transitionMs };
 }
 
 export function profileUnavailableHeaders(

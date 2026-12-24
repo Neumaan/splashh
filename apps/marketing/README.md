@@ -70,6 +70,19 @@ charged against `limits.cache.verifiedPublicCeilingSeconds` (300s), and
 CDN/surrogate TTL bounded by that ceiling, the configured edge TTL and the next
 block visibility transition.
 
+`src/middleware.ts` and `src/lib/profile-cache.ts` add the explicit Cloudflare
+Cache API layer (ADR 0006: a Worker response is not cached merely by sending
+headers). Only `/@{slug}` GET requests enter it. It stores only allowed 200 HTML
+under the canonical deploy-versioned key from `publicProfileCacheKey` (using the
+build-time `PUBLIC_DEPLOY_ID`) matching the API's purge-by-URL key. Each copy
+carries internal verification/transition metadata; hits are re-evaluated against
+the five-minute verified-public permission and visibility transition (accounting
+for inherited cached `Age`, fail-closed) and expired/corrupt copies are deleted
+and re-rendered from a fresh API read. 404/503 refusals are never stored;
+internal metadata, `Set-Cookie` and `Vary` are stripped before a response reaches
+visitors. Local tests inject an in-memory cache; deployed Cloudflare
+HIT/MISS/`cf-cache-status` and purge-by-URL evidence remain open.
+
 `src/layouts/ProfileLayout.astro` is the dedicated document shell: `DocumentHead`,
 skip link and `<main>` only, no marketing header/footer, theme prepaint/sync,
 client Sentry or `BaseLayout` scripts. `src/lib/profile-registry.tsx` reuses the
@@ -97,13 +110,17 @@ Never add inline scripts or marketing shell scripts to the profile.
 `tests/profile.test.tsx` covers helpers, headers/CSP, escaping, theme seam,
 fail-closed embeds, split layout and source contracts. `tests/fixtures/profile`
 is a separate test-only Astro application compiling the production layout,
-registry, beacon and activation; `tests/profile-astro.test.ts` checks built
-HTML/JS/CSS (escaped output, external scripts, beacon gzip budget, CSS order).
-`e2e/profile.spec.ts` runs through the fixture projects and observes real
-browser provider network and beacon requests for foreground/background/reload/prerender/BFCache/non-blocking behavior and responsive layout. These local
-tests do not prove deployed Cloudflare HIT/MISS/`cf-cache-status`, real-device
-or in-app-browser behavior, or provider consent (O-S6-02). T07.02 and T08.01
-remain open dependencies.
+registry, beacon and activation at `/@asha`; `tests/profile-astro.test.ts`
+checks built HTML/JS/CSS (escaped output, external scripts, beacon gzip budget,
+CSS order). `e2e/profile.spec.ts` runs through the fixture projects and observes
+real browser provider network and beacon requests for
+foreground/background/reload/prerender/BFCache/non-blocking behavior and
+responsive layout. These local tests do not prove deployed Cloudflare
+HIT/MISS/`cf-cache-status`, real-device or in-app-browser behavior, or provider
+consent (O-S6-02). `tests/profile-cache.test.ts` covers the explicit cache
+layer's HIT/MISS, source-normalized shared entries, t0/t0+4m/t0+5m permission,
+visibility transitions and malformed metadata; a local Worker run with a stub
+API is not deployed evidence. T07.02 and T08.01 remain open dependencies.
 
 ## Provider embed activation (T06.07)
 
@@ -146,4 +163,4 @@ pnpm --filter @saas/marketing build
 
 ## Config keys
 
-`PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_RELEASE` - validated in `src/env.ts` before the Worker boots. Only PUBLIC_ variables reach the bundle. Product URLs come from `@saas/config`, not from literals in components. The browser refuses to start Sentry in production on the configured host without a DSN; a localhost preview of the same build stays optional. The Worker DSN is enforced by provisioning because that config also runs during prerender (D153).
+`PUBLIC_SITE_URL`, `PUBLIC_API_URL`, `PUBLIC_SENTRY_DSN`, `PUBLIC_SENTRY_RELEASE`, `PUBLIC_DEPLOY_ID` - validated in `src/env.ts` before the Worker boots. Only PUBLIC_ variables reach the bundle. `PUBLIC_DEPLOY_ID` is the short commit SHA injected by the deploy workflow and must match the API's normalized deploy id used for purge URLs (defaults to `unknown` locally). Product URLs come from `@saas/config`, not from literals in components. The browser refuses to start Sentry in production on the configured host without a DSN; a localhost preview of the same build stays optional. The Worker DSN is enforced by provisioning because that config also runs during prerender (D153).

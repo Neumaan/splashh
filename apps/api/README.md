@@ -89,7 +89,13 @@ first-party page-view beacon seam through the real Fastify app:
   envelope (including the beacon's `text/plain` JSON body) and acknowledges
   `{ accepted: true }` with `no-store`; malformed/extra bodies return the shared
   `VALIDATION_FAILED` envelope. Collection, deduplication, visitor keys/HMAC and
-  timezone buckets remain explicitly open for T14.05.
+  timezone buckets remain explicitly open for T14.05. The snapshot response
+  keeps hidden/scheduled blocks for the renderer's D237 visibility and
+  transition evaluation; draft-only and owner/private fields are rejected by
+  the strict schema. `GIT_COMMIT_SHA`/`RENDER_GIT_COMMIT` are normalized through
+  `normalizeDeployId` (`@saas/config/public-cache`) to the same 7-character
+  deploy id as marketing's `PUBLIC_DEPLOY_ID`. The public media delivery route
+  remains an open Spec 7/8 handoff after T06.11 (O-S6-01).
 - `src/cache/purge.ts` adds `purgePublicPageLifecycle`,
   `PublicPageInvalidationEvent` and `PUBLIC_PAGE_INVALIDATION_EVENTS` covering
   publish, unpublish, suspension, lock and deletion; each deletes the

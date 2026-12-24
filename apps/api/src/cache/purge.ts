@@ -1,4 +1,7 @@
-import { publicProfileCacheKey } from "@saas/config/public-cache";
+import {
+  normalizeDeployId,
+  publicProfileCacheKey,
+} from "@saas/config/public-cache";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import { safeFetch } from "@saas/errors";
@@ -44,7 +47,7 @@ export function cacheKey(slug: string, deployId: string, search = ""): string {
 
 /** Live media cache key (T06.11): revalidated against authorization on use. */
 export function mediaCacheKey(assetId: string, deployId: string): string {
-  return `${site.urls.marketing}${routes.public.media(assetId)}?v=${deployId}`;
+  return `${site.urls.marketing}${routes.public.media(assetId)}?v=${encodeURIComponent(normalizeDeployId(deployId))}`;
 }
 
 /**
@@ -103,5 +106,7 @@ export async function purgePublicPageLifecycle(input: {
   readonly env: PurgeEnv;
   readonly fetcher?: PostPort | undefined;
 }): Promise<PurgeResult> {
+  // Every event uses the same immediate purge; the event name is kept for
+  // callers and audit logs to distinguish lifecycle transitions.
   return purgeProfile(input.slug, input.deployId, input.env, input.fetcher);
 }

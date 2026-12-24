@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { limits } from "../limits";
 import {
+  normalizeDeployId,
   publicPageCacheHeaders,
   publicPageDeniedHeaders,
   publicPagePermission,
@@ -17,26 +18,57 @@ describe("public profile cache key normalization (D134)", () => {
     );
   });
 
-  it("strips fbclid, igsh and utm_* so tagged and untagged arrivals share a key", () => {
-    const untagged = publicProfileCacheKey(
+  it.each(["fbclid", "igsh", "utm_source", "utm_campaign"])(
+    "strips %s so tagged and untagged arrivals share a key",
+    (parameter) => {
+      const untagged = publicProfileCacheKey(
+        "https://splashh.me",
+        "asha",
+        "abc1234",
+      );
+      const tagged = publicProfileCacheKey(
+        "https://splashh.me",
+        "asha",
+        "abc1234",
+        `?${parameter}=tracking`,
+      );
+      expect(tagged).toBe(untagged);
+    },
+  );
+
+  it("strips src including src=qr so QR and direct arrivals share a key", () => {
+    const direct = publicProfileCacheKey(
       "https://splashh.me",
       "asha",
       "abc1234",
     );
-    const tagged = publicProfileCacheKey(
-      "https://splashh.me",
-      "asha",
-      "abc1234",
-      "?utm_source=instagram&fbclid=xyz&igsh=abc&utm_campaign=launch",
-    );
-    expect(tagged).toBe(untagged);
+    expect(
+      publicProfileCacheKey(
+        "https://splashh.me",
+        "asha",
+        "abc1234",
+        "?src=qr&utm_source=instagram&fbclid=xyz&igsh=abc",
+      ),
+    ).toBe(direct);
+    expect(
+      publicProfileCacheKey("https://splashh.me", "asha", "abc1234", "?SRC=qr"),
+    ).toBe(direct);
   });
 
   it("normalizes parameter order and case for the same deterministic key", () => {
     expect(normalizePublicCacheSearch("?b=2&a=1")).toBe("a=1&b=2");
     expect(normalizePublicCacheSearch("a=1")).toBe("a=1");
-    expect(normalizePublicCacheSearch("?src=qr&UTM_SOURCE=x")).toBe("src=qr");
+    expect(normalizePublicCacheSearch("?src=qr&UTM_SOURCE=x")).toBe("");
     expect(normalizePublicCacheSearch("?fbclid=x&FBCLID=y&v=old")).toBe("");
+    expect(normalizePublicCacheSearch("?V=old&v=older")).toBe("");
+    expect(normalizePublicCacheSearch("?utm_medium=email&ref=abc")).toBe(
+      "ref=abc",
+    );
+  });
+
+  it("orders an out-of-order retained parameter list", () => {
+    expect(normalizePublicCacheSearch("?b=1&a=2&c=3")).toBe("a=2&b=1&c=3");
+    expect(normalizePublicCacheSearch("?z=9&a=1&m=5")).toBe("a=1&m=5&z=9");
   });
 
   it("keeps duplicate parameter names stable while sorting distinct names", () => {
@@ -58,15 +90,47 @@ describe("public profile cache key normalization (D134)", () => {
         "https://splashh.me",
         "asha",
         "abc1234",
-        "?src=qr&utm_source=ig",
+        "?ref=abc&src=qr&utm_source=ig",
       ),
-    ).toBe("https://splashh.me/@asha?v=abc1234&src=qr");
+    ).toBe("https://splashh.me/@asha?v=abc1234&ref=abc");
+  });
+
+  it("drops an arrival v parameter in any case before adding the deploy id", () => {
+    expect(
+      publicProfileCacheKey(
+        "https://splashh.me",
+        "asha",
+        "newdeploy",
+        "?v=old&V=older&src=qr",
+      ),
+    ).toBe("https://splashh.me/@asha?v=newdeploy");
   });
 
   it("strips a trailing slash from the configured origin", () => {
     expect(
       publicProfileCacheKey("https://splashh.me/", "asha", "abc1234"),
     ).toBe("https://splashh.me/@asha?v=abc1234");
+  });
+
+  it("normalizes full and short commit IDs to the same short deploy id", () => {
+    const full = "0123456789abcdef0123456789abcdef01234567";
+    expect(normalizeDeployId(full)).toBe(
+      full.slice(0, limits.cache.deployIdLength),
+    );
+    expect(normalizeDeployId(full.toUpperCase())).toBe(
+      full.slice(0, limits.cache.deployIdLength),
+    );
+    expect(normalizeDeployId("abc1234")).toBe("abc1234");
+    expect(normalizeDeployId("ABCDEF1")).toBe("ABCDEF1");
+    expect(normalizeDeployId("ABCDEF0123456789")).toBe("abcdef0");
+    expect(normalizeDeployId("zzzzzzz0123456789")).toBe("zzzzzzz0123456789");
+    expect(normalizeDeployId("0123456789zzzzzzzz")).toBe("0123456789zzzzzzzz");
+    expect(normalizeDeployId(undefined)).toBe(limits.cache.deployIdFallback);
+    expect(normalizeDeployId("  ")).toBe(limits.cache.deployIdFallback);
+    const short = full.slice(0, limits.cache.deployIdLength);
+    expect(publicProfileCacheKey("https://splashh.me", "asha", full)).toBe(
+      publicProfileCacheKey("https://splashh.me", "asha", short),
+    );
   });
 });
 
@@ -150,6 +214,33 @@ describe("verified-public five-minute permission policy (Spec 7, D134)", () => {
     expect(decision.headers["Surrogate-Control"]).toBe("max-age=90");
   });
 
+  it("floors a fractional visibility transition so cache never outlives it", () => {
+    const decision = publicPagePermission({
+      verifiedAtMs: T0,
+      nowMs: T0,
+      nextVisibilityTransitionMs: T0 + 90_999,
+    });
+    expect(decision.allowed).toBe(true);
+    expect(decision.edgeTtlSeconds).toBe(90);
+
+    const immediate = publicPagePermission({
+      verifiedAtMs: T0,
+      nowMs: T0,
+      nextVisibilityTransitionMs: T0 + 999,
+    });
+    expect(immediate.allowed).toBe(true);
+    expect(immediate.edgeTtlSeconds).toBe(0);
+    expect(immediate.headers["CDN-Cache-Control"]).toBe("max-age=0");
+
+    const passed = publicPagePermission({
+      verifiedAtMs: T0,
+      nowMs: T0,
+      nextVisibilityTransitionMs: T0 - 1,
+    });
+    expect(passed.allowed).toBe(true);
+    expect(passed.edgeTtlSeconds).toBe(0);
+  });
+
   it("ignores a null transition and fails closed on a malformed one", () => {
     const noTransition = publicPagePermission({
       verifiedAtMs: T0,
@@ -173,7 +264,6 @@ describe("verified-public five-minute permission policy (Spec 7, D134)", () => {
 
   it("renews only after a fresh successful verification", () => {
     const succeeded = renewPublicPagePermission({
-      verifiedAtMs: T0,
       nowMs: T0 + 4 * MINUTE_MS,
       verificationSucceeded: true,
     });
@@ -183,7 +273,6 @@ describe("verified-public five-minute permission policy (Spec 7, D134)", () => {
     );
 
     const failed = renewPublicPagePermission({
-      verifiedAtMs: T0,
       nowMs: T0 + 5 * MINUTE_MS,
       verificationSucceeded: false,
     });

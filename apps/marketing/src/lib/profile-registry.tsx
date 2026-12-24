@@ -12,11 +12,7 @@ import {
 import type { ReactNode } from "react";
 
 import { EmbedActivationView } from "../components/EmbedActivationView";
-import {
-  EMBED_ACTIVATION_KEYS,
-  EMBED_PROVIDER_NAME_KEYS,
-  EMBED_TITLE_KEYS,
-} from "./embed";
+import { EMBED_ACTIVATION_KEYS, EMBED_PROVIDER_NAME_KEYS } from "./embed";
 import { marketingTranslator } from "./i18n";
 
 /**
@@ -52,7 +48,7 @@ function renderEmbed(
     return null;
   }
   const translator = marketingTranslator;
-  const title = translator.format(EMBED_TITLE_KEYS[handoff.provider]);
+  const title = props.labels.embedTitles[handoff.provider];
   const providerName = translator.format(
     EMBED_PROVIDER_NAME_KEYS[handoff.provider],
   );

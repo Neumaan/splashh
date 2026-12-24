@@ -328,6 +328,9 @@ export interface Limits {
     readonly purgeTimeoutMs: number;
     /** Spec 7: max public HTML lifetime from last successful verification. */
     readonly verifiedPublicCeilingSeconds: number;
+    /** Spec 3 / D18a: short commit SHA length and missing-deploy fallback. */
+    readonly deployIdLength: number;
+    readonly deployIdFallback: string;
     /** Spec 7 / D134: tracking parameters normalized out of cache keys. */
     readonly normalizedQueryParameters: readonly string[];
     readonly normalizedQueryPrefixes: readonly string[];

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   PUBLIC_PAGE_INVALIDATION_EVENTS,
   cacheKey,
+  mediaCacheKey,
   purgeProfile,
   purgePublicPageLifecycle,
 } from "../../src/cache/purge";
@@ -24,6 +25,16 @@ describe("cache key", () => {
   it("uses the configured apex, @ path and deploy id", () => {
     expect(cacheKey("asha", "abc1234")).toBe(
       "https://splashh.me/@asha?v=abc1234",
+    );
+  });
+
+  it("matches the marketing short deploy id when the API receives a full commit SHA", () => {
+    const fullSha = "abcdef0123456789abcdef0123456789abcdef01";
+    expect(cacheKey("asha", fullSha)).toBe(
+      "https://splashh.me/@asha?v=abcdef0",
+    );
+    expect(mediaCacheKey("asset-id", fullSha)).toBe(
+      "https://splashh.me/media/asset-id?v=abcdef0",
     );
   });
 });

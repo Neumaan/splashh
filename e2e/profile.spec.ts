@@ -206,7 +206,7 @@ test("renders the escaped profile, desktop split layout and fail-closed embeds",
 }) => {
   const providerRequests = await observeProviderRequests(context);
   const beacons = await observeBeacons(page);
-  const response = await page.goto(`${FIXTURE_ORIGIN}/?src=qr`, {
+  const response = await page.goto(`${FIXTURE_ORIGIN}/@asha?src=qr`, {
     waitUntil: "networkidle",
   });
   expect(response?.status()).toBe(HTTP_OK);
@@ -215,8 +215,13 @@ test("renders the escaped profile, desktop split layout and fail-closed embeds",
 
   const video = page.getByRole("group", { name: "YouTube video" });
   const music = page.getByRole("group", { name: "Apple Music player" });
-  await video.getByRole("button", { name: "Load video" }).click();
-  await music.getByRole("button", { name: "Load music player" }).click();
+  // Consent stays denied until O-S6-02, so no dead activation control exists.
+  await expect(video.getByRole("button", { name: "Load video" })).toHaveCount(
+    0,
+  );
+  await expect(
+    music.getByRole("button", { name: "Load music player" }),
+  ).toHaveCount(0);
   await page.waitForTimeout(OBSERVATION_WAIT_MS);
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(providerRequests).toEqual([]);
@@ -231,7 +236,7 @@ test("foreground load sends one beacon with arrival attribution and reload count
   const beacons = await observeBeacons(page);
 
   await page.goto(
-    `${FIXTURE_ORIGIN}/?src=qr&utm_source=instagram&fbclid=campaign`,
+    `${FIXTURE_ORIGIN}/@asha?src=qr&utm_source=instagram&fbclid=campaign`,
     { waitUntil: "networkidle" },
   );
   await expect.poll(() => beacons.length).toBe(1);
@@ -267,7 +272,7 @@ test("background tabs wait for visibility before the single beacon", async ({
   await installVisibility(context, { initial: "hidden" });
   const beacons = await observeBeacons(page);
 
-  await page.goto(`${FIXTURE_ORIGIN}/?utm_source=newsletter`, {
+  await page.goto(`${FIXTURE_ORIGIN}/@asha?utm_source=newsletter`, {
     waitUntil: "networkidle",
   });
   await page.waitForTimeout(OBSERVATION_WAIT_MS);
@@ -297,7 +302,7 @@ test("unused prerenders send zero beacons even after becoming visible", async ({
   });
   const beacons = await observeBeacons(page);
 
-  await page.goto(`${FIXTURE_ORIGIN}/`, { waitUntil: "networkidle" });
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "networkidle" });
   await page.waitForTimeout(OBSERVATION_WAIT_MS);
   expect(beacons).toHaveLength(0);
 
@@ -320,7 +325,7 @@ test("an activated prerender counts once when it first becomes visible", async (
   });
   const beacons = await observeBeacons(page);
 
-  await page.goto(`${FIXTURE_ORIGIN}/`, { waitUntil: "networkidle" });
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "networkidle" });
   await page.waitForTimeout(OBSERVATION_WAIT_MS);
   expect(beacons).toHaveLength(0);
 
@@ -346,7 +351,7 @@ test("returning to the counted document and BFCache restoration add zero", async
   await installVisibility(context, { initial: "visible" });
   const beacons = await observeBeacons(page);
 
-  await page.goto(`${FIXTURE_ORIGIN}/`, { waitUntil: "networkidle" });
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "networkidle" });
   await expect.poll(() => beacons.length).toBe(1);
 
   await page.evaluate(() => {
@@ -370,7 +375,7 @@ test("a background document restored from BFCache counts once at first visibilit
   await installVisibility(context, { initial: "hidden" });
   const beacons = await observeBeacons(page);
 
-  await page.goto(`${FIXTURE_ORIGIN}/`, { waitUntil: "networkidle" });
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "networkidle" });
   await page.evaluate(() => {
     window.dispatchEvent(
       new PageTransitionEvent("pagehide", { persisted: true }),
@@ -415,7 +420,7 @@ test("rendering never waits for beacon delivery", async ({ context, page }) => {
     }
   });
 
-  await page.goto(`${FIXTURE_ORIGIN}/`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".spr-profile-name")).toBeVisible();
   await expect.poll(() => beacons.length).toBe(1);
 });

@@ -49,10 +49,8 @@ const { endpoint, slug, maxSourceChars } = Astro.props;
       const rawSource = params.get("src") ?? params.get("utm_source") ?? "";
       const source = rawSource.slice(0, maxSource);
       const payload = JSON.stringify({ slug, source });
-      if (typeof navigator.sendBeacon === "function") {
-        navigator.sendBeacon(endpoint, payload);
-        return;
-      }
+      // Keepalive fetch is the single non-blocking delivery path and, unlike
+      // sendBeacon, consistently omits credentials on every browser.
       void fetch(endpoint, {
         method: "POST",
         body: payload,
@@ -72,6 +70,11 @@ const { endpoint, slug, maxSourceChars } = Astro.props;
       if (document.visibilityState === "visible") {
         send();
       }
+    });
+    // BFCache restoration may not emit visibilitychange; re-check on pageshow.
+    // `sent` keeps an already-counted document at one beacon.
+    window.addEventListener("pageshow", () => {
+      send();
     });
     if (!isPrerendering() && document.visibilityState === "visible") {
       send();

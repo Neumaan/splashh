@@ -132,7 +132,14 @@ export const limits = {
     browserTtlSeconds: 0,
     purgeTimeoutMs: 8000,
     verifiedPublicCeilingSeconds: 300,
-    normalizedQueryParameters: ["fbclid", "igsh"],
+    // D18a/Spec 3: the deploy id is the short commit SHA shared by the
+    // marketing build and the API purge URL.
+    deployIdLength: 7,
+    deployIdFallback: "unknown",
+    // Spec 7 / confirmed design: source and campaign parameters stay out of
+    // the cache key (`src=qr` and other source tags included) while the
+    // visitor URL keeps them for arrival attribution.
+    normalizedQueryParameters: ["src", "fbclid", "igsh"],
     normalizedQueryPrefixes: ["utm_"],
   },
   // D223/Spec 7: complete first-party beacon script (wrappers included) fits

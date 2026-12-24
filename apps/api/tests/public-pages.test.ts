@@ -185,7 +185,7 @@ describe("public pages API (Spec 7, T07.01)", () => {
     }
   });
 
-  it("parses the beacon's text/plain sendBeacon body as the same strict envelope", async () => {
+  it("parses the beacon's text/plain body as the same strict envelope", async () => {
     const app = buildApp(deps());
     const res = await app.inject({
       method: "POST",

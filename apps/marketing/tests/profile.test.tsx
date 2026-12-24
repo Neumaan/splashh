@@ -20,6 +20,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   loadPublicProfileSnapshot,
+  publicProfileSlugFromPathname,
   nextVisibilityTransitionMs,
   parseInheritedAgeSeconds,
   profileRendererLabels,
@@ -216,7 +217,15 @@ describe("public snapshot read through the API seam", () => {
 
   it("rejects invalid slugs before any API request", async () => {
     const calls: string[] = [];
-    for (const slug of ["", "Not_Allowed", "a".repeat(41), "admin"]) {
+    for (const slug of [
+      "",
+      "Not_Allowed",
+      "a".repeat(41),
+      "admin",
+      "asha ",
+      " asha",
+      "ASHA",
+    ]) {
       expect(
         await loadPublicProfileSnapshot(
           site.urls.api,
@@ -244,6 +253,18 @@ describe("public snapshot read through the API seam", () => {
     ).toStrictEqual({ status: "unavailable" });
   });
 
+  it("extracts only canonical profile slugs from configured pathnames", () => {
+    expect(publicProfileSlugFromPathname("/@asha")).toBe("asha");
+    expect(publicProfileSlugFromPathname("/@%61sha")).toBe("asha");
+    expect(publicProfileSlugFromPathname("/@asha%20")).toBeUndefined();
+    expect(publicProfileSlugFromPathname("/@%20asha")).toBeUndefined();
+    expect(publicProfileSlugFromPathname("/@ASHA")).toBeUndefined();
+    expect(publicProfileSlugFromPathname("/@asha/")).toBeUndefined();
+    expect(publicProfileSlugFromPathname("/@")).toBeUndefined();
+    expect(publicProfileSlugFromPathname("/about")).toBeUndefined();
+    expect(publicProfileSlugFromPathname("/@%E0%A4%A")).toBeUndefined();
+  });
+
   it("exposes the config-owned request and beacon endpoints", () => {
     expect(publicPageRequestUrl(`${site.urls.api}/`, "asha")).toBe(
       `${site.urls.api}${routes.api.publicPage()}?slug=asha`,
@@ -259,6 +280,7 @@ describe("public profile response headers", () => {
     const headers = profileResponseHeaders({
       apiOrigin: site.urls.api,
       nowMs: PAGE_NOW.getTime(),
+      verifiedAtMs: PAGE_NOW.getTime(),
     });
 
     for (const [name, value] of Object.entries(securityHeaders)) {
@@ -310,6 +332,7 @@ describe("public profile response headers", () => {
     const headers = profileResponseHeaders({
       apiOrigin: site.urls.api,
       nowMs: PAGE_NOW.getTime(),
+      verifiedAtMs: PAGE_NOW.getTime(),
       nextVisibilityTransitionMs: PAGE_NOW.getTime() + 45_000,
     });
     expect(headers["CDN-Cache-Control"]).toBe("max-age=45");
@@ -341,11 +364,11 @@ describe("public profile response headers", () => {
     expect(csp).not.toContain("frame-src *");
   });
 
-  it("parses inherited Age defensively", () => {
+  it("parses inherited Age defensively and fails closed on malformed or negative values", () => {
     expect(parseInheritedAgeSeconds(null)).toBe(0);
     expect(parseInheritedAgeSeconds("")).toBe(0);
-    expect(parseInheritedAgeSeconds("-5")).toBe(0);
-    expect(parseInheritedAgeSeconds("abc")).toBe(0);
+    expect(parseInheritedAgeSeconds("-5")).toBeUndefined();
+    expect(parseInheritedAgeSeconds("abc")).toBeUndefined();
     expect(parseInheritedAgeSeconds(" 60 ")).toBe(60);
   });
 });
@@ -420,8 +443,11 @@ describe("profile rendering through the shared renderer", () => {
     expect(markup).toContain('data-consent="denied"');
     expect(markup).toContain('aria-label="YouTube video"');
     expect(markup).toContain('aria-label="Spotify music"');
-    expect(markup).toContain("Load video");
-    expect(markup).toContain("Load music player");
+    // Consent stays denied until O-S6-02, so no dead activation control and
+    // no provider iframe or frame mount content is offered to the visitor.
+    expect(markup).not.toContain("data-embed-activate");
+    expect(markup).not.toContain("Load video");
+    expect(markup).not.toContain("Load music player");
     expect(markup).toContain(
       'href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"',
     );
@@ -457,6 +483,18 @@ describe("profile route and layout source contracts", () => {
     fileURLToPath(new URL("../src/pages/@[slug].astro", import.meta.url)),
     "utf8",
   );
+  const pageSource = readFileSync(
+    fileURLToPath(
+      new URL("../src/components/ProfilePage.astro", import.meta.url),
+    ),
+    "utf8",
+  );
+  const fixtureSource = readFileSync(
+    fileURLToPath(
+      new URL("./fixtures/profile/pages/@[slug].astro", import.meta.url),
+    ),
+    "utf8",
+  );
   const layoutSource = readFileSync(
     fileURLToPath(
       new URL("../src/layouts/ProfileLayout.astro", import.meta.url),
@@ -472,11 +510,16 @@ describe("profile route and layout source contracts", () => {
 
   it("opts the profile route into SSR with the shared renderer and zero-JS layout", () => {
     expect(routeSource).toContain("export const prerender = false");
-    expect(routeSource).toContain("PageRenderer");
-    expect(routeSource).toContain("ProfileLayout");
-    expect(routeSource).toContain("createProfileBlockRegistry");
+    expect(routeSource).toContain("resolveProfileRoute");
+    expect(routeSource).toContain("ProfilePage");
     expect(routeSource).not.toContain("BaseLayout");
     expect(routeSource).not.toContain("client:");
+    expect(pageSource).toContain("PageRenderer");
+    expect(pageSource).toContain("ProfileLayout");
+    expect(pageSource).toContain("createProfileBlockRegistry");
+    expect(pageSource).not.toContain("BaseLayout");
+    expect(pageSource).not.toContain("client:");
+    expect(fixtureSource).toContain("ProfilePage");
     expect(layoutSource).not.toMatch(/import .*BaseLayout/u);
     expect(layoutSource).not.toContain("sentry");
     expect(layoutSource).not.toContain("is:inline");
@@ -492,6 +535,8 @@ describe("profile route and layout source contracts", () => {
     expect(beaconSource).toContain("visibilityState");
     expect(beaconSource).toContain("prerendering");
     expect(beaconSource).toContain("prerenderingchange");
-    expect(beaconSource).toContain("sendBeacon");
+    expect(beaconSource).toContain("pageshow");
+    expect(beaconSource).toContain("keepalive");
+    expect(beaconSource).toContain('credentials: "omit"');
   });
 });

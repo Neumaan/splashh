@@ -5,6 +5,9 @@ import type {
   ProviderEmbedProviderId,
   SocialNetwork,
 } from "@saas/api-contract";
+import type { ReactNode } from "react";
+
+import type { ThemeVariables } from "./theme.ts";
 
 /**
  * Renderer prop types (D230, ADR 0014). The renderer is a pure function of
@@ -67,10 +70,6 @@ export interface MediaImageSource {
 export interface MediaPresentation {
   imageSource(assetId: string): MediaImageSource | undefined;
 }
-
-import type { ReactNode } from "react";
-
-import type { ThemeVariables } from "./theme.ts";
 
 export type PageLayout = "stack" | "split";
 

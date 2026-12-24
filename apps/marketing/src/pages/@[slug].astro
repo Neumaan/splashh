@@ -1,122 +1,35 @@
 ---
-import { routes } from "@saas/config/routes";
-import { PageRenderer } from "@saas/page-renderer";
-
-import ProfileBeacon from "../components/ProfileBeacon.astro";
-import ProfileLayout from "../layouts/ProfileLayout.astro";
+import ProfilePage from "../components/ProfilePage.astro";
 import { loadMarketingEnv } from "../env";
-import { formatDocumentTitle, marketingTranslator } from "../lib/i18n";
-import {
-  loadPublicProfileSnapshot,
-  nextVisibilityTransitionMs,
-  parseInheritedAgeSeconds,
-  profileBeaconMaxSourceChars,
-  profileRendererLabels,
-  profileResponseHeaders,
-  profileUnavailableHeaders,
-  publicPageViewEndpoint,
-} from "../lib/profile";
-import { createProfileBlockRegistry } from "../lib/profile-registry";
+import { resolveProfileRoute } from "../lib/profile-route";
 
 /**
  * Server-rendered public creator profile at `/@{slug}` (Spec 7, T07.01).
- * `prerender = false` makes this the only SSR route in the marketing app. The
- * route reads the strict public snapshot through the API, renders the shared
- * `PageRenderer` on the server with no hydration, and emits the verified-public
- * cache, security and CSP headers itself because `_headers` only covers static
- * files. Missing, unpublished or malformed snapshots fail closed as 404.
+ * `prerender = false` makes this the only SSR route in the marketing app.
+ * `resolveProfileRoute` reads the strict public snapshot through the API and
+ * emits the fresh verified-public permission headers plus internal cache
+ * metadata; the middleware strips that metadata, stores only allowed fresh
+ * HTML under the deploy-versioned canonical key and re-verifies expired copies.
  */
-const HTTP_NOT_FOUND = 404;
-const HTTP_SERVICE_UNAVAILABLE = 503;
-
 export const prerender = false;
 
 const env = loadMarketingEnv();
 const nowMs = Date.now();
-const rawSlug = Astro.params.slug ?? "";
-const result = await loadPublicProfileSnapshot(env.PUBLIC_API_URL, rawSlug);
-const notFound = result.status === "not-found";
+const resolution = await resolveProfileRoute({
+  apiOrigin: env.PUBLIC_API_URL,
+  slug: Astro.params.slug ?? "",
+  nowMs,
+});
 
-if (result.status !== "ok") {
-  Astro.response.status = notFound ? HTTP_NOT_FOUND : HTTP_SERVICE_UNAVAILABLE;
-  const headers = profileUnavailableHeaders(env.PUBLIC_API_URL);
-  for (const [name, value] of Object.entries(headers)) {
-    Astro.response.headers.set(name, value);
-  }
-} else {
-  const document = result.snapshot.document;
-  const headers = profileResponseHeaders({
-    apiOrigin: env.PUBLIC_API_URL,
-    nowMs,
-    inheritedAgeSeconds: parseInheritedAgeSeconds(
-      Astro.request.headers.get("age"),
-    ),
-    nextVisibilityTransitionMs: nextVisibilityTransitionMs(document, nowMs),
-  });
-  for (const [name, value] of Object.entries(headers)) {
-    Astro.response.headers.set(name, value);
-  }
-  Astro.response.headers.delete("set-cookie");
+Astro.response.status = resolution.httpStatus;
+for (const [name, value] of Object.entries(resolution.headers)) {
+  Astro.response.headers.set(name, value);
 }
+Astro.response.headers.delete("set-cookie");
 ---
 
-{result.status === "ok" ? (
-  <ProfileLayout
-    title={formatDocumentTitle(result.snapshot.document.profile.displayName)}
-    description={
-      result.snapshot.document.profile.bio ??
-      marketingTranslator.format("tagline")
-    }
-    noindex={false}
-  >
-    <PageRenderer
-      document={result.snapshot.document}
-      now={new Date(nowMs)}
-      links="enabled"
-      layout="split"
-      labels={profileRendererLabels()}
-      registry={createProfileBlockRegistry()}
-    />
-    <ProfileBeacon
-      endpoint={publicPageViewEndpoint(env.PUBLIC_API_URL)}
-      slug={result.snapshot.slug}
-      maxSourceChars={profileBeaconMaxSourceChars}
-    />
-    <script>
-      import { installEmbedActivation } from "../lib/embed-activation";
-
-      installEmbedActivation(document);
-    </script>
-  </ProfileLayout>
-) : (
-  <ProfileLayout
-    title={formatDocumentTitle(
-      marketingTranslator.format(
-        notFound ? "errors.notFoundTitle" : "errors.errorTitle",
-      ),
-    )}
-    description={marketingTranslator.format(
-      notFound ? "errors.notFoundDescription" : "errors.errorDescription",
-    )}
-    noindex
-  >
-    <section class="mx-auto flex max-w-2xl flex-col items-start gap-4 px-5 py-24">
-      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink">
-        {marketingTranslator.format(
-          notFound ? "errors.notFoundTitle" : "errors.errorTitle",
-        )}
-      </h1>
-      <p class="text-body text-muted">
-        {marketingTranslator.format(
-          notFound ? "errors.notFoundDescription" : "errors.errorDescription",
-        )}
-      </p>
-      <a
-        href={routes.marketing.home()}
-        class="inline-flex min-h-target items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
-      >
-        {marketingTranslator.format("nav.home")}
-      </a>
-    </section>
-  </ProfileLayout>
-)}
+<ProfilePage
+  result={resolution.result}
+  apiOrigin={env.PUBLIC_API_URL}
+  nowMs={nowMs}
+/>

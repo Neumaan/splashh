@@ -1,5 +1,5 @@
 {
-  "id": "9d037a3c-609e-4a83-af5a-de5b21290460",
+  "id": "5afa5af9-68f8-4820-9a4c-30196905acad",
   "prevId": "e5df1ed2-fc9c-4487-930b-a957d9841887",
   "version": "7",
   "dialect": "postgresql",
@@ -1645,32 +1645,9 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         }
       },
-      "indexes": {
-        "published_page_snapshots_published_at_idx": {
-          "name": "published_page_snapshots_published_at_idx",
-          "columns": [
-            {
-              "expression": "published_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "published_page_snapshots_page_id_pages_id_fk": {
           "name": "published_page_snapshots_page_id_pages_id_fk",

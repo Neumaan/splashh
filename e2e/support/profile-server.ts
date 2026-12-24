@@ -13,5 +13,5 @@ export const profileProjects = createTemplateProjects(
 export const profileWebServer = createTemplateWebServer({
   fixture: "profile",
   port: 4329,
-  readyPath: "/",
+  readyPath: "/@asha",
 });
