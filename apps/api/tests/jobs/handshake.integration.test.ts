@@ -1,6 +1,7 @@
 /**
- * Seam 4: the real Inngest dev server handshake. Requires INNGEST_DEV=1 and
- * the local dev server; it is never run by the offline `pnpm verify`.
+ * Seam 4: the Inngest serve endpoint handshake with INNGEST_DEV=1. This
+ * exercises the real Fastify route in-process; the Compose dev server's
+ * registration/retry run is tracked separately under O-S3-05.
  */
 import { serve } from "inngest/fastify";
 import { describe, expect, it } from "vitest";
@@ -27,6 +28,7 @@ describe("Inngest handshake", () => {
       startRun: () => Promise.resolve(),
       finishRun: () => Promise.resolve(),
       alertFinalFailure: () => Promise.resolve(),
+      flushClickCounts: () => Promise.resolve({ entries: 0, clicks: 0 }),
     });
     const app = buildApp({
       db: { ping: () => Promise.resolve() },
@@ -43,7 +45,9 @@ describe("Inngest handshake", () => {
 
     const response = await app.inject({ method: "GET", url: "/api/inngest" });
     expect(response.statusCode).toBe(200);
-    const body: { functionsFound?: number } = response.json();
-    expect(body.functionsFound).toBe(4);
+    const body: { function_count?: number } = response.json();
+    // Each of the five registered functions also generates an Inngest
+    // failure-handler function from its `onFailure` callback.
+    expect(body.function_count).toBe(10);
   });
 });

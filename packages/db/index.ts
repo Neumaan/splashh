@@ -180,6 +180,23 @@ export {
   type ReserveMediaUploadOutcome,
 } from "./lib/media";
 export {
+  addClickCounts,
+  findShortLinkForRedirectByCode,
+  findShortLinkForRedirectById,
+  recordShortLinkSafetyVerdict,
+  syncPublishedShortLinks,
+  type AppliedClickCounts,
+  type ClickCountInput,
+  type LinkSafetyStatus,
+  type PublishedShortLinkInput,
+  type RecordSafetyVerdictInput,
+  type ShortLinkRedirectRecord,
+  type ShortLinkStatus,
+  type SyncPublishedShortLinksInput,
+  type SyncPublishedShortLinksResult,
+  type SyncedShortLink,
+} from "./lib/short-links";
+export {
   claimExpiredDeletions,
   createDataExportWithThrottle,
   createReauthChallenge,

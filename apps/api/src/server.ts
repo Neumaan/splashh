@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import type { AuthInstance } from "@saas/auth";
@@ -7,6 +9,7 @@ import { site } from "@saas/config/site";
 import type { PlatformDb } from "@saas/db";
 import { AppError, type ErrorCode } from "@saas/errors";
 import {
+  isPublicAddress,
   newRequestId,
   verifyDodoSignature,
   verifyResendSignature,
@@ -16,6 +19,7 @@ import {
 import { ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fastify";
 import Fastify, {
+  type FastifyBaseLogger,
   type FastifyInstance,
   type FastifyReply,
   type FastifyRequest,
@@ -38,6 +42,10 @@ import {
 } from "./readiness";
 import { type RpcDeps } from "./rpc/context";
 import { createRpcRouter } from "./rpc/router";
+import {
+  registerShortLinkRoute,
+  type ShortLinkRouteDeps,
+} from "./short-links/route";
 import type { DraftBackupStorage } from "./storage/r2-drafts";
 import type { ExportStorage } from "./storage/r2-exports";
 import type { MediaStorage } from "./storage/r2-media";
@@ -75,6 +83,23 @@ const webhookEvent = z
   .object({ type: z.string(), id: z.string().optional() })
   .passthrough();
 
+const TRUSTED_PROXY_HOP_INDEX = 0;
+
+/**
+ * D85: Render's load balancer is the single trusted proxy hop. Fastify 5.12
+ * fails closed for numeric trust, so the same one-hop rule is expressed as a
+ * typed callback that only trusts a non-public peer address and never trusts a
+ * forwarded hop beyond the first. A direct public socket cannot spoof
+ * `X-Forwarded-For`; malformed peer addresses fail closed.
+ */
+function isTrustedProxyHop(address: string, hop: number): boolean {
+  return (
+    hop === TRUSTED_PROXY_HOP_INDEX &&
+    isIP(address) !== 0 &&
+    !isPublicAddress(address)
+  );
+}
+
 interface Clock {
   uptimeSeconds(): number;
   nowMs(): number;
@@ -85,6 +110,7 @@ export interface AppDeps {
   redis: ReadinessRedisPort;
   clock: Clock;
   logger?: LoggerOptions;
+  loggerInstance?: FastifyBaseLogger | undefined;
   version: string;
   commit: string;
   corsDevOrigins?: readonly string[];
@@ -113,6 +139,8 @@ export interface AppDeps {
   shortLinks?: RpcDeps["shortLinks"] | undefined;
   publicationQueue?: RpcDeps["publicationQueue"] | undefined;
   publicationAlert?: RpcDeps["publicationAlert"] | undefined;
+  /** T07.03 public redirect ports; absent in health-only test apps. */
+  shortLinkRoutes?: ShortLinkRouteDeps | undefined;
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -420,6 +448,12 @@ function configureWebhooks(app: FastifyInstance, deps: AppDeps): void {
   });
 }
 
+function configureShortLinks(app: FastifyInstance, deps: AppDeps): void {
+  if (deps.shortLinkRoutes !== undefined) {
+    registerShortLinkRoute(app, deps.shortLinkRoutes);
+  }
+}
+
 async function receive(
   bytes: Buffer,
   provider: WebhookProvider,
@@ -518,9 +552,13 @@ function configureErrors(app: FastifyInstance, deps: AppDeps): void {
  */
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
-    logger: deps.logger ?? loggerOptions("silent"),
+    ...(deps.loggerInstance === undefined
+      ? { logger: deps.logger ?? loggerOptions("silent") }
+      : { loggerInstance: deps.loggerInstance }),
     disableRequestLogging: true,
     genReqId: () => newRequestId(),
+    // D85: API stays unproxied; Render is the single trusted proxy hop.
+    trustProxy: isTrustedProxyHop,
   });
   app.decorate("readiness", () =>
     checkReadiness({ db: deps.db, redis: deps.redis }),
@@ -529,6 +567,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   configureSecurity(app, deps);
   configureRpc(app, deps);
   configureWebhooks(app, deps);
+  configureShortLinks(app, deps);
   configureErrors(app, deps);
   return app;
 }

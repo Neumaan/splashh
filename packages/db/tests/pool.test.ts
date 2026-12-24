@@ -95,6 +95,7 @@ describe("pool", () => {
     expect(typeof db.insert).toBe("function");
     expect(Object.keys(db.query).toSorted()).toEqual([
       "account",
+      "clickCount",
       "dataExports",
       "jobRuns",
       "mediaAssetVariants",
@@ -108,6 +109,8 @@ describe("pool", () => {
       "reauthChallenges",
       "session",
       "settings",
+      "shortCodeReservations",
+      "shortLink",
       "slugClaims",
       "twoFactor",
       "user",

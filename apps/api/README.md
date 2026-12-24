@@ -6,7 +6,7 @@ It owns Clerk JWT verification, the oRPC procedure implementations, the Inngest 
 
 ## Status
 
-Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
+Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect + six-hour click-count flush functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
@@ -94,9 +94,11 @@ retries and terminal-failure alerts; enqueue failures retry and send the same
 operational alert path. Async failures never block required publish steps. Unpublish fences queued/publishing/failed work, clears the live snapshot
 and uses the same result-aware purge path (`sent`/`disabled`/`failed`) as page
 and account deletion. Production wiring deliberately omits the T13.01
-entitlement evaluator, T07.03 short-link provisioner, T07.05 destination checker,
+entitlement evaluator, T07.05 destination checker,
 T07.09 share-image executor and T07.10 sitemap updater so those dependencies
 fail closed until their owning tickets ship.
+
+Spec 7 T07.03 adds the public `GET /l/{code}` redirect on Fastify (`src/short-links/`): an 8-character base36 nanoid code is looked up through a short identity-only Redis cache (`short-link-lookup:v1:{code}` -> link id) and then always re-read against the current `short_link` row, page state, published timestamp, owner ban and exact-destination safety evidence before responding. Eligible GETs receive `302` with `Location` and `Cache-Control: no-store`; non-public, disabled, deleted, banned or blocked codes receive one generic `404`/no-store; missing, mismatched or expired required safety evidence and unavailable access policy return generic `503`/no-store without `Location` or a click. HEAD is not exposed, `trustProxy` trusts exactly one Render hop for client IP, and an in-memory per-IP redirect limiter (`limits.rate.redirect`, salted key) fails open. `src/short-links/service.ts` classifies the click source from configured signal policy, drops configured bots from counting only, and records only issued eligible redirects through the non-throwing instance-memory click buffer (`click-buffer.ts`, flushed every 60 s to Upstash via one MULTI `HINCRBY` per aggregate in `upstash-click-store.ts`). The six-hour `splashh-flush-click-counts` Inngest function atomically drains Upstash (`HGETALL`+`DEL`) into additive Postgres `click_count` totals filtered to existing links. T07.02 publication activation calls the real `ShortLinkProvisioner` (`src/short-links/provisioner.ts`) so a successful Publish switches the stable code to the new link target on the next click, including with a warmed lookup identity cache; drafts never touch short links. The T07.05 safety provider/appeal workflow, T15 suspension, T08.09 billing lock and T14.01-T14.04 analytics contracts are not yet implemented, so those seams are explicit ports with recorded open dependencies.
 
 ## Run
 

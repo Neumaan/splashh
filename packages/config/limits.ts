@@ -29,6 +29,8 @@ const MEDIA_THUMBNAIL_VARIANT_WIDTHS = [
  */
 export const limits = {
   rate: {
+    // D87: fail-open limiter warnings emit at most once per minute.
+    warnWindowSeconds: 60,
     // Auth throttling values are config-owned (Clerk hosts /sign-in and /sign-up).
     auth: {
       signUp: { ip: 5, email: 3, window: "hour" },
@@ -45,7 +47,11 @@ export const limits = {
     booking: { perEmail: 3, perIpBurst: 60, window: "hour" },
     quiz: { perIpPerQuiz: 30, perIpBurst: 120, window: "hour" },
     checkout: { perUser: 5, perUserBurst: 20, window: "hour" },
-    redirect: { perMinutePerIp: 120, store: "memory" },
+    redirect: {
+      perMinutePerIp: 120,
+      windowSeconds: 60,
+      store: "memory",
+    },
     slugCheck: { perMinutePerUser: 30 },
   },
   auth: {
@@ -90,7 +96,24 @@ export const limits = {
     },
   },
   analytics: {
-    clickBuffer: { flushToUpstashSeconds: 60, flushToPostgresHours: 6 },
+    clickBuffer: {
+      // D113: instance memory â†’ Upstash every 60 seconds â†’ Postgres every 6
+      // hours. The cron matches the hour window; both values are config.
+      flushToUpstashSeconds: 60,
+      flushToPostgresHours: 6,
+      flushCron: "0 */6 * * *",
+    },
+  },
+  // T07.03 confirmed design (2026-12-21): eight-character codes, short lookup
+  // cache, bounded collision retries, six-hour safety rechecks and 24-hour
+  // allow-verdict expiry.
+  shortLinks: {
+    codeLength: 8,
+    lookupCacheTtlSeconds: 300,
+    maxAllocationAttempts: 5,
+    safetyRecheckHours: 6,
+    safetyAllowVerdictHours: 24,
+    signalMaxChars: 256,
   },
   db: {
     // Neon Free: five connections fit the pooler and the CU budget (D128).

@@ -62,6 +62,18 @@ export const pagePublicationStepStatus = pgEnum(
   ["pending", "completed", "failed"],
 );
 
+/** Spec 7 short links: a published link is active, a removed one disabled. */
+export const shortLinkStatus = pgEnum("short_link_status", [
+  "active",
+  "disabled",
+]);
+
+/** Spec 7 safety evidence: unknown blocks eligibility until a check verdict. */
+export const linkSafetyStatus = pgEnum("link_safety_status", [
+  "unknown",
+  "allow",
+  "blocked",
+]);
 export const exportStatus = pgEnum("export_status", [
   "pending",
   "processing",

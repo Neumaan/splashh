@@ -10,7 +10,7 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 - **Never `Math.random()`** for anything a user can see or reuse.
 - **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once".
 - **Check after resolution, not before.** A hostname that resolves to a private range is rejected; every redirect is re-checked.
-- **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles.
+- **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles. Short-link code length and alphabet are config-owned too (`limits.shortLinks`), never a local literal (T07.03).
 - **Webhook signatures verify the raw bytes.** Never a re-serialized object, never a parsed body; a malformed or stale request is `false`, not a thrown error.
 - **Replay tests freeze `Date`.** The Dodo SDK owns the replay clock, so a test must use `vi.useFakeTimers()` rather than `Date.now()` for a signed window.
 - **The scrubber is shared.** Sentry events and breadcrumbs pass through `scrubSensitive`; the redaction list lives here so all three apps agree.

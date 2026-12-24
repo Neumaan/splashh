@@ -17,7 +17,7 @@ The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a uni
 - `encrypt` / `decrypt` / `reencrypt` with the `sp1` envelope, HKDF purpose keys and lazy re-keying; `DecryptionError` is typed.
 - `issueToken` / `verifyToken` for booking, unsubscribe, confirmation and downloads; `issueTimingToken` / `verifyTimingToken` for public forms.
 - `buildRateLimitKey`, `slidingWindow`, `failOpen`, `createUpstashCheck` — functions only, no Fastify hook.
-- `honeypotIsClean`, `verifyTurnstile`, `setSsrfBreadcrumb` and random helpers.
+- `honeypotIsClean`, `verifyTurnstile`, `setSsrfBreadcrumb` and random helpers. `newShortcode` builds the lowercase base36 public short-link code with `limits.shortLinks.codeLength` from `@saas/config` (T07.03); uniqueness is enforced by the database, not here.
 - `sha256Hex(input)` — UTF-8 SHA-256 hex digest through `node:crypto` for stable content hashing (publication revisions, T07.02).
 - `verifyDodoSignature(input)` — the Dodo SDK's Standard Webhooks `unwrap` over the raw bytes, with its five-minute tolerance (D141, O-S3-02).
 - `verifyResendSignature(input)` and `signSvixPayload(input)` — Svix v1 HMAC-SHA256 over `${id}.${timestamp}.${rawBody}`, constant-time compare and the config replay window. The signer exists for tests and the local replay script.

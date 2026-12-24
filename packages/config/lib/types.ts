@@ -177,6 +177,7 @@ export interface PlanEntitlements {
 
 export interface Limits {
   readonly rate: {
+    readonly warnWindowSeconds: number;
     readonly auth: {
       readonly signUp: {
         readonly ip: number;
@@ -222,6 +223,7 @@ export interface Limits {
     };
     readonly redirect: {
       readonly perMinutePerIp: number;
+      readonly windowSeconds: number;
       readonly store: "memory" | "upstash";
     };
     readonly slugCheck: {
@@ -279,7 +281,17 @@ export interface Limits {
     readonly clickBuffer: {
       readonly flushToUpstashSeconds: number;
       readonly flushToPostgresHours: number;
+      readonly flushCron: string;
     };
+  };
+  /** T07.03 confirmed design: short-link code, cache and safety policy. */
+  readonly shortLinks: {
+    readonly codeLength: number;
+    readonly lookupCacheTtlSeconds: number;
+    readonly maxAllocationAttempts: number;
+    readonly safetyRecheckHours: number;
+    readonly safetyAllowVerdictHours: number;
+    readonly signalMaxChars: number;
   };
   readonly db: {
     readonly poolMax: number;

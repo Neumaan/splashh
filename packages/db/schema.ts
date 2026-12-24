@@ -20,6 +20,8 @@ import {
   pagePublicationStepKind,
   pagePublicationStepStatus,
   slugClaimStatus,
+  linkSafetyStatus,
+  shortLinkStatus,
   userRole,
   webhookProvider,
   webhookStatus,
@@ -39,6 +41,11 @@ import {
 } from "./lib/schema/pages";
 import { reauthChallenges } from "./lib/schema/reauth-challenges";
 import { settings } from "./lib/schema/settings";
+import {
+  clickCount,
+  shortCodeReservations,
+  shortLink,
+} from "./lib/schema/short-links";
 import { slugClaims } from "./lib/schema/slug-claims";
 import { webhookEvents } from "./lib/schema/webhook-events";
 
@@ -59,10 +66,15 @@ export const schema = {
   pagePublicationStatus,
   pagePublicationStepKind,
   pagePublicationStepStatus,
+  shortLinkStatus,
+  linkSafetyStatus,
   slugClaimStatus,
   userRole,
   webhookProvider,
   webhookStatus,
+  shortLink,
+  clickCount,
+  shortCodeReservations,
   jobRuns,
   mediaAssets,
   mediaAssetVariants,

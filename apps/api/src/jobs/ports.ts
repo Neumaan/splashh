@@ -1,6 +1,7 @@
 import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
 import {
+  addClickCounts,
   claimExpiredDeletions,
   claimWebhookEvent,
   deleteWebhookEventsBefore,
@@ -21,6 +22,7 @@ import {
 import { AppError, safeFetch } from "@saas/errors";
 import { scrubSensitive } from "@saas/security";
 
+import type { ClickAggregate } from "../short-links/click-buffer";
 import { sendPlainEmail } from "../email/resend-rest";
 import {
   markOwnedPublicationAsyncFailed,
@@ -54,6 +56,11 @@ export interface MediaMaintenancePorts {
   purgeUnconfirmedMedia(now: Date): Promise<number>;
 }
 
+/** The Upstash tier of the click buffer, drained and cleared in one MULTI. */
+export interface ClickFlushPorts {
+  drain(): Promise<readonly ClickAggregate[]>;
+}
+
 const DEFAULT_CLEANUP_PORTS: AccountCleanupPorts = {
   purgeCreatorMedia: () => Promise.resolve(),
   cancelBilling: () => Promise.resolve(),
@@ -61,6 +68,10 @@ const DEFAULT_CLEANUP_PORTS: AccountCleanupPorts = {
 
 const DEFAULT_MEDIA_MAINTENANCE_PORTS: MediaMaintenancePorts = {
   purgeUnconfirmedMedia: () => Promise.resolve(0),
+};
+
+const DEFAULT_CLICK_FLUSH_PORTS: ClickFlushPorts = {
+  drain: () => Promise.resolve([]),
 };
 
 const HOURS_PER_DAY = 24;
@@ -227,6 +238,42 @@ async function alertStuck(
   );
 }
 
+async function flushClicks(
+  db: PlatformDb,
+  clickStore: ClickFlushPorts,
+  logger: JobLogger | undefined,
+) {
+  const entries = await clickStore.drain();
+  let dropped = 0;
+  const applied = await addClickCounts(
+    db,
+    entries.flatMap((entry) => {
+      const period = new Date(entry.period);
+      if (Number.isNaN(period.getTime())) {
+        dropped += 1;
+        return [];
+      }
+      return [
+        {
+          linkId: entry.linkId,
+          period,
+          source: entry.source,
+          count: entry.count,
+        },
+      ];
+    }),
+  );
+  if (dropped > 0) {
+    logger?.warn({ event: "job.click_counts.malformed_period", dropped });
+  }
+  logger?.info({
+    event: "job.click_counts.flushed",
+    entries: applied.entries,
+    clicks: applied.clicks,
+  });
+  return applied;
+}
+
 async function process(
   db: PlatformDb,
   provider: WebhookProvider,
@@ -368,6 +415,7 @@ function buildWebhookAndExportJobPorts(
   nowMs: () => number,
   logger: JobLogger | undefined,
   exportStorage: ExportStorage | undefined,
+  clickStore: ClickFlushPorts,
 ) {
   return {
     processWebhookEvent(provider: WebhookProvider, providerEventId: string) {
@@ -411,6 +459,9 @@ function buildWebhookAndExportJobPorts(
         alertEnv,
         logger,
       );
+    },
+    flushClickCounts() {
+      return flushClicks(db, clickStore, logger);
     },
   };
 }
@@ -456,11 +507,13 @@ export function createJobPorts(
     readonly cleanup?: AccountCleanupPorts;
     readonly mediaMaintenance?: MediaMaintenancePorts;
     readonly asyncPublication?: PublicationAsyncExecutors;
+    readonly clickStore?: ClickFlushPorts;
   },
 ): JobPorts {
   const cleanup = options?.cleanup ?? DEFAULT_CLEANUP_PORTS;
   const mediaMaintenance =
     options?.mediaMaintenance ?? DEFAULT_MEDIA_MAINTENANCE_PORTS;
+  const clickStore = options?.clickStore ?? DEFAULT_CLICK_FLUSH_PORTS;
   return {
     ...buildMaintenanceJobPorts(
       db,
@@ -477,6 +530,7 @@ export function createJobPorts(
       nowMs,
       logger,
       options?.exportStorage,
+      clickStore,
     ),
     ...buildPublicationAsyncJobPorts(db, nowMs, options?.asyncPublication),
   };

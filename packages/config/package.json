@@ -12,7 +12,8 @@
     "./defaults": "./defaults.ts",
     "./link-visuals": "./link-visuals.ts",
     "./social": "./social.ts",
-    "./provider-embeds": "./provider-embeds.ts"
+    "./provider-embeds": "./provider-embeds.ts",
+    "./short-links": "./short-links.ts"
   },
   "types": "./index.ts",
   "scripts": {

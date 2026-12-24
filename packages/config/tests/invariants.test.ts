@@ -393,8 +393,10 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
     expect(limits.rate.redirect).toStrictEqual({
       perMinutePerIp: 120,
+      windowSeconds: 60,
       store: "memory",
     });
+    expect(limits.rate.warnWindowSeconds).toBe(60);
     expect(limits.rate.slugCheck).toStrictEqual({
       perMinutePerUser: 30,
     });
@@ -449,10 +451,14 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
   });
 
   it("holds the click-buffer and ops-retention windows", () => {
-    expect(limits.analytics.clickBuffer).toStrictEqual({
+    const clickBuffer = limits.analytics.clickBuffer;
+    expect(clickBuffer).toStrictEqual({
       flushToUpstashSeconds: 60,
       flushToPostgresHours: 6,
+      flushCron: "0 */6 * * *",
     });
+    const cronHourMatch = /^0 \*\/(\d+) \* \* \*$/u.exec(clickBuffer.flushCron);
+    expect(Number(cronHourMatch?.[1])).toBe(clickBuffer.flushToPostgresHours);
     expect(limits.ops.retention).toStrictEqual({
       webhookEventsDays: 30,
       auditLogDays: 730,
@@ -465,6 +471,20 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     expect(limits.ops.alerts).toStrictEqual({
       warnAtPercent: 70,
       criticalAtPercent: 90,
+    });
+  });
+
+  it("holds the T07.03 short-link code, cache and safety windows", () => {
+    // `safetyRecheckHours` is the T07.05 provider recheck cadence seam; T07.03
+    // enforces the 24-hour allow expiry and fails closed until T07.05 writes
+    // evidence, without inventing a provider schedule (decisions_H T07.03).
+    expect(limits.shortLinks).toStrictEqual({
+      codeLength: 8,
+      lookupCacheTtlSeconds: 300,
+      maxAllocationAttempts: 5,
+      safetyRecheckHours: 6,
+      safetyAllowVerdictHours: 24,
+      signalMaxChars: 256,
     });
   });
 
@@ -637,6 +657,9 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.ops.retention.auditLogDays,
       limits.ops.retention.renderLogsDays,
       limits.ops.retention.sentryLookbackDays,
+      ...Object.values(limits.shortLinks),
+      limits.analytics.clickBuffer.flushToUpstashSeconds,
+      limits.analytics.clickBuffer.flushToPostgresHours,
     ];
     for (const value of numbers) {
       expect(Number.isInteger(value)).toBe(true);

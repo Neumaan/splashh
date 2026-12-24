@@ -4,14 +4,17 @@ import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {
   closeDb,
+  findShortLinkForRedirectByCode,
+  findShortLinkForRedirectById,
   findWebhookEventStatus,
   getDb,
   insertWebhookEvent,
   pingDb,
 } from "@saas/db";
-import { createUpstashCheck } from "@saas/security";
+import { createUpstashCheck, throttledWarning } from "@saas/security";
 import { Redis } from "@upstash/redis";
 import { serve } from "inngest/fastify";
+import pino from "pino";
 
 import pkg from "../package.json" with { type: "json" };
 import { createDraftCache } from "./cache/drafts";
@@ -36,9 +39,14 @@ import { loggerOptions } from "./logger";
 import { createMediaAssetReadinessResolver } from "./media/asset-readiness";
 import { createMediaCleanup } from "./media/cleanup";
 import { createPosthogTracker } from "./observability/posthog";
-import { initSentry } from "./observability/sentry";
+import { captureUnexpected, initSentry } from "./observability/sentry";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
+import { createClickBuffer } from "./short-links/click-buffer";
+import { createShortLinkLookupCache } from "./short-links/lookup-cache";
+import { createRedirectLimiter } from "./short-links/rate-limit";
+import { createShortLinkProvisioner } from "./short-links/provisioner";
+import { createUpstashClickStore } from "./short-links/upstash-click-store";
 import { createR2ExportStorage } from "./storage/r2-exports";
 import { draftBackupStorageFromEnv } from "./storage/r2-drafts";
 import { mediaStorageFromEnv } from "./storage/r2-media";
@@ -79,6 +87,9 @@ const queue: WebhookQueue = {
   },
 };
 
+const MILLISECONDS_PER_SECOND = 1000;
+const RATE_LIMIT_WARN_WINDOW_MS =
+  limits.rate.warnWindowSeconds * MILLISECONDS_PER_SECOND;
 const production = env.NODE_ENV === "production";
 const commit = env.GIT_COMMIT_SHA ?? env.RENDER_GIT_COMMIT ?? "unknown";
 const corsDevOrigins =
@@ -102,6 +113,42 @@ const draftCache = createDraftCache({
 });
 const mediaStorage = mediaStorageFromEnv(env);
 const mediaCleanup = createMediaCleanup(database, mediaStorage);
+
+const upstashClickStore = createUpstashClickStore({
+  multi: () => {
+    const tx = redis.multi();
+    return {
+      hincrby: (key, field, increment) => tx.hincrby(key, field, increment),
+      hgetall: (key) => tx.hgetall(key),
+      del: (key) => tx.del(key),
+      exec: () => tx.exec(),
+    };
+  },
+});
+
+const log = pino(loggerOptions(env.LOG_LEVEL));
+const clickBuffer = createClickBuffer({
+  store: upstashClickStore,
+  nowMs,
+  logger: { warn: (value) => log.warn(value) },
+});
+const shortLinkLookupCache = createShortLinkLookupCache({
+  get: (key) => redis.get(key),
+  set: (key, value, options) => redis.set(key, value, { ex: options.ex }),
+});
+// D85/D114: `/l/:code` uses an in-memory limiter and spends no Upstash command
+// per click. Keys are HMACed under the shared RATE_LIMIT_SALT and never leave
+// this instance's memory.
+const shortLinkRedirectLimit = createRedirectLimiter({
+  limitPerMinute: limits.rate.redirect.perMinutePerIp,
+  nowMs,
+  salt: env.RATE_LIMIT_SALT,
+  telemetry: {
+    captureException: (error) =>
+      captureUnexpected(error, "rate-limit", routes.public.shortLink(":code")),
+    warnThrottled: throttledWarning(RATE_LIMIT_WARN_WINDOW_MS, nowMs),
+  },
+});
 function buildEmailLimiter(
   limit: number,
   window: `${number} ${"s" | "m" | "h" | "d"}`,
@@ -190,7 +237,7 @@ const app = buildApp({
     uptimeSeconds: () => Math.floor(process.uptime()),
     nowMs,
   },
-  logger: loggerOptions(env.LOG_LEVEL),
+  loggerInstance: log,
   version: pkg.version,
   commit,
   corsDevOrigins,
@@ -219,17 +266,34 @@ const app = buildApp({
   publicationAlert: {
     alert: (input) => sendOpsAlert(input, env),
   },
+  shortLinks: createShortLinkProvisioner(database),
+  shortLinkRoutes: {
+    resolver: {
+      findById: (id, code) => findShortLinkForRedirectById(database, id, code),
+      findByCode: (code) => findShortLinkForRedirectByCode(database, code),
+      cache: shortLinkLookupCache,
+      clicks: {
+        record: (input) =>
+          clickBuffer.record(input.linkId, input.source, input.atMs),
+      },
+      logger: { warn: (value) => log.warn(value) },
+    },
+    limit: shortLinkRedirectLimit,
+    nowMs,
+  },
 });
+clickBuffer.start();
 
 const functions = createFunctions(
   inngest,
-  createJobPorts(database, env, nowMs, production, app.log, {
+  createJobPorts(database, env, nowMs, production, log, {
     exportStorage,
     cleanup: {
       purgeCreatorMedia: (userId) => mediaCleanup.purgeCreatorMedia(userId),
       deleteAuthUser: (clerkUserId) => auth.deleteUser(clerkUserId),
     },
     mediaMaintenance: mediaCleanup,
+    clickStore: upstashClickStore,
   }),
 );
 
@@ -240,6 +304,7 @@ app.route({
 });
 
 installShutdown(app, async () => {
+  clickBuffer.stop();
   await analytics.shutdown();
   await closeDb();
 });

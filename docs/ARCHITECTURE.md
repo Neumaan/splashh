@@ -279,7 +279,7 @@ Spec 6 verifies and re-encodes supported still images and keeps originals and va
 - `webhook_events` has `id` (uuidv7), `provider` (`dodo` or `resend`), `provider_event_id`, `event_type`, `payload` (jsonb), `status` (`received`, `processing`, `processed`, `failed`), `received_at`, `processed_at`, `attempts` and `last_error` (scrubbed). It has a unique constraint on `(provider, provider_event_id)` and an index on `received_at`.
 - Inngest events carry ids only (`{ provider, providerEventId }` or `{ pageId, userId }`). The execution budget (50,000 per month on Free) lives in `limits.budget.inngest`, with alerts at 70% and 90% and a revisit point near 25,000.
 - The M0 maintenance job is one daily Inngest function with two steps. It purges `webhook_events` past retention, then reads Neon consumption through `safeFetch` and alerts at 70% and 90%. The alert is a plain-text POST to Resend's REST endpoint, sent to `OPS_ALERT_EMAIL`, deduped per billing cycle with a `settings` row `{ billingCycle, fired: [] }`. The same job alerts on rows older than 24 hours still in `received` or `processing`. Step helpers return JSON-safe values (ISO strings, never `Date`).
-- Inngest tests run against the Inngest dev server with `INNGEST_DEV=1`. An integration test asserts the exact `functionsFound` count on `GET /api/inngest`.
+- Inngest tests run against the Inngest dev server with `INNGEST_DEV=1`. An integration test asserts the exact `function_count` on `GET /api/inngest` (including the SDK-generated failure-handler functions for `onFailure`).
 
 ---
 

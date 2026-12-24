@@ -16,6 +16,11 @@ export interface PublicationAsyncJobPayload {
   readonly kind: "share_image" | "sitemap";
 }
 
+export interface ClickFlushResult {
+  readonly entries: number;
+  readonly clicks: number;
+}
+
 /** Whether a stored event had a registered handler; `false` is not an error. */
 export interface WebhookProcessResult {
   handled: boolean;
@@ -57,6 +62,8 @@ export interface JobPorts {
     error?: string,
   ): Promise<void>;
   alertFinalFailure(runId: string, error: unknown): Promise<void>;
+  /** D112-D113 six-hourly drain of the Upstash click buffer into Postgres. */
+  flushClickCounts(): Promise<ClickFlushResult>;
 }
 
 const webhookEventData = z.object({
@@ -223,11 +230,34 @@ function createPublicationAsyncFunction(client: Inngest, ports: JobPorts) {
   );
 }
 
+function createClickFlushFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
+    {
+      id: `${APP_ID}-flush-click-counts`,
+      name: "Flush click counts",
+      triggers: [{ cron: limits.analytics.clickBuffer.flushCron }],
+      retries: limits.ops.jobs.retries,
+      onFailure: async ({ error, runId }) => {
+        await handleFinalFailure(ports, runId, error);
+      },
+    },
+    async ({ step, runId }) => {
+      await ports.startRun(runId, "flushClickCounts");
+      const result = await step.run("drain-upstash-to-postgres", () =>
+        ports.flushClickCounts(),
+      );
+      await ports.finishRun(runId, "succeeded");
+      return result;
+    },
+  );
+}
+
 /**
- * Four registered functions (Specs 3–4, 7): daily maintenance (webhooks,
+ * Five registered functions (Specs 3-4, 7): daily maintenance (webhooks,
  * expired account hard-deletes, media cleanup, Neon watch), webhook processor,
- * async creator data export and async publication metadata work (share image,
- * sitemap). Payloads carry IDs only.
+ * async creator data export (D146, D193, D202b), async publication metadata
+ * work (share image, sitemap) and the six-hour click-buffer drain (D112-D113).
+ * Payloads carry IDs only; click totals carry link ids and categories.
  */
 export function createFunctions(client: Inngest, ports: JobPorts) {
   return [
@@ -235,5 +265,6 @@ export function createFunctions(client: Inngest, ports: JobPorts) {
     createWebhookFunction(client, ports),
     createExportFunction(client, ports),
     createPublicationAsyncFunction(client, ports),
+    createClickFlushFunction(client, ports),
   ];
 }

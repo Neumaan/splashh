@@ -43,7 +43,10 @@ const SHORTCODE_SAMPLE = 1_000;
 const BASE64URL_ONLY = /^[A-Za-z0-9_-]+$/;
 const UUID_FORM =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const REQUEST_ID_FORM =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const UUID_SAMPLE = 200;
+const VARIANT_SAMPLE = 32;
 const FIXED_MS = 1_763_240_800_000;
 const MS_TOLERANCE = 1;
 
@@ -84,6 +87,14 @@ describe("newToken", () => {
   });
 });
 
+describe("newRequestId", () => {
+  it("returns a fresh UUIDv4-form request id on every call", () => {
+    const ids = Array.from({ length: VARIANT_SAMPLE }, () => newRequestId());
+    expect(ids.filter((id) => !REQUEST_ID_FORM.test(id))).toStrictEqual([]);
+    expect(new Set(ids).size).toBe(VARIANT_SAMPLE);
+  });
+});
+
 describe("newShortcode", () => {
   it("declares the documented code length", () => {
     expect(SHORTCODE_LENGTH).toBe(SPEC_SHORTCODE_LENGTH);
@@ -113,8 +124,10 @@ describe("newShortcode", () => {
 
 describe("newNumericOtp & hashOtpCode", () => {
   it("generates an exact-length zero-padded numeric OTP", () => {
-    const code = newNumericOtp(6);
-    expect(code).toMatch(/^[0-9]{6}$/u);
+    const codes = Array.from({ length: VARIANT_SAMPLE }, () =>
+      newNumericOtp(6),
+    );
+    expect(codes.filter((code) => !/^[0-9]{6}$/u.test(code))).toStrictEqual([]);
   });
 
   it("hashes OTP deterministically per salt and rejects mismatched inputs", () => {
@@ -156,7 +169,8 @@ describe("newRequestId", () => {
 
 describe("newUuidv7", () => {
   it("renders the canonical form with version 7 and the RFC variant bits", () => {
-    expect(newUuidv7()).toMatch(UUID_FORM);
+    const ids = Array.from({ length: VARIANT_SAMPLE }, () => newUuidv7());
+    expect(ids.filter((id) => !UUID_FORM.test(id))).toStrictEqual([]);
   });
 
   it("prefixes the given millisecond timestamp and orders lexically over time", () => {

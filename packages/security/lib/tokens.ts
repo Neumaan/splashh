@@ -59,8 +59,8 @@ export function newUuidv7(timestampMs: number = Date.now()): string {
   return groups.join("-");
 }
 
-/** Length of a public short-link code, fixed by the URL design. */
-export const SHORTCODE_LENGTH = 8;
+/** Length of a public short-link code, config-owned from `@saas/config`. */
+export const SHORTCODE_LENGTH = limits.shortLinks.codeLength;
 
 const SHORTCODE_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 const DEFAULT_TOKEN_BYTES = 32;
