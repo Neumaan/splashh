@@ -52,6 +52,7 @@ function makeAnalytics() {
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
     trackPageDraftSaved: vi.fn(),
+    trackPagePublished: vi.fn(),
     trackAssetUploaded: vi.fn(),
     trackAssetDeleted: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),

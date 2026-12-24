@@ -173,7 +173,7 @@ describe("page lifecycle metadata on Postgres 18", () => {
     ).toStrictEqual({ ok: false, reason: "not_found" });
   });
 
-  it("rejects live without published_at at the database level", async () => {
+  it("rejects live without published_at or a published snapshot at the database level", async () => {
     const { userId, pageId } = await insertClaimedPage(
       "asha@example.com",
       "asha",
@@ -185,8 +185,31 @@ describe("page lifecycle metadata on Postgres 18", () => {
       ),
     ).rejects.toMatchObject({ code: "23514" });
 
+    // Published_at alone is not enough: the live page must reference its
+    // immutable published revision (T07.02).
+    await expect(
+      db.execute(
+        sql`update "pages" set "status" = 'live', "published_at" = ${NOW} where "id" = ${pageId}`,
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    const [revision] = await db
+      .insert(schema.pageRevisions)
+      .values({
+        pageId,
+        userId,
+        revisionNumber: 1,
+        document: { schemaVersion: 1 },
+        contentHash: "hash-1",
+        createdAt: NOW,
+      })
+      .returning({ id: schema.pageRevisions.id });
+    if (revision === undefined) {
+      throw new Error("Expected inserted revision");
+    }
+
     await db.execute(
-      sql`update "pages" set "status" = 'live', "published_at" = ${NOW} where "id" = ${pageId}`,
+      sql`update "pages" set "status" = 'live', "published_at" = ${NOW}, "published_version_id" = ${revision.id} where "id" = ${pageId}`,
     );
     const metadata = await findOwnedPageById(db, { pageId, userId });
     expect(metadata?.status).toBe("live");

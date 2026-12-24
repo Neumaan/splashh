@@ -28,6 +28,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPageRenamed(USER_ID, PAGE_ID);
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
     tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
+    tracker.trackPagePublished(USER_ID, PAGE_ID);
     tracker.trackAssetUploaded(USER_ID, ASSET_ID);
     tracker.trackAssetDeleted(USER_ID, ASSET_ID);
     await tracker.shutdown();
@@ -48,6 +49,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPageRenamed(USER_ID, PAGE_ID);
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
     tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
+    tracker.trackPagePublished(USER_ID, PAGE_ID);
     tracker.trackAssetUploaded(USER_ID, ASSET_ID);
     tracker.trackAssetDeleted(USER_ID, ASSET_ID);
     await tracker.shutdown();
@@ -89,10 +91,15 @@ describe("createPosthogTracker", () => {
     });
     expect(capture).toHaveBeenNthCalledWith(8, {
       distinctId: USER_ID,
+      event: "page_published",
+      properties: { pageId: PAGE_ID },
+    });
+    expect(capture).toHaveBeenNthCalledWith(9, {
+      distinctId: USER_ID,
       event: "asset_uploaded",
       properties: { assetId: ASSET_ID, category: "image" },
     });
-    expect(capture).toHaveBeenNthCalledWith(9, {
+    expect(capture).toHaveBeenNthCalledWith(10, {
       distinctId: USER_ID,
       event: "asset_deleted",
       properties: { assetId: ASSET_ID, category: "image" },

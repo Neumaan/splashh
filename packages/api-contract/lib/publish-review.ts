@@ -38,6 +38,8 @@ export const publishReviewIssueSchema = z.strictObject({
   blockId: z.uuid().nullable(),
   /** Field key relative to the block (`data.alt`) or the document (`profile.displayName`). */
   field: z.string().min(1).max(limits.content.reviewFieldMaxChars),
+  /** Optional server explanation, e.g. why a destination is unresolved. */
+  reason: z.string().min(1).max(limits.content.reviewFieldMaxChars).optional(),
 });
 export type PublishReviewIssue = z.infer<typeof publishReviewIssueSchema>;
 

@@ -16,6 +16,9 @@ import {
   mediaReferenceKind,
   onboardingStep,
   pageLifecycleStatus,
+  pagePublicationStatus,
+  pagePublicationStepKind,
+  pagePublicationStepStatus,
   slugClaimStatus,
   userRole,
   webhookProvider,
@@ -28,7 +31,12 @@ import {
   mediaHolds,
   mediaPlacements,
 } from "./lib/schema/media";
-import { pages } from "./lib/schema/pages";
+import {
+  pagePublicationSteps,
+  pagePublications,
+  pageRevisions,
+  pages,
+} from "./lib/schema/pages";
 import { reauthChallenges } from "./lib/schema/reauth-challenges";
 import { settings } from "./lib/schema/settings";
 import { slugClaims } from "./lib/schema/slug-claims";
@@ -48,6 +56,9 @@ export const schema = {
   mediaReferenceKind,
   onboardingStep,
   pageLifecycleStatus,
+  pagePublicationStatus,
+  pagePublicationStepKind,
+  pagePublicationStepStatus,
   slugClaimStatus,
   userRole,
   webhookProvider,
@@ -65,6 +76,9 @@ export const schema = {
   verification,
   twoFactor,
   pages,
+  pageRevisions,
+  pagePublications,
+  pagePublicationSteps,
   slugClaims,
   dataExports,
   reauthChallenges,

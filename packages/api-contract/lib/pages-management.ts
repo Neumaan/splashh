@@ -190,7 +190,7 @@ function withinReviewEnvelopeBudget(root: unknown): boolean {
   return true;
 }
 
-const reviewDocumentEnvelopeSchema = z
+export const reviewDocumentEnvelopeSchema = z
   .record(z.string(), z.unknown())
   .refine(
     (value) =>
@@ -240,6 +240,143 @@ export const pagesReviewPublishOutputSchema = z.strictObject({
 export type PagesReviewPublishOutput = z.infer<
   typeof pagesReviewPublishOutputSchema
 >;
+
+// --- Spec 7 publication pipeline (T07.02) -----------------------------------
+
+/** Publication operation states exposed to the dashboard (T07.02). */
+export const pagePublicationStatusSchema = z.enum([
+  "queued",
+  "publishing",
+  "published",
+  "failed",
+  "superseded",
+]);
+export type PagePublicationStatus = z.infer<typeof pagePublicationStatusSchema>;
+
+export const pagePublicationStepKindSchema = z.enum([
+  "short_links",
+  "origin_activation",
+  "cache_purge",
+  "share_image",
+  "sitemap",
+]);
+export type PagePublicationStepKind = z.infer<
+  typeof pagePublicationStepKindSchema
+>;
+
+export const pagePublicationStepStatusSchema = z.enum([
+  "pending",
+  "completed",
+  "failed",
+]);
+export type PagePublicationStepStatus = z.infer<
+  typeof pagePublicationStepStatusSchema
+>;
+
+export const pagePublicationStepViewSchema = z.strictObject({
+  kind: pagePublicationStepKindSchema,
+  required: z.boolean(),
+  status: pagePublicationStepStatusSchema,
+  attempts: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  startedAt: z.iso.datetime().nullable(),
+  completedAt: z.iso.datetime().nullable(),
+});
+export type PagePublicationStepView = z.infer<
+  typeof pagePublicationStepViewSchema
+>;
+
+export const pagePublicationViewSchema = z.strictObject({
+  id: z.uuid(),
+  pageId: z.uuid(),
+  revisionId: z.uuid(),
+  revisionNumber: z.number().int().positive(),
+  status: pagePublicationStatusSchema,
+  attemptStartedAt: z.iso.datetime().nullable(),
+  attemptDeadlineAt: z.iso.datetime().nullable(),
+  lastAttemptAt: z.iso.datetime().nullable(),
+  completedAt: z.iso.datetime().nullable(),
+  failureReason: z.string().nullable(),
+  steps: z.array(pagePublicationStepViewSchema),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type PagePublicationView = z.infer<typeof pagePublicationViewSchema>;
+
+/** Purge confirmation vocabulary: disabled/failed can never report success. */
+export const cachePurgeOutcomeSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("sent") }),
+  z.strictObject({ status: z.literal("disabled"), reason: z.string() }),
+  z.strictObject({ status: z.literal("failed"), code: z.string() }),
+]);
+export type CachePurgeOutcome = z.infer<typeof cachePurgeOutcomeSchema>;
+
+export const pagesPublishInputSchema = z.strictObject({
+  pageId: z.uuid(),
+  /** Full current working state; validated server-side before any write. */
+  document: reviewDocumentEnvelopeSchema,
+});
+export type PagesPublishInput = z.infer<typeof pagesPublishInputSchema>;
+
+export const pagesPublishOutcomeSchema = z.enum([
+  "noop",
+  "publishing",
+  "published",
+  "queued",
+  "blocked",
+  "failed",
+  "stale",
+  "already_published",
+]);
+export type PagesPublishOutcome = z.infer<typeof pagesPublishOutcomeSchema>;
+
+export const pagesPublishOutputSchema = z.strictObject({
+  outcome: pagesPublishOutcomeSchema,
+  issues: z.array(publishReviewIssueSchema),
+  publication: pagePublicationViewSchema.nullable(),
+});
+export type PagesPublishOutput = z.infer<typeof pagesPublishOutputSchema>;
+
+export const pagesPublicationInputSchema = z.strictObject({
+  pageId: z.uuid(),
+});
+export type PagesPublicationInput = z.infer<typeof pagesPublicationInputSchema>;
+
+export const pagesPublicationOutputSchema = z.strictObject({
+  pageId: z.uuid(),
+  pageStatus: pageStatusSchema,
+  publishedVersionId: z.uuid().nullable(),
+  publishedAt: z.iso.datetime().nullable(),
+  publication: pagePublicationViewSchema.nullable(),
+});
+export type PagesPublicationOutput = z.infer<
+  typeof pagesPublicationOutputSchema
+>;
+
+export const pagesRetryPublishInputSchema = z.strictObject({
+  pageId: z.uuid(),
+  publicationId: z.uuid().optional(),
+});
+export type PagesRetryPublishInput = z.infer<
+  typeof pagesRetryPublishInputSchema
+>;
+
+export const pagesRetryPublishOutputSchema = pagesPublishOutputSchema;
+export type PagesRetryPublishOutput = z.infer<
+  typeof pagesRetryPublishOutputSchema
+>;
+
+export const pagesUnpublishInputSchema = z.strictObject({
+  pageId: z.uuid(),
+});
+export type PagesUnpublishInput = z.infer<typeof pagesUnpublishInputSchema>;
+
+export const pagesUnpublishOutputSchema = z.strictObject({
+  pageId: z.uuid(),
+  status: z.literal("unpublished"),
+  purged: cachePurgeOutcomeSchema,
+});
+export type PagesUnpublishOutput = z.infer<typeof pagesUnpublishOutputSchema>;
 
 export const pagesContract = {
   list: oc
@@ -313,5 +450,41 @@ export const pagesContract = {
     })
     .input(pagesReviewPublishInputSchema)
     .output(pagesReviewPublishOutputSchema)
+    .errors(declaredErrors),
+  publish: oc
+    .route({
+      method: "POST",
+      path: "/pages/publish",
+      summary: "Validate, snapshot and publish a page revision atomically",
+    })
+    .input(pagesPublishInputSchema)
+    .output(pagesPublishOutputSchema)
+    .errors(declaredErrors),
+  publication: oc
+    .route({
+      method: "POST",
+      path: "/pages/publication",
+      summary: "Read the current publication operation for a page",
+    })
+    .input(pagesPublicationInputSchema)
+    .output(pagesPublicationOutputSchema)
+    .errors(declaredErrors),
+  retryPublish: oc
+    .route({
+      method: "POST",
+      path: "/pages/retry-publish",
+      summary: "Resume incomplete publish steps for the original revision",
+    })
+    .input(pagesRetryPublishInputSchema)
+    .output(pagesRetryPublishOutputSchema)
+    .errors(declaredErrors),
+  unpublish: oc
+    .route({
+      method: "POST",
+      path: "/pages/unpublish",
+      summary: "Take the page offline and purge the public URL",
+    })
+    .input(pagesUnpublishInputSchema)
+    .output(pagesUnpublishOutputSchema)
     .errors(declaredErrors),
 };

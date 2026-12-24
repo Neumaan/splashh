@@ -21,7 +21,7 @@ import { ownedBy } from "./owned-by";
 import { schema } from "../schema";
 
 type Db = NodePgDatabase<typeof schema>;
-type DbReader = Pick<Db, "select">;
+type DbReader = Pick<Db, "select" | "selectDistinct">;
 type DbTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const MS_PER_HOUR = 3_600_000;
@@ -1115,6 +1115,11 @@ export function upsertDraftMediaPlacement(
   });
 }
 
+export interface MediaPlacementReference {
+  readonly assetId: string;
+  readonly blockId: string;
+}
+
 async function upsertPromotedPlacement(
   tx: DbTransaction,
   input: {
@@ -1122,15 +1127,15 @@ async function upsertPromotedPlacement(
     readonly pageId: string;
     readonly now: Date;
   },
-  draft: MediaPlacementRecord,
+  placement: MediaPlacementReference,
 ): Promise<void> {
   await tx
     .insert(schema.mediaPlacements)
     .values({
       userId: input.userId,
-      assetId: draft.assetId,
+      assetId: placement.assetId,
       pageId: input.pageId,
-      blockId: draft.blockId,
+      blockId: placement.blockId,
       kind: "live",
       createdAt: input.now,
       updatedAt: input.now,
@@ -1141,8 +1146,67 @@ async function upsertPromotedPlacement(
         schema.mediaPlacements.blockId,
         schema.mediaPlacements.kind,
       ],
-      set: { assetId: draft.assetId, updatedAt: input.now },
+      set: { assetId: placement.assetId, updatedAt: input.now },
     });
+}
+
+/**
+ * Transaction-bound promotion used by publication activation so live media
+ * authorization changes atomically with the published revision (T07.02). When
+ * the immutable revision's image placements are supplied they are authoritative,
+ * so concurrent draft edits cannot change what goes live.
+ */
+export async function promotePageMediaPlacementsInTransaction(
+  tx: DbTransaction,
+  input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly now: Date;
+    readonly placements?: readonly MediaPlacementReference[] | undefined;
+  },
+): Promise<number> {
+  const placements =
+    input.placements ??
+    (await tx
+      .select({
+        assetId: schema.mediaPlacements.assetId,
+        blockId: schema.mediaPlacements.blockId,
+      })
+      .from(schema.mediaPlacements)
+      .where(
+        and(
+          eq(schema.mediaPlacements.pageId, input.pageId),
+          eq(schema.mediaPlacements.kind, "draft"),
+          ownedBy(schema.mediaPlacements, input.userId),
+        ),
+      ));
+  const blockIds = placements.map((placement) => placement.blockId);
+  if (blockIds.length === 0) {
+    await tx
+      .delete(schema.mediaPlacements)
+      .where(
+        and(
+          eq(schema.mediaPlacements.pageId, input.pageId),
+          eq(schema.mediaPlacements.kind, "live"),
+          ownedBy(schema.mediaPlacements, input.userId),
+        ),
+      );
+    return 0;
+  }
+  await tx
+    .delete(schema.mediaPlacements)
+    .where(
+      and(
+        eq(schema.mediaPlacements.pageId, input.pageId),
+        eq(schema.mediaPlacements.kind, "live"),
+        ownedBy(schema.mediaPlacements, input.userId),
+        notInArray(schema.mediaPlacements.blockId, blockIds),
+      ),
+    );
+  for (const placement of placements) {
+    await upsertPromotedPlacement(tx, input, placement);
+  }
+  return placements.length;
 }
 
 /**
@@ -1159,45 +1223,74 @@ export function promotePageMediaPlacements(
     readonly now: Date;
   },
 ): Promise<number> {
-  return db.transaction(async (tx) => {
-    const drafts = await tx
-      .select()
-      .from(schema.mediaPlacements)
-      .where(
-        and(
-          eq(schema.mediaPlacements.pageId, input.pageId),
-          eq(schema.mediaPlacements.kind, "draft"),
-          ownedBy(schema.mediaPlacements, input.userId),
-        ),
-      );
-    const draftBlockIds = drafts.map((draft) => draft.blockId);
-    if (draftBlockIds.length === 0) {
-      await tx
-        .delete(schema.mediaPlacements)
-        .where(
-          and(
-            eq(schema.mediaPlacements.pageId, input.pageId),
-            eq(schema.mediaPlacements.kind, "live"),
-            ownedBy(schema.mediaPlacements, input.userId),
-          ),
-        );
-      return 0;
-    }
-    await tx
-      .delete(schema.mediaPlacements)
-      .where(
-        and(
-          eq(schema.mediaPlacements.pageId, input.pageId),
-          eq(schema.mediaPlacements.kind, "live"),
-          ownedBy(schema.mediaPlacements, input.userId),
-          notInArray(schema.mediaPlacements.blockId, draftBlockIds),
-        ),
-      );
-    for (const draft of drafts) {
-      await upsertPromotedPlacement(tx, input, draft);
-    }
-    return drafts.length;
-  });
+  return db.transaction((tx) =>
+    promotePageMediaPlacementsInTransaction(tx, input),
+  );
+}
+
+/**
+ * Asset IDs whose last live reference will disappear when this page promotes
+ * its draft placements: currently live on this page, absent from the resulting
+ * live set, and not live on another page. Used to purge media caches before
+ * the reference is removed so a retry can always repeat the purge.
+ */
+export async function findPagePromotionLostMediaAssetIds(
+  db: DbReader,
+  input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly placements?: readonly MediaPlacementReference[] | undefined;
+  },
+): Promise<readonly string[]> {
+  const drafts =
+    input.placements === undefined
+      ? await db
+          .selectDistinct({ assetId: schema.mediaPlacements.assetId })
+          .from(schema.mediaPlacements)
+          .where(
+            and(
+              eq(schema.mediaPlacements.pageId, input.pageId),
+              eq(schema.mediaPlacements.kind, "draft"),
+              ownedBy(schema.mediaPlacements, input.userId),
+            ),
+          )
+      : input.placements.map((placement) => ({ assetId: placement.assetId }));
+  const live = await db
+    .selectDistinct({ assetId: schema.mediaPlacements.assetId })
+    .from(schema.mediaPlacements)
+    .where(
+      and(
+        eq(schema.mediaPlacements.pageId, input.pageId),
+        eq(schema.mediaPlacements.kind, "live"),
+        ownedBy(schema.mediaPlacements, input.userId),
+      ),
+    );
+  const nextAssets = new Set(drafts.map((row) => row.assetId));
+  const candidates = live
+    .map((row) => row.assetId)
+    .filter((assetId) => !nextAssets.has(assetId));
+  if (candidates.length === 0) {
+    return [];
+  }
+  const otherPages = await db
+    .select({
+      assetId: schema.mediaPlacements.assetId,
+      pageId: schema.mediaPlacements.pageId,
+    })
+    .from(schema.mediaPlacements)
+    .where(
+      and(
+        eq(schema.mediaPlacements.kind, "live"),
+        inArray(schema.mediaPlacements.assetId, candidates),
+        ownedBy(schema.mediaPlacements, input.userId),
+      ),
+    );
+  const stillLiveElsewhere = new Set(
+    otherPages
+      .filter((row) => row.pageId !== input.pageId)
+      .map((row) => row.assetId),
+  );
+  return candidates.filter((assetId) => !stillLiveElsewhere.has(assetId));
 }
 
 /**

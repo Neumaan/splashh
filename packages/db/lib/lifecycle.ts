@@ -1,4 +1,15 @@
-import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import { addDays, addHours } from "./dates";
@@ -7,6 +18,7 @@ import { findUserSessionState, type UserSessionState } from "./users";
 import { schema } from "../schema";
 
 type Db = NodePgDatabase<typeof schema>;
+type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export type ExportStatus = (typeof schema.exportStatus.enumValues)[number];
 
@@ -21,6 +33,82 @@ export interface DataExportRow {
   readonly completedAt: Date | null;
 }
 
+async function scheduleAccountDeletion(
+  tx: DbTx,
+  input: { readonly userId: string; readonly now: Date },
+  deletionScheduledFor: Date,
+): Promise<void> {
+  await tx
+    .update(schema.user)
+    .set({
+      deletionRequestedAt: input.now,
+      deletionScheduledFor,
+      updatedAt: input.now,
+    })
+    .where(eq(schema.user.id, input.userId));
+}
+
+async function supersedeAccountPublications(
+  tx: DbTx,
+  input: { readonly userId: string; readonly now: Date },
+): Promise<void> {
+  await tx
+    .update(schema.pagePublications)
+    .set({ status: "superseded", updatedAt: input.now })
+    .where(
+      and(
+        ownedBy(schema.pagePublications, input.userId),
+        inArray(schema.pagePublications.status, [
+          "queued",
+          "publishing",
+          "failed",
+        ]),
+      ),
+    );
+}
+
+async function releaseAccountLivePlacements(
+  tx: DbTx,
+  userId: string,
+): Promise<readonly string[]> {
+  const released = await tx
+    .delete(schema.mediaPlacements)
+    .where(
+      and(
+        ownedBy(schema.mediaPlacements, userId),
+        eq(schema.mediaPlacements.kind, "live"),
+      ),
+    )
+    .returning({ assetId: schema.mediaPlacements.assetId });
+  return [...new Set(released.map((row) => row.assetId))];
+}
+
+async function unpublishAccountPages(
+  tx: DbTx,
+  input: { readonly userId: string; readonly now: Date },
+): Promise<readonly string[]> {
+  const unpublished = await tx
+    .update(schema.pages)
+    .set({
+      status: "unpublished",
+      publishedVersionId: null,
+      publishedAt: null,
+      updatedAt: input.now,
+    })
+    .where(
+      and(
+        ownedBy(schema.pages, input.userId),
+        or(
+          isNotNull(schema.pages.publishedAt),
+          eq(schema.pages.status, "live"),
+          isNotNull(schema.pages.publishedVersionId),
+        ),
+      ),
+    )
+    .returning({ slug: schema.pages.slug });
+  return unpublished.map((row) => row.slug);
+}
+
 export function requestAccountDeletion(
   db: Db,
   input: {
@@ -31,32 +119,21 @@ export function requestAccountDeletion(
 ): Promise<{
   readonly deletionScheduledFor: Date;
   readonly unpublishedSlugs: readonly string[];
+  readonly unpublishedMediaAssetIds: readonly string[];
 }> {
   const deletionScheduledFor = addDays(input.now, input.graceDays);
   return db.transaction(async (tx) => {
-    await tx
-      .update(schema.user)
-      .set({
-        deletionRequestedAt: input.now,
-        deletionScheduledFor,
-        updatedAt: input.now,
-      })
-      .where(eq(schema.user.id, input.userId));
-
-    const unpublished = await tx
-      .update(schema.pages)
-      .set({ publishedAt: null, updatedAt: input.now })
-      .where(
-        and(
-          ownedBy(schema.pages, input.userId),
-          isNotNull(schema.pages.publishedAt),
-        ),
-      )
-      .returning({ slug: schema.pages.slug });
-
+    await scheduleAccountDeletion(tx, input, deletionScheduledFor);
+    await supersedeAccountPublications(tx, input);
+    const unpublishedMediaAssetIds = await releaseAccountLivePlacements(
+      tx,
+      input.userId,
+    );
+    const unpublishedSlugs = await unpublishAccountPages(tx, input);
     return {
       deletionScheduledFor,
-      unpublishedSlugs: unpublished.map((row) => row.slug),
+      unpublishedSlugs,
+      unpublishedMediaAssetIds,
     };
   });
 }

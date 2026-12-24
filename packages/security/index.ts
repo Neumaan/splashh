@@ -18,6 +18,7 @@ export {
   newUuidv7,
   randomBytes,
   randomInt,
+  sha256Hex,
 } from "./lib/tokens";
 export { contentSecurityPolicy, securityHeaders } from "./lib/headers";
 export {

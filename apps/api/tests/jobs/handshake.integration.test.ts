@@ -22,6 +22,8 @@ describe("Inngest handshake", () => {
       markWebhookFailed: () => Promise.resolve(),
       processAccountExport: () => Promise.resolve(),
       markExportFailed: () => Promise.resolve(),
+      processPublicationAsyncStep: () => Promise.resolve({ processed: true }),
+      markPublicationAsyncFailed: () => Promise.resolve(),
       startRun: () => Promise.resolve(),
       finishRun: () => Promise.resolve(),
       alertFinalFailure: () => Promise.resolve(),
@@ -42,6 +44,6 @@ describe("Inngest handshake", () => {
     const response = await app.inject({ method: "GET", url: "/api/inngest" });
     expect(response.statusCode).toBe(200);
     const body: { functionsFound?: number } = response.json();
-    expect(body.functionsFound).toBe(3);
+    expect(body.functionsFound).toBe(4);
   });
 });

@@ -190,6 +190,7 @@ function buildAnalyticsDouble() {
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
     trackPageDraftSaved: vi.fn(),
+    trackPagePublished: vi.fn(),
     trackAssetUploaded: vi.fn(),
     trackAssetDeleted: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
@@ -213,10 +214,16 @@ function buildMediaApp(
     authorizedParties: [site.urls.app, site.urls.marketing],
   });
   const analytics = buildAnalyticsDouble();
-  const purgeSlug = vi.fn((_slug: string): Promise<void> => Promise.resolve());
+  const purgeSlug = vi.fn(
+    (_slug: string): Promise<{ readonly status: "sent" }> =>
+      Promise.resolve({ status: "sent" }),
+  );
   const purgeMediaAssets = vi.fn(
-    (_assetIds: readonly string[], _slugs: readonly string[]): Promise<void> =>
-      Promise.resolve(),
+    (
+      _assetIds: readonly string[],
+      _slugs: readonly string[],
+    ): Promise<{ readonly status: "sent" }> =>
+      Promise.resolve({ status: "sent" }),
   );
   const draftStorage =
     draftPort === undefined

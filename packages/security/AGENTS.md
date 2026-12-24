@@ -16,3 +16,4 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 - **The scrubber is shared.** Sentry events and breadcrumbs pass through `scrubSensitive`; the redaction list lives here so all three apps agree.
 - **No secret is logged.** Signature failures report a reason and ids, never the payload, key or header.
 - **CSP stays strict.** `contentSecurityPolicy` never adds `'unsafe-inline'` to `script-src` and emits `frame-src` only when the caller supplies exact frame origins (the D236 `providerEmbedFrameOrigins`); never emit a wildcard frame source or add a default frame allowance (T06.07).
+- **Hashing comes from `node:crypto` here.** `sha256Hex` is the only SHA-256 helper consumers use for content hashes; never write a second hash implementation or use `Math.random()` for identifiers (T07.02).

@@ -34,7 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 interface PageDoubles {
   readonly analytics: ReturnType<typeof buildAnalyticsDouble>;
-  readonly purgeSlug: (slug: string) => Promise<void>;
+  readonly purgeSlug: (slug: string) => Promise<{ readonly status: "sent" }>;
   readonly storage: DraftBackupStorage;
   readonly draftCache: DraftCache;
   readonly draftCacheRefresh: ReturnType<typeof vi.fn>;
@@ -52,6 +52,7 @@ function buildAnalyticsDouble() {
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
     trackPageDraftSaved: vi.fn(),
+    trackPagePublished: vi.fn(),
     trackAssetUploaded: vi.fn(),
     trackAssetDeleted: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
@@ -64,7 +65,10 @@ function buildPageDoubles(): PageDoubles {
     .mockResolvedValue({ status: "written", etag: "etag-1" });
   const getDraft = vi.fn().mockResolvedValue({ status: "absent" });
   const deleteDraft = vi.fn().mockResolvedValue({ status: "deleted" });
-  const purgeSlug = vi.fn((_slug: string): Promise<void> => Promise.resolve());
+  const purgeSlug = vi.fn(
+    (_slug: string): Promise<{ readonly status: "sent" }> =>
+      Promise.resolve({ status: "sent" }),
+  );
   const draftCacheRefresh = vi.fn(
     (_input: DraftCacheRefreshInput): Promise<void> => Promise.resolve(),
   );

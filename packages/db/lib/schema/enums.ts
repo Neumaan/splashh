@@ -38,6 +38,30 @@ export const pageLifecycleStatus = pgEnum("page_lifecycle_status", [
   "live",
 ]);
 
+/** Spec 7 publication operation states (T07.02): queued revisions wait for the
+ * active attempt; superseded revisions can never alter the live state again. */
+export const pagePublicationStatus = pgEnum("page_publication_status", [
+  "queued",
+  "publishing",
+  "published",
+  "failed",
+  "superseded",
+]);
+
+/** Required publication work plus non-blocking async side effects. */
+export const pagePublicationStepKind = pgEnum("page_publication_step_kind", [
+  "short_links",
+  "origin_activation",
+  "cache_purge",
+  "share_image",
+  "sitemap",
+]);
+
+export const pagePublicationStepStatus = pgEnum(
+  "page_publication_step_status",
+  ["pending", "completed", "failed"],
+);
+
 export const exportStatus = pgEnum("export_status", [
   "pending",
   "processing",

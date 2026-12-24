@@ -59,6 +59,7 @@ function buildAnalyticsDouble() {
     trackPageRenamed: vi.fn(),
     trackPageDeleted: vi.fn(),
     trackPageDraftSaved: vi.fn(),
+    trackPagePublished: vi.fn(),
     trackAssetUploaded: vi.fn(),
     trackAssetDeleted: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
@@ -125,7 +126,10 @@ function buildReviewApp(
     auth,
     authEnv: {},
     analytics: doubles.analytics,
-    cachePurger: { purgeSlug: (_slug: string) => Promise.resolve() },
+    cachePurger: {
+      purgeSlug: (_slug: string) =>
+        Promise.resolve({ status: "sent" } as const),
+    },
     draftBackupStorage: doubles.storage,
     draftCache,
     ...(withAssetReadiness

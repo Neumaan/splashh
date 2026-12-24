@@ -27,9 +27,11 @@ import {
   SHORTCODE_LENGTH,
   hashOtpCode,
   newNumericOtp,
+  newRequestId,
   newShortcode,
   newToken,
   newUuidv7,
+  sha256Hex,
 } from "../index";
 
 // Restated from the spec, not read back from the implementation.
@@ -122,6 +124,33 @@ describe("newNumericOtp & hashOtpCode", () => {
     expect(h1).toBe(h2);
     expect(h1).not.toBe(h3);
     expect(h1).toMatch(/^[0-9a-f]{64}$/u);
+  });
+});
+
+describe("sha256Hex", () => {
+  it("returns the SHA-256 hex digest of the UTF-8 input", () => {
+    expect(sha256Hex("")).toBe(
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
+    expect(sha256Hex("abc")).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  });
+
+  it("distinguishes UTF-8 encodings and is deterministic", () => {
+    expect(sha256Hex("é")).toBe(sha256Hex("é"));
+    expect(sha256Hex("é")).not.toBe(sha256Hex("e"));
+  });
+});
+
+describe("newRequestId", () => {
+  it("returns a fresh UUID-form identifier per call", () => {
+    const first = newRequestId();
+    const second = newRequestId();
+    expect(first).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+    );
+    expect(first).not.toBe(second);
   });
 });
 

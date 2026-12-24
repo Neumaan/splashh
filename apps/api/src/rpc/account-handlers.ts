@@ -12,6 +12,10 @@ import { AppError } from "@saas/errors";
 import { implement } from "@orpc/server";
 
 import {
+  purgeLostLiveMediaReferences,
+  warnIncompletePurge,
+} from "../media/access";
+import {
   requireActiveSession,
   toSessionView,
   type RpcContext,
@@ -148,8 +152,20 @@ function buildDeletionHandlers(deps: RpcDeps) {
           graceDays: limits.deletionGraceDays,
           now: ctx.now,
         });
-        for (const slug of result.unpublishedSlugs) {
-          await deps.cachePurger?.purgeSlug(slug);
+        const releasedPurge = await purgeLostLiveMediaReferences(ctx.db, {
+          userId: ctx.state.id,
+          assetIds: result.unpublishedMediaAssetIds,
+          pageSlugs: result.unpublishedSlugs,
+          cachePurger: deps.cachePurger,
+        });
+        const releasedLiveState =
+          result.unpublishedSlugs.length > 0 ||
+          result.unpublishedMediaAssetIds.length > 0;
+        if (releasedLiveState) {
+          warnIncompletePurge(deps.logger, {
+            event: "account.deletion_purge_incomplete",
+            purge: releasedPurge.purge,
+          });
         }
         await deps.cancelBilling?.(ctx.state.id);
         return {

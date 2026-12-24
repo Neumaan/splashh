@@ -20,14 +20,17 @@ import {
   mediaCacheKey,
   purgeProfile,
   purgeUrls,
+  type PurgeResult,
 } from "./cache/purge";
 import { loadApiEnv } from "./env";
 import { createInngest } from "./jobs/client";
 import {
   createFunctions,
   EXPORT_EVENT_NAME,
+  PUBLICATION_ASYNC_EVENT_NAME,
   WEBHOOK_EVENT_NAME,
 } from "./jobs/functions";
+import { sendOpsAlert } from "./jobs/ops-alert";
 import { createJobPorts } from "./jobs/ports";
 import { loggerOptions } from "./logger";
 import { createMediaAssetReadinessResolver } from "./media/asset-readiness";
@@ -149,19 +152,34 @@ const exportQueue = {
   },
 };
 
+const publicationQueue = {
+  async enqueue(input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly publicationId: string;
+    readonly kind: "share_image" | "sitemap";
+  }): Promise<void> {
+    await inngest.send({
+      id: `publication:${input.publicationId}:${input.kind}`,
+      name: PUBLICATION_ASYNC_EVENT_NAME,
+      data: input,
+    });
+  },
+};
+
 const cachePurger = {
-  async purgeSlug(slug: string): Promise<void> {
-    await purgeProfile(slug, commit, env);
+  async purgeSlug(slug: string): Promise<PurgeResult> {
+    return purgeProfile(slug, commit, env);
   },
   async purgeMediaAssets(
     assetIds: readonly string[],
     pageSlugs: readonly string[],
-  ): Promise<void> {
+  ): Promise<PurgeResult> {
     const files = [
       ...assetIds.map((assetId) => mediaCacheKey(assetId, commit)),
       ...pageSlugs.map((slug) => cacheKey(slug, commit)),
     ];
-    await purgeUrls(files, env);
+    return purgeUrls(files, env);
   },
 };
 
@@ -197,6 +215,10 @@ const app = buildApp({
   analytics,
   exportQueue,
   cachePurger,
+  publicationQueue,
+  publicationAlert: {
+    alert: (input) => sendOpsAlert(input, env),
+  },
 });
 
 const functions = createFunctions(

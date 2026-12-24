@@ -22,10 +22,20 @@ import { AppError, safeFetch } from "@saas/errors";
 import { scrubSensitive } from "@saas/security";
 
 import { sendPlainEmail } from "../email/resend-rest";
+import {
+  markOwnedPublicationAsyncFailed,
+  processOwnedPublicationAsyncStep,
+  type PublicationAsyncJobInput,
+} from "../publish/async-job";
+import type { PublicationAsyncExecutors } from "../publish/ports";
 import { billingCycle, parseSetting, SETTINGS_KEYS } from "../settings/schemas";
 import { buildExportZipBytes, type ExportStorage } from "../storage/r2-exports";
 import { findWebhookHandler } from "../webhooks/registry";
-import type { JobPorts, WebhookProcessResult } from "./functions";
+import type {
+  JobPorts,
+  PublicationAsyncJobPayload,
+  WebhookProcessResult,
+} from "./functions";
 import { sendOpsAlert, type OpsAlertEnv } from "./ops-alert";
 
 /** The slice of a pino logger the job ports need; no payload is ever logged. */
@@ -405,6 +415,32 @@ function buildWebhookAndExportJobPorts(
   };
 }
 
+function buildPublicationAsyncJobPorts(
+  db: PlatformDb,
+  nowMs: () => number,
+  asyncPublication: PublicationAsyncExecutors | undefined,
+) {
+  return {
+    processPublicationAsyncStep(input: PublicationAsyncJobPayload) {
+      const job: PublicationAsyncJobInput = {
+        ...input,
+        now: new Date(nowMs()),
+      };
+      return processOwnedPublicationAsyncStep({ db, asyncPublication }, job);
+    },
+    async markPublicationAsyncFailed(
+      input: PublicationAsyncJobPayload,
+      error: unknown,
+    ) {
+      const job: PublicationAsyncJobInput = {
+        ...input,
+        now: new Date(nowMs()),
+      };
+      await markOwnedPublicationAsyncFailed(db, job, error);
+    },
+  };
+}
+
 /**
  * Real Postgres-backed job ports: every step re-reads durable state, so a
  * restart between steps cannot duplicate a purge or re-send an alert.
@@ -419,6 +455,7 @@ export function createJobPorts(
     readonly exportStorage?: ExportStorage;
     readonly cleanup?: AccountCleanupPorts;
     readonly mediaMaintenance?: MediaMaintenancePorts;
+    readonly asyncPublication?: PublicationAsyncExecutors;
   },
 ): JobPorts {
   const cleanup = options?.cleanup ?? DEFAULT_CLEANUP_PORTS;
@@ -441,5 +478,6 @@ export function createJobPorts(
       logger,
       options?.exportStorage,
     ),
+    ...buildPublicationAsyncJobPorts(db, nowMs, options?.asyncPublication),
   };
 }

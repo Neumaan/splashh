@@ -1,4 +1,4 @@
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID, createHash } from "node:crypto";
 
 import { limits } from "@saas/config/limits";
 import { customAlphabet } from "nanoid";
@@ -9,6 +9,14 @@ export { randomBytes, randomInt } from "node:crypto";
 /** A globally unique request id; Fastify's default `req-1` counter is not. */
 export function newRequestId(): string {
   return randomUUID();
+}
+
+/**
+ * Stable SHA-256 hex digest for immutable snapshot comparison (T07.02). The
+ * caller canonicalizes JSON before hashing; cryptography stays in this package.
+ */
+export function sha256Hex(input: string): string {
+  return createHash("sha256").update(input, "utf8").digest("hex");
 }
 
 const UUID_BYTES = 16;

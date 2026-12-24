@@ -10,6 +10,7 @@ import {
   deleteOwnedPagePermanently,
   duplicateOwnedPage,
   findOwnedPageById,
+  findOwnedPagePublishedDocument,
   listOwnedPages,
   listPageLiveMediaAssetIds,
   updateOwnedPageTitle,
@@ -21,7 +22,10 @@ import { implement } from "@orpc/server";
 import { newUuidv7 } from "@saas/security";
 
 import { scheduleDraftCacheRefresh } from "../cache/drafts";
-import { purgeLostLiveMediaReferences } from "../media/access";
+import {
+  purgeLostLiveMediaReferences,
+  warnIncompletePurge,
+} from "../media/access";
 import { collectImagePlacements } from "../media/placements";
 import {
   copyPageDocumentForDuplicate,
@@ -29,6 +33,7 @@ import {
   serializePageDocument,
 } from "../pages/page-document-copy";
 import { requireOwnedDraftTarget } from "./owned-page";
+import { buildPublishHandlers } from "./publish-handlers";
 import { buildReviewPublishHandler } from "./publish-review-handlers";
 import {
   requireActiveSession,
@@ -88,18 +93,23 @@ function normalizeSlug(slug: string): string {
 
 /**
  * Reads the source page's copyable document (D234: the current working draft
- * where available). No published snapshot store exists yet in this codebase,
- * so absent, unreadable and unconfigured sources fall back to an empty strict
- * v1 document — the documented stand-in until Spec 7 owns published content.
+ * where available, otherwise the immutable published revision). Absent,
+ * unreadable and unconfigured draft sources fall back to the live snapshot,
+ * then to the strict empty v1 document.
  */
 async function readCopyableDocument(
   deps: RpcDeps,
   ctx: AuthenticatedSession,
   pageId: string,
 ): Promise<unknown> {
+  const publishedFallback = async (): Promise<unknown> =>
+    (await findOwnedPagePublishedDocument(ctx.db, {
+      userId: ctx.state.id,
+      pageId,
+    })) ?? emptyPageDocument();
   const storage = deps.draftBackupStorage;
   if (storage === undefined) {
-    return emptyPageDocument();
+    return publishedFallback();
   }
   const read = await storage.readDraftBackup({
     ownerId: ctx.state.id,
@@ -112,7 +122,7 @@ async function readCopyableDocument(
         pageId,
       });
     }
-    return emptyPageDocument();
+    return publishedFallback();
   }
   try {
     return JSON.parse(new TextDecoder().decode(read.bytes));
@@ -121,7 +131,7 @@ async function readCopyableDocument(
       event: "pages.duplicate_source_unreadable",
       pageId,
     });
-    return emptyPageDocument();
+    return publishedFallback();
   }
 }
 
@@ -332,11 +342,16 @@ function buildDeleteHandler(deps: RpcDeps) {
       throw new AppError("NOT_FOUND", "Page not found");
     }
     await removeDraftBackup(deps, ctx.state.id, page.id);
-    await purgeLostLiveMediaReferences(ctx.db, {
+    const releasedPurge = await purgeLostLiveMediaReferences(ctx.db, {
       userId: ctx.state.id,
       assetIds: liveAssetIds,
       pageSlugs: [released],
       cachePurger: deps.cachePurger,
+    });
+    warnIncompletePurge(deps.logger, {
+      event: "pages.delete_purge_incomplete",
+      pageId: page.id,
+      purge: releasedPurge.purge,
     });
     deps.analytics?.trackPageDeleted(ctx.state.id, page.id);
     return { deleted: true };
@@ -459,6 +474,7 @@ function buildSaveDraftHandler(deps: RpcDeps) {
  * flow.
  */
 export function buildPagesHandlers(deps: RpcDeps) {
+  const publish = buildPublishHandlers(deps);
   return {
     list: buildListHandler(deps),
     create: buildCreateHandler(deps),
@@ -468,5 +484,6 @@ export function buildPagesHandlers(deps: RpcDeps) {
     getDraft: buildGetDraftHandler(deps),
     saveDraft: buildSaveDraftHandler(deps),
     reviewPublish: buildReviewPublishHandler(deps),
+    ...publish,
   };
 }

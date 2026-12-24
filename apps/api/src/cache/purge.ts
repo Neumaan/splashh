@@ -7,6 +7,15 @@ export type PurgeResult =
   | { status: "disabled"; reason: string }
   | { status: "failed"; code: string };
 
+/** The result-aware purge seam shared by publication, unpublish and media. */
+export interface CachePurgerPort {
+  purgeSlug(slug: string): Promise<PurgeResult>;
+  purgeMediaAssets?(
+    assetIds: readonly string[],
+    pageSlugs: readonly string[],
+  ): Promise<PurgeResult>;
+}
+
 /** The narrow outbound port the helper needs; `safeFetch.post` satisfies it. */
 export interface PostPort {
   post(

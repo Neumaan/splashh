@@ -125,6 +125,16 @@ export const limits = {
   // D133 and D153: transport security durations live here, not in a route.
   security: { hstsMaxAgeSeconds: 31_536_000, preflightMaxAgeSeconds: 600 },
   cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
+  // Spec 7 confirmed publication policy (T07.02/T07.05/T07.11): automatic
+  // attempts have a 60-second budget, published HTML permission is five
+  // minutes, and destination evidence is rechecked every six hours with a
+  // 24-hour allow lifespan.
+  publish: {
+    automaticBudgetSeconds: 60,
+    publicHtmlPermissionSeconds: 300,
+    destinationRecheckHours: 6,
+    destinationEvidenceHours: 24,
+  },
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,
   // D237: at most this many visible pinned blocks lead the render.

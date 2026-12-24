@@ -7,6 +7,14 @@ import { WEBHOOK_PROVIDERS, type WebhookProvider } from "../webhooks/registry";
 
 export const WEBHOOK_EVENT_NAME = "webhook/received";
 export const EXPORT_EVENT_NAME = "account/export.requested";
+export const PUBLICATION_ASYNC_EVENT_NAME = "publication/side-effect.requested";
+
+export interface PublicationAsyncJobPayload {
+  readonly userId: string;
+  readonly pageId: string;
+  readonly publicationId: string;
+  readonly kind: "share_image" | "sitemap";
+}
 
 /** Whether a stored event had a registered handler; `false` is not an error. */
 export interface WebhookProcessResult {
@@ -35,6 +43,13 @@ export interface JobPorts {
     userId: string,
     error: unknown,
   ): Promise<void>;
+  processPublicationAsyncStep(
+    input: PublicationAsyncJobPayload,
+  ): Promise<{ readonly processed: boolean }>;
+  markPublicationAsyncFailed(
+    input: PublicationAsyncJobPayload,
+    error: unknown,
+  ): Promise<void>;
   startRun(runId: string, jobName: string): Promise<void>;
   finishRun(
     runId: string,
@@ -52,6 +67,13 @@ const webhookEventData = z.object({
 const exportEventData = z.object({
   exportId: z.string(),
   userId: z.string(),
+});
+
+const publicationAsyncEventData = z.object({
+  userId: z.string(),
+  pageId: z.string(),
+  publicationId: z.string(),
+  kind: z.enum(["share_image", "sitemap"]),
 });
 
 function createMaintenanceFunction(client: Inngest, ports: JobPorts) {
@@ -168,15 +190,50 @@ function createExportFunction(client: Inngest, ports: JobPorts) {
   );
 }
 
+function createPublicationAsyncFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
+    {
+      id: `${APP_ID}-process-publication-async`,
+      name: "Process publication side effect",
+      triggers: [{ event: PUBLICATION_ASYNC_EVENT_NAME }],
+      retries: limits.ops.jobs.retries,
+      onFailure: ({ error, event, runId }) => {
+        const original = publicationAsyncEventData.safeParse(
+          event.data.event.data,
+        );
+        return handleFinalFailure(
+          ports,
+          runId,
+          error,
+          original.success
+            ? () => ports.markPublicationAsyncFailed(original.data, error)
+            : undefined,
+        );
+      },
+    },
+    async ({ event, step, runId }) => {
+      await ports.startRun(runId, "processPublicationAsync");
+      const data = publicationAsyncEventData.parse(event.data);
+      const result = await step.run("process-publication-side-effect", () =>
+        ports.processPublicationAsyncStep(data),
+      );
+      await ports.finishRun(runId, "succeeded");
+      return { processed: result.processed };
+    },
+  );
+}
+
 /**
- * Three registered functions (Specs 3–4): daily maintenance (webhooks,
- * expired account hard-deletes, Neon watch), webhook processor, and async
- * creator data export (D146, D193, D202b). Payloads carry IDs only.
+ * Four registered functions (Specs 3–4, 7): daily maintenance (webhooks,
+ * expired account hard-deletes, media cleanup, Neon watch), webhook processor,
+ * async creator data export and async publication metadata work (share image,
+ * sitemap). Payloads carry IDs only.
  */
 export function createFunctions(client: Inngest, ports: JobPorts) {
   return [
     createMaintenanceFunction(client, ports),
     createWebhookFunction(client, ports),
     createExportFunction(client, ports),
+    createPublicationAsyncFunction(client, ports),
   ];
 }

@@ -19,10 +19,18 @@ import {
 import { AppError } from "@saas/errors";
 import type { LimiterCheck } from "@saas/security";
 
+import type { CachePurgerPort } from "../cache/purge";
 import type { DraftCache } from "../cache/drafts";
 import type { AuthHookEnv } from "../auth/hooks";
 import type { AnalyticsTracker } from "../observability/posthog";
 import type { AssetReadinessResolver } from "../pages/asset-readiness";
+import type {
+  PublicationAlertPort,
+  PublicationDestinationChecker,
+  PublicationEntitlementPort,
+  PublicationQueuePort,
+  ShortLinkProvisioner,
+} from "../publish/ports";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
 import type { ExportStorage } from "../storage/r2-exports";
 import type { MediaStorage } from "../storage/r2-media";
@@ -54,15 +62,7 @@ export interface RpcDeps {
         enqueue(exportId: string, userId: string): Promise<void>;
       }
     | undefined;
-  readonly cachePurger?:
-    | {
-        purgeSlug(slug: string): Promise<void>;
-        purgeMediaAssets?(
-          assetIds: readonly string[],
-          pageSlugs: readonly string[],
-        ): Promise<void>;
-      }
-    | undefined;
+  readonly cachePurger?: CachePurgerPort | undefined;
   readonly cancelBilling?: ((userId: string) => Promise<void>) | undefined;
   readonly slugLimiter?: LimiterCheck | undefined;
   readonly freshnessRequestLimiter?: LimiterCheck | undefined;
@@ -72,6 +72,16 @@ export interface RpcDeps {
   /** T06.11/T06.12 seam: referenced-asset readiness, absent until media ships. */
   readonly assetReadiness?: AssetReadinessResolver | undefined;
   readonly mediaStorage?: MediaStorage | undefined;
+  /** T07.02/T13.01 seam: active-subscription entitlement, absent until T13.01. */
+  readonly publicationEntitlement?: PublicationEntitlementPort | undefined;
+  /** T07.05 seam: exact-destination safety evidence, absent until T07.05. */
+  readonly destinationSafety?: PublicationDestinationChecker | undefined;
+  /** T07.03 seam: idempotent short-link provisioning, absent until T07.03. */
+  readonly shortLinks?: ShortLinkProvisioner | undefined;
+  /** Async share-image/sitemap queue wiring. */
+  readonly publicationQueue?: PublicationQueuePort | undefined;
+  /** Final-failure alert path for side effects that never enqueued. */
+  readonly publicationAlert?: PublicationAlertPort | undefined;
   readonly logger?:
     { info(v: unknown): void; warn(v: unknown): void } | undefined;
 }

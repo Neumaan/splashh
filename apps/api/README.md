@@ -6,7 +6,7 @@ It owns Clerk JWT verification, the oRPC procedure implementations, the Inngest 
 
 ## Status
 
-Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
+Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
@@ -69,6 +69,34 @@ lookup the draft and review procedures share lives in `src/rpc/owned-page.ts`.
 Public link safety stays with Spec 7, the entitlement gate with T13.01's
 evaluator, and the explicit Publish/Unpublish workflow with T08.09, which
 calls this contract before committing a publication.
+
+Spec 7 T07.02 adds the revision-atomic publish pipeline in `src/publish/` and
+`src/rpc/publish-handlers.ts`, mounted as owner-scoped `pages.publish`,
+`pages.publication`, `pages.retryPublish` and `pages.unpublish`. Publish binds
+the shared T06.12 document/asset readiness check (`src/pages/publish-readiness.ts`),
+the entitlement port and every enabled external web destination check before
+writing an immutable revision and publication operation. Every attempt rechecks
+destination evidence before side effects; required steps run in
+order (`short_links`, `origin_activation`, `cache_purge`) with a
+`limits.publish.automaticBudgetSeconds` (60s) automatic attempt budget;
+operation reads inside that budget retry an incomplete required step (pending
+or failed), completed steps are preserved across same-revision retries, queued revisions start in
+submission order after the active revision finishes or exhausts its budget, and
+once a newer revision takes control older retries are fenced as `stale`.
+Activation atomically promotes the immutable revision's image media placements and
+sets the page live snapshot fields (`status`, `published_version_id`,
+`published_at`); lost-live-media purge failures block activation so a retry can
+repeat the purge before the live placement disappears. Confirmed publication is
+required before `page_published` is emitted. Share-image and sitemap work is
+enqueued after confirmation and runs through the Inngest
+`publication/side-effect.requested` function with idempotent step tracking,
+retries and terminal-failure alerts; enqueue failures retry and send the same
+operational alert path. Async failures never block required publish steps. Unpublish fences queued/publishing/failed work, clears the live snapshot
+and uses the same result-aware purge path (`sent`/`disabled`/`failed`) as page
+and account deletion. Production wiring deliberately omits the T13.01
+entitlement evaluator, T07.03 short-link provisioner, T07.05 destination checker,
+T07.09 share-image executor and T07.10 sitemap updater so those dependencies
+fail closed until their owning tickets ship.
 
 ## Run
 

@@ -52,6 +52,8 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Asset reference** | A page-profile `profile.avatarAssetId` (with `blockId: null`), Image `data.assetId` or Link `data.thumbnailAssetId` collected by `collectAssetReferences`; the server revalidates its readiness and ownership at Publish, and a referenced unready asset blocks it (D228, D238, T06.13). |
 | **Review procedure** | `pages.reviewPublish`: the strict server-side validation of the submitted current working state (the valid last local edit before its next backup, D231) that returns `{ status: "ready" | "blocked", issues }` and is the handoff the real Publish workflow consumes (T06.12, D241). |
 | **Embed handoff** | `embedBlockHandoff` output for a publish-complete Video or Music block: `kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"`, `networkBeforeActivation: "none"`; re-parses the canonical URL and cross-checks provider, embed URL and frame origin (T06.07). |
+| **Publication procedure** | One of the T07.02 owner-scoped routes `pages.publish`, `pages.publication`, `pages.retryPublish` or `pages.unpublish`; their shared result reports operation/step status, an outcome (`noop`, `publishing`, `published`, `queued`, `blocked`, `failed`, `stale`, `already_published`), blocking issues and a result-aware purge result (`sent`, `disabled`, `failed`). |
+| **Publication issue** | One server-side publish refusal linked to its destination or reason: readiness/asset issues extend the T06.12 issue vocabulary, while `destination_safety.insecure`, `destination_safety.blocked` and `destination_safety.unverified` identify each unresolved external web destination (T07.02). |
 
 ## Boundaries
 

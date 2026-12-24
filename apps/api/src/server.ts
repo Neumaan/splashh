@@ -108,6 +108,11 @@ export interface AppDeps {
   exportQueue?: RpcDeps["exportQueue"] | undefined;
   cachePurger?: RpcDeps["cachePurger"] | undefined;
   cancelBilling?: RpcDeps["cancelBilling"] | undefined;
+  publicationEntitlement?: RpcDeps["publicationEntitlement"] | undefined;
+  destinationSafety?: RpcDeps["destinationSafety"] | undefined;
+  shortLinks?: RpcDeps["shortLinks"] | undefined;
+  publicationQueue?: RpcDeps["publicationQueue"] | undefined;
+  publicationAlert?: RpcDeps["publicationAlert"] | undefined;
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -295,13 +300,8 @@ async function rpcErrorInterceptor<T>(
   }
 }
 
-function configureRpc(app: FastifyInstance, deps: AppDeps): void {
-  app.get(routes.api.health(), (_request, reply) => {
-    reply.header("cache-control", "no-store");
-    return { status: "ok", uptime: deps.clock.uptimeSeconds() };
-  });
-
-  const router = createRpcRouter({
+function rpcRouterDeps(app: FastifyInstance, deps: AppDeps): RpcDeps {
+  return {
     version: deps.version,
     commit: deps.commit,
     db: deps.dbClient,
@@ -317,6 +317,11 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
     exportQueue: deps.exportQueue,
     cachePurger: deps.cachePurger,
     cancelBilling: deps.cancelBilling,
+    publicationEntitlement: deps.publicationEntitlement,
+    destinationSafety: deps.destinationSafety,
+    shortLinks: deps.shortLinks,
+    publicationQueue: deps.publicationQueue,
+    publicationAlert: deps.publicationAlert,
     slugLimiter: deps.slugLimiter,
     freshnessRequestLimiter: deps.freshnessRequestLimiter,
     freshnessVerifyLimiter: deps.freshnessVerifyLimiter,
@@ -324,7 +329,16 @@ function configureRpc(app: FastifyInstance, deps: AppDeps): void {
       info: (v) => app.log.info(v),
       warn: (v) => app.log.warn(v),
     },
+  };
+}
+
+function configureRpc(app: FastifyInstance, deps: AppDeps): void {
+  app.get(routes.api.health(), (_request, reply) => {
+    reply.header("cache-control", "no-store");
+    return { status: "ok", uptime: deps.clock.uptimeSeconds() };
   });
+
+  const router = createRpcRouter(rpcRouterDeps(app, deps));
   const handler = new RPCHandler(router, {
     interceptors: [
       (options) =>

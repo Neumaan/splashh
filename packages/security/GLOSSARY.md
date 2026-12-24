@@ -20,6 +20,7 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Timing token**     | A signed form token with a 2 s minimum fill and 30 min maximum age (D99), injected from `@saas/config/defaults`.                                                                                                                                        |
 | **Block event**      | The closed D91 log shape for a rejected URL: reason, host, resolvedIp, requestId and optional actor/link ids — never a URL or body.                                                                                                                     |
 | **Scoped frame-src** | The optional `frame-src` directive added by `contentSecurityPolicy` only when the caller supplies exact frame origins, used for D236 provider embeds after activation and consent; no wildcard, and omitted/empty keeps the baseline policy (`T06.07`). |
+| **SHA-256 hex**      | `sha256Hex(input)`: the `node:crypto` UTF-8 SHA-256 hex digest helper used for stable publication content hashes (`T07.02`).                                                                                                                            |
 
 ## Boundaries
 

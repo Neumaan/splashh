@@ -327,6 +327,12 @@ export interface Limits {
     readonly browserTtlSeconds: number;
     readonly purgeTimeoutMs: number;
   };
+  readonly publish: {
+    readonly automaticBudgetSeconds: number;
+    readonly publicHtmlPermissionSeconds: number;
+    readonly destinationRecheckHours: number;
+    readonly destinationEvidenceHours: number;
+  };
   readonly uploads: {
     readonly imagesMib: number;
     readonly otherMib: number;

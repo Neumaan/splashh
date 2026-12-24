@@ -32,6 +32,7 @@ export interface AnalyticsTracker {
   trackPageRenamed(userId: string, pageId: string): void;
   trackPageDeleted(userId: string, pageId: string): void;
   trackPageDraftSaved(userId: string, pageId: string): void;
+  trackPagePublished(userId: string, pageId: string): void;
   /** D240: media events carry asset/category IDs only, after success. */
   trackAssetUploaded(userId: string, assetId: string): void;
   trackAssetDeleted(userId: string, assetId: string): void;
@@ -47,6 +48,7 @@ function noOpTracker(): AnalyticsTracker {
     trackPageRenamed: () => undefined,
     trackPageDeleted: () => undefined,
     trackPageDraftSaved: () => undefined,
+    trackPagePublished: () => undefined,
     trackAssetUploaded: () => undefined,
     trackAssetDeleted: () => undefined,
     shutdown: () => Promise.resolve(),
@@ -90,6 +92,9 @@ function activeTracker(client: PosthogClientPort): AnalyticsTracker {
     },
     trackPageDraftSaved(userId, pageId) {
       emit(client, userId, "page_draft_saved", { pageId });
+    },
+    trackPagePublished(userId, pageId) {
+      emit(client, userId, "page_published", { pageId });
     },
     shutdown: () => client.shutdown(),
   };

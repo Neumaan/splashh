@@ -16,6 +16,7 @@ import {
   LIVE_MEDIA_CACHE_CONTROL,
   purgeLostLiveMediaReferences,
   REVOKED_MEDIA_CACHE_CONTROL,
+  warnIncompletePurge,
 } from "../../src/media/access";
 
 /**
@@ -142,8 +143,8 @@ describe("authorizeLiveMediaAccess", () => {
 
 describe("purgeLostLiveMediaReferences", () => {
   it("purges only assets losing their last live reference along with the page URLs", async () => {
-    const purgeMediaAssets = vi.fn().mockResolvedValue(undefined);
-    const purgeSlug = vi.fn().mockResolvedValue(undefined);
+    const purgeMediaAssets = vi.fn().mockResolvedValue({ status: "sent" });
+    const purgeSlug = vi.fn().mockResolvedValue({ status: "sent" });
     dbMocks.hasLiveMediaReference.mockImplementation(
       (_db: unknown, input: { assetId: string }) =>
         Promise.resolve(input.assetId === ASSET_B),
@@ -167,6 +168,7 @@ describe("purgeLostLiveMediaReferences", () => {
     expect(result).toStrictEqual({
       removedLiveAssets: [ASSET_A],
       purged: "media",
+      purge: { status: "sent" },
     });
     expect(purgeMediaAssets).toHaveBeenCalledTimes(1);
     expect(purgeMediaAssets).toHaveBeenCalledWith([ASSET_A], ["asha"]);
@@ -174,8 +176,8 @@ describe("purgeLostLiveMediaReferences", () => {
   });
 
   it("purges affected page URLs when every asset still has another live reference", async () => {
-    const purgeMediaAssets = vi.fn().mockResolvedValue(undefined);
-    const purgeSlug = vi.fn().mockResolvedValue(undefined);
+    const purgeMediaAssets = vi.fn().mockResolvedValue({ status: "sent" });
+    const purgeSlug = vi.fn().mockResolvedValue({ status: "sent" });
     dbMocks.hasLiveMediaReference.mockResolvedValue(true);
 
     const result = await purgeLostLiveMediaReferences(db, {
@@ -185,8 +187,77 @@ describe("purgeLostLiveMediaReferences", () => {
       cachePurger: { purgeMediaAssets, purgeSlug },
     });
 
-    expect(result).toStrictEqual({ removedLiveAssets: [], purged: "slug" });
+    expect(result).toStrictEqual({
+      removedLiveAssets: [],
+      purged: "slug",
+      purge: { status: "sent" },
+    });
     expect(purgeMediaAssets).not.toHaveBeenCalled();
     expect(purgeSlug).toHaveBeenCalledWith("asha");
+  });
+
+  it("still purges page URLs through the slug path when media purge is unavailable or failed", async () => {
+    const purgeSlug = vi.fn().mockResolvedValue({ status: "sent" });
+    dbMocks.hasLiveMediaReference.mockResolvedValue(false);
+
+    const unavailable = await purgeLostLiveMediaReferences(db, {
+      userId: OWNER_ID,
+      assetIds: [ASSET_A],
+      pageSlugs: ["asha"],
+      cachePurger: { purgeSlug },
+    });
+    expect(unavailable).toStrictEqual({
+      removedLiveAssets: [ASSET_A],
+      purged: "slug",
+      purge: {
+        status: "disabled",
+        reason: "cache.media_purge.not_configured",
+      },
+    });
+    expect(purgeSlug).toHaveBeenCalledWith("asha");
+
+    const purgeMediaAssets = vi
+      .fn()
+      .mockResolvedValue({ status: "failed", code: "UPSTREAM_UNAVAILABLE" });
+    purgeSlug.mockClear();
+    const failed = await purgeLostLiveMediaReferences(db, {
+      userId: OWNER_ID,
+      assetIds: [ASSET_A],
+      pageSlugs: ["asha"],
+      cachePurger: { purgeSlug, purgeMediaAssets },
+    });
+    expect(failed).toStrictEqual({
+      removedLiveAssets: [ASSET_A],
+      purged: "slug",
+      purge: { status: "failed", code: "UPSTREAM_UNAVAILABLE" },
+    });
+    expect(purgeSlug).toHaveBeenCalledWith("asha");
+  });
+
+  it("warns for incomplete purges and normalizes a missing purger result", () => {
+    const warn = vi.fn();
+    warnIncompletePurge(
+      { warn },
+      {
+        event: "pages.delete_purge_incomplete",
+        pageId: "page-1",
+        purge: { status: "sent" },
+      },
+    );
+    expect(warn).not.toHaveBeenCalled();
+
+    warnIncompletePurge(
+      { warn },
+      {
+        event: "pages.delete_purge_incomplete",
+        pageId: "page-1",
+        purge: null,
+      },
+    );
+    expect(warn).toHaveBeenCalledWith({
+      event: "pages.delete_purge_incomplete",
+      pageId: "page-1",
+      purge: { status: "disabled", reason: "cache.purge.not_configured" },
+    });
   });
 });
