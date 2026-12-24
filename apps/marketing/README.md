@@ -2,15 +2,15 @@
 
 Public Astro site, deployed to Cloudflare Workers.
 
-It serves the landing page, blog, feature pages, and the creator profile at `/{slug}`. The profile is the only route with `prerender = false`; everything else is static and cached at the edge.
+It serves the landing page, blog, feature pages, and the creator profile at `/@{slug}`. The profile is the only route with `prerender = false`; everything else is static and cached at the edge.
 
 ## Status
 
-Shell implemented (`stub: true` remains until the content tickets land). `BaseLayout.astro` owns the document shell: config language/direction, D206 prepaint and focus/visibility sync, SEO/canonical/social metadata, optional approved assets, optional verified legal identity, skip link, `<main>` target, header, footer and the 404/500 pages. The header and responsive native disclosure menu share one navigation registry (`src/lib/navigation.ts`), and the footer lists only working destinations plus the configured support address. The public root stays `noindex` with no invented landing copy until T05.10 supplies approved content; blog, feature, pricing and legal pages arrive with T05.11-T05.14.
+Shell implemented (`stub: true` remains until the content tickets land). `BaseLayout.astro` owns the marketing document shell: config language/direction, D206 prepaint and focus/visibility sync, SEO/canonical/social metadata, optional approved assets, optional verified legal identity, skip link, `<main>` target, header, footer and the 404/500 pages. The header and responsive native disclosure menu share one navigation registry (`src/lib/navigation.ts`), and the footer lists only working destinations plus the configured support address. The public root stays `noindex` with no invented landing copy until T05.10 supplies approved content; blog, feature, pricing and legal pages arrive with T05.11-T05.14. Spec 7 T07.01 adds the live server-rendered public profile at `/@{slug}` with its dedicated zero-marketing-JS `ProfileLayout`, shared renderer, strict API snapshot read, cache/CSP headers and first-party page-view beacon (see below); snapshot publication/purge orchestration remains T07.02, theme JSON/presets T08.01, provider consent O-S6-02 and beacon collection T14.05.
 
 ## Shell
 
-`src/layouts/BaseLayout.astro` wraps every marketing page in the shared header, skip link and footer. `src/components/DocumentHead.astro` owns the common charset/viewport/color-scheme/title/description/robots tags plus a slot for page-specific metadata; both document shells use it. The marketing layout derives `lang`/`dir` from `site.languages` (`en`/`ltr`), canonical path, Open Graph/Twitter tags, favicons and JSON-LD from `src/lib/seo.ts`; a missing `site.assets` entry or unverified `site.legalIdentity` simply omits that tag (D219, D220). `src/lib/i18n.ts` exposes `marketingTranslator` and `en-US` `marketingFormatters` via `@saas/i18n` with unprefixed routes and no language switcher while English is the only supported language (D207). `src/pages/404.astro` and `src/pages/500.astro` use the same shell. `BaseLayout.astro` validates `PUBLIC_*` via `loadMarketingEnv()` at build/SSR time and invokes `startMarketingBrowserSentry()` (`sentry.client.config.ts`), which requires `PUBLIC_SENTRY_DSN` in deployed production and dynamically loads the lightweight `safeFetch` Sentry envelope client (`src/observability/sentry-browser.ts`) so cold-load JS stays inside the 20 KiB ceiling even with Sentry active; Worker monitoring remains enabled via `@sentry/astro`, and both share `src/observability/scrub.ts`. The theme prepaint script runs synchronously before paint and `subscribeThemeSync` keeps the shared preference cookie synchronized on `cookieStore` changes, focus, visibility, `pageshow`, and `popstate` (D206); the mobile menu is a native `<details>` disclosure with Escape/outside-click handling.
+`src/layouts/BaseLayout.astro` wraps every marketing page in the shared header, skip link and footer; the public profile is the intentional exception and uses the dedicated `ProfileLayout.astro` (no marketing chrome, theme scripts or client Sentry). `src/components/DocumentHead.astro` owns the common charset/viewport/color-scheme/title/description/robots tags plus a slot for page-specific metadata; both document shells use it. The marketing layout derives `lang`/`dir` from `site.languages` (`en`/`ltr`), canonical path, Open Graph/Twitter tags, favicons and JSON-LD from `src/lib/seo.ts`; a missing `site.assets` entry or unverified `site.legalIdentity` simply omits that tag (D219, D220). `src/lib/i18n.ts` exposes `marketingTranslator` and `en-US` `marketingFormatters` via `@saas/i18n` with unprefixed routes and no language switcher while English is the only supported language (D207). `src/pages/404.astro` and `src/pages/500.astro` use the same shell. `BaseLayout.astro` validates `PUBLIC_*` via `loadMarketingEnv()` at build/SSR time and invokes `startMarketingBrowserSentry()` (`sentry.client.config.ts`), which requires `PUBLIC_SENTRY_DSN` in deployed production and dynamically loads the lightweight `safeFetch` Sentry envelope client (`src/observability/sentry-browser.ts`) so cold-load JS stays inside the 20 KiB ceiling even with Sentry active; Worker monitoring remains enabled via `@sentry/astro`, and both share `src/observability/scrub.ts`. The theme prepaint script runs synchronously before paint and `subscribeThemeSync` keeps the shared preference cookie synchronized on `cookieStore` changes, focus, visibility, `pageshow`, and `popstate` (D206); the mobile menu is a native `<details>` disclosure with Escape/outside-click handling.
 
 `src/components/StorageNotice.astro` plus the layout's `storage-notice` slot are presentation hooks only. Spec 15 supplies the approved disclosure copy, categories and choices; nothing renders while that decision is open (D224).
 
@@ -52,6 +52,59 @@ Shell implemented (`stub: true` remains until the content tickets land). `BaseLa
 
 `pnpm exec playwright test --config playwright.legal.config.ts --project=legal-chromium --project=legal-firefox` from the repository root builds a separate test-only Astro application under `tests/fixtures/legal` (inheriting production CSS, integrations and `@astrojs/sitemap`) and checks all five document routes, the Contact route, an explicit-`noindex` verified-identity route, test-only fixture copy, sitemap inclusion/exclusion, prefixed table-of-contents anchors, related links, support email, print media, keyboard/focus and 44px targets under forced colors, light/dark reflow at 320/360/768/1280 with doubled computed text and axe WCAG 2.2 AA across every implemented fixture route, and cold-load budgets without adding routes to `src/pages`.
 
+## Public profile (T07.01, D134, D223)
+
+`src/pages/@[slug].astro` (`export const prerender = false`) is the only SSR
+route. It loads typed env (`loadMarketingEnv()`), reads the strict public
+snapshot from `GET ${PUBLIC_API_URL}/api/public/pages?slug=...` through
+`safeFetch` (`src/lib/profile.ts`), validates it with
+`publicPageSnapshotSchema` including slug match, and renders the shared
+`PageRenderer` server-side through `@astrojs/react` with no hydration. Missing,
+unpublished or malformed snapshots return strict `404`; upstream failures return
+`503`; both carry `Cache-Control: no-store` and the security/CSP baseline, and
+no old HTML is served after failed verification. Success responses use
+`@saas/config/headers` + `@saas/config/public-cache`: `script-src 'self'` with
+no inline scripts or `frame-src` until O-S6-02, `Cache-Control: max-age=0,
+must-revalidate`, no `Set-Cookie` and no unnecessary `Vary`, inherited `Age`
+charged against `limits.cache.verifiedPublicCeilingSeconds` (300s), and
+CDN/surrogate TTL bounded by that ceiling, the configured edge TTL and the next
+block visibility transition.
+
+`src/layouts/ProfileLayout.astro` is the dedicated document shell: `DocumentHead`,
+skip link and `<main>` only, no marketing header/footer, theme prepaint/sync,
+client Sentry or `BaseLayout` scripts. `src/lib/profile-registry.tsx` reuses the
+renderer's default block renderers and replaces Video/Music with fail-closed
+`EmbedActivationView` (`data-consent="denied"`, no iframe, canonical provider
+link) driven by `src/lib/embed-activation.ts`; production consent stays denied
+until O-S6-02. `src/lib/profile.ts` maps catalog labels (`profile.*` plus shared
+`embed.*`) and implements the header policy; the theme prop is the allowlisted
+CSS-variable seam pending T08.01; T07.02 owns writing snapshots and purge
+orchestration.
+
+`src/components/ProfileBeacon.astro` is a processed external first-party script
+(`astro.config.mjs` sets `assetsInlineLimit: 0`) with no runtime dependencies,
+cookies, storage or third-party code; the complete built asset including
+wrappers stays within `limits.publicBeacon.maxScriptGzipBytes` (1024 gzip
+bytes, D223). It sends one `{ slug, source }` request to
+`POST /api/public/page-views` only when an eligible public document first
+becomes visible: foreground load/reload once, background waits, unused
+prerenders/speculation/prefetch zero, an activated prerender counts once when
+it becomes visible, returning to an already-counted document adds zero
+(including BFCache restores), and rendering never waits for analytics. Arrival attribution preserves `src` (fallback
+`utm_source`); collector/dedup/visitor keys/timezone buckets remain T14.05.
+Never add inline scripts or marketing shell scripts to the profile.
+
+`tests/profile.test.tsx` covers helpers, headers/CSP, escaping, theme seam,
+fail-closed embeds, split layout and source contracts. `tests/fixtures/profile`
+is a separate test-only Astro application compiling the production layout,
+registry, beacon and activation; `tests/profile-astro.test.ts` checks built
+HTML/JS/CSS (escaped output, external scripts, beacon gzip budget, CSS order).
+`e2e/profile.spec.ts` runs through the fixture projects and observes real
+browser provider network and beacon requests for foreground/background/reload/prerender/BFCache/non-blocking behavior and responsive layout. These local
+tests do not prove deployed Cloudflare HIT/MISS/`cf-cache-status`, real-device
+or in-app-browser behavior, or provider consent (O-S6-02). T07.02 and T08.01
+remain open dependencies.
+
 ## Provider embed activation (T06.07)
 
 `src/components/EmbedActivation.astro`, `src/lib/embed.ts` and the `embed.*` keys in `src/messages/en.json` provide the D20/D236 public-host seam for one validated `EmbedBlockHandoff` from `@saas/api-contract` (`embedBlockHandoff`/`embedBlockHandoffSchema`). The component renders server HTML only: a `role="group"` region with an accessible provider-specific title, a local placeholder panel, an activation button and the persistent canonical provider link. The feature-local vanilla script adds the official iframe only after a visitor click, only when the host supplied `data-consent="granted"`, and only after re-checking HTTPS and an exact `frameOrigin` in `@saas/config/provider-embeds`' `providerEmbedFrameOrigins`; it never uses a host player SDK or React hydration and requests no provider asset before activation.
@@ -79,7 +132,7 @@ pnpm --filter @saas/marketing build
 
 - Workers runtime: no TCP sockets, no `pg`, no Node `fs`/`net`.
 - Never imports `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security`.
-- Zero JavaScript on profile pages by default. The narrow D20/D236 exception is the `embed.*` feature-local activation script in `EmbedActivation.astro` (no host player SDK and no React hydration), and it must stay fail-closed until approved Spec 15 consent exists. A click is counted by the API on `/l/{nanoid}`, not by a beacon.
+- Public profile pages ship no marketing JavaScript or hydration. The only allowed scripts are same-origin external first-party assets: the approved `ProfileBeacon` (complete built asset within the 1024 gzip-byte ceiling, no dependencies/cookies/storage/third-party code) and the narrow D20/D236 `embed.*` feature-local activation script (no host player SDK and no React hydration), which must stay fail-closed until approved Spec 15 consent exists. A click is counted by the API on `/l/{nanoid}`, not by the beacon; the profile beacon only acknowledges an eligible visible page view (collection remains T14.05).
 
 ## Deploy
 

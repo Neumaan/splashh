@@ -45,5 +45,10 @@ export default defineConfig({
 
   vite: {
     plugins: [tailwindcss()],
+    build: {
+      // Keep the public-profile beacon and embed activation scripts external
+      // first-party assets so `script-src 'self'` holds without inline scripts.
+      assetsInlineLimit: 0,
+    },
   },
 });

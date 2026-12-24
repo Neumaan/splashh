@@ -78,6 +78,10 @@ export {
   type RenameSlugResult,
 } from "./lib/slugs";
 export {
+  findPublishedPageBySlug,
+  type PublicPublishedPage,
+} from "./lib/public-pages";
+export {
   createOwnedPage,
   deleteOwnedPagePermanently,
   duplicateOwnedPage,

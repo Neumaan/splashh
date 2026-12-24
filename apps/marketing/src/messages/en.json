@@ -152,6 +152,26 @@
     "emptyState": "No posts have been published yet.",
     "categoryEmptyState": "No posts have been published in this category yet."
   },
+  "profile": {
+    "socialNetworks": {
+      "instagram": "Instagram",
+      "youtube": "YouTube",
+      "tiktok": "TikTok",
+      "linkedin": "LinkedIn",
+      "x": "X",
+      "facebook": "Facebook",
+      "threads": "Threads",
+      "github": "GitHub",
+      "spotify": "Spotify",
+      "website": "Website",
+      "email": "Email",
+      "phone": "Phone"
+    },
+    "video": "Video",
+    "music": "Music",
+    "opensInNewTab": "Opens in a new tab",
+    "selectProfile": "Select public profile"
+  },
   "embed": {
     "titles": {
       "youtube": "YouTube video",

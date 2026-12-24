@@ -4,7 +4,7 @@ Rate limiting, HMAC verification, crypto utilities and the SSRF guard. Imported 
 
 ## Status
 
-The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a unique `jti`, the form timing token, random helpers, rate-limit primitives, bot-protection helpers, webhook signature verification (`lib/webhooks.ts`), the Sentry scrubber and the response header helpers (`lib/headers.ts`: fixed `securityHeaders` and `contentSecurityPolicy` with optional exact `frameSources` for a D236 scoped `frame-src`) are implemented. The public signatures are pinned by `tests/types.test.ts`; the Fastify `preHandler` that consumes the limiters lands in Spec 4 (D131).
+The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a unique `jti`, the form timing token, random helpers, rate-limit primitives, bot-protection helpers, webhook signature verification (`lib/webhooks.ts`), the Sentry scrubber and the response header helpers (`lib/headers.ts`, re-exporting the shared `@saas/config/headers` `securityHeaders` and `contentSecurityPolicy` with optional exact `frameSources` for a D236 scoped `frame-src`) are implemented. The public signatures are pinned by `tests/types.test.ts`; the Fastify `preHandler` that consumes the limiters lands in Spec 4 (D131).
 
 `pnpm mutation:security` runs Stryker. `lib/ip.ts` is at 100%; `lib/ssrf.ts` is ~94% with only equivalent defensive branches surviving. The gate is 90%, not 100%: the valid-CIDR table throws at module load when mutated into an invalid network, which Stryker reports as a runtime error rather than a kill.
 
@@ -21,7 +21,7 @@ The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a uni
 - `verifyDodoSignature(input)` — the Dodo SDK's Standard Webhooks `unwrap` over the raw bytes, with its five-minute tolerance (D141, O-S3-02).
 - `verifyResendSignature(input)` and `signSvixPayload(input)` — Svix v1 HMAC-SHA256 over `${id}.${timestamp}.${rawBody}`, constant-time compare and the config replay window. The signer exists for tests and the local replay script.
 - `scrubSensitive(value)` — the shared shape-preserving scrubber for Sentry events and breadcrumbs; it removes emails, bearer tokens, `sp1.`/`sk_`/`re_` prefixes and secret-named fields.
-- `securityHeaders` and `contentSecurityPolicy({ apiOrigin, frameSources? })` — fixed security headers plus the baseline eight-directive CSP (`script-src 'self'`, no inline scripts). `frameSources` adds a `frame-src` directive only when it contains exact origins (never wildcards); omitted or empty keeps the baseline policy unchanged (D236, T06.07).
+- `securityHeaders` and `contentSecurityPolicy({ apiOrigin, frameSources? })` — fixed security headers plus the baseline CSP (`script-src 'self'`, no inline scripts). `frameSources` adds a `frame-src` directive only when it contains exact origins (never wildcards); omitted or empty keeps the baseline policy unchanged (D236, T06.07). The values are implemented once in the leaf `@saas/config/headers` and re-exported here, so marketing and the API share the same policy without weakening package boundaries (T07.01).
 
 ## The guard's rules
 

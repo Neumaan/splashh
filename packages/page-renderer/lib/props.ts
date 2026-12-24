@@ -1,4 +1,5 @@
 import type {
+  BlockPublish,
   PageDocumentV1Draft,
   PageDocumentV1Publish,
   ProviderEmbedProviderId,
@@ -67,6 +68,28 @@ export interface MediaPresentation {
   imageSource(assetId: string): MediaImageSource | undefined;
 }
 
+import type { ReactNode } from "react";
+
+import type { ThemeVariables } from "./theme.ts";
+
+export type PageLayout = "stack" | "split";
+
+export interface BlockContentProps {
+  readonly block: BlockPublish;
+  readonly links: LinkMode;
+  readonly media: MediaPresentation | undefined;
+  readonly labels: RendererLabels;
+  readonly theme?: ThemeVariables | undefined;
+}
+
+export type BlockRenderer = (props: BlockContentProps) => ReactNode;
+
+export interface BlockRendererRegistry {
+  register(blockType: string, renderer: BlockRenderer): () => void;
+  get(blockType: string): BlockRenderer | undefined;
+  blockTypes(): readonly string[];
+}
+
 export interface PageRendererProps {
   readonly document: RenderablePageDocument;
   readonly now: Date | string;
@@ -76,4 +99,10 @@ export interface PageRendererProps {
   readonly labels: RendererLabels;
   /** Set only by the editor preview to make the profile selectable. */
   readonly profileSelection?: ProfileSelection | undefined;
+  /** Canvas-guided public layout: single-column stack or desktop split. */
+  readonly layout?: PageLayout | undefined;
+  /** Allowlisted CSS-variable seam until T08.01 supplies the theme schema. */
+  readonly theme?: ThemeVariables | undefined;
+  /** Host-supplied block registry extending the eight M1 renderers. */
+  readonly registry?: BlockRendererRegistry | undefined;
 }

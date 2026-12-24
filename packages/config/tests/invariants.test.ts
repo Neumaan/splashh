@@ -183,7 +183,7 @@ describe("plans — D75, D76, D97, D98, D109, D115", () => {
 describe("routes — D79, D95, D96, D185", () => {
   it("declares the marketing/app files and the Spec 3 + Spec 4 API paths", () => {
     expect(declaredPaths).toStrictEqual({
-      marketing: { home: "/" },
+      marketing: { home: "/", profile: "/@{slug}" },
       app: {
         home: "/",
         signIn: "/sign-in",
@@ -204,9 +204,13 @@ describe("routes — D79, D95, D96, D185", () => {
         inngest: "/api/inngest",
         dodoWebhook: "/api/webhooks/dodo",
         resendWebhook: "/api/webhooks/resend",
+        publicPage: "/api/public/pages",
+        publicPageViews: "/api/public/page-views",
       },
     });
     expect(routes.marketing.home()).toBe("/");
+    expect(routes.marketing.profilePattern()).toBe("/@{slug}");
+    expect(routes.marketing.profile("asha")).toBe("/@asha");
     expect(routes.app.home()).toBe("/");
     expect(routes.app.signIn()).toBe("/sign-in");
     expect(routes.app.signUp()).toBe("/sign-up");
@@ -224,6 +228,8 @@ describe("routes — D79, D95, D96, D185", () => {
     expect(routes.api.inngest()).toBe("/api/inngest");
     expect(routes.api.dodoWebhook()).toBe("/api/webhooks/dodo");
     expect(routes.api.resendWebhook()).toBe("/api/webhooks/resend");
+    expect(routes.api.publicPage()).toBe("/api/public/pages");
+    expect(routes.api.publicPageViews()).toBe("/api/public/page-views");
   });
 
   it("builds the public namespace with the fixed @ and /l/ prefixes", () => {
@@ -490,6 +496,14 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       edgeTtlSeconds: 86_400,
       browserTtlSeconds: 0,
       purgeTimeoutMs: 8000,
+      verifiedPublicCeilingSeconds: 300,
+      normalizedQueryParameters: ["fbclid", "igsh"],
+      normalizedQueryPrefixes: ["utm_"],
+    });
+    expect(limits.publicBeacon).toStrictEqual({
+      maxScriptGzipBytes: 1024,
+      maxRequestsPerVisit: 1,
+      maxSourceChars: 2048,
     });
   });
 
@@ -637,6 +651,10 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.ops.retention.auditLogDays,
       limits.ops.retention.renderLogsDays,
       limits.ops.retention.sentryLookbackDays,
+      limits.cache.verifiedPublicCeilingSeconds,
+      limits.publicBeacon.maxScriptGzipBytes,
+      limits.publicBeacon.maxRequestsPerVisit,
+      limits.publicBeacon.maxSourceChars,
     ];
     for (const value of numbers) {
       expect(Number.isInteger(value)).toBe(true);

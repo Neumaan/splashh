@@ -70,6 +70,35 @@ Public link safety stays with Spec 7, the entitlement gate with T13.01's
 evaluator, and the explicit Publish/Unpublish workflow with T08.09, which
 calls this contract before committing a publication.
 
+## Public profile API and beacon seam (T07.01)
+
+`src/public/routes.ts` mounts the Spec 7 public read-only profile API and the
+first-party page-view beacon seam through the real Fastify app:
+
+- `GET /api/public/pages?slug=...` validates the query with
+  `publicPageReadInputSchema`, reads through the injected `PublicPagesPort`
+  (wired to `findPublishedPageBySlug` in `src/index.ts`), converts the
+  `Date` publication instant to ISO and re-validates with the strict
+  `publicPageSnapshotSchema`. Missing, non-live or malformed snapshots fail
+  closed as the same `NOT_FOUND` error envelope; invalid/extra query input is
+  `VALIDATION_FAILED`; an unwired port is `UPSTREAM_UNAVAILABLE`. Every response
+  carries `cache-control: no-store` because the marketing SSR host owns the
+  verified-public caching policy. Owner, internal title and draft fields are
+  never selected or returned.
+- `POST /api/public/page-views` accepts the strict `{ slug, source }` beacon
+  envelope (including the beacon's `text/plain` JSON body) and acknowledges
+  `{ accepted: true }` with `no-store`; malformed/extra bodies return the shared
+  `VALIDATION_FAILED` envelope. Collection, deduplication, visitor keys/HMAC and
+  timezone buckets remain explicitly open for T14.05.
+- `src/cache/purge.ts` adds `purgePublicPageLifecycle`,
+  `PublicPageInvalidationEvent` and `PUBLIC_PAGE_INVALIDATION_EVENTS` covering
+  publish, unpublish, suspension, lock and deletion; each deletes the
+  deploy-versioned normalized profile URL via `safeFetch` and returns the
+  existing typed `sent`/`disabled`/`failed` result. T07.02 wires the calls into
+  the publication workflow and operator alerts; this slice supplies the seam and
+  tests with the existing purge helper. Deployed Cloudflare HIT/MISS and
+  `cf-cache-status` evidence remains open Spec 7 release proof.
+
 ## Run
 
 ```bash
@@ -86,7 +115,10 @@ pnpm --filter @saas/api dev
 ## Boundaries
 
 - Only this app touches Neon (D3a). The Workers never hold a database credential.
-- Every query scopes by `userId` in the `where` clause; there is no RLS.
+- Every query scopes by `userId` in the `where` clause; there is no RLS. The
+  single intentional exception is the live-only public snapshot read behind
+  `GET /api/public/pages` (T07.01), which projects only `{ slug, publishedAt,
+document }` and never owner/private fields.
 - Webhooks verify HMAC over the raw body before parsing (`fastify-raw-body` per route).
 - Account timezone writes validate through `@saas/auth` `assertValidTimezone` and persist the returned trimmed IANA zone: `completeConsent` and `updateProfile` store the normalized zone.
 - `/health` answers without a database query, so the keep-warm ping costs almost nothing.

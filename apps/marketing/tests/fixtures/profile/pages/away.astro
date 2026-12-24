@@ -1,0 +1,12 @@
+---
+import { routes } from "@saas/config/routes";
+
+import ProfileLayout from "../../../../src/layouts/ProfileLayout.astro";
+---
+
+<ProfileLayout title="Away" noindex>
+  <section class="mx-auto flex max-w-2xl flex-col gap-4 px-5 py-24">
+    <h1 class="font-heading text-h1 font-bold text-ink">Away page</h1>
+    <a href={routes.marketing.home()}>Back home</a>
+  </section>
+</ProfileLayout>

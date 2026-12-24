@@ -52,6 +52,8 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Asset reference** | A page-profile `profile.avatarAssetId` (with `blockId: null`), Image `data.assetId` or Link `data.thumbnailAssetId` collected by `collectAssetReferences`; the server revalidates its readiness and ownership at Publish, and a referenced unready asset blocks it (D228, D238, T06.13). |
 | **Review procedure** | `pages.reviewPublish`: the strict server-side validation of the submitted current working state (the valid last local edit before its next backup, D231) that returns `{ status: "ready" | "blocked", issues }` and is the handoff the real Publish workflow consumes (T06.12, D241). |
 | **Embed handoff** | `embedBlockHandoff` output for a publish-complete Video or Music block: `kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"`, `networkBeforeActivation: "none"`; re-parses the canonical URL and cross-checks provider, embed URL and frame origin (T06.07). |
+| **Public page snapshot** | The strict public read projection `{ slug, publishedAt, document }` from `publicPageSnapshotSchema` for a live published page; it excludes owner/account fields, dashboard title, drafts and revisions (T07.01, D231). |
+| **Page-view beacon envelope** | The strict `publicPageViewInputSchema` wire body `{ slug, source }` with bounded arrival attribution, acknowledged by `publicPageViewAcceptedSchema` `{ accepted: true }`; collection, dedup, visitor keys and timezone buckets remain T14.05 work (T07.01). |
 
 ## Boundaries
 

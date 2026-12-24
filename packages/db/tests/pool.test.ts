@@ -102,6 +102,7 @@ describe("pool", () => {
       "mediaHolds",
       "mediaPlacements",
       "pages",
+      "publishedPageSnapshots",
       "reauthChallenges",
       "session",
       "settings",

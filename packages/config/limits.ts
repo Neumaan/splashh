@@ -124,7 +124,24 @@ export const limits = {
   },
   // D133 and D153: transport security durations live here, not in a route.
   security: { hstsMaxAgeSeconds: 31_536_000, preflightMaxAgeSeconds: 600 },
-  cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
+  // D134/Spec 7: edge metadata cache stays long, browser responses revalidate,
+  // and public HTML can only be served for five minutes after its last
+  // successful public-status verification (accounting for inherited Age).
+  cache: {
+    edgeTtlSeconds: 86_400,
+    browserTtlSeconds: 0,
+    purgeTimeoutMs: 8000,
+    verifiedPublicCeilingSeconds: 300,
+    normalizedQueryParameters: ["fbclid", "igsh"],
+    normalizedQueryPrefixes: ["utm_"],
+  },
+  // D223/Spec 7: complete first-party beacon script (wrappers included) fits
+  // 1 KiB gzip; an eligible public document sends at most one analytics request.
+  publicBeacon: {
+    maxScriptGzipBytes: 1024,
+    maxRequestsPerVisit: 1,
+    maxSourceChars: 2048,
+  },
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,
   // D237: at most this many visible pinned blocks lead the render.

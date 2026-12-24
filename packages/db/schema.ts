@@ -29,6 +29,7 @@ import {
   mediaPlacements,
 } from "./lib/schema/media";
 import { pages } from "./lib/schema/pages";
+import { publishedPageSnapshots } from "./lib/schema/published-pages";
 import { reauthChallenges } from "./lib/schema/reauth-challenges";
 import { settings } from "./lib/schema/settings";
 import { slugClaims } from "./lib/schema/slug-claims";
@@ -65,6 +66,7 @@ export const schema = {
   verification,
   twoFactor,
   pages,
+  publishedPageSnapshots,
   slugClaims,
   dataExports,
   reauthChallenges,

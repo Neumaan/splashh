@@ -1,10 +1,15 @@
-export { BlockContent } from "./lib/blocks.tsx";
-export type { BlockContentProps } from "./lib/blocks.tsx";
+export { BlockContent, defaultBlockRendererRegistry } from "./lib/blocks.tsx";
+export type { BlockContentProps } from "./lib/props.ts";
+export {
+  escapeCssCustomPropertyValue,
+  escapeHtmlText,
+} from "./lib/escaping.ts";
 export { PageRenderer } from "./lib/page.tsx";
 export type {
   LinkMode,
   MediaImageSource,
   MediaPresentation,
+  PageLayout,
   PageRendererProps,
   ProfileSelection,
   RenderablePageDocument,
@@ -12,6 +17,19 @@ export type {
   WidthMode,
 } from "./lib/props.ts";
 export { profileInitials } from "./lib/profile.tsx";
+export {
+  createBlockRendererRegistry,
+  isBlockTypeName,
+  type BlockRenderer,
+  type BlockRendererRegistration,
+  type BlockRendererRegistry,
+} from "./lib/registry.ts";
+export {
+  themeStyle,
+  themeVariableNames,
+  type ThemeVariableName,
+  type ThemeVariables,
+} from "./lib/theme.ts";
 export {
   nextVisibilityTransition,
   renderableBlocks,

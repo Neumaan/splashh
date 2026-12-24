@@ -326,6 +326,17 @@ export interface Limits {
     readonly edgeTtlSeconds: number;
     readonly browserTtlSeconds: number;
     readonly purgeTimeoutMs: number;
+    /** Spec 7: max public HTML lifetime from last successful verification. */
+    readonly verifiedPublicCeilingSeconds: number;
+    /** Spec 7 / D134: tracking parameters normalized out of cache keys. */
+    readonly normalizedQueryParameters: readonly string[];
+    readonly normalizedQueryPrefixes: readonly string[];
+  };
+  /** Spec 7 / D223: first-party visibility beacon bounds. */
+  readonly publicBeacon: {
+    readonly maxScriptGzipBytes: number;
+    readonly maxRequestsPerVisit: number;
+    readonly maxSourceChars: number;
   };
   readonly uploads: {
     readonly imagesMib: number;

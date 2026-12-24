@@ -73,9 +73,12 @@ describe("field encryption (D89/D100)", () => {
     const parts = envelope.split(".");
     const ct = parts[5] ?? "";
     parts[5] = `${ct.startsWith("A") ? "B" : "A"}${ct.slice(1)}`;
-    expect(reasonOf(() => decrypt(parts.join("."), RING, CONTEXT))).toBe(
-      "authentication-failed",
+    const error = decryptionErrorOf(() =>
+      decrypt(parts.join("."), RING, CONTEXT),
     );
+    expect(error.reason).toBe("authentication-failed");
+    expect(error.message).toBe("Ciphertext failed authentication");
+    expect(error.cause).toBeInstanceOf(Error);
   });
 
   it.each([
@@ -192,9 +195,12 @@ describe("envelope and key-ring failures (D89/D100)", () => {
     const envelope = encrypt("secret", RING, CONTEXT);
     const parts = envelope.split(".");
     parts[3] = "";
-    expect(reasonOf(() => decrypt(parts.join("."), RING, CONTEXT))).toBe(
-      "malformed-envelope",
+    const badIv = decryptionErrorOf(() =>
+      decrypt(parts.join("."), RING, CONTEXT),
     );
+    expect(badIv.reason).toBe("malformed-envelope");
+    expect(badIv.message).toBe("Invalid envelope");
+    expect(badIv.cause).toBeInstanceOf(Error);
     const again = encrypt("secret", RING, CONTEXT).split(".");
     again[4] = "AAAA";
     expect(reasonOf(() => decrypt(again.join("."), RING, CONTEXT))).toBe(

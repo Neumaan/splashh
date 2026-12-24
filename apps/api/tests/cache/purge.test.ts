@@ -7,7 +7,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { cacheKey, purgeProfile } from "../../src/cache/purge";
+import {
+  PUBLIC_PAGE_INVALIDATION_EVENTS,
+  cacheKey,
+  purgeProfile,
+  purgePublicPageLifecycle,
+} from "../../src/cache/purge";
 
 const full = {
   CLOUDFLARE_API_BASE_URL: "https://cloudflare.test",
@@ -75,4 +80,44 @@ describe("purgeProfile", () => {
       code: "UPSTREAM_UNAVAILABLE",
     });
   });
+});
+
+describe("purgePublicPageLifecycle", () => {
+  it("covers publish, unpublish, suspension, lock and deletion", () => {
+    expect(PUBLIC_PAGE_INVALIDATION_EVENTS).toStrictEqual([
+      "publish",
+      "unpublish",
+      "suspension",
+      "lock",
+      "deletion",
+    ]);
+  });
+
+  it.each(PUBLIC_PAGE_INVALIDATION_EVENTS)(
+    "purges the normalized deploy-versioned URL on %s",
+    async (event) => {
+      const files: string[][] = [];
+      const fetcher = {
+        post: (
+          _url: string,
+          options: {
+            headers: Record<string, string>;
+            json: { files: string[] };
+          },
+        ) => {
+          files.push(options.json.files);
+          return Promise.resolve(undefined);
+        },
+      };
+      const result = await purgePublicPageLifecycle({
+        slug: "asha",
+        deployId: "abc1234",
+        event,
+        env: full,
+        fetcher,
+      });
+      expect(result).toStrictEqual({ status: "sent" });
+      expect(files).toStrictEqual([["https://splashh.me/@asha?v=abc1234"]]);
+    },
+  );
 });

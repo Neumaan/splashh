@@ -4,6 +4,7 @@ import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {
   closeDb,
+  findPublishedPageBySlug,
   findWebhookEventStatus,
   getDb,
   insertWebhookEvent,
@@ -197,6 +198,9 @@ const app = buildApp({
   analytics,
   exportQueue,
   cachePurger,
+  publicPages: {
+    findPublishedPageBySlug: (slug) => findPublishedPageBySlug(database, slug),
+  },
 });
 
 const functions = createFunctions(

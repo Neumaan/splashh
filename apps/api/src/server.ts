@@ -36,6 +36,7 @@ import {
   type ReadinessRedisPort,
   type ReadinessResult,
 } from "./readiness";
+import { configurePublicRoutes, type PublicPagesPort } from "./public/routes";
 import { type RpcDeps } from "./rpc/context";
 import { createRpcRouter } from "./rpc/router";
 import type { DraftBackupStorage } from "./storage/r2-drafts";
@@ -108,6 +109,7 @@ export interface AppDeps {
   exportQueue?: RpcDeps["exportQueue"] | undefined;
   cachePurger?: RpcDeps["cachePurger"] | undefined;
   cancelBilling?: RpcDeps["cancelBilling"] | undefined;
+  publicPages?: PublicPagesPort | undefined;
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -515,6 +517,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   configureSecurity(app, deps);
   configureRpc(app, deps);
   configureWebhooks(app, deps);
+  configurePublicRoutes(app, { publicPages: deps.publicPages });
   configureErrors(app, deps);
   return app;
 }

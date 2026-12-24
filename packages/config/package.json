@@ -12,7 +12,9 @@
     "./defaults": "./defaults.ts",
     "./link-visuals": "./link-visuals.ts",
     "./social": "./social.ts",
-    "./provider-embeds": "./provider-embeds.ts"
+    "./provider-embeds": "./provider-embeds.ts",
+    "./headers": "./headers.ts",
+    "./public-cache": "./public-cache.ts"
   },
   "types": "./index.ts",
   "scripts": {

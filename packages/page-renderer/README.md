@@ -9,8 +9,11 @@ markup.
 
 Implemented for T06.04, the T06.05 Link slice, the T06.06 content/social
 slice, the T06.07 Video/Music presentation slice, the T06.10 D237
-visibility rules and the T06.13 fixed profile region (`stub: false`): the
-`PageRenderer` props entry, the fixed `ProfileContent` (display name `h1`,
+visibility rules, the T06.13 fixed profile region and the T07.01 public-host
+layout/theme/registry/escaping seams (`stub: false`): the
+`PageRenderer` props entry (including `layout="stack"|"split"`,
+allowlisted `theme` variables and a host `registry`), the fixed
+`ProfileContent` (display name `h1`,
 media-seam avatar or initials, escaped plain-text bio and independent ordered
 profile links), the per-type `BlockContent` (Link blocks with a curated
 Phosphor icon or ready thumbnail, Highlight, accessible web-only Open in new
@@ -109,3 +112,18 @@ that lead the render, D237) and reads no `process.env` or
   edits are never block schedule boundaries. Spec 7 bounds public HTML cache
   lifetime by this transition; the deployed Cloudflare route measurement stays
   with Spec 7.
+- `layout` defaults to `stack` (single column); the public host requests
+  `layout="split"` for the canvas-guided desktop split that collapses back to
+  one column below the stylesheet breakpoint. Equal data, time, viewport and
+  props produce equal markup.
+- `registry` is the block-renderer registry extension point (T07.01): the
+  default registry maps the eight M1 types; hosts can clone/extend it with
+  `createBlockRendererRegistry` and `BlockRendererRegistry.register`, so Specs
+  8/10/11/12 register new block renderers without changing the page shell.
+  Unknown types fail closed (no markup) rather than crashing.
+- `theme` is an allowlisted CSS-variable seam only (`themeVariableNames` passed
+  through `themeStyle`); T08.01 owns the theme JSON schema/presets. Existing
+  `@saas/ui` tokens remain the fallback and dangerous values are dropped.
+- `escapeHtmlText` and `escapeCssCustomPropertyValue` are the shared escaping
+  helpers behind React text/style sinks; never render creator text as raw HTML
+  or interpolate unvalidated CSS values.

@@ -1,0 +1,84 @@
+---
+import type { PageDocumentV1Publish } from "@saas/api-contract";
+import { contentSecurityPolicy } from "@saas/config/headers";
+import { routes } from "@saas/config/routes";
+import { site } from "@saas/config/site";
+import { PageRenderer } from "@saas/page-renderer";
+
+import ProfileBeacon from "../../../../src/components/ProfileBeacon.astro";
+import ProfileLayout from "../../../../src/layouts/ProfileLayout.astro";
+import {
+  profileBeaconMaxSourceChars,
+  profileRendererLabels,
+} from "../../../../src/lib/profile";
+import { createProfileBlockRegistry } from "../../../../src/lib/profile-registry";
+
+const PAGE_NOW = new Date("2026-12-23T10:00:00.000Z");
+
+const document: PageDocumentV1Publish = {
+  schemaVersion: 1,
+  profile: {
+    displayName: "Asha <script>window.profileXss = 1</script>",
+    bio: 'Sound designer <img src=x onerror="window.profileXss = 2">',
+    links: [{ network: "instagram", url: "https://instagram.com/asha" }],
+  },
+  blocks: [
+    {
+      id: "01980200-0000-7000-8000-000000000001",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "header",
+      data: { text: "Selected work <script>window.profileXss = 3</script>" },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000002",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "video",
+      data: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000003",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "music",
+      data: {
+        url: "https://music.apple.com/us/album/some-album/1440857781?i=1440857782",
+      },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000004",
+      placement: {},
+      visibility: { hidden: true, pinned: false },
+      type: "header",
+      data: { text: "Hidden draft block" },
+    },
+  ],
+};
+
+const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
+---
+
+<ProfileLayout title="Asha Brown" description="Sound designer" noindex={false}>
+  <Fragment slot="head">
+    <meta http-equiv="Content-Security-Policy" content={csp} />
+  </Fragment>
+  <PageRenderer
+    document={document}
+    now={PAGE_NOW}
+    links="enabled"
+    layout="split"
+    labels={profileRendererLabels()}
+    registry={createProfileBlockRegistry()}
+  />
+  <ProfileBeacon
+    endpoint={routes.api.publicPageViews()}
+    slug="asha"
+    maxSourceChars={profileBeaconMaxSourceChars}
+  />
+  <script>
+    import { installEmbedActivation } from "../../../../src/lib/embed-activation";
+
+    installEmbedActivation(document);
+  </script>
+</ProfileLayout>

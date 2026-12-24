@@ -124,6 +124,20 @@ validation is shared by draft and publish, so a present value always satisfies
 the publish bound, and the profile contract never includes the internal page
 title, account email or sender address.
 
+## Public page contract (T07.01)
+
+`lib/public-page.ts` is the strict public boundary between the API and the
+marketing profile host. `publicPageReadInputSchema` accepts only `{ slug }`
+validated by `publicPageSlugSchema` (trim, length bound and reserved/invalid
+slug rules from `@saas/config/routes`). `publicPageSnapshotSchema` is a strict
+object with exactly `slug`, ISO `publishedAt` and the publish document, so
+owner ids, dashboard title, draft state and extra fields fail closed as not
+found. `publicPageViewInputSchema` is the narrow beacon envelope `{ slug,
+source }` with `source` bounded by `limits.publicBeacon.maxSourceChars`, and
+`publicPageViewAcceptedSchema` is the strict `{ accepted: true }`
+acknowledgement. Collection, deduplication, visitor identity/HMAC and timezone
+buckets remain explicitly open for T14.05.
+
 ## Publish review contract (T06.12)
 
 `lib/publish-review.ts` is the one readiness authority shared by the editor's

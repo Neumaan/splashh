@@ -17,8 +17,7 @@ placeholder title with a canonical persistent provider link), the full D237
 visibility seam (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`,
 `VisibilityDocument`), the `RendererLabels` (including `embedTitles`,
 `opensInNewTab` and `selectProfile`) / `MediaPresentation` host seams, and the
-scoped `spr-`-prefixed stylesheet plus its entry point. Zod schemas and
-inferred document types stay in `@saas/api-contract` (T06.01).
+scoped `spr-`-prefixed stylesheet plus its entry point. T07.01 adds the host-extensible block renderer registry (`createBlockRendererRegistry`, `defaultBlockRendererRegistry`, `BlockRendererRegistry`, `isBlockTypeName`), the single-column/desktop-split `layout` seam (`stack`/`split`), the allowlisted CSS-variable theme seam (`themeStyle`, `themeVariableNames`, `ThemeVariables` with no invented presets; T08.01 owns the schema) and the escaping helpers (`escapeHtmlText`, `escapeCssCustomPropertyValue`) used by React server rendering. Zod schemas and inferred document types stay in `@saas/api-contract` (T06.01).
 
 ## What it must never do
 
@@ -55,5 +54,11 @@ inferred document types stay in `@saas/api-contract` (T06.01).
   or before `now`, and never treats Spec 8 publication time or draft state as a
   block schedule boundary. Spec 7 consumes it to bound HTML cache lifetime; the
   renderer implements no cache policy and no visitor-local time-zone logic.
+- **Theme input stays allowlisted and value-checked.** `themeStyle` accepts only
+  the `themeVariableNames` custom properties and drops unsafe values; never add
+  preset palettes, arbitrary CSS properties or theme JSON parsing here until
+  T08.01 owns the schema. Hosts may register extra block renderers through the
+  supplied `BlockRendererRegistry`, but never bypass renderer-level escaping or
+  add client behaviour to this package.
 - No build step and no `lib/` exports: `exports` points at root files only.
 - Finish without `pnpm verify` from the repository root.

@@ -10,14 +10,35 @@
 .spr-page {
   --spr-page-max: 100%;
   --spr-gutter: var(--space-lg);
-  background: var(--color-bg);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
+  background: var(--spr-theme-bg, var(--color-bg));
+  color: var(--spr-theme-text, var(--color-ink));
+  font-family: var(--spr-theme-font-body, var(--font-sans));
   font-size: var(--text-body);
   line-height: 1.6;
   margin-inline: auto;
   max-width: var(--spr-page-max);
   padding: var(--space-2xl) var(--spr-gutter);
+}
+
+/* Canvas-guided public layout: single column by default, desktop split. */
+.spr-page.spr-layout-split {
+  max-width: 1120px;
+}
+
+@media (min-width: 960px) {
+  .spr-page.spr-layout-split {
+    align-items: start;
+    display: grid;
+    gap: var(--space-2xl);
+    grid-template-columns: minmax(220px, 320px) minmax(0, 720px);
+    justify-content: center;
+  }
+
+  .spr-layout-split .spr-profile {
+    margin-block-end: 0;
+    position: sticky;
+    top: var(--space-xl);
+  }
 }
 
 .spr-width-phone {
@@ -140,9 +161,9 @@
 }
 
 .spr-block {
-  background: var(--color-card);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
+  background: var(--spr-theme-surface, var(--color-card));
+  border: 1px solid var(--spr-theme-border, var(--color-line));
+  border-radius: var(--spr-theme-radius, var(--radius-md));
   padding: var(--space-md);
 }
 

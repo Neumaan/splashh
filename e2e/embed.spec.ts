@@ -4,6 +4,7 @@ import {
   test,
   type BrowserContext,
   type Locator,
+  type Page,
 } from "@playwright/test";
 
 import { startWebDistServer, stopWebDistServer } from "./support/web-harness";
@@ -11,6 +12,8 @@ import { startWebDistServer, stopWebDistServer } from "./support/web-harness";
 const FIXTURE_ORIGIN = "http://localhost:4328";
 const HTTP_OK = 200;
 const OBSERVATION_WAIT_MS = 250;
+const PREVIEW_READY_TYPE = "saas.page.preview-ready";
+const PREVIEW_READY_FLAG = "previewReadyObserved";
 
 const VIDEO_CANONICAL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const VIDEO_EMBED = "https://www.youtube.com/embed/dQw4w9WgXcQ";
@@ -104,6 +107,40 @@ async function observeProviderRequests(
   return requests;
 }
 
+/**
+ * The preview entry announces readiness only after installing its message
+ * listener, so wait for that signal before a host posts into the page. Without
+ * it, WebKit can accept `networkidle` before the entry listener mounts under
+ * full-suite load and silently drop the preview message (D230 handshake).
+ */
+async function openPreview(page: Page, url: string): Promise<void> {
+  await page.addInitScript(
+    ({ flag, readyType }) => {
+      globalThis.addEventListener("message", (event) => {
+        const data: unknown = event.data;
+        if (
+          typeof data === "object" &&
+          data !== null &&
+          "type" in data &&
+          data.type === readyType
+        ) {
+          Reflect.set(globalThis, flag, true);
+        }
+      });
+    },
+    { flag: PREVIEW_READY_FLAG, readyType: PREVIEW_READY_TYPE },
+  );
+  await page.goto(url, { waitUntil: "networkidle" });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (flag) => Reflect.get(globalThis, flag) === true,
+        PREVIEW_READY_FLAG,
+      ),
+    )
+    .toBe(true);
+}
+
 async function expectProviderLink(
   container: Locator,
   name: string,
@@ -195,9 +232,7 @@ test("preview renders inert embed presentation with zero provider requests", asy
   const requests = await observeProviderRequests(context);
   const started = await startWebDistServer();
   try {
-    await page.goto(`${started.baseUrl}/preview.html`, {
-      waitUntil: "networkidle",
-    });
+    await openPreview(page, `${started.baseUrl}/preview.html`);
     expect(requests).toEqual([]);
     await page.evaluate((message) => {
       window.postMessage(message, window.location.origin);
