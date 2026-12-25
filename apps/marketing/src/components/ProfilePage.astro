@@ -1,0 +1,95 @@
+---
+import { routes } from "@saas/config/routes";
+import { PageRenderer } from "@saas/page-renderer";
+
+import ProfileBeacon from "./ProfileBeacon.astro";
+import ProfileLayout from "../layouts/ProfileLayout.astro";
+import { formatDocumentTitle, marketingTranslator } from "../lib/i18n";
+import {
+  profileBeaconMaxSourceChars,
+  profileRendererLabels,
+  publicPageViewEndpoint,
+  type PublicProfileSnapshotResult,
+} from "../lib/profile";
+import { createProfileBlockRegistry } from "../lib/profile-registry";
+
+/**
+ * Shared production public-profile document (Spec 7, T07.01). Both the SSR
+ * `@[slug].astro` route and the separate build-fixture application render this
+ * one component, so the escaped markup, split layout, fail-closed embeds,
+ * beacon and embed-activation script cannot drift between production and its
+ * artifact tests.
+ */
+interface Props {
+  readonly result: PublicProfileSnapshotResult;
+  readonly apiOrigin: string;
+  readonly nowMs: number;
+}
+
+const { result, apiOrigin, nowMs } = Astro.props;
+const notFound = result.status === "not-found";
+---
+
+{result.status === "ok" ? (
+  <ProfileLayout
+    title={formatDocumentTitle(result.snapshot.document.profile.displayName)}
+    description={
+      result.snapshot.document.profile.bio ??
+      marketingTranslator.format("tagline")
+    }
+    noindex={false}
+  >
+    <Fragment slot="head">
+      <slot name="head" />
+    </Fragment>
+    <PageRenderer
+      document={result.snapshot.document}
+      now={new Date(nowMs)}
+      links="enabled"
+      layout="split"
+      labels={profileRendererLabels()}
+      registry={createProfileBlockRegistry()}
+    />
+    <ProfileBeacon
+      endpoint={publicPageViewEndpoint(apiOrigin)}
+      slug={result.snapshot.slug}
+      maxSourceChars={profileBeaconMaxSourceChars}
+    />
+    <script>
+      import { installEmbedActivation } from "../lib/embed-activation";
+
+      installEmbedActivation(document);
+    </script>
+  </ProfileLayout>
+) : (
+  <ProfileLayout
+    title={formatDocumentTitle(
+      marketingTranslator.format(
+        notFound ? "errors.notFoundTitle" : "errors.errorTitle",
+      ),
+    )}
+    description={marketingTranslator.format(
+      notFound ? "errors.notFoundDescription" : "errors.errorDescription",
+    )}
+    noindex
+  >
+    <section class="mx-auto flex max-w-2xl flex-col items-start gap-4 px-5 py-24">
+      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink">
+        {marketingTranslator.format(
+          notFound ? "errors.notFoundTitle" : "errors.errorTitle",
+        )}
+      </h1>
+      <p class="text-body text-muted">
+        {marketingTranslator.format(
+          notFound ? "errors.notFoundDescription" : "errors.errorDescription",
+        )}
+      </p>
+      <a
+        href={routes.marketing.home()}
+        class="inline-flex min-h-target items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
+      >
+        {marketingTranslator.format("nav.home")}
+      </a>
+    </section>
+  </ProfileLayout>
+)}

@@ -55,6 +55,9 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Publication procedure** | One of the T07.02 owner-scoped routes `pages.publish`, `pages.publication`, `pages.retryPublish` or `pages.unpublish`; their shared result reports operation/step status, an outcome (`noop`, `publishing`, `published`, `queued`, `blocked`, `failed`, `stale`, `already_published`), blocking issues and a result-aware purge result (`sent`, `disabled`, `failed`). |
 | **Publication issue** | One server-side publish refusal linked to its destination or reason: readiness/asset issues extend the T06.12 issue vocabulary, while `destination_safety.insecure`, `destination_safety.blocked` and `destination_safety.unverified` identify each unresolved external web destination (T07.02). |
 
+| **Public page snapshot** | The strict public read projection `{ slug, publishedAt, document }` from `publicPageSnapshotSchema` for a live published page; it excludes owner/account fields, dashboard title, drafts and revisions (T07.01, D231). |
+| **Page-view beacon envelope** | The strict `publicPageViewInputSchema` wire body `{ slug, source }` with bounded arrival attribution, acknowledged by `publicPageViewAcceptedSchema` `{ accepted: true }`; collection, dedup, visitor keys and timezone buckets remain T14.05 work (T07.01). |
+
 ## Boundaries
 
 - Imported by `apps/api`, `apps/web` and `apps/marketing`; the only channel types cross the API boundary through.

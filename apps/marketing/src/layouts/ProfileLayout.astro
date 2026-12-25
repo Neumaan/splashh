@@ -1,0 +1,39 @@
+---
+import { site } from "@saas/config/site";
+
+// oxlint-disable-next-line import/no-unassigned-import -- Astro bundles global CSS via side-effect import
+import "../styles/global.css";
+// oxlint-disable-next-line import/no-unassigned-import -- Renderer styles load after shared tokens
+import "@saas/page-renderer/styles.css";
+import DocumentHead from "../components/DocumentHead.astro";
+import SkipLink from "../components/SkipLink.astro";
+
+/**
+ * Dedicated public-profile shell (Spec 7, T07.01). It is deliberately not the
+ * marketing shell: no marketing header/footer, no theme prepaint script, no
+ * client Sentry and no session/theme sync. The only scripts a profile page may
+ * load are the scoped D236 embed activation seam and the approved first-party
+ * page-view beacon.
+ */
+interface Props {
+  readonly title: string;
+  readonly description?: string | undefined;
+  readonly noindex: boolean;
+}
+
+const { title, description, noindex } = Astro.props;
+---
+
+<!doctype html>
+<html lang={site.languages.default} dir={site.languages.direction}>
+  <head>
+    <DocumentHead title={title} description={description} noindex={noindex} />
+    <slot name="head" />
+  </head>
+  <body class="bg-bg text-ink [overflow-wrap:anywhere]">
+    <SkipLink />
+    <main id="main-content" tabindex="-1" class="min-h-screen">
+      <slot />
+    </main>
+  </body>
+</html>

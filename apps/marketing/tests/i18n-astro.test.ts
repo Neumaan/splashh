@@ -173,6 +173,7 @@ describe("minimal Astro rendering through @saas/i18n", () => {
     expect(listProductionPagePaths(PRODUCTION_PAGES).toSorted()).toStrictEqual([
       "404.astro",
       "500.astro",
+      "@[slug].astro",
       "index.astro",
     ]);
   });

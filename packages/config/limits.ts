@@ -147,7 +147,32 @@ export const limits = {
   },
   // D133 and D153: transport security durations live here, not in a route.
   security: { hstsMaxAgeSeconds: 31_536_000, preflightMaxAgeSeconds: 600 },
-  cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
+  // D134/Spec 7: edge metadata cache stays bounded by the verified permission,
+  // browser responses revalidate, and public HTML can only be served for five
+  // minutes after its last successful public-status verification (accounting
+  // for inherited Age).
+  cache: {
+    edgeTtlSeconds: 86_400,
+    browserTtlSeconds: 0,
+    purgeTimeoutMs: 8000,
+    verifiedPublicCeilingSeconds: 300,
+    // D18a/Spec 3: the deploy id is the short commit SHA shared by the
+    // marketing build and the API purge URL.
+    deployIdLength: 7,
+    deployIdFallback: "unknown",
+    // Spec 7 / confirmed design: source and campaign parameters stay out of
+    // the cache key (`src=qr` and other source tags included) while the
+    // visitor URL keeps them for arrival attribution.
+    normalizedQueryParameters: ["src", "fbclid", "igsh"],
+    normalizedQueryPrefixes: ["utm_"],
+  },
+  // D223/Spec 7: complete first-party beacon script (wrappers included) fits
+  // 1 KiB gzip; an eligible public document sends at most one analytics request.
+  publicBeacon: {
+    maxScriptGzipBytes: 1024,
+    maxRequestsPerVisit: 1,
+    maxSourceChars: 2048,
+  },
   // Spec 7 confirmed publication policy (T07.02/T07.05/T07.11): automatic
   // attempts have a 60-second budget, published HTML permission is five
   // minutes, and destination evidence is rechecked every six hours with a

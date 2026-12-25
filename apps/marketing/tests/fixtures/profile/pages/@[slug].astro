@@ -1,0 +1,73 @@
+---
+import type {
+  PageDocumentV1Publish,
+  PublicPageSnapshot,
+} from "@saas/api-contract";
+import { contentSecurityPolicy } from "@saas/config/headers";
+import { site } from "@saas/config/site";
+
+import ProfilePage from "../../../../src/components/ProfilePage.astro";
+
+const PAGE_NOW = new Date("2026-12-23T10:00:00.000Z");
+
+const document: PageDocumentV1Publish = {
+  schemaVersion: 1,
+  profile: {
+    displayName: "Asha <script>window.profileXss = 1</script>",
+    bio: 'Sound designer <img src=x onerror="window.profileXss = 2">',
+    links: [{ network: "instagram", url: "https://instagram.com/asha" }],
+  },
+  blocks: [
+    {
+      id: "01980200-0000-7000-8000-000000000001",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "header",
+      data: { text: "Selected work <script>window.profileXss = 3</script>" },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000002",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "video",
+      data: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000003",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "music",
+      data: {
+        url: "https://music.apple.com/us/album/some-album/1440857781?i=1440857782",
+      },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000004",
+      placement: {},
+      visibility: { hidden: true, pinned: false },
+      type: "header",
+      data: { text: "Hidden draft block" },
+    },
+  ],
+};
+
+const snapshot: PublicPageSnapshot = {
+  slug: "asha",
+  publishedAt: PAGE_NOW.toISOString(),
+  document,
+};
+
+const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
+
+export function getStaticPaths() {
+  return [{ params: { slug: "asha" } }];
+}
+---
+
+<ProfilePage
+  result={{ status: "ok", snapshot }}
+  apiOrigin={site.urls.api}
+  nowMs={PAGE_NOW.getTime()}
+>
+  <meta slot="head" http-equiv="Content-Security-Policy" content={csp} />
+</ProfilePage>

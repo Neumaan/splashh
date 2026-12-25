@@ -267,7 +267,11 @@ describe("T05.11 publication gate", () => {
 
     expect(existsSync(productionFeaturesPage)).toBe(false);
     expect(existsSync(productionFeaturesDir)).toBe(false);
-    expect(Object.keys(routes.marketing)).toEqual(["home"]);
+    expect(Object.keys(routes.marketing)).toEqual([
+      "home",
+      "profilePattern",
+      "profile",
+    ]);
     expect(
       [...HEADER_NAV_ITEMS, ...FOOTER_PRODUCT_ITEMS].some((item) =>
         item.href.includes("features"),

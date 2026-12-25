@@ -4,7 +4,7 @@ Rate limiting, HMAC verification, crypto utilities and the SSRF guard. Imported 
 
 ## Status
 
-The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a unique `jti`, the form timing token, random helpers, SHA-256 hex hashing (`sha256Hex`, T07.02), rate-limit primitives, bot-protection helpers, webhook signature verification (`lib/webhooks.ts`), the Sentry scrubber and the response header helpers (`lib/headers.ts`: fixed `securityHeaders` and `contentSecurityPolicy` with optional exact `frameSources` for a D236 scoped `frame-src`) are implemented. The public signatures are pinned by `tests/types.test.ts`; the Fastify `preHandler` that consumes the limiters lands in Spec 4 (D131).
+The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a unique `jti`, the form timing token, random helpers, SHA-256 hex hashing (`sha256Hex`, T07.02), rate-limit primitives, bot-protection helpers, webhook signature verification (`lib/webhooks.ts`), the Sentry scrubber and the response header helpers (`lib/headers.ts`: re-exporting `@saas/config/headers` `securityHeaders` and `contentSecurityPolicy` with optional exact `frameSources` for a D236 scoped `frame-src`) are implemented. The public signatures are pinned by `tests/types.test.ts`; the Fastify `preHandler` that consumes the limiters lands in Spec 4 (D131).
 
 `pnpm mutation:security` runs Stryker. `lib/ip.ts` is at 100%; `lib/ssrf.ts` is ~94% with only equivalent defensive branches surviving. The gate is 90%, not 100%: the valid-CIDR table throws at module load when mutated into an invalid network, which Stryker reports as a runtime error rather than a kill.
 

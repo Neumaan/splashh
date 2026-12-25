@@ -1,0 +1,136 @@
+// @vitest-environment node
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+import { limits } from "@saas/config/limits";
+import { build } from "astro";
+import { beforeAll, describe, expect, it } from "vitest";
+
+/**
+ * Build/artifact contract for the public profile fixture (Spec 7, T07.01,
+ * D223): the fixture compiles the production profile layout, renderer
+ * registry, embed activation and beacon. The built profile HTML is escaped,
+ * script-free except for same-origin external assets, and the complete
+ * production beacon asset (including generated wrappers) stays within the
+ * 1024-byte gzip ceiling.
+ */
+
+const FIXTURE_ROOT = fileURLToPath(
+  new URL("./fixtures/profile/", import.meta.url),
+);
+const FIXTURE_DIST = join(FIXTURE_ROOT, "dist");
+const BUILD_TIMEOUT_MS = 120_000;
+
+let html = "";
+let scriptSources: string[] = [];
+
+beforeAll(async () => {
+  await build({ root: FIXTURE_ROOT, logLevel: "silent" });
+  html = readFileSync(join(FIXTURE_DIST, "@asha", "index.html"), "utf8");
+  scriptSources = [
+    ...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gu),
+  ].map((match) => match[1] ?? "");
+}, BUILD_TIMEOUT_MS);
+
+describe("built public profile HTML artifact", () => {
+  it("renders the escaped profile, split layout and fail-closed embeds", () => {
+    expect(html).toContain('class="spr-profile-name"');
+    expect(html).toContain('class="spr-page spr-width-fluid spr-layout-split"');
+    expect(html).toContain("Asha &lt;script&gt;");
+    expect(html).toContain("Sound designer &lt;img src=x onerror=");
+    expect(html).toContain("Selected work &lt;script&gt;");
+    expect(html).not.toContain("<script>window.profileXss");
+    expect(html).not.toContain('src="x" onerror=');
+    expect(html).not.toContain("Hidden draft block");
+    expect(html).toContain('data-consent="denied"');
+    expect(html).toContain('data-embed-activation=""');
+    expect(html).toContain('data-provider="youtube"');
+    expect(html).toContain('data-provider="apple-music"');
+    expect(html).not.toContain("<iframe");
+    expect(html).not.toContain("spr-embed-placeholder");
+  });
+
+  it("loads only same-origin external module scripts and no marketing shell", () => {
+    expect(html).not.toMatch(/<script\b[^>]*\bis:inline\b/u);
+    expect(scriptSources.length).toBeGreaterThan(0);
+    for (const attributes of scriptSources) {
+      expect(attributes).toContain('type="module"');
+      expect(attributes).toMatch(/src="\/_astro\/[^"]+\.js"/u);
+      expect(attributes).not.toContain("http://");
+      expect(attributes).not.toContain("https://");
+      expect(attributes).not.toContain("sentry");
+    }
+    expect(html).not.toContain("client.C0ADiuoh.js");
+    expect(html).not.toContain("sentry-browser");
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).toContain("script-src 'self'");
+    expect(html).not.toContain("frame-src");
+    expect(html).not.toContain("Set-Cookie");
+    expect(html).not.toContain("Vary");
+  });
+
+  it("keeps the complete production beacon asset within the 1024 gzip-byte budget", () => {
+    const assetDir = join(FIXTURE_DIST, "_astro");
+    const jsFiles = readdirSync(assetDir).filter((name) =>
+      name.endsWith(".js"),
+    );
+    const beaconFiles = jsFiles.filter((name) =>
+      readFileSync(join(assetDir, name), "utf8").includes(
+        "data-profile-beacon",
+      ),
+    );
+    expect(beaconFiles).toHaveLength(1);
+    const beaconName = beaconFiles[0];
+    expect(beaconName).toBeDefined();
+    if (beaconName === undefined) {
+      return;
+    }
+    const beacon = readFileSync(join(assetDir, beaconName), "utf8");
+    const gzipBytes = gzipSync(Buffer.from(beacon, "utf8"), {
+      level: 9,
+    }).length;
+    expect(gzipBytes).toBeLessThanOrEqual(
+      limits.publicBeacon.maxScriptGzipBytes,
+    );
+    expect(limits.publicBeacon.maxScriptGzipBytes).toBe(1024);
+    // No runtime dependencies or transitive chunks: the complete beacon is
+    // one self-contained first-party module asset.
+    expect(beacon).not.toMatch(/\bimport\s/u);
+    expect(beacon).not.toMatch(/\brequire\s*\(/u);
+    expect(beacon).not.toMatch(/https?:\/\//u);
+    expect(beacon).not.toMatch(
+      /\b(localStorage|sessionStorage|document\.cookie)\b/u,
+    );
+    expect(beacon).toContain("keepalive");
+    expect(beacon).toMatch(/credentials:\s*[`"']omit[`"']/u);
+    expect(beacon).toContain("visibilityState");
+    expect(beacon).toContain("prerendering");
+    expect(beacon).toContain("prerenderingchange");
+    expect(beacon).toContain("pageshow");
+    expect(html).toContain(`src="/_astro/${beaconName}"`);
+    const emittedBeaconScripts = scriptSources.filter((attributes) =>
+      attributes.includes(beaconName),
+    );
+    expect(emittedBeaconScripts).toHaveLength(1);
+  });
+
+  it("emits renderer CSS after the shared tokens so the split and theme seams work", () => {
+    const cssFiles = readdirSync(join(FIXTURE_DIST, "_astro")).filter((name) =>
+      name.endsWith(".css"),
+    );
+    expect(cssFiles.length).toBeGreaterThan(0);
+    const css = cssFiles
+      .map((name) => readFileSync(join(FIXTURE_DIST, "_astro", name), "utf8"))
+      .join("\n");
+    expect(css).toContain(".spr-page.spr-layout-split");
+    expect(css).toContain("--spr-theme-bg");
+    expect(css).toContain("--spr-theme-surface");
+    expect(css).toContain("--color-bg:");
+    const tokensIndex = css.indexOf("--color-bg:");
+    const rendererIndex = css.indexOf(".spr-page.spr-layout-split");
+    expect(tokensIndex).toBeGreaterThanOrEqual(0);
+    expect(rendererIndex).toBeGreaterThan(tokensIndex);
+  });
+});

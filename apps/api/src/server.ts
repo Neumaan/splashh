@@ -40,6 +40,7 @@ import {
   type ReadinessRedisPort,
   type ReadinessResult,
 } from "./readiness";
+import { configurePublicRoutes, type PublicPagesPort } from "./public/routes";
 import { type RpcDeps } from "./rpc/context";
 import { createRpcRouter } from "./rpc/router";
 import {
@@ -141,6 +142,8 @@ export interface AppDeps {
   publicationAlert?: RpcDeps["publicationAlert"] | undefined;
   /** T07.03 public redirect ports; absent in health-only test apps. */
   shortLinkRoutes?: ShortLinkRouteDeps | undefined;
+  /** T07.01 public profile read port; absent in health-only test apps. */
+  publicPages?: PublicPagesPort | undefined;
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -568,6 +571,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   configureRpc(app, deps);
   configureWebhooks(app, deps);
   configureShortLinks(app, deps);
+  configurePublicRoutes(app, { publicPages: deps.publicPages });
   configureErrors(app, deps);
   return app;
 }

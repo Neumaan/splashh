@@ -35,6 +35,12 @@ describe("marketing environment schema", () => {
     const env = createMarketingEnv({});
     expect(env.PUBLIC_SITE_URL).toBe("https://splashh.me");
     expect(env.PUBLIC_API_URL).toBe("https://api.splashh.me");
+    expect(env.PUBLIC_DEPLOY_ID).toBe("unknown");
+  });
+
+  it("keeps a supplied deployment id for the cache key", () => {
+    const env = createMarketingEnv(validEnv({ PUBLIC_DEPLOY_ID: "abc1234" }));
+    expect(env.PUBLIC_DEPLOY_ID).toBe("abc1234");
   });
 
   it("refuses a malformed value and names only the key", () => {

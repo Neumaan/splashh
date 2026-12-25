@@ -49,7 +49,7 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 ## Status
 
-Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233, the Pages management batch/search bounds of D234, the editor undo/pending-input/backup bounds of D231–D232, the curated Link icon keys of D235, the social network destination policy of D235, the schedule input/zone bounds of D237, the D236 provider-embed allow-list of T06.07, the image media bounds and public media path of T06.11 (D228, D234, D238, D239) and the Spec 7 short-link limits and source/bot policy of T07.03/T14.04, are encoded in the nine root entries and pinned by the invariant, route-on-disk, social policy, provider-embed, short-link and product-name tests.
+Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config values placed by D119/D123/D140, the Spec 6 page-document content bounds of D233, the Pages management batch/search bounds of D234, the editor undo/pending-input/backup bounds of D231–D232, the curated Link icon keys of D235, the social network destination policy of D235, the schedule input/zone bounds of D237, the D236 provider-embed allow-list of T06.07, the image media bounds and public media path of T06.11 (D228, D234, D238, D239) and the Spec 7 short-link limits and source/bot policy of T07.03/T14.04, plus the T07.01 public profile routes, verified-public cache policy, shared header/CSP policy and public beacon bounds, are encoded in the eleven root entries and pinned by the invariant, route-on-disk, social policy, provider-embed, short-link, public-cache, headers and product-name tests.
 
 ## Boundaries
 

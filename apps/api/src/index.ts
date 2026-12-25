@@ -1,9 +1,11 @@
 import { createAuth } from "@saas/auth";
 import { limits } from "@saas/config/limits";
+import { normalizeDeployId } from "@saas/config/public-cache";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {
   closeDb,
+  findPublishedPageBySlug,
   findShortLinkForRedirectByCode,
   findShortLinkForRedirectById,
   findWebhookEventStatus,
@@ -55,11 +57,9 @@ import type { WebhookProvider } from "./webhooks/registry";
 
 /** Boot fails before a server or connection exists, naming keys only. */
 const env = loadApiEnv();
-initSentry(
-  env.SENTRY_DSN,
-  env.GIT_COMMIT_SHA ?? env.RENDER_GIT_COMMIT ?? "unknown",
-  env.NODE_ENV,
-);
+const releaseCommit = env.GIT_COMMIT_SHA ?? env.RENDER_GIT_COMMIT ?? "unknown";
+const commit = normalizeDeployId(releaseCommit);
+initSentry(env.SENTRY_DSN, releaseCommit, env.NODE_ENV);
 const database = getDb({ connectionString: env.DATABASE_URL });
 const redis = new Redis({
   url: env.UPSTASH_REDIS_REST_URL,
@@ -91,7 +91,6 @@ const MILLISECONDS_PER_SECOND = 1000;
 const RATE_LIMIT_WARN_WINDOW_MS =
   limits.rate.warnWindowSeconds * MILLISECONDS_PER_SECOND;
 const production = env.NODE_ENV === "production";
-const commit = env.GIT_COMMIT_SHA ?? env.RENDER_GIT_COMMIT ?? "unknown";
 const corsDevOrigins =
   env.CORS_DEV_ORIGINS === undefined
     ? []
@@ -280,6 +279,9 @@ const app = buildApp({
     },
     limit: shortLinkRedirectLimit,
     nowMs,
+  },
+  publicPages: {
+    findPublishedPageBySlug: (slug) => findPublishedPageBySlug(database, slug),
   },
 });
 clickBuffer.start();

@@ -1,0 +1,35 @@
+---
+import ProfilePage from "../components/ProfilePage.astro";
+import { loadMarketingEnv } from "../env";
+import { resolveProfileRoute } from "../lib/profile-route";
+
+/**
+ * Server-rendered public creator profile at `/@{slug}` (Spec 7, T07.01).
+ * `prerender = false` makes this the only SSR route in the marketing app.
+ * `resolveProfileRoute` reads the strict public snapshot through the API and
+ * emits the fresh verified-public permission headers plus internal cache
+ * metadata; the middleware strips that metadata, stores only allowed fresh
+ * HTML under the deploy-versioned canonical key and re-verifies expired copies.
+ */
+export const prerender = false;
+
+const env = loadMarketingEnv();
+const nowMs = Date.now();
+const resolution = await resolveProfileRoute({
+  apiOrigin: env.PUBLIC_API_URL,
+  slug: Astro.params.slug ?? "",
+  nowMs,
+});
+
+Astro.response.status = resolution.httpStatus;
+for (const [name, value] of Object.entries(resolution.headers)) {
+  Astro.response.headers.set(name, value);
+}
+Astro.response.headers.delete("set-cookie");
+---
+
+<ProfilePage
+  result={resolution.result}
+  apiOrigin={env.PUBLIC_API_URL}
+  nowMs={nowMs}
+/>

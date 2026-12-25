@@ -822,7 +822,11 @@ describe("T05.14 publication gate", () => {
       ).toBe(false);
     }
 
-    expect(Object.keys(routes.marketing)).toEqual(["home"]);
+    expect(Object.keys(routes.marketing)).toEqual([
+      "home",
+      "profilePattern",
+      "profile",
+    ]);
     const navItems = [
       ...HEADER_NAV_ITEMS,
       ...FOOTER_PRODUCT_ITEMS,

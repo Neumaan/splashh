@@ -17,7 +17,9 @@ function marketingFile(path: string): string {
   const segments = path.split("/").filter((part) => part !== "");
   return segments.length === 0
     ? `${ROOT}/apps/marketing/src/pages/index.astro`
-    : `${ROOT}/apps/marketing/src/pages/${segments.join("/")}.astro`;
+    : `${ROOT}/apps/marketing/src/pages/${segments
+        .map((part) => part.replace(/\{([^}]+)\}/gu, "[$1]"))
+        .join("/")}.astro`;
 }
 
 function appFile(path: string): string {
@@ -41,7 +43,7 @@ describe("declared routes have files on disk", () => {
     },
   );
 
-  it("declares the six Spec 3 + Spec 4 API routes", () => {
+  it("declares the eight Spec 3, Spec 4 and Spec 7 public API routes", () => {
     expect(Object.values(declaredPaths.api)).toEqual([
       "/health",
       "/api/rpc",
@@ -49,6 +51,8 @@ describe("declared routes have files on disk", () => {
       "/api/inngest",
       "/api/webhooks/dodo",
       "/api/webhooks/resend",
+      "/api/public/pages",
+      "/api/public/page-views",
     ]);
   });
 });

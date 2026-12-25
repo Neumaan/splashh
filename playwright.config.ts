@@ -12,6 +12,10 @@ import {
   pricingWebServer,
 } from "./e2e/support/pricing-server";
 import {
+  profileProjects,
+  profileWebServer,
+} from "./e2e/support/profile-server";
+import {
   utilityProjects,
   utilityWebServer,
 } from "./e2e/support/utility-server";
@@ -43,6 +47,7 @@ export default defineConfig({
         "blog.spec.ts",
         "legal.spec.ts",
         "embed.spec.ts",
+        "profile.spec.ts",
       ],
       use: { ...devices["Desktop Chrome"] },
     },
@@ -55,6 +60,7 @@ export default defineConfig({
         "blog.spec.ts",
         "legal.spec.ts",
         "embed.spec.ts",
+        "profile.spec.ts",
       ],
       use: { ...devices["Pixel 7"] },
     },
@@ -74,6 +80,7 @@ export default defineConfig({
     ...blogProjects,
     ...legalProjects,
     ...embedProjects,
+    ...profileProjects,
   ],
   webServer: [
     {
@@ -88,5 +95,6 @@ export default defineConfig({
     blogWebServer,
     legalWebServer,
     embedWebServer,
+    profileWebServer,
   ],
 });

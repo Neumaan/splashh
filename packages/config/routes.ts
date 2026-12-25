@@ -11,7 +11,7 @@ export type { SlugRejectionReason, SlugValidation } from "./lib/types";
  * filesystem: the API routes below are mounted by `apps/api` (Specs 3–4).
  */
 export const declaredPaths = {
-  marketing: { home: "/" },
+  marketing: { home: "/", profile: "/@{slug}" },
   app: {
     home: "/",
     signIn: "/sign-in",
@@ -32,6 +32,8 @@ export const declaredPaths = {
     inngest: "/api/inngest",
     dodoWebhook: "/api/webhooks/dodo",
     resendWebhook: "/api/webhooks/resend",
+    publicPage: "/api/public/pages",
+    publicPageViews: "/api/public/page-views",
   },
 } as const;
 
@@ -39,6 +41,9 @@ export const declaredPaths = {
 export const routes = {
   marketing: {
     home: () => declaredPaths.marketing.home,
+    profilePattern: () => declaredPaths.marketing.profile,
+    profile: (slug: string) =>
+      declaredPaths.marketing.profile.replace("{slug}", slug),
   },
   app: {
     home: () => declaredPaths.app.home,
@@ -62,6 +67,8 @@ export const routes = {
     inngest: () => declaredPaths.api.inngest,
     dodoWebhook: () => declaredPaths.api.dodoWebhook,
     resendWebhook: () => declaredPaths.api.resendWebhook,
+    publicPage: () => declaredPaths.api.publicPage,
+    publicPageViews: () => declaredPaths.api.publicPageViews,
   },
   public: {
     /** The `@` prefix is fixed; a slug never includes it (D95, D96). */

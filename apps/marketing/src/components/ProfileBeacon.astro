@@ -1,0 +1,83 @@
+---
+/**
+ * First-party public-profile page-view beacon (Spec 7, T07.01 / D223 / T14.05).
+ *
+ * The script is an Astro-processed external first-party asset with no imports,
+ * runtime dependencies, cookies, storage or third-party code. It sends one
+ * `POST` only when the eligible public document first becomes visible:
+ * foreground loads and reloads once, background tabs wait, unused prerenders
+ * send zero, a prerender that activates counts once when it becomes visible,
+ * returning to an already-counted document adds zero, and the script never
+ * blocks rendering.
+ */
+interface Props {
+  readonly endpoint: string;
+  readonly slug: string;
+  readonly maxSourceChars: number;
+}
+
+const { endpoint, slug, maxSourceChars } = Astro.props;
+---
+
+<div
+  hidden
+  data-profile-beacon
+  data-endpoint={endpoint}
+  data-slug={slug}
+  data-max-source={String(maxSourceChars)}
+></div>
+
+<script>
+  const root = document.querySelector("[data-profile-beacon]");
+  if (root instanceof HTMLElement) {
+    const endpoint = root.dataset["endpoint"];
+    const slug = root.dataset["slug"];
+    const maxSource = Number(root.dataset["maxSource"]);
+    const doc = document as Document & { readonly prerendering?: boolean };
+    const isPrerendering = (): boolean => doc.prerendering === true;
+    let sent = false;
+
+    const send = (): void => {
+      if (sent || isPrerendering() || document.visibilityState !== "visible") {
+        return;
+      }
+      sent = true;
+      if (endpoint === undefined || slug === undefined) {
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const rawSource = params.get("src") ?? params.get("utm_source") ?? "";
+      const source = rawSource.slice(0, maxSource);
+      const payload = JSON.stringify({ slug, source });
+      // Keepalive fetch is the single non-blocking delivery path and, unlike
+      // sendBeacon, consistently omits credentials on every browser.
+      void fetch(endpoint, {
+        method: "POST",
+        body: payload,
+        headers: { "content-type": "text/plain;charset=UTF-8" },
+        keepalive: true,
+        credentials: "omit",
+        mode: "no-cors",
+      });
+    };
+
+    document.addEventListener("prerenderingchange", () => {
+      if (!isPrerendering()) {
+        send();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        send();
+      }
+    });
+    // BFCache restoration may not emit visibilitychange; re-check on pageshow.
+    // `sent` keeps an already-counted document at one beacon.
+    window.addEventListener("pageshow", () => {
+      send();
+    });
+    if (!isPrerendering() && document.visibilityState === "visible") {
+      send();
+    }
+  }
+</script>

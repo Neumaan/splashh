@@ -17,6 +17,7 @@
     "@saas/config": "workspace:*",
     "@saas/errors": "workspace:*",
     "@saas/i18n": "workspace:*",
+    "@saas/page-renderer": "workspace:*",
     "@saas/ui": "workspace:*",
     "@sentry/astro": "^11.23.0",
     "@sentry/cloudflare": "^11.23.0",

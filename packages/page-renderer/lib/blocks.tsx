@@ -22,9 +22,19 @@ import {
   curatedLinkIcons,
   type Icon,
 } from "@saas/ui/icons";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { TextNodes } from "./text.tsx";
-import type { LinkMode, MediaPresentation, RendererLabels } from "./props.ts";
+import type {
+  BlockContentProps,
+  LinkMode,
+  MediaPresentation,
+  RendererLabels,
+} from "./props.ts";
+import {
+  createBlockRendererRegistry,
+  type BlockRenderer,
+  type BlockRendererRegistry,
+} from "./registry.ts";
 
 /**
  * Per-type block rendering (D229/D236). A Video or Music block renders a
@@ -32,13 +42,6 @@ import type { LinkMode, MediaPresentation, RendererLabels } from "./props.ts";
  * canonical persistent provider link — never a provider iframe, script or
  * activation, which is the public host's post-consent concern (D20/D236).
  */
-
-export interface BlockContentProps {
-  readonly block: BlockPublish;
-  readonly links: LinkMode;
-  readonly media: MediaPresentation | undefined;
-  readonly labels: RendererLabels;
-}
 
 type LinkBlockModel = Extract<BlockPublish, { type: "link" }>;
 type HeaderBlockModel = Extract<BlockPublish, { type: "header" }>;
@@ -340,40 +343,107 @@ function EmbedBlock({
   );
 }
 
-/** Renders one publish-complete block by its type (D229's eight M1 types). */
+function renderLinkBlock(props: BlockContentProps): ReactNode {
+  const block = props.block;
+  if (block.type !== "link") {
+    return null;
+  }
+  return (
+    <LinkBlock
+      block={block}
+      links={props.links}
+      media={props.media}
+      labels={props.labels}
+    />
+  );
+}
+
+/**
+ * Default registry for the eight M1 block types (D229). Specs 8, 10, 11 and 12
+ * add their own entries on a host registry through `register`/`create`;
+ * `PageRenderer` accepts that registry, so this map stays the single default.
+ */
+export const defaultBlockRendererRegistry: BlockRendererRegistry =
+  createBlockRendererRegistry([
+    { blockType: "link", renderer: renderLinkBlock },
+    {
+      blockType: "header",
+      renderer: (props) =>
+        props.block.type === "header" ? (
+          <HeaderBlock block={props.block} />
+        ) : null,
+    },
+    {
+      blockType: "text",
+      renderer: (props) =>
+        props.block.type === "text" ? (
+          <TextBlock block={props.block} links={props.links} />
+        ) : null,
+    },
+    { blockType: "divider", renderer: () => <DividerBlock /> },
+    {
+      blockType: "image",
+      renderer: (props) =>
+        props.block.type === "image" ? (
+          <ImageBlock
+            block={props.block}
+            links={props.links}
+            media={props.media}
+          />
+        ) : null,
+    },
+    {
+      blockType: "social-icons",
+      renderer: (props) =>
+        props.block.type === "social-icons" ? (
+          <SocialIconsBlock
+            block={props.block}
+            links={props.links}
+            labels={props.labels}
+          />
+        ) : null,
+    },
+    {
+      blockType: "video",
+      renderer: (props) =>
+        props.block.type === "video" ? (
+          <EmbedBlock
+            block={props.block}
+            links={props.links}
+            labels={props.labels}
+            kind="video"
+          />
+        ) : null,
+    },
+    {
+      blockType: "music",
+      renderer: (props) =>
+        props.block.type === "music" ? (
+          <EmbedBlock
+            block={props.block}
+            links={props.links}
+            labels={props.labels}
+            kind="music"
+          />
+        ) : null,
+    },
+  ]);
+
+/** Renders one publish-complete block through the registry (Spec 7). */
 export function BlockContent({
   block,
   links,
   media,
   labels,
-}: BlockContentProps) {
-  switch (block.type) {
-    case "link":
-      return (
-        <LinkBlock block={block} links={links} media={media} labels={labels} />
-      );
-    case "header":
-      return <HeaderBlock block={block} />;
-    case "text":
-      return <TextBlock block={block} links={links} />;
-    case "divider":
-      return <DividerBlock />;
-    case "image":
-      return <ImageBlock block={block} links={links} media={media} />;
-    case "social-icons":
-      return <SocialIconsBlock block={block} links={links} labels={labels} />;
-    case "video":
-      return (
-        <EmbedBlock block={block} links={links} labels={labels} kind="video" />
-      );
-    case "music":
-      return (
-        <EmbedBlock block={block} links={links} labels={labels} kind="music" />
-      );
-    default: {
-      // Exhaustive over D229's eight M1 types; a new type is a contract change.
-      const exhaustive: never = block;
-      return exhaustive;
-    }
+  theme,
+  registry = defaultBlockRendererRegistry,
+}: BlockContentProps & {
+  readonly registry?: BlockRendererRegistry | undefined;
+}) {
+  const renderer: BlockRenderer | undefined = registry.get(block.type);
+  if (renderer === undefined) {
+    // Unknown/future block types fail closed: no markup is invented.
+    return null;
   }
+  return renderer({ block, links, media, labels, theme });
 }
