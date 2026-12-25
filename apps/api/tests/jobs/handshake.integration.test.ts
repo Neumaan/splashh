@@ -25,6 +25,7 @@ describe("Inngest handshake", () => {
       markExportFailed: () => Promise.resolve(),
       processPublicationAsyncStep: () => Promise.resolve({ processed: true }),
       markPublicationAsyncFailed: () => Promise.resolve(),
+      advancePublication: () => Promise.resolve({ advanced: true }),
       startRun: () => Promise.resolve(),
       finishRun: () => Promise.resolve(),
       alertFinalFailure: () => Promise.resolve(),
@@ -46,8 +47,8 @@ describe("Inngest handshake", () => {
     const response = await app.inject({ method: "GET", url: "/api/inngest" });
     expect(response.statusCode).toBe(200);
     const body: { function_count?: number } = response.json();
-    // Each of the five registered functions also generates an Inngest
+    // Each of the six registered functions also generates an Inngest
     // failure-handler function from its `onFailure` callback.
-    expect(body.function_count).toBe(10);
+    expect(body.function_count).toBe(12);
   });
 });

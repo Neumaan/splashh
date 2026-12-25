@@ -1,6 +1,6 @@
 # T07.02 - Publish pipeline and cache purge
 
-Status: ready-for-agent
+Status: closed
 Category: enhancement
 Blocked by: T06.01, T06.12, T03.08, T13.01, T07.03, T07.05; coordinate T08.09
 Milestone: M1
@@ -59,10 +59,10 @@ Show Publishing while required work runs, for at most 60 seconds of automatic at
 
 ### Cross-cutting
 
-- [ ] Implement the behavior through real schemas, scoped queries, jobs, HTTP/RPC operations and UI appropriate to this slice.
-- [ ] Put approved thresholds in config, deploy settings in typed environment and secrets only in environment. Use messages/Intl for user-facing values.
-- [ ] Use AppError, owner scopes, approved fetch/security/Messaging entries and root imports. Generate db migrations only in packages/db.
-- [ ] Update every touched app/package README, AGENTS and GLOSSARY. Clear stub flags only for real accepted behavior.
+- [x] Implement the behavior through real schemas, scoped queries, jobs, HTTP/RPC operations and UI appropriate to this slice.
+- [x] Put approved thresholds in config, deploy settings in typed environment and secrets only in environment. Use messages/Intl for user-facing values.
+- [x] Use AppError, owner scopes, approved fetch/security/Messaging entries and root imports. Generate db migrations only in packages/db.
+- [x] Update every touched app/package README, AGENTS and GLOSSARY. Clear stub flags only for real accepted behavior.
 - [ ] Justify dependencies with standard-library/existing-package comparison, cost, maintenance and licence evidence.
 
 ## Decisions that bind this ticket
@@ -79,13 +79,13 @@ Show Publishing while required work runs, for at most 60 seconds of automatic at
 
 ## Acceptance criteria
 
-- [ ] Real Postgres proves owner isolation, immutable snapshot activation, all-enabled-destination validation, no-op republish and denied entitlement preserving draft/live state.
-- [ ] Injected purge failure gives Publishing then recoverable failure within the 60-second automatic budget. Same-version retry resumes completed work. Disabled purge cannot report success.
-- [ ] C queues behind B, takes control when B finishes/exhausts, and survives late B retries without reverting version, targets or status.
+- [x] Real Postgres proves owner isolation, immutable snapshot activation, all-enabled-destination validation, no-op republish and denied entitlement preserving draft/live state.
+- [x] Injected purge failure gives Publishing then recoverable failure within the 60-second automatic budget. Same-version retry resumes completed work. Disabled purge cannot report success.
+- [x] C queues behind B, takes control when B finishes/exhausts, and survives late B retries without reverting version, targets or status.
 - [ ] D241 paid/unpaid real billing fixture proves entitled Publish, unsubscribed refusal and live first-profile performance. Async image/sitemap failures do not block required publish steps.
 - [ ] All confirmed behavior above is true through the actual entry points.
-- [ ] Named release evidence is attached and unavailable dependencies are explicitly open.
-- [ ] `pnpm verify` passes and applicable mutation gates hold.
+- [x] Named release evidence is attached and unavailable dependencies are explicitly open.
+- [x] `pnpm verify` passes and applicable mutation gates hold.
 
 ## Test requirements
 
@@ -227,4 +227,76 @@ Created from the owner-confirmed Q1-Q46 design on 2026-12-21. Implementation and
 - `O-S7-02-07` (T07.06/T07.11): suspension/lock owners must route through the same result-aware purge path.
 - `O-S7-02-08`: missing `docs/canvas/SEO_and_sharing_1x.png` visual-review export.
 - Gate evidence: `.scratch/spec-7-public-pages-and-links/verify-attempt-8.log`, `.scratch/spec-7-public-pages-and-links/mutation-security.log`, `.scratch/spec-7-public-pages-and-links/mutation-config.log`, `.scratch/spec-7-public-pages-and-links/ben-main-verification-af0f84b.log`.
-- **Status:** the implementation slice is present but T07.02 is not accepted: real-Postgres execution, upstream dependencies, D241 and deployed evidence remain open, the automatic retry ticker gap remains open, and the final `pnpm verify` e2e gate failed.
+- **Status (superseded by the 2026-12-25 addendum below):** the implementation slice was present but T07.02 was not accepted at the time of the first report.
+
+### Addendum: T07.02 integration acceptance closure (2026-12-25)
+
+This addendum supersedes the gaps recorded above in sections 4, 10 and 11 after integrating T07.02 on `spec7/integration` (`7caf293`), reconciling T07.01/T07.03, executing the real-Postgres acceptance suite locally and adding independent automatic advancement. Status: **closed** for the implementation slice; the listed release/dependency evidence remains explicitly open.
+
+#### A1. Additional delivered behavior and entry points
+
+- `apps/api/src/publish/ports.ts`: added `PublicationSchedulerPort { schedule({ userId, pageId, dueAt }) }`; `apps/api/src/publish/service.ts`: added `advanceOwnedPublication` and `ensurePublicationAdvanceScheduled` so publishes, retries, reads and delayed job events all schedule bounded follow-ups. Retry due times align to slices of the active attempt derived from `limits.publish.automaticBudgetSeconds` divided by `limits.ops.jobs.retries + 1` (15 s) and never pass `attemptDeadlineAt`; no literal threshold, polling cron or database sweep was added (D13).
+- `apps/api/src/jobs/functions.ts`, `apps/api/src/jobs/ports.ts`: registered `splashh-advance-publication` on the delayed `publication/advance.requested` event with IDs-only data `{ userId, pageId }` (due time in `ts`, D119) and wired the `advancePublication` runner through `createJobPorts`. The exact `function_count` handshake is now **12** (six functions plus their SDK `onFailure` handlers; D146). `apps/api/src/index.ts` wires `publicationScheduler` through `inngest.send` with deterministic event ids per page and due time, and passes `advanceOwnedPublication` to the job ports. `apps/api/src/rpc/context.ts`, `src/rpc/publish-handlers.ts` and `src/server.ts` pass the scheduler port to the publish service.
+- Inngest `advancePublication` retries incomplete required steps inside the budget, expires an attempt at/after its deadline, promotes and runs queued revisions (including chains), drains queued work after a terminal attempt and re-arms only while a publishing row remains. Neither a `pages.publication` read, manual `pages.retryPublish` nor a new `pages.publish` is required for B to recover/exhaust and for queued C to take control.
+- Docs updated for every touched area: `apps/api/README.md`, `apps/api/AGENTS.md`, `apps/api/GLOSSARY.md`, `docs/ARCHITECTURE.md` §6.5 and `.scratch/stack-reconciliation/decisions_H.md` (new "T07.02 autonomous publication advancement" section, `O-S7-02-04` corrected for T07.01's shipped public route and T07.03's stale note corrected). No new runtime dependency was introduced.
+
+#### A2. Context read, starting SHA and baseline
+
+- Worktree `C:\Users\kunal\AppData\Local\Temp\opencode\splashh-t0702-accept` on branch `spec7/t0702-accept` branched from `spec7/integration` at `7caf293`; deps installed with `pnpm install --offline --frozen-lockfile`. Main checkout's uncommitted T07.05 work was left untouched.
+- Portable PostgreSQL 18 (`127.0.0.1:55432`, `app`/`app`, `t0702_test`) supplied `TEST_DATABASE_URL=postgres://app:app@127.0.0.1:55432/t0702_test` for real-Postgres execution.
+- Upstream state on integration: T07.01 public route (`d48b85b`/`7caf293`) and T07.03 real `ShortLinkProvisioner` (`67c8893`) are present, resolving `O-S7-02-02` for provisioning; T13.01 billing, T07.05 destination provider, T07.09/T07.10 executors, T08.09 publish UI and suspension/lock owners remain absent.
+
+#### A3. Behaviors tested and real seams
+
+- **Real Postgres 18 + Fastify + Clerk `apps/api/tests/publish.db.test.ts`: 1 file / 10 tests passed** (`C:\Users\kunal\AppData\Local\Temp\opencode\t0702-publish-db-7.log`). The eight original acceptance tests were fixed to the real Clerk `verifyRequest` auth hook, `upsertClerkUser` seeding, camelCase oRPC paths and exact enum step order; two new autonomous-advancement tests capture the scheduled `advancePublication` callback and invoke the real job port with no publication read, retry or new publish:
+  1. B's first purge fails recoverably, C queues, one delayed follow-up advances B to `published` and starts/finishes C; both revisions publish in order with `page_published` emitted twice and no pending follow-up.
+  2. Four purge failures exhaust B's 60-second budget; repeated scheduled follow-ups expire B (`automatic_budget_exhausted`), promote C and publish C within the same budget, with C's publication active and one `page_published` event.
+- **Targeted unit suite (`apps/api/tests/jobs/{functions,ports,handshake.integration}.test.ts`, `apps/api/tests/publish/{canonical,destinations}.test.ts`, `apps/api/tests/cache/purge.test.ts`, `apps/api/tests/media/access.test.ts`): 7 files / 45 tests passed** (`C:\Users\kunal\AppData\Local\Temp\opencode\t0702-targeted-unit.log`), including the exact six-function registry and `function_count` 12 handshake and `advancePublication` job-port id/clock passing.
+- Full `pnpm test:db` was not run because unrelated pre-existing Better Auth suites in that project are stale against Clerk; the targeted real-Postgres acceptance suite proves the T07.02 seams.
+
+#### A4. Untested behavior with reasons
+
+- D241 real paid/unpaid billing fixture remains unexecutable until T13.01 ships (`O-S7-02-01`); the DB suite injects an entitlement port double and production Publish fails closed with `FORBIDDEN`/`entitlement.unavailable`.
+- Production destination safety (`O-S7-02-03`), share-image/sitemap executors (`O-S7-02-05`), T08.09 Publish/Republish/Unpublish UI (`O-S7-02-06`), suspension/lock owners (`O-S7-02-07`) and deployed Cloudflare cache/redirect/device evidence (`O-S7-02-04`) remain unavailable locally and open.
+- Inngest Cloud/dev-server delayed delivery was not exercised end-to-end: the delayed scheduler and runner are proved through the injected port and real job port against Postgres, while Inngest's own event transport is tested by the exact handshake integration test.
+
+#### A5. Assumptions and recorded decisions
+
+- Retry slices are derived from approved config instead of inventing a product threshold: `limits.publish.automaticBudgetSeconds / (limits.ops.jobs.retries + 1)`, aligned to `attemptStartedAt` and capped at `attemptDeadlineAt`. Recorded in `.scratch/stack-reconciliation/decisions_H.md` as "T07.02 autonomous publication advancement (2026-12-25)".
+- Delayed events carry only `{ userId, pageId }` with due time in `ts`; deterministic event ids deduplicate repeat scheduling in the same slice. No short cron, DB polling or in-memory timer (D13, D119, D146).
+
+#### A6. Third-party fakes and limits
+
+- Only upstream providers unavailable on integration are injected port doubles in `apps/api/tests/publish.db.test.ts` (entitlement, destination safety, cache/purge, asset readiness, async executors, scheduler). Every row, lock, fence and transaction runs against real PostgreSQL. Production continues to fail closed for omitted ports; no fake endpoint or stub was added.
+
+#### A7. Mutation scores, survivors and disables
+
+- Prior `pnpm mutation:config` **100.00%** and `pnpm mutation:security` **90.03%** remain valid for this slice (no source changes in `@saas/config`, `@saas/security`, `@saas/auth` or `@saas/errors` in the addendum; T07.01's reconciled integration run measured `mutation:security` 90.39%). `apps/api/src/publish` and `apps/api/src/jobs` are outside the Stryker scopes; no Stryker disables were added.
+
+#### A8. Exact commands and outcomes
+
+- `pnpm exec vitest run --project database apps/api/tests/publish.db.test.ts` with `TEST_DATABASE_URL=postgres://app:app@127.0.0.1:55432/t0702_test` → **1 file / 10 tests passed** (`t0702-publish-db-7.log`).
+- Targeted unit suites listed in A3 → **7 files / 45 tests passed** (`t0702-targeted-unit.log`).
+- First full `pnpm verify` (`t0702-verify-2.log`): 12 stages passed (`format:check`, `syncpack:lint`, `peers check`, `typecheck` 14/14, `lint`, `lint:urls`, `lint:structural`, `lint:boundaries` 724 modules, `lint:duplication` 0 clones, `knip`, `test` 173 files / 2247 tests, `build` 3/3 apps); `test:e2e` had **two 30-second runner timeouts** at `e2e/editor.spec.ts:587` (T06.03 keyboard, desktop + mobile; 391 passed, 10 skipped), matching the pre-existing baseline desktop timeout in an untouched spec.
+- Under D63, one re-run was permitted for that proven runner timeout (not a red assertion): `pnpm verify` (`t0702-verify-3.log`) → **all 13 stages passed**, including `test:e2e` **393 passed, 10 skipped (5.4m)** and 2247 unit tests.
+
+#### A9. Standards/spec review findings and resolutions
+
+- Fixed `oxlint` `max-lines-per-function` in `publishPage` by extracting `resolveSubmittedPublication` and switched the scheduler test helper to `toSorted()`.
+- Verified D13 (no polling/short cron), D119 (IDs-only payload), D146 (exact `function_count` 12 including `onFailure`), root package imports, config-derived thresholds and owner-scoped database queries.
+
+#### A10. Approved deviations
+
+- None approved. The release acceptance items that depend on absent upstream tickets remain explicitly unchecked and listed below.
+
+#### A11. Open release dependencies and evidence links
+
+- `O-S7-02-01` (T13.01): real billing schema/evaluator and D241 paid/unpaid fixture.
+- `O-S7-02-02`: **resolved for provisioning by T07.03** (`ShortLinkProvisioner` wired in `apps/api/src/index.ts`); deployed next-click evidence remains under `O-S7-02-04`.
+- `O-S7-02-03` (T07.05): qualified destination-safety provider and per-hop evidence.
+- `O-S7-02-04` (T07.01/T07.03/T07.11): public route shipped; deployed HIT/MISS, t0/t0+4m/t0+5m, warmed-cache next-click switching, purge-outage and real-device/LCP evidence remain open.
+- `O-S7-02-05` (T07.09/T07.10): real share-image and sitemap executors.
+- `O-S7-02-06` (T08.09): creator Publish/Republish/Unpublish UI and two-account D241 flow.
+- `O-S7-02-07` (T07.06/T07.11): suspension/lock owners must route through the same result-aware purge path.
+- `O-S7-02-08`: missing `docs/canvas/SEO_and_sharing_1x.png`.
+- Evidence: `C:\Users\kunal\AppData\Local\Temp\opencode\t0702-publish-db-7.log`, `t0702-targeted-unit.log`, `t0702-verify-2.log`, `t0702-verify-3.log`; prior run logs under `.scratch/spec-7-public-pages-and-links/`.

@@ -47,6 +47,7 @@ import type {
   PublicationDestinationVerdict,
   PublicationEntitlementPort,
   PublicationQueuePort,
+  PublicationSchedulerPort,
   ShortLinkProvisioner,
   ShortLinkProvisionResult,
 } from "./ports";
@@ -65,6 +66,7 @@ export interface PublicationServiceDeps {
   readonly destinationSafety?: PublicationDestinationChecker | undefined;
   readonly shortLinks?: ShortLinkProvisioner | undefined;
   readonly publicationQueue?: PublicationQueuePort | undefined;
+  readonly publicationScheduler?: PublicationSchedulerPort | undefined;
   readonly alert?: PublicationAlertPort | undefined;
   readonly logger?: PublicationLogger | undefined;
 }
@@ -824,6 +826,70 @@ async function currentSnapshot(
   return findCurrentOwnedPublicationSnapshot(deps.db, { userId, pageId });
 }
 
+const MS_PER_SECOND = 1000;
+const AUTOMATIC_RETRY_SLICES = limits.ops.jobs.retries + 1;
+
+/**
+ * Bounded automatic attempt cadence derived from the approved 60-second
+ * publication budget and the configured job retry count: three retries give
+ * four evenly spaced opportunities before the budget expires. Due times align
+ * to slices of the active attempt so repeat reads/writes schedule the same
+ * event id instead of multiplying follow-ups.
+ */
+function automaticRetryDelayMs(): number {
+  const budgetMs = limits.publish.automaticBudgetSeconds * MS_PER_SECOND;
+  return Math.max(1, Math.floor(budgetMs / AUTOMATIC_RETRY_SLICES));
+}
+
+function nextAdvanceDueAt(
+  publication: PagePublicationSnapshot["publication"],
+  now: Date,
+): Date {
+  const nowMs = now.getTime();
+  const deadlineMs = publication.attemptDeadlineAt?.getTime() ?? null;
+  if (deadlineMs !== null && nowMs >= deadlineMs) {
+    return new Date(nowMs);
+  }
+  const delayMs = automaticRetryDelayMs();
+  const startMs = publication.attemptStartedAt?.getTime() ?? nowMs;
+  const elapsedMs = Math.max(0, nowMs - startMs);
+  const nextSliceMs = (Math.floor(elapsedMs / delayMs) + 1) * delayMs;
+  const dueAtMs = startMs + nextSliceMs;
+  return new Date(
+    deadlineMs === null ? dueAtMs : Math.min(dueAtMs, deadlineMs),
+  );
+}
+
+async function ensurePublicationAdvanceScheduled(
+  deps: PublicationServiceDeps,
+  input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly now: Date;
+  },
+): Promise<void> {
+  const scheduler = deps.publicationScheduler;
+  if (scheduler === undefined) {
+    return;
+  }
+  const snapshot = await currentSnapshot(deps, input.userId, input.pageId);
+  if (snapshot?.publication.status !== "publishing") {
+    return;
+  }
+  try {
+    await scheduler.schedule({
+      userId: input.userId,
+      pageId: input.pageId,
+      dueAt: nextAdvanceDueAt(snapshot.publication, input.now),
+    });
+  } catch {
+    deps.logger?.warn({
+      event: "publish.advance_schedule_failed",
+      pageId: input.pageId,
+    });
+  }
+}
+
 async function blockedPublishResult(
   deps: PublicationServiceDeps,
   input: { readonly userId: string; readonly pageId: string },
@@ -982,6 +1048,23 @@ async function runSubmittedAttempt(
   };
 }
 
+async function resolveSubmittedPublication(
+  deps: PublicationServiceDeps,
+  input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly now: Date;
+  },
+  publicationId: string,
+  queued: boolean,
+): Promise<PublicationOutcomeResult> {
+  const result = queued
+    ? await resolveQueuedSubmission(deps, input, publicationId)
+    : await runSubmittedAttempt(deps, input, publicationId);
+  await ensurePublicationAdvanceScheduled(deps, input);
+  return result;
+}
+
 /**
  * `publishPage(pageId)` (T07.02): binding validation, entitlement and
  * exact-destination checks happen before any snapshot write; the submission
@@ -1037,10 +1120,12 @@ export async function publishPage(
       ),
     };
   }
-  if (submitted.status === "queued") {
-    return resolveQueuedSubmission(deps, input, submitted.publicationId);
-  }
-  return runSubmittedAttempt(deps, input, submitted.publicationId);
+  return resolveSubmittedPublication(
+    deps,
+    input,
+    submitted.publicationId,
+    submitted.status === "queued",
+  );
 }
 
 async function retryStartedQueued(
@@ -1155,7 +1240,13 @@ export async function retryPublication(
     now: input.now,
   });
   if (preAdvance.ok && preAdvance.startedPublicationId !== undefined) {
-    return retryStartedQueued(deps, input, preAdvance.startedPublicationId);
+    const result = await retryStartedQueued(
+      deps,
+      input,
+      preAdvance.startedPublicationId,
+    );
+    await ensurePublicationAdvanceScheduled(deps, input);
+    return result;
   }
 
   const began = await beginOwnedPublicationRetry(deps.db, {
@@ -1169,7 +1260,9 @@ export async function retryPublication(
   if (!began.ok) {
     throw new AppError("NOT_FOUND", "Page not found");
   }
-  return finishRetryAction(deps, input, began);
+  const result = await finishRetryAction(deps, input, began);
+  await ensurePublicationAdvanceScheduled(deps, input);
+  return result;
 }
 
 export interface OwnedPublicationStateView {
@@ -1243,6 +1336,7 @@ export async function readOwnedPublication(
       advanced.publishingPublicationId,
     );
   }
+  await ensurePublicationAdvanceScheduled(deps, input);
   const page = await findOwnedPagePublicationState(deps.db, {
     userId: input.userId,
     pageId: input.pageId,
@@ -1254,6 +1348,43 @@ export async function readOwnedPublication(
     page,
     publication: await currentSnapshot(deps, input.userId, input.pageId),
   };
+}
+
+export interface PublicationAdvanceResult {
+  readonly advanced: boolean;
+}
+
+/**
+ * Event-driven continuation for one page: retries an incomplete required step
+ * inside the automatic budget, expires an exhausted attempt, starts the next
+ * queued revision, and schedules the next bounded follow-up when work remains.
+ * Delayed Inngest events replace database polling (D13, D119).
+ */
+export async function advanceOwnedPublication(
+  deps: PublicationServiceDeps,
+  input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly now: Date;
+  },
+): Promise<PublicationAdvanceResult> {
+  const advanced = await advanceOwnedPublicationQueue(deps.db, input);
+  if (!advanced.ok) {
+    return { advanced: false };
+  }
+  const targetPublicationId =
+    advanced.startedPublicationId ?? advanced.publishingPublicationId;
+  if (targetPublicationId !== undefined) {
+    const attempt = await executeAttempt(deps, {
+      ...input,
+      publicationId: targetPublicationId,
+    });
+    if (attemptIsTerminal(attempt.outcome)) {
+      await drainQueuedAfter(deps, input);
+    }
+  }
+  await ensurePublicationAdvanceScheduled(deps, input);
+  return { advanced: targetPublicationId !== undefined };
 }
 
 export type UnpublishPageResult =

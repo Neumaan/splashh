@@ -29,6 +29,7 @@ import type {
   PublicationDestinationChecker,
   PublicationEntitlementPort,
   PublicationQueuePort,
+  PublicationSchedulerPort,
   ShortLinkProvisioner,
 } from "../publish/ports";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
@@ -80,6 +81,8 @@ export interface RpcDeps {
   readonly shortLinks?: ShortLinkProvisioner | undefined;
   /** Async share-image/sitemap queue wiring. */
   readonly publicationQueue?: PublicationQueuePort | undefined;
+  /** Delayed Inngest follow-up that retries/advances publication work. */
+  readonly publicationScheduler?: PublicationSchedulerPort | undefined;
   /** Final-failure alert path for side effects that never enqueued. */
   readonly publicationAlert?: PublicationAlertPort | undefined;
   readonly logger?:

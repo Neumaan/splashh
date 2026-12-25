@@ -42,6 +42,7 @@ function serviceDeps(
     destinationSafety: deps.destinationSafety,
     shortLinks: deps.shortLinks,
     publicationQueue: deps.publicationQueue,
+    publicationScheduler: deps.publicationScheduler,
     alert: deps.publicationAlert,
     logger: deps.logger,
   };

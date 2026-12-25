@@ -110,6 +110,27 @@ describe("job ports", () => {
     });
   });
 
+  it("passes publication advance ids and the injected clock to the runner", async () => {
+    const advance = vi.fn().mockResolvedValue({ advanced: true });
+    const ports = createJobPorts(db, {}, () => NOW, false, undefined, {
+      advancePublication: advance,
+    });
+
+    await expect(
+      ports.advancePublication({ userId: "user-1", pageId: "page-1" }),
+    ).resolves.toStrictEqual({ advanced: true });
+    expect(advance).toHaveBeenCalledWith({
+      userId: "user-1",
+      pageId: "page-1",
+      now: new Date(NOW),
+    });
+
+    const defaults = createJobPorts(db, {}, () => NOW, false);
+    await expect(
+      defaults.advancePublication({ userId: "user-1", pageId: "page-1" }),
+    ).resolves.toStrictEqual({ advanced: false });
+  });
+
   it("handles a configured drain failure and an empty default drain", async () => {
     addCounts.mockResolvedValue({ entries: 0, clicks: 0 });
     const failing = createJobPorts(db, {}, () => NOW, false, undefined, {

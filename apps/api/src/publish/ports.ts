@@ -59,6 +59,15 @@ export interface PublicationQueuePort {
   }): Promise<void>;
 }
 
+/** Delayed follow-up that retries or advances the page's publication queue. */
+export interface PublicationSchedulerPort {
+  schedule(input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly dueAt: Date;
+  }): Promise<void>;
+}
+
 /** Sends an operational alert when a non-blocking side effect never enqueued. */
 export interface PublicationAlertPort {
   alert(input: {

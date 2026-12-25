@@ -1,10 +1,11 @@
 /**
- * Real Postgres 18 + Fastify + Better Auth contract for the T07.02 publish
+ * Real Postgres 18 + Fastify + Clerk contract for the T07.02 publish
  * pipeline: owner isolation, immutable snapshot activation, all-enabled
  * destination validation, no-op republish, denied entitlement preserving
  * draft/live state, injected purge failure with recoverable failure inside the
  * 60-second budget and same-revision resume, queued C with late-B retry
- * fencing, disabled purge never reporting success, non-blocking async
+ * fencing, autonomous delayed-follow-up retry and C advance without a read,
+ * disabled purge never reporting success, non-blocking async
  * share-image/sitemap work, and image media placement promotion with lost-live
  * media purge before activation.
  *
@@ -15,10 +16,9 @@
  * until T13.01 ships.
  */
 import { createAuth } from "@saas/auth";
-import { defaults } from "@saas/config/defaults";
 import { limits } from "@saas/config/limits";
 import { site } from "@saas/config/site";
-import { schema, upsertDraftMediaPlacement } from "@saas/db";
+import { schema, upsertClerkUser, upsertDraftMediaPlacement } from "@saas/db";
 import { and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import {
@@ -35,12 +35,17 @@ import { testPool, truncatePublicTables } from "../../../tests/setup/db-url";
 import type { DraftCache, DraftCacheRefreshInput } from "../src/cache/drafts";
 import type { PurgeResult } from "../src/cache/purge";
 import { loggerOptions } from "../src/logger";
+import { createJobPorts } from "../src/jobs/ports";
 import type { ReferencedAssetReadiness } from "../src/pages/asset-readiness";
 import { processOwnedPublicationAsyncStep } from "../src/publish/async-job";
 import type {
   PublicationDestinationVerdict,
   ShortLinkProvisionResult,
 } from "../src/publish/ports";
+import {
+  advanceOwnedPublication,
+  type PublicationServiceDeps,
+} from "../src/publish/service";
 import { buildApp, type AppDeps } from "../src/server";
 import {
   createDraftBackupStorage,
@@ -70,27 +75,45 @@ function rpcJson(body: Record<string, unknown>): Record<string, unknown> {
 }
 
 function rpcData(body: Record<string, unknown>): Record<string, unknown> {
+  return rpcJson(body);
+}
+
+function rpcError(body: Record<string, unknown>): Record<string, unknown> {
   const json = rpcJson(body);
-  const data = json["data"];
-  return isRecord(data) ? data : {};
+  for (const candidate of [
+    json["error"],
+    isRecord(json["data"]) ? json["data"]["error"] : undefined,
+    body["error"],
+  ]) {
+    if (isRecord(candidate)) {
+      return candidate;
+    }
+  }
+  return {};
 }
 
 function rpcErrorCode(body: Record<string, unknown>): unknown {
-  const data = rpcJson(body)["data"];
-  if (!isRecord(data) || !("error" in data)) {
-    return undefined;
+  const direct = rpcError(body);
+  if (direct["code"] !== undefined) {
+    return direct["code"];
   }
-  const error = data["error"];
-  return isRecord(error) ? error["code"] : undefined;
+  const data = direct["data"];
+  if (isRecord(data) && isRecord(data["error"])) {
+    return data["error"]["code"];
+  }
+  return undefined;
 }
 
 function rpcErrorMessage(body: Record<string, unknown>): unknown {
-  const data = rpcJson(body)["data"];
-  if (!isRecord(data) || !("error" in data)) {
-    return undefined;
+  const direct = rpcError(body);
+  if (direct["message"] !== undefined) {
+    return direct["message"];
   }
-  const error = data["error"];
-  return isRecord(error) ? error["message"] : undefined;
+  const data = direct["data"];
+  if (isRecord(data) && isRecord(data["error"])) {
+    return data["error"]["message"];
+  }
+  return undefined;
 }
 
 function buildAnalyticsDouble() {
@@ -113,6 +136,7 @@ interface MutablePorts {
   nowMs: number;
   entitled: boolean;
   withPurger: boolean;
+  scheduleAdvance: (input: ScheduledAdvance) => Promise<void>;
   purgeSlug: (slug: string) => Promise<PurgeResult>;
   purgeMediaAssets: (
     assetIds: readonly string[],
@@ -125,6 +149,42 @@ interface MutablePorts {
   assetReadiness: ReadonlyMap<string, ReferencedAssetReadiness>;
 }
 
+interface ScheduledAdvance {
+  readonly userId: string;
+  readonly pageId: string;
+  readonly dueAt: Date;
+}
+
+interface DelayedScheduler {
+  readonly schedule: (input: ScheduledAdvance) => Promise<void>;
+  readonly pending: Map<string, ScheduledAdvance>;
+  takeNext(): ScheduledAdvance | undefined;
+}
+
+function createDelayedScheduler(
+  scheduleImpl: (input: ScheduledAdvance) => Promise<void>,
+): DelayedScheduler {
+  const pending = new Map<string, ScheduledAdvance>();
+  const schedule = vi.fn(async (input: ScheduledAdvance): Promise<void> => {
+    await scheduleImpl(input);
+    pending.set(`${input.pageId}:${input.dueAt.getTime()}`, input);
+  });
+  return {
+    schedule,
+    pending,
+    takeNext(): ScheduledAdvance | undefined {
+      const next = [...pending.values()].toSorted(
+        (left, right) => left.dueAt.getTime() - right.dueAt.getTime(),
+      )[0];
+      if (next === undefined) {
+        return undefined;
+      }
+      pending.delete(`${next.pageId}:${next.dueAt.getTime()}`);
+      return next;
+    },
+  };
+}
+
 let ports: MutablePorts;
 
 function resetPorts(): void {
@@ -132,6 +192,7 @@ function resetPorts(): void {
     nowMs: BASE_NOW_MS,
     entitled: true,
     withPurger: true,
+    scheduleAdvance: () => Promise.resolve(),
     purgeSlug: () => Promise.resolve({ status: "sent" }),
     purgeMediaAssets: () => Promise.resolve({ status: "sent" }),
     shortLinks: () => Promise.resolve({ ok: true }),
@@ -149,6 +210,9 @@ interface PublishDoubles {
   readonly shortLinks: ReturnType<typeof vi.fn>;
   readonly destinationCheck: ReturnType<typeof vi.fn>;
   readonly queue: ReturnType<typeof vi.fn>;
+  readonly alert: ReturnType<typeof vi.fn>;
+  readonly scheduler: DelayedScheduler;
+  readonly publication: Omit<PublicationServiceDeps, "db" | "logger">;
   readonly putDraft: ReturnType<typeof vi.fn>;
   readonly getDraft: ReturnType<typeof vi.fn>;
   readonly deleteDraft: ReturnType<typeof vi.fn>;
@@ -160,6 +224,21 @@ function buildPublishDoubles(overrides: Partial<AppDeps> = {}): PublishDoubles {
     secretKey: "sk_test_local_secret",
     publishableKey: "pk_test_local_publishable",
     authorizedParties: [site.urls.app, site.urls.marketing],
+    verifyRequest: (request) => {
+      const cookieHeader = request.headers.get("cookie") ?? "";
+      const match = /(?:^|;\s*)__session=([^;]+)/.exec(cookieHeader);
+      if (match === null) {
+        return Promise.resolve(null);
+      }
+      const clerkUserId = decodeURIComponent(match[1] ?? "");
+      const now = new Date(ports.nowMs);
+      return Promise.resolve({
+        clerkUserId,
+        sessionId: `sess_${clerkUserId}`,
+        authTime: now,
+        expiresAt: new Date(now.getTime() + 86_400_000),
+      });
+    },
   });
   const analytics = buildAnalyticsDouble();
   const purgeSlug = vi.fn((slug: string) => ports.purgeSlug(slug));
@@ -172,6 +251,10 @@ function buildPublishDoubles(overrides: Partial<AppDeps> = {}): PublishDoubles {
     Promise.resolve(ports.destinations(input.destinations)),
   );
   const queue = vi.fn(() => Promise.resolve());
+  const alert = vi.fn(() => Promise.resolve());
+  const scheduler = createDelayedScheduler((input) =>
+    ports.scheduleAdvance(input),
+  );
   const putDraft = vi
     .fn()
     .mockResolvedValue({ status: "written", etag: "etag-1" });
@@ -189,6 +272,42 @@ function buildPublishDoubles(overrides: Partial<AppDeps> = {}): PublishDoubles {
     refresh: vi.fn((_input: DraftCacheRefreshInput): Promise<void> =>
       Promise.resolve(),
     ),
+  };
+  const assetReadiness =
+    ports.assetReadiness.size > 0
+      ? {
+          resolveReferencedAssets: (
+            _ownerId: string,
+            assetIds: readonly string[],
+          ) =>
+            Promise.resolve(
+              new Map(
+                assetIds
+                  .filter((id) => ports.assetReadiness.has(id))
+                  .map((id) => [id, ports.assetReadiness.get(id) ?? "unready"]),
+              ),
+            ),
+        }
+      : undefined;
+  const publication: Omit<PublicationServiceDeps, "db" | "logger"> = {
+    analytics,
+    ...(ports.withPurger
+      ? { cachePurger: { purgeSlug, purgeMediaAssets } }
+      : {}),
+    ...(assetReadiness === undefined ? {} : { assetReadiness }),
+    publicationEntitlement: {
+      evaluatePublicationEntitlement: () =>
+        Promise.resolve(
+          ports.entitled
+            ? { entitled: true as const }
+            : { entitled: false as const, reason: "subscription_inactive" },
+        ),
+    },
+    destinationSafety: { checkDestinations: destinationCheck },
+    shortLinks: { ensureShortLinks: shortLinks },
+    publicationQueue: { enqueue: queue },
+    alert: { alert },
+    publicationScheduler: { schedule: scheduler.schedule },
   };
   const app = buildApp({
     db: { ping: () => pool.query("select 1").then(() => undefined) },
@@ -208,37 +327,13 @@ function buildPublishDoubles(overrides: Partial<AppDeps> = {}): PublishDoubles {
       : {}),
     draftBackupStorage: storage,
     draftCache,
-    publicationEntitlement: {
-      evaluatePublicationEntitlement: () =>
-        Promise.resolve(
-          ports.entitled
-            ? { entitled: true as const }
-            : { entitled: false as const, reason: "subscription_inactive" },
-        ),
-    },
-    destinationSafety: { checkDestinations: destinationCheck },
-    shortLinks: { ensureShortLinks: shortLinks },
-    publicationQueue: { enqueue: queue },
-    ...(ports.assetReadiness.size > 0
-      ? {
-          assetReadiness: {
-            resolveReferencedAssets: (
-              _ownerId: string,
-              assetIds: readonly string[],
-            ) =>
-              Promise.resolve(
-                new Map(
-                  assetIds
-                    .filter((id) => ports.assetReadiness.has(id))
-                    .map((id) => [
-                      id,
-                      ports.assetReadiness.get(id) ?? "unready",
-                    ]),
-                ),
-              ),
-          },
-        }
-      : {}),
+    publicationEntitlement: publication.publicationEntitlement,
+    destinationSafety: publication.destinationSafety,
+    shortLinks: publication.shortLinks,
+    publicationQueue: publication.publicationQueue,
+    publicationAlert: publication.alert,
+    publicationScheduler: publication.publicationScheduler,
+    ...(assetReadiness === undefined ? {} : { assetReadiness }),
     ...overrides,
   });
   return {
@@ -249,6 +344,9 @@ function buildPublishDoubles(overrides: Partial<AppDeps> = {}): PublishDoubles {
     shortLinks,
     destinationCheck,
     queue,
+    alert,
+    scheduler,
+    publication,
     putDraft,
     getDraft,
     deleteDraft,
@@ -257,30 +355,18 @@ function buildPublishDoubles(overrides: Partial<AppDeps> = {}): PublishDoubles {
 }
 
 async function signUpAndCookie(
-  app: ReturnType<typeof buildApp>,
+  _app: ReturnType<typeof buildApp>,
   email: string,
 ): Promise<string> {
-  const signUp = await app.inject({
-    method: "POST",
-    url: "/api/auth/sign-up/email",
-    headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-    payload: {
-      name: "Asha",
-      email,
-      password: "my-unique-passphrase-2026",
-      ageConfirmed: true,
-      termsAccepted: true,
-      termsVersion: defaults.legal.termsVersion,
-    },
+  const clerkUserId = `user_test_${email.split("@")[0] ?? "creator"}`;
+  await upsertClerkUser(db, {
+    clerkUserId,
+    email,
+    emailVerified: true,
+    name: "Asha",
+    now: new Date(ports.nowMs),
   });
-  expect(signUp.statusCode).toBe(200);
-  const raw = signUp.headers["set-cookie"];
-  const list = Array.isArray(raw)
-    ? raw.filter((entry): entry is string => typeof entry === "string")
-    : typeof raw === "string"
-      ? [raw]
-      : [];
-  return list.map((entry) => entry.split(";")[0] ?? "").join("; ");
+  return `__session=${encodeURIComponent(clerkUserId)}`;
 }
 
 async function userIdByEmail(email: string): Promise<string> {
@@ -468,9 +554,9 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
         .filter((step) => step.required)
         .map((step) => [step.kind, step.status]),
     ).toEqual([
-      ["cache_purge", "completed"],
-      ["origin_activation", "completed"],
       ["short_links", "completed"],
+      ["origin_activation", "completed"],
+      ["cache_purge", "completed"],
     ]);
     expect(doubles.shortLinks).toHaveBeenCalledTimes(1);
     expect(doubles.shortLinks).toHaveBeenCalledWith(
@@ -536,15 +622,10 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
       },
     );
     expect(foreignPublication.statusCode).toBe(404);
-    const foreignRetry = await callRpc(
-      doubles.app,
-      benCookie,
-      "retry-publish",
-      {
-        pageId,
-        publicationId,
-      },
-    );
+    const foreignRetry = await callRpc(doubles.app, benCookie, "retryPublish", {
+      pageId,
+      publicationId,
+    });
     expect(foreignRetry.statusCode).toBe(404);
     const foreignUnpublish = await callRpc(
       doubles.app,
@@ -736,7 +817,7 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
     const revisionCountBefore = (await revisionsFor(pageId)).length;
 
     const draftDocument = dividerDocument("Asha Brown", "Saved draft.");
-    const saved = await callRpc(doubles.app, cookie, "save-draft", {
+    const saved = await callRpc(doubles.app, cookie, "saveDraft", {
       pageId,
       document: draftDocument,
     });
@@ -819,9 +900,9 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
         .filter((step) => step.required)
         .map((step) => [step.kind, step.status, step.lastError]),
     ).toEqual([
-      ["cache_purge", "failed", "cache_purge_failed:UPSTREAM_TIMEOUT"],
-      ["origin_activation", "completed", null],
       ["short_links", "completed", null],
+      ["origin_activation", "completed", null],
+      ["cache_purge", "failed", "cache_purge_failed:UPSTREAM_TIMEOUT"],
     ]);
     const revisions = await revisionsFor(pageId);
     expect(revisions).toHaveLength(1);
@@ -868,7 +949,7 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
     });
 
     purgeShouldSucceed = true;
-    const retried = await callRpc(doubles.app, cookie, "retry-publish", {
+    const retried = await callRpc(doubles.app, cookie, "retryPublish", {
       pageId,
       publicationId,
     });
@@ -984,7 +1065,7 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
     const purgeCallsBefore = doubles.purgeSlug.mock.calls.length;
     const shortLinkCallsBefore = doubles.shortLinks.mock.calls.length;
     const queueCallsBefore = doubles.queue.mock.calls.length;
-    const lateB = await callRpc(doubles.app, cookie, "retry-publish", {
+    const lateB = await callRpc(doubles.app, cookie, "retryPublish", {
       pageId,
       publicationId: publicationB,
     });
@@ -1024,6 +1105,169 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
       )?.status,
     ).toBe("pending");
     expect(doubles.analytics.trackPagePublished).toHaveBeenCalledTimes(1);
+  });
+
+  it("automatically retries an incomplete required step and starts queued C after B succeeds from a scheduled follow-up", async () => {
+    let purgeAttempts = 0;
+    ports.purgeSlug = () => {
+      purgeAttempts += 1;
+      return Promise.resolve(
+        purgeAttempts === 1
+          ? { status: "failed", code: "UPSTREAM_TIMEOUT" }
+          : { status: "sent" },
+      );
+    };
+    const doubles = buildPublishDoubles();
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+    const userId = await userIdByEmail("asha@example.com");
+    const pageId = await createPage(doubles.app, cookie, "auto-success");
+    const documentB = dividerDocument("Asha B", "Revision B.");
+    const documentC = dividerDocument("Asha C", "Revision C.");
+
+    const b = await publish(doubles.app, cookie, pageId, documentB);
+    expect(b.data["outcome"]).toBe("publishing");
+    const viewB = b.data["publication"];
+    if (!isRecord(viewB)) {
+      throw new Error("expected B publication view");
+    }
+    const publicationB = String(viewB["id"]);
+
+    const c = await publish(doubles.app, cookie, pageId, documentC);
+    expect(c.data["outcome"]).toBe("queued");
+    const viewC = c.data["publication"];
+    if (!isRecord(viewC)) {
+      throw new Error("expected C publication view");
+    }
+    const publicationC = String(viewC["id"]);
+
+    const followUp = doubles.scheduler.takeNext();
+    if (followUp === undefined) {
+      throw new Error("expected scheduled publication follow-up");
+    }
+    expect(followUp.userId).toBe(userId);
+    expect(followUp.pageId).toBe(pageId);
+    expect(followUp.dueAt.getTime()).toBeGreaterThan(BASE_NOW_MS);
+    expect(followUp.dueAt.getTime()).toBeLessThanOrEqual(
+      BASE_NOW_MS + limits.publish.automaticBudgetSeconds * 1000,
+    );
+
+    ports.nowMs = followUp.dueAt.getTime();
+    const jobPorts = createJobPorts(
+      db,
+      {},
+      () => ports.nowMs,
+      false,
+      undefined,
+      {
+        advancePublication: (input) =>
+          advanceOwnedPublication({ db, ...doubles.publication }, input),
+      },
+    );
+    await expect(
+      jobPorts.advancePublication({ userId, pageId }),
+    ).resolves.toStrictEqual({ advanced: true });
+
+    // Neither a publication read, manual retry nor new publish happened.
+    expect(
+      (await publicationsFor(pageId)).map((row) => [row.id, row.status]),
+    ).toEqual([
+      [publicationB, "published"],
+      [publicationC, "published"],
+    ]);
+    const live = await pageRow(pageId);
+    const revisions = await revisionsFor(pageId);
+    expect(revisions).toHaveLength(2);
+    expect(live.publishedVersionId).toBe(revisions[1]?.id);
+    expect(revisions[1]?.document).toStrictEqual(documentC);
+    expect(doubles.purgeSlug).toHaveBeenCalledTimes(3);
+    expect(doubles.shortLinks).toHaveBeenCalledTimes(2);
+    expect(doubles.analytics.trackPagePublished).toHaveBeenCalledTimes(2);
+    expect(doubles.scheduler.takeNext()).toBeUndefined();
+  });
+
+  it("exhausts B within the automatic budget and starts queued C from scheduled follow-ups without a read", async () => {
+    let purgeAttempts = 0;
+    ports.purgeSlug = () => {
+      purgeAttempts += 1;
+      return Promise.resolve(
+        purgeAttempts <= 4
+          ? { status: "failed", code: "UPSTREAM_TIMEOUT" }
+          : { status: "sent" },
+      );
+    };
+    const doubles = buildPublishDoubles();
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+    const userId = await userIdByEmail("asha@example.com");
+    const pageId = await createPage(doubles.app, cookie, "auto-exhaust");
+    const documentB = dividerDocument("Asha B", "Revision B.");
+    const documentC = dividerDocument("Asha C", "Revision C.");
+
+    const b = await publish(doubles.app, cookie, pageId, documentB);
+    expect(b.data["outcome"]).toBe("publishing");
+    const viewB = b.data["publication"];
+    if (!isRecord(viewB)) {
+      throw new Error("expected B publication view");
+    }
+    const publicationB = String(viewB["id"]);
+
+    const c = await publish(doubles.app, cookie, pageId, documentC);
+    expect(c.data["outcome"]).toBe("queued");
+    const viewC = c.data["publication"];
+    if (!isRecord(viewC)) {
+      throw new Error("expected C publication view");
+    }
+    const publicationC = String(viewC["id"]);
+
+    const deadlineMs =
+      BASE_NOW_MS + limits.publish.automaticBudgetSeconds * 1000;
+    const jobPorts = createJobPorts(
+      db,
+      {},
+      () => ports.nowMs,
+      false,
+      undefined,
+      {
+        advancePublication: (input) =>
+          advanceOwnedPublication({ db, ...doubles.publication }, input),
+      },
+    );
+    let followUps = 0;
+    for (;;) {
+      const next = doubles.scheduler.takeNext();
+      if (next === undefined) {
+        break;
+      }
+      expect(next.userId).toBe(userId);
+      expect(next.pageId).toBe(pageId);
+      expect(next.dueAt.getTime()).toBeGreaterThan(ports.nowMs);
+      expect(next.dueAt.getTime()).toBeLessThanOrEqual(deadlineMs);
+      ports.nowMs = next.dueAt.getTime();
+      followUps += 1;
+      await expect(
+        jobPorts.advancePublication({ userId, pageId }),
+      ).resolves.toStrictEqual({ advanced: true });
+      if (followUps > 10) {
+        throw new Error("automatic publication follow-up did not settle");
+      }
+    }
+
+    expect(followUps).toBeGreaterThanOrEqual(2);
+    const rows = await publicationsFor(pageId);
+    expect(rows.map((row) => [row.id, row.status])).toEqual([
+      [publicationB, "superseded"],
+      [publicationC, "published"],
+    ]);
+    expect(rows[0]?.failureReason).toBe("automatic_budget_exhausted");
+    const live = await pageRow(pageId);
+    const revisions = await revisionsFor(pageId);
+    expect(live.publishedVersionId).toBe(revisions[1]?.id);
+    expect(doubles.purgeSlug).toHaveBeenCalledTimes(5);
+    expect(doubles.shortLinks).toHaveBeenCalledTimes(2);
+    expect(doubles.analytics.trackPagePublished).toHaveBeenCalledTimes(1);
+    expect(doubles.analytics.trackPagePublished).toHaveBeenCalledWith(
+      userId,
+      pageId,
+    );
   });
 
   it("never reports success with disabled purge and unpublishes with the same result-aware path", async () => {
@@ -1305,7 +1549,7 @@ describe("publish pipeline RPC on Postgres 18 (T07.02)", () => {
     expect(doubles.analytics.trackPagePublished).toHaveBeenCalledTimes(1);
 
     ports.purgeMediaAssets = () => Promise.resolve({ status: "sent" });
-    const retried = await callRpc(doubles.app, cookie, "retry-publish", {
+    const retried = await callRpc(doubles.app, cookie, "retryPublish", {
       pageId,
       publicationId: blockedPublicationId,
     });

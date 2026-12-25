@@ -32,6 +32,7 @@ import { createInngest } from "./jobs/client";
 import {
   createFunctions,
   EXPORT_EVENT_NAME,
+  PUBLICATION_ADVANCE_EVENT_NAME,
   PUBLICATION_ASYNC_EVENT_NAME,
   WEBHOOK_EVENT_NAME,
 } from "./jobs/functions";
@@ -42,6 +43,10 @@ import { createMediaAssetReadinessResolver } from "./media/asset-readiness";
 import { createMediaCleanup } from "./media/cleanup";
 import { createPosthogTracker } from "./observability/posthog";
 import { captureUnexpected, initSentry } from "./observability/sentry";
+import {
+  advanceOwnedPublication,
+  type PublicationServiceDeps,
+} from "./publish/service";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createClickBuffer } from "./short-links/click-buffer";
@@ -208,9 +213,33 @@ const publicationQueue = {
     await inngest.send({
       id: `publication:${input.publicationId}:${input.kind}`,
       name: PUBLICATION_ASYNC_EVENT_NAME,
-      data: input,
+      data: { ...input },
     });
   },
+};
+
+/** Delayed Inngest events: ids only in data, due time in `ts` (D13/D119). */
+const publicationScheduler = {
+  async schedule(input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly dueAt: Date;
+  }): Promise<void> {
+    await inngest.send({
+      id: `publication:advance:${input.pageId}:${String(input.dueAt.getTime())}`,
+      name: PUBLICATION_ADVANCE_EVENT_NAME,
+      data: { userId: input.userId, pageId: input.pageId },
+      ts: input.dueAt.getTime(),
+    });
+  },
+};
+
+const publicationAlert = {
+  alert: (input: {
+    readonly subject: string;
+    readonly text: string;
+    readonly runId: string;
+  }) => sendOpsAlert(input, env),
 };
 
 const cachePurger = {
@@ -226,6 +255,27 @@ const cachePurger = {
       ...pageSlugs.map((slug) => cacheKey(slug, commit)),
     ];
     return purgeUrls(files, env);
+  },
+};
+
+const assetReadiness = createMediaAssetReadinessResolver(database);
+const shortLinks = createShortLinkProvisioner(database);
+const publicationService: PublicationServiceDeps = {
+  db: database,
+  analytics,
+  cachePurger,
+  assetReadiness,
+  shortLinks,
+  publicationQueue,
+  publicationScheduler,
+  alert: publicationAlert,
+  logger: {
+    info: (value) => {
+      log.info(value);
+    },
+    warn: (value) => {
+      log.warn(value);
+    },
   },
 };
 
@@ -257,15 +307,14 @@ const app = buildApp({
   draftBackupStorage,
   draftCache,
   mediaStorage,
-  assetReadiness: createMediaAssetReadinessResolver(database),
+  assetReadiness,
   analytics,
   exportQueue,
   cachePurger,
   publicationQueue,
-  publicationAlert: {
-    alert: (input) => sendOpsAlert(input, env),
-  },
-  shortLinks: createShortLinkProvisioner(database),
+  publicationScheduler,
+  publicationAlert,
+  shortLinks,
   shortLinkRoutes: {
     resolver: {
       findById: (id, code) => findShortLinkForRedirectById(database, id, code),
@@ -295,6 +344,8 @@ const functions = createFunctions(
       deleteAuthUser: (clerkUserId) => auth.deleteUser(clerkUserId),
     },
     mediaMaintenance: mediaCleanup,
+    advancePublication: (input) =>
+      advanceOwnedPublication(publicationService, input),
     clickStore: upstashClickStore,
   }),
 );

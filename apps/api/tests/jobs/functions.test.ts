@@ -1,10 +1,10 @@
 /**
  * Behaviours under test — the job registry (D119, D123, D146, D193, D202b):
  *
- * - Exactly five functions are registered (`maintenance`,
+ * - Exactly six functions are registered (`maintenance`,
  *   `process-webhook-event`, `export-account-data`,
- *   `process-publication-async`, `flush-click-counts`), with the configured
- *   cron and retry count.
+ *   `process-publication-async`, `advance-publication`, `flush-click-counts`),
+ *   with the configured cron and retry count.
  * - Ids are derived from the site name, so the dev server and Cloud agree.
  * - The maintenance steps are named and return JSON-safe counts.
  */
@@ -27,6 +27,7 @@ function ports() {
     markExportFailed: vi.fn().mockResolvedValue(undefined),
     processPublicationAsyncStep: vi.fn().mockResolvedValue({ processed: true }),
     markPublicationAsyncFailed: vi.fn().mockResolvedValue(undefined),
+    advancePublication: vi.fn().mockResolvedValue({ advanced: true }),
     startRun: vi.fn().mockResolvedValue(undefined),
     finishRun: vi.fn().mockResolvedValue(undefined),
     alertFinalFailure: vi.fn().mockResolvedValue(undefined),
@@ -91,11 +92,12 @@ describe("job registry", () => {
     expect(createInngest({ INNGEST_DEV: "1" }).id).toBe(APP_ID);
   });
 
-  it("registers maintenance, webhook processor, account export, publication side effects and click flush", () => {
+  it("registers maintenance, webhook processor, account export, publication side effects, publication advance and click flush", () => {
     const client = createInngest({ INNGEST_DEV: "1" });
     const functions = createFunctions(client, ports());
-    expect(functions).toHaveLength(5);
+    expect(functions).toHaveLength(6);
     expect(functions.map((fn) => fn.id()).toSorted()).toEqual([
+      "splashh-advance-publication",
       "splashh-export-account-data",
       "splashh-flush-click-counts",
       "splashh-maintenance",

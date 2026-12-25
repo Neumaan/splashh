@@ -35,6 +35,8 @@ import { buildExportZipBytes, type ExportStorage } from "../storage/r2-exports";
 import { findWebhookHandler } from "../webhooks/registry";
 import type {
   JobPorts,
+  PublicationAdvanceJobPayload,
+  PublicationAdvanceJobResult,
   PublicationAsyncJobPayload,
   WebhookProcessResult,
 } from "./functions";
@@ -466,6 +468,26 @@ function buildWebhookAndExportJobPorts(
   };
 }
 
+function buildPublicationAdvanceJobPorts(
+  nowMs: () => number,
+  advance:
+    | ((input: {
+        readonly userId: string;
+        readonly pageId: string;
+        readonly now: Date;
+      }) => Promise<PublicationAdvanceJobResult>)
+    | undefined,
+) {
+  return {
+    advancePublication(input: PublicationAdvanceJobPayload) {
+      if (advance === undefined) {
+        return Promise.resolve({ advanced: false });
+      }
+      return advance({ ...input, now: new Date(nowMs()) });
+    },
+  };
+}
+
 function buildPublicationAsyncJobPorts(
   db: PlatformDb,
   nowMs: () => number,
@@ -507,6 +529,11 @@ export function createJobPorts(
     readonly cleanup?: AccountCleanupPorts;
     readonly mediaMaintenance?: MediaMaintenancePorts;
     readonly asyncPublication?: PublicationAsyncExecutors;
+    readonly advancePublication?: (input: {
+      readonly userId: string;
+      readonly pageId: string;
+      readonly now: Date;
+    }) => Promise<PublicationAdvanceJobResult>;
     readonly clickStore?: ClickFlushPorts;
   },
 ): JobPorts {
@@ -532,6 +559,7 @@ export function createJobPorts(
       options?.exportStorage,
       clickStore,
     ),
+    ...buildPublicationAdvanceJobPorts(nowMs, options?.advancePublication),
     ...buildPublicationAsyncJobPorts(db, nowMs, options?.asyncPublication),
   };
 }

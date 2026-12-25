@@ -8,6 +8,16 @@ import { WEBHOOK_PROVIDERS, type WebhookProvider } from "../webhooks/registry";
 export const WEBHOOK_EVENT_NAME = "webhook/received";
 export const EXPORT_EVENT_NAME = "account/export.requested";
 export const PUBLICATION_ASYNC_EVENT_NAME = "publication/side-effect.requested";
+export const PUBLICATION_ADVANCE_EVENT_NAME = "publication/advance.requested";
+
+export interface PublicationAdvanceJobPayload {
+  readonly userId: string;
+  readonly pageId: string;
+}
+
+export interface PublicationAdvanceJobResult {
+  readonly advanced: boolean;
+}
 
 export interface PublicationAsyncJobPayload {
   readonly userId: string;
@@ -55,6 +65,9 @@ export interface JobPorts {
     input: PublicationAsyncJobPayload,
     error: unknown,
   ): Promise<void>;
+  advancePublication(
+    input: PublicationAdvanceJobPayload,
+  ): Promise<PublicationAdvanceJobResult>;
   startRun(runId: string, jobName: string): Promise<void>;
   finishRun(
     runId: string,
@@ -81,6 +94,11 @@ const publicationAsyncEventData = z.object({
   pageId: z.string(),
   publicationId: z.string(),
   kind: z.enum(["share_image", "sitemap"]),
+});
+
+const publicationAdvanceEventData = z.object({
+  userId: z.string(),
+  pageId: z.string(),
 });
 
 function createMaintenanceFunction(client: Inngest, ports: JobPorts) {
@@ -230,6 +248,29 @@ function createPublicationAsyncFunction(client: Inngest, ports: JobPorts) {
   );
 }
 
+function createPublicationAdvanceFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
+    {
+      id: `${APP_ID}-advance-publication`,
+      name: "Advance publication pipeline",
+      triggers: [{ event: PUBLICATION_ADVANCE_EVENT_NAME }],
+      retries: limits.ops.jobs.retries,
+      onFailure: async ({ error, runId }) => {
+        await handleFinalFailure(ports, runId, error);
+      },
+    },
+    async ({ event, step, runId }) => {
+      await ports.startRun(runId, "advancePublication");
+      const data = publicationAdvanceEventData.parse(event.data);
+      const result = await step.run("advance-publication", () =>
+        ports.advancePublication(data),
+      );
+      await ports.finishRun(runId, "succeeded");
+      return result;
+    },
+  );
+}
+
 function createClickFlushFunction(client: Inngest, ports: JobPorts) {
   return client.createFunction(
     {
@@ -253,11 +294,12 @@ function createClickFlushFunction(client: Inngest, ports: JobPorts) {
 }
 
 /**
- * Five registered functions (Specs 3-4, 7): daily maintenance (webhooks,
+ * Six registered functions (Specs 3-4, 7): daily maintenance (webhooks,
  * expired account hard-deletes, media cleanup, Neon watch), webhook processor,
- * async creator data export (D146, D193, D202b), async publication metadata
- * work (share image, sitemap) and the six-hour click-buffer drain (D112-D113).
- * Payloads carry IDs only; click totals carry link ids and categories.
+ * async creator data export (D146, D193, D202b), delayed publication retry and
+ * queue advancement, async publication metadata work (share image, sitemap)
+ * and the six-hour click-buffer drain (D112-D113). Payloads carry IDs only;
+ * click totals carry link ids and categories.
  */
 export function createFunctions(client: Inngest, ports: JobPorts) {
   return [
@@ -265,6 +307,7 @@ export function createFunctions(client: Inngest, ports: JobPorts) {
     createWebhookFunction(client, ports),
     createExportFunction(client, ports),
     createPublicationAsyncFunction(client, ports),
+    createPublicationAdvanceFunction(client, ports),
     createClickFlushFunction(client, ports),
   ];
 }

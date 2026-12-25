@@ -6,7 +6,7 @@ It owns Clerk JWT verification, the oRPC procedure implementations, the Inngest 
 
 ## Status
 
-Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect + six-hour click-count flush functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
+Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect + delayed publication advancement + six-hour click-count flush functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
@@ -78,11 +78,17 @@ the entitlement port and every enabled external web destination check before
 writing an immutable revision and publication operation. Every attempt rechecks
 destination evidence before side effects; required steps run in
 order (`short_links`, `origin_activation`, `cache_purge`) with a
-`limits.publish.automaticBudgetSeconds` (60s) automatic attempt budget;
-operation reads inside that budget retry an incomplete required step (pending
-or failed), completed steps are preserved across same-revision retries, queued revisions start in
-submission order after the active revision finishes or exhausts its budget, and
+`limits.publish.automaticBudgetSeconds` (60s) automatic attempt budget.
+Incomplete required steps retry automatically through delayed Inngest
+`publication/advance.requested` events whose data carries only
+`{ userId, pageId }` and whose `ts` is the due time (no DB polling, D13/D119);
+slices divide the approved budget by `limits.ops.jobs.retries + 1` and never
+pass the attempt deadline. Operation reads inside the budget also retry an
+incomplete required step (pending or failed); completed steps are preserved
+across same-revision retries, queued revisions start after the active revision
+finishes or exhausts its budget (including from the scheduled follow-up), and
 once a newer revision takes control older retries are fenced as `stale`.
+`publication/side-effect.requested` remains separate for asynchronous metadata.
 Activation atomically promotes the immutable revision's image media placements and
 sets the page live snapshot fields (`status`, `published_version_id`,
 `published_at`); lost-live-media purge failures block activation so a retry can
