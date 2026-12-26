@@ -47,6 +47,7 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Short-link limits** | `limits.shortLinks`: the public code length (`8`), identity lookup-cache TTL (`300` s), collision allocation attempts (`5`), safety recheck interval (`6` h), allow-verdict lifetime (`24` h) and raw signal cap (`256` characters) used by the `/l/{code}` redirect path (T07.03). |
 | **Short-link source policy** | `shortLinkSourcePolicy` and `shortLinkSourceCategories` in `short-links.ts`: the configured attribution tokens/hosts/in-app user-agent tokens that normalize a click into one category (`direct`, `other`, `qr`, `instagram`, `youtube`, `tiktok`, `linkedin`, `x`, `facebook`, `threads`, `github`, `email`), plus the configured bot user-agent tokens filtered from click counting (T14.04, T07.03). |
 | **Embed handoff** | `embedBlockHandoff` output for a publish-complete Video or Music block: `kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"` and `networkBeforeActivation: "none"`; `embedBlockHandoffSchema` re-parses the canonical URL and cross-checks the provider, embed URL and frame origin (T06.07). |
+| **Safety bounds** | `limits.safety`: 6-hour destination recheck cron (`0 */6 * * *`), 24-hour allow lifespan, hourly supplemental feed cron (`0 * * * *`), 24-hour supplemental degradation window, primary list freshness fallback/ceiling, supplemental byte cap, appeal note/decision/reason limits and queue batch sizes (T07.05). |
 
 ## Status
 

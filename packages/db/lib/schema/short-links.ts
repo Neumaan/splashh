@@ -13,9 +13,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { user } from "./auth";
 import { linkSafetyStatus, shortLinkStatus } from "./enums";
-import { pages } from "./pages";
+import { ownedPageColumns } from "./owned";
 
 const CODE_PATTERN = `^[0-9a-z]{${String(limits.shortLinks.codeLength)}}$`;
 const SOURCE_VALUES = shortLinkSourceCategories
@@ -33,15 +32,7 @@ const SOURCE_VALUES = shortLinkSourceCategories
 export const shortLink = pgTable(
   "short_link",
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`uuidv7()`),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    pageId: uuid("page_id")
-      .notNull()
-      .references(() => pages.id, { onDelete: "cascade" }),
+    ...ownedPageColumns(),
     blockId: uuid("block_id").notNull(),
     code: text("code").notNull(),
     targetUrl: text("target_url").notNull(),

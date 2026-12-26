@@ -31,6 +31,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPagePublished(USER_ID, PAGE_ID);
     tracker.trackAssetUploaded(USER_ID, ASSET_ID);
     tracker.trackAssetDeleted(USER_ID, ASSET_ID);
+    tracker.trackLinkSafetyBlocked(USER_ID, PAGE_ID, "malware");
     await tracker.shutdown();
     expect(capture).not.toHaveBeenCalled();
   });
@@ -52,6 +53,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPagePublished(USER_ID, PAGE_ID);
     tracker.trackAssetUploaded(USER_ID, ASSET_ID);
     tracker.trackAssetDeleted(USER_ID, ASSET_ID);
+    tracker.trackLinkSafetyBlocked(USER_ID, PAGE_ID, "malware");
     await tracker.shutdown();
 
     expect(capture).toHaveBeenNthCalledWith(1, {
@@ -103,6 +105,11 @@ describe("createPosthogTracker", () => {
       distinctId: USER_ID,
       event: "asset_deleted",
       properties: { assetId: ASSET_ID, category: "image" },
+    });
+    expect(capture).toHaveBeenNthCalledWith(11, {
+      distinctId: USER_ID,
+      event: "link_safety_blocked",
+      properties: { pageId: PAGE_ID, reasonCode: "malware" },
     });
     expect(shutdown).toHaveBeenCalledTimes(1);
   });

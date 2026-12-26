@@ -94,11 +94,12 @@ describe("site — D95, D108, D117, D156-D158", () => {
     checkLegalIdentity(site.legalIdentity);
   });
 
-  it("builds R2 and PostHog provider endpoints from config", () => {
+  it("builds R2, PostHog and Web Risk provider endpoints from config", () => {
     expect(site.endpoints.r2Endpoint("acct123")).toBe(
       "https://acct123.r2.cloudflarestorage.com",
     );
     expect(site.endpoints.posthog).toBe("https://us.i.posthog.com");
+    expect(site.endpoints.webRisk).toBe("https://webrisk.googleapis.com");
   });
 });
 
@@ -494,6 +495,34 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the T07.05 link-safety schedules, freshness ceilings and appeal bounds", () => {
+    expect(limits.safety).toStrictEqual({
+      recheckCron: "0 */6 * * *",
+      recheckHours: 6,
+      allowVerdictHours: 24,
+      recheckBatchSize: 100,
+      supplementalRefreshCron: "0 * * * *",
+      supplementalDegradedAfterHours: 24,
+      primaryFreshnessFallbackMinutes: 30,
+      primaryFreshnessCeilingHours: 24,
+      appealNoteMaxChars: 1000,
+      appealDecisionReasonMaxChars: 500,
+      reasonCodeMaxChars: 64,
+      supplementalFeedMaxBytes: 5_242_880,
+      appealsBatchSize: 20,
+    });
+    const recheckCronMatch = /^0 \*\/(\d+) \* \* \*$/u.exec(
+      limits.safety.recheckCron,
+    );
+    expect(Number(recheckCronMatch?.[1])).toBe(limits.safety.recheckHours);
+    expect(limits.safety.recheckHours).toBe(
+      limits.publish.destinationRecheckHours,
+    );
+    expect(limits.safety.allowVerdictHours).toBe(
+      limits.publish.destinationEvidenceHours,
+    );
+  });
+
   it("holds the platform pool, webhook, cache and transport-security values", () => {
     expect(limits.db).toStrictEqual({
       poolMax: 5,
@@ -687,6 +716,17 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.ops.retention.renderLogsDays,
       limits.ops.retention.sentryLookbackDays,
       ...Object.values(limits.shortLinks),
+      limits.safety.recheckHours,
+      limits.safety.allowVerdictHours,
+      limits.safety.recheckBatchSize,
+      limits.safety.supplementalDegradedAfterHours,
+      limits.safety.primaryFreshnessFallbackMinutes,
+      limits.safety.primaryFreshnessCeilingHours,
+      limits.safety.appealNoteMaxChars,
+      limits.safety.appealDecisionReasonMaxChars,
+      limits.safety.reasonCodeMaxChars,
+      limits.safety.supplementalFeedMaxBytes,
+      limits.safety.appealsBatchSize,
       limits.analytics.clickBuffer.flushToUpstashSeconds,
       limits.analytics.clickBuffer.flushToPostgresHours,
       limits.cache.verifiedPublicCeilingSeconds,

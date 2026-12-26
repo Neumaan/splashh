@@ -2,6 +2,7 @@ import {
   isEligibleLinkPreviewDestination,
   linkDestinationKind,
   linkDestinationSchema,
+  type DestinationSafetyStatusItem,
   type LinkIcon,
   type LinkPreviewOutput,
 } from "@saas/api-contract";
@@ -26,6 +27,10 @@ import {
   type WebTranslator,
 } from "../lib/i18n";
 import type { LinkPreviewPort } from "./link-preview";
+import {
+  LinkSafetyStatusPanel,
+  type SubmitLinkAppealInput,
+} from "./link-safety";
 import type { PendingInputEntry } from "./working-copy";
 
 /**
@@ -42,6 +47,10 @@ export interface LinkFieldsProps {
   };
   readonly pending: readonly PendingInputEntry[];
   readonly readOnly: boolean;
+  readonly safetyStatus?: DestinationSafetyStatusItem | undefined;
+  readonly safetyChecking?: boolean | undefined;
+  readonly onSubmitAppeal?:
+    ((input: SubmitLinkAppealInput) => Promise<void>) | undefined;
   readonly onUpdateData: (
     blockId: string,
     target: string,
@@ -1193,6 +1202,14 @@ export function LinkFields(props: LinkFieldsProps): ReactElement {
         preview={preview}
         translator={translator}
         context={context}
+      />
+      <LinkSafetyStatusPanel
+        blockId={props.block.id}
+        destination={props.block.data.destination ?? ""}
+        status={props.safetyStatus}
+        checking={props.safetyChecking}
+        readOnly={props.readOnly}
+        onSubmitAppeal={props.onSubmitAppeal}
       />
       <LinkVisualPicker {...shared} />
       <LinkBehaviorFields {...shared} />

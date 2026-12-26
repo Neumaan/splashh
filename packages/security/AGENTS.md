@@ -8,7 +8,7 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 
 - **Constant time, always.** Signatures and tokens are compared with `timingSafeEqual`, never `===`.
 - **Never `Math.random()`** for anything a user can see or reuse.
-- **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once".
+- **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once". `inspectUserUrlChain` must share `runGuard` internally rather than duplicating redirect/DNS/socket logic (T07.05).
 - **Check after resolution, not before.** A hostname that resolves to a private range is rejected; every redirect is re-checked.
 - **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles. Short-link code length and alphabet are config-owned too (`limits.shortLinks`), never a local literal (T07.03).
 - **Per-hop policy is a guard hook, not a second fetcher.** `createGuardedSession` runs `beforeHop` after URL/DNS validation before every hop (including redirects), pins each hop to its checked address, and hands the hook a capability-scoped policy session for its own policy fetches; ordinary callers cannot bypass the hook, and policy fetches consume the shared deadline, cumulative byte budget and hop limit. Mandatory safety inspection keeps its own separate policy and budget; never weaken the shared budgets or accept a policy result cached beyond its permitted freshness (T07.04).

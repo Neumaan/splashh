@@ -8,12 +8,14 @@ import {
   SsrfError,
   assertSafeUrl,
   fetchUserUrl,
+  inspectUserUrlChain,
   isPublicAddress,
   type HopResponse,
   type ResolvedAddress,
   type SsrfBlockEvent,
   type SsrfGuardOptions,
   type SsrfReason,
+  type UserUrlChainInspection,
 } from "../index";
 
 const PUBLIC: ResolvedAddress = { address: "93.184.216.34", family: 4 };
@@ -611,5 +613,155 @@ describe("DNS rebinding", () => {
     expect(error.reason).toBe("blocked-address");
     expect(error.resolvedIp).toBe("10.0.0.1");
     expect(seen).toStrictEqual(["public.example", "next.example"]);
+  });
+});
+
+function redirectChainTransport(url: URL) {
+  if (url.href === "https://start.example/go") {
+    return Promise.resolve(redirect("https://hop.example/step1", 302));
+  }
+  if (url.href === "https://hop.example/step1") {
+    return Promise.resolve(redirect("/step2", 301));
+  }
+  return Promise.resolve(ok("final page", 200));
+}
+
+function midFailureChainTransport(url: URL) {
+  if (url.href === "https://start.example/go") {
+    return Promise.resolve(redirect("https://mid.example/check", 302));
+  }
+  return Promise.resolve(redirect("http://169.254.169.254/latest", 302));
+}
+
+describe("inspectUserUrlChain", () => {
+  it("captures submitted, intermediate redirect hops and final URL for a complete chain", async () => {
+    const result: UserUrlChainInspection = await inspectUserUrlChain(
+      "https://start.example/go",
+      {
+        resolve: resolverFor(PUBLIC),
+        transport: redirectChainTransport,
+      },
+    );
+
+    expect(result.complete).toBe(true);
+    if (!result.complete) {
+      throw new Error("Expected complete chain");
+    }
+    expect(result.submittedUrl.href).toBe("https://start.example/go");
+    expect(result.finalUrl.href).toBe("https://hop.example/step2");
+    expect(result.observedUrls.map((entry) => entry.href)).toStrictEqual([
+      "https://start.example/go",
+      "https://hop.example/step1",
+      "https://hop.example/step2",
+    ]);
+    expect(result.response).toStrictEqual({
+      url: new URL("https://hop.example/step2"),
+      status: 200,
+      contentType: "text/html",
+      body: new TextEncoder().encode("final page"),
+    });
+  });
+
+  it("returns partial observedUrls and emits one D91 block event when a chain fails midway", async () => {
+    const events: SsrfBlockEvent[] = [];
+
+    const result = await inspectUserUrlChain("https://start.example/go", {
+      resolve: resolverFor(PUBLIC),
+      transport: midFailureChainTransport,
+      requestId: "req_chain_mid",
+      actorId: "user-1",
+      linkId: "link-1",
+      onBlock: (event) => events.push(event),
+    });
+
+    expect(result.complete).toBe(false);
+    if (result.complete) {
+      throw new Error("Expected incomplete chain");
+    }
+    expect(result.error).toBeInstanceOf(SsrfError);
+    expect(result.error.reason).toBe("protocol-not-allowed");
+    expect(result.observedUrls.map((entry) => entry.href)).toStrictEqual([
+      "https://start.example/go",
+      "https://mid.example/check",
+      "http://169.254.169.254/latest",
+    ]);
+    expect(events).toStrictEqual([
+      {
+        reason: "protocol-not-allowed",
+        host: "start.example",
+        resolvedIp: null,
+        requestId: "req_chain_mid",
+        actorId: "user-1",
+        linkId: "link-1",
+      },
+    ]);
+  });
+
+  it("returns empty observedUrls when the submitted input is not a valid URL", async () => {
+    const events: SsrfBlockEvent[] = [];
+    const result = await inspectUserUrlChain("not a url", {
+      onBlock: (event) => events.push(event),
+    });
+
+    expect(result.complete).toBe(false);
+    if (result.complete) {
+      throw new Error("Expected incomplete chain");
+    }
+    expect(result.error.reason).toBe("invalid-url");
+    expect(result.observedUrls).toStrictEqual([]);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.reason).toBe("invalid-url");
+  });
+
+  it("captures the submitted URL when protocol or port fails on hop zero", async () => {
+    const events: SsrfBlockEvent[] = [];
+    const result = await inspectUserUrlChain("https://example.com:8443/path", {
+      onBlock: (event) => events.push(event),
+    });
+
+    expect(result.complete).toBe(false);
+    if (result.complete) {
+      throw new Error("Expected incomplete chain");
+    }
+    expect(result.error.reason).toBe("port-not-allowed");
+    expect(result.observedUrls.map((entry) => entry.href)).toStrictEqual([
+      "https://example.com:8443/path",
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.reason).toBe("port-not-allowed");
+  });
+
+  it("captures every hop including the rejected 4th redirect when maxRedirects is exceeded", async () => {
+    let hop = 0;
+    const result = await inspectUserUrlChain("https://example.com/0", {
+      resolve: resolverFor(PUBLIC),
+      transport: () => {
+        hop += 1;
+        return Promise.resolve(redirect(`/${String(hop)}`, 302));
+      },
+    });
+
+    expect(result.complete).toBe(false);
+    if (result.complete) {
+      throw new Error("Expected incomplete chain");
+    }
+    expect(result.error.reason).toBe("too-many-redirects");
+    expect(result.observedUrls.map((entry) => entry.href)).toStrictEqual([
+      "https://example.com/0",
+      "https://example.com/1",
+      "https://example.com/2",
+      "https://example.com/3",
+      "https://example.com/4",
+    ]);
+  });
+
+  it("rethrows non-SSRF errors without swallowing unexpected failures", async () => {
+    const failure = new Error("unexpected transport error");
+    await expect(
+      inspectUserUrlChain("https://example.com/", {
+        resolve: resolverFor(PUBLIC),
+        transport: () => Promise.reject(failure),
+      }),
+    ).rejects.toBe(failure);
   });
 });

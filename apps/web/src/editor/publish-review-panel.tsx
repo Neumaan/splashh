@@ -102,6 +102,19 @@ function kindMessageKey(kind: PublishReviewIssueKind): WebMessageKey {
   return keys[kind];
 }
 
+function issueReasonMessageKey(issue: PublishReviewIssue): WebMessageKey {
+  if (issue.reason === "destination_safety.blocked") {
+    return "editor.review.destinationBlocked";
+  }
+  if (issue.reason === "destination_safety.insecure") {
+    return "editor.review.destinationInsecure";
+  }
+  if (issue.reason === "destination_safety.unverified") {
+    return "editor.review.destinationUnverified";
+  }
+  return kindMessageKey(issue.kind);
+}
+
 interface ReviewRow {
   readonly issue: PublishReviewIssue;
   readonly blockType: BlockType | null;
@@ -140,7 +153,7 @@ function buildReviewRows(
       blockType,
       whereLabel,
       fieldLabel: labelKey === undefined ? null : translator.format(labelKey),
-      kindLabel: translator.format(kindMessageKey(issue.kind)),
+      kindLabel: translator.format(issueReasonMessageKey(issue)),
       navigable: block !== undefined,
     };
   });

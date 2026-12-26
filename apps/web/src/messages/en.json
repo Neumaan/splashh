@@ -819,6 +819,36 @@
         "passedWithPending": "Server check passed, but saved invalid input still blocks publishing.",
         "issues": "Server check found {count, plural, one {# item} other {# items}} that {count, plural, one {needs} other {need}} attention.",
         "unavailable": "The server check could not run. Try again."
+      },
+      "destinationBlocked": "This destination was flagged as unsafe and cannot be published.",
+      "destinationInsecure": "Only HTTPS links on port 443 can be published; HTTP and custom ports stay draft-only.",
+      "destinationUnverified": "Safety verification for this destination is still pending or unavailable."
+    },
+    "safety": {
+      "checking": "Checking link safety...",
+      "safe": "Link verified safe.",
+      "unknown": "Safety check pending or unavailable.",
+      "blockedTitle": "Blocked for safety",
+      "reasons": {
+        "phishing": "This link appears to point to a deceptive or phishing site.",
+        "malware": "This link appears to point to harmful software.",
+        "unwantedSoftware": "This link appears to distribute unwanted software.",
+        "spam": "This link matches a known spam list.",
+        "generic": "This link was flagged by our safety checks and cannot be published."
+      },
+      "appealButton": "Appeal block",
+      "appealNoteLabel": "Why should this link be allowed?",
+      "appealNotePlaceholder": "Explain what this destination is and why it is safe",
+      "appealNoteRequired": "Enter a brief explanation before submitting an appeal.",
+      "appealSubmit": "Submit appeal",
+      "appealSubmitting": "Submitting...",
+      "appealCancel": "Cancel",
+      "appealSubmitted": "Appeal submitted for review.",
+      "appealFailed": "Could not submit appeal right now. Try again.",
+      "appealStatus": {
+        "pending": "Appeal pending review.",
+        "approved": "Appeal approved.",
+        "rejected": "Appeal not approved."
       }
     }
   }

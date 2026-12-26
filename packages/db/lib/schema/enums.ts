@@ -74,6 +74,19 @@ export const linkSafetyStatus = pgEnum("link_safety_status", [
   "allow",
   "blocked",
 ]);
+
+/** Spec 7 T07.05 safety appeal lifecycle (creator queue -> admin review). */
+export const safetyAppealStatus = pgEnum("safety_appeal_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+/** Spec 7 T07.05 threat-list feed kind (primary provider vs supplemental). */
+export const safetyFeedKind = pgEnum("safety_feed_kind", [
+  "primary",
+  "supplemental",
+]);
 export const exportStatus = pgEnum("export_status", [
   "pending",
   "processing",

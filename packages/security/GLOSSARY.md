@@ -24,7 +24,6 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Guarded session**  | `createGuardedSession(options?)`: one guarded fetch context whose deadline, cumulative response-byte budget and hop limit span page requests, redirects and guarded per-hop policy fetches (T07.04).                                                                                             |
 | **Hop policy**       | The `beforeHop` callback run after URL/DNS/range validation before every hop; it receives a capability-scoped policy session for policy fetches (never exposed to ordinary callers), and its work shares the session budgets while mandatory safety inspection keeps a separate budget (T07.04). |
 
-
 ## Boundaries
 
 - Imported by `apps/api` only. Keys and the validated environment are injected by the caller; this package never reads `process.env` or holds a secret.

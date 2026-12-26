@@ -115,6 +115,7 @@ export interface Site {
   readonly endpoints: {
     readonly r2Endpoint: (accountId: string) => string;
     readonly posthog: string;
+    readonly webRisk: string;
   };
 }
 
@@ -292,6 +293,22 @@ export interface Limits {
     readonly safetyRecheckHours: number;
     readonly safetyAllowVerdictHours: number;
     readonly signalMaxChars: number;
+  };
+  /** T07.05 confirmed design: link-safety schedules, freshness and appeal bounds. */
+  readonly safety: {
+    readonly recheckCron: string;
+    readonly recheckHours: number;
+    readonly allowVerdictHours: number;
+    readonly recheckBatchSize: number;
+    readonly supplementalRefreshCron: string;
+    readonly supplementalDegradedAfterHours: number;
+    readonly primaryFreshnessFallbackMinutes: number;
+    readonly primaryFreshnessCeilingHours: number;
+    readonly appealNoteMaxChars: number;
+    readonly appealDecisionReasonMaxChars: number;
+    readonly reasonCodeMaxChars: number;
+    readonly supplementalFeedMaxBytes: number;
+    readonly appealsBatchSize: number;
   };
   readonly db: {
     readonly poolMax: number;

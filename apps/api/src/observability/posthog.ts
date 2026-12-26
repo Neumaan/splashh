@@ -36,6 +36,12 @@ export interface AnalyticsTracker {
   /** D240: media events carry asset/category IDs only, after success. */
   trackAssetUploaded(userId: string, assetId: string): void;
   trackAssetDeleted(userId: string, assetId: string): void;
+  /** T07.05: ID-only event emitted per blocked destination without URLs/PII. */
+  trackLinkSafetyBlocked(
+    userId: string,
+    pageId: string,
+    reasonCode: string,
+  ): void;
   shutdown(): Promise<void>;
 }
 
@@ -51,6 +57,7 @@ function noOpTracker(): AnalyticsTracker {
     trackPagePublished: () => undefined,
     trackAssetUploaded: () => undefined,
     trackAssetDeleted: () => undefined,
+    trackLinkSafetyBlocked: () => undefined,
     shutdown: () => Promise.resolve(),
   };
 }
@@ -95,6 +102,9 @@ function activeTracker(client: PosthogClientPort): AnalyticsTracker {
     },
     trackPagePublished(userId, pageId) {
       emit(client, userId, "page_published", { pageId });
+    },
+    trackLinkSafetyBlocked(userId, pageId, reasonCode) {
+      emit(client, userId, "link_safety_blocked", { pageId, reasonCode });
     },
     shutdown: () => client.shutdown(),
   };

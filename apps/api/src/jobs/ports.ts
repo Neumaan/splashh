@@ -35,9 +35,11 @@ import { buildExportZipBytes, type ExportStorage } from "../storage/r2-exports";
 import { findWebhookHandler } from "../webhooks/registry";
 import type {
   JobPorts,
+  LinkSafetyRecheckResult,
   PublicationAdvanceJobPayload,
   PublicationAdvanceJobResult,
   PublicationAsyncJobPayload,
+  SupplementalSafetyRefreshResult,
   WebhookProcessResult,
 } from "./functions";
 import { sendOpsAlert, type OpsAlertEnv } from "./ops-alert";
@@ -62,6 +64,23 @@ export interface MediaMaintenancePorts {
 export interface ClickFlushPorts {
   drain(): Promise<readonly ClickAggregate[]>;
 }
+
+export interface LinkSafetyJobPorts {
+  recheckDueShortLinks(now: Date): Promise<LinkSafetyRecheckResult>;
+  refreshSupplementalFeed(now: Date): Promise<SupplementalSafetyRefreshResult>;
+}
+
+const DEFAULT_LINK_SAFETY_PORTS: LinkSafetyJobPorts = {
+  recheckDueShortLinks: () =>
+    Promise.resolve({ checked: 0, blocked: 0, disabledLinks: 0, notified: 0 }),
+  refreshSupplementalFeed: () =>
+    Promise.resolve({
+      ok: true,
+      degraded: false,
+      changed: false,
+      alertSent: false,
+    }),
+};
 
 const DEFAULT_CLEANUP_PORTS: AccountCleanupPorts = {
   purgeCreatorMedia: () => Promise.resolve(),
@@ -535,12 +554,14 @@ export function createJobPorts(
       readonly now: Date;
     }) => Promise<PublicationAdvanceJobResult>;
     readonly clickStore?: ClickFlushPorts;
+    readonly linkSafety?: LinkSafetyJobPorts;
   },
 ): JobPorts {
   const cleanup = options?.cleanup ?? DEFAULT_CLEANUP_PORTS;
   const mediaMaintenance =
     options?.mediaMaintenance ?? DEFAULT_MEDIA_MAINTENANCE_PORTS;
   const clickStore = options?.clickStore ?? DEFAULT_CLICK_FLUSH_PORTS;
+  const linkSafety = options?.linkSafety ?? DEFAULT_LINK_SAFETY_PORTS;
   return {
     ...buildMaintenanceJobPorts(
       db,
@@ -561,5 +582,8 @@ export function createJobPorts(
     ),
     ...buildPublicationAdvanceJobPorts(nowMs, options?.advancePublication),
     ...buildPublicationAsyncJobPorts(db, nowMs, options?.asyncPublication),
+    recheckLinkSafety: () => linkSafety.recheckDueShortLinks(new Date(nowMs())),
+    refreshSupplementalSafetyFeed: () =>
+      linkSafety.refreshSupplementalFeed(new Date(nowMs())),
   };
 }

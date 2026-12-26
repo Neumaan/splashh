@@ -31,6 +31,7 @@ import type {
 import { getBlockRegistryEntry } from "./block-registry";
 import type { ScheduleValidationError } from "./block-commands";
 import type { LinkPreviewPort } from "./link-preview";
+import { LinkSafetyStatusPanel, type LinkSafetyUiContext } from "./link-safety";
 import type { MediaPickerRenderer } from "./media-picker";
 import { formatScheduleForZone, parseScheduleInstant } from "./schedule";
 import { pendingEntry, pendingFieldValue } from "./validation";
@@ -44,6 +45,7 @@ export interface BlockInspectorProps {
   readonly timeZone: string;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
   readonly linkPreviewPort?: LinkPreviewPort | undefined;
+  readonly linkSafety?: LinkSafetyUiContext | undefined;
   readonly onUpdateData: (
     blockId: string,
     target: string,
@@ -168,6 +170,7 @@ interface InspectorFieldProps {
   readonly field: BlockFieldMetadata;
   readonly pending: readonly PendingInputEntry[];
   readonly readOnly: boolean;
+  readonly linkSafety?: LinkSafetyUiContext | undefined;
   readonly onUpdateData: BlockInspectorProps["onUpdateData"];
   readonly onStagePending: BlockInspectorProps["onStagePending"];
   readonly onClearPending: BlockInspectorProps["onClearPending"];
@@ -193,11 +196,74 @@ function withFieldCommit(
     });
 }
 
+function DestinationSafetySlot({
+  blockId,
+  destination,
+  readOnly,
+  linkSafety,
+}: {
+  readonly blockId: string;
+  readonly destination: string;
+  readonly readOnly: boolean;
+  readonly linkSafety: LinkSafetyUiContext | undefined;
+}): ReactElement | null {
+  if (linkSafety === undefined) {
+    return null;
+  }
+  return (
+    <LinkSafetyStatusPanel
+      blockId={blockId}
+      destination={destination}
+      status={linkSafety.getStatus(destination)}
+      checking={linkSafety.checking}
+      readOnly={readOnly}
+      onSubmitAppeal={(input) => linkSafety.onSubmitAppeal(input)}
+    />
+  );
+}
+
+function InspectorControl({
+  field,
+  value,
+  readOnly,
+  onChange,
+}: {
+  readonly field: BlockFieldMetadata;
+  readonly value: string;
+  readonly readOnly: boolean;
+  readonly onChange: (raw: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const placeholder = translator.format(field.placeholderKey);
+  if (field.kind === "textarea") {
+    return (
+      <Textarea
+        value={value}
+        disabled={readOnly}
+        maxLength={field.maxLength}
+        rows={4}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  return (
+    <Input
+      value={value}
+      disabled={readOnly}
+      maxLength={field.maxLength}
+      placeholder={placeholder}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
 function InspectorField({
   block,
   field,
   pending,
   readOnly,
+  linkSafety,
   onUpdateData,
   onStagePending,
   onClearPending,
@@ -205,9 +271,6 @@ function InspectorField({
   const translator = useWebTranslator();
   const entry = pendingEntry(pending, block.id, field.key);
   const value = entry?.value ?? readFieldValue(block, field.key);
-  const hint =
-    field.hintKey === undefined ? undefined : translator.format(field.hintKey);
-  const placeholder = translator.format(field.placeholderKey);
   const handleChange = withFieldCommit(
     block,
     field,
@@ -217,31 +280,33 @@ function InspectorField({
     onClearPending,
   );
   return (
-    <FormField
-      label={translator.format(field.labelKey)}
-      hint={hint}
-      error={entry?.error}
-      required={field.required}
-    >
-      {field.kind === "textarea" ? (
-        <Textarea
+    <div className="space-y-1">
+      <FormField
+        label={translator.format(field.labelKey)}
+        hint={
+          field.hintKey === undefined
+            ? undefined
+            : translator.format(field.hintKey)
+        }
+        error={entry?.error}
+        required={field.required}
+      >
+        <InspectorControl
+          field={field}
           value={value}
-          disabled={readOnly}
-          maxLength={field.maxLength}
-          rows={4}
-          placeholder={placeholder}
-          onChange={(event) => handleChange(event.target.value)}
+          readOnly={readOnly}
+          onChange={handleChange}
         />
-      ) : (
-        <Input
-          value={value}
-          disabled={readOnly}
-          maxLength={field.maxLength}
-          placeholder={placeholder}
-          onChange={(event) => handleChange(event.target.value)}
+      </FormField>
+      {field.kind === "destination" ? (
+        <DestinationSafetySlot
+          blockId={block.id}
+          destination={value}
+          readOnly={readOnly}
+          linkSafety={linkSafety}
         />
-      )}
-    </FormField>
+      ) : null}
+    </div>
   );
 }
 
@@ -317,6 +382,7 @@ function BlockFields(props: BlockInspectorFieldsProps): ReactElement {
           field={field}
           pending={pending}
           readOnly={readOnly}
+          linkSafety={props.linkSafety}
           onUpdateData={onUpdateData}
           onStagePending={onStagePending}
           onClearPending={onClearPending}
@@ -607,6 +673,7 @@ function InspectorContent(
         readOnly={props.readOnly}
         mediaPicker={props.mediaPicker}
         linkPreviewPort={props.linkPreviewPort}
+        linkSafety={props.linkSafety}
         onUpdateData={props.onUpdateData}
         onStagePending={props.onStagePending}
         onClearPending={props.onClearPending}

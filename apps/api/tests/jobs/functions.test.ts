@@ -32,6 +32,18 @@ function ports() {
     finishRun: vi.fn().mockResolvedValue(undefined),
     alertFinalFailure: vi.fn().mockResolvedValue(undefined),
     flushClickCounts: vi.fn().mockResolvedValue({ entries: 0, clicks: 0 }),
+    recheckLinkSafety: vi.fn().mockResolvedValue({
+      checked: 0,
+      blocked: 0,
+      disabledLinks: 0,
+      notified: 0,
+    }),
+    refreshSupplementalSafetyFeed: vi.fn().mockResolvedValue({
+      ok: true,
+      degraded: false,
+      changed: false,
+      alertSent: false,
+    }),
   };
 }
 
@@ -92,10 +104,10 @@ describe("job registry", () => {
     expect(createInngest({ INNGEST_DEV: "1" }).id).toBe(APP_ID);
   });
 
-  it("registers maintenance, webhook processor, account export, publication side effects, publication advance and click flush", () => {
+  it("registers maintenance, webhook processor, account export, publication side effects, publication advance, click flush, link safety recheck and supplemental safety refresh", () => {
     const client = createInngest({ INNGEST_DEV: "1" });
     const functions = createFunctions(client, ports());
-    expect(functions).toHaveLength(6);
+    expect(functions).toHaveLength(8);
     expect(functions.map((fn) => fn.id()).toSorted()).toEqual([
       "splashh-advance-publication",
       "splashh-export-account-data",
@@ -103,12 +115,16 @@ describe("job registry", () => {
       "splashh-maintenance",
       "splashh-process-publication-async",
       "splashh-process-webhook-event",
+      "splashh-recheck-link-safety",
+      "splashh-refresh-supplemental-safety-feed",
     ]);
   });
 
   it("reads the cron and retry count from config", () => {
     expect(limits.ops.jobs.maintenanceCron).toBe("0 5 * * *");
     expect(limits.analytics.clickBuffer.flushCron).toBe("0 */6 * * *");
+    expect(limits.safety.recheckCron).toBe("0 */6 * * *");
+    expect(limits.safety.supplementalRefreshCron).toBe("0 * * * *");
     expect(limits.ops.jobs.retries).toBe(3);
   });
 

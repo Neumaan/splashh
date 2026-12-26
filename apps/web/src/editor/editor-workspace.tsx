@@ -21,6 +21,11 @@ import type { PreviewWidth } from "../preview/preview-protocol";
 import { BlockInspector } from "./block-inspector";
 import { BlockList } from "./block-list";
 import { BlockPicker } from "./block-picker";
+import {
+  useWorkspaceLinkSafety,
+  type LinkSafetyPort,
+  type LinkSafetyUiContext,
+} from "./link-safety";
 import { buildRendererLabels } from "./renderer-labels";
 import { PreviewPane } from "./preview-pane";
 import { ProfileCard } from "./profile-card";
@@ -89,6 +94,7 @@ export interface EditorWorkspaceProps {
   readonly mediaPicker?: MediaPickerRenderer | undefined;
   readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly reviewPort?: PublishReviewPort | undefined;
+  readonly safetyPort?: LinkSafetyPort | undefined;
   readonly now?: Date | string | undefined;
 }
 
@@ -276,6 +282,7 @@ interface WorkspaceController {
   readonly handleUndo: () => void;
   readonly handleRedo: () => void;
   readonly timeZone: string;
+  readonly linkSafety: LinkSafetyUiContext | undefined;
   readonly rendererLabels: ReturnType<typeof buildRendererLabels>;
   readonly previewNow: Date | string;
   readonly previewWidth: PreviewWidth;
@@ -496,7 +503,11 @@ function useWorkspaceController(
     backingUp: core.remoteSync.backup.backupStatus === "backing-up",
     backupFailed: core.remoteSync.backup.backupStatus === "failed",
   });
-  const view = useViewState();
+  const linkSafety = useWorkspaceLinkSafety({
+    port: props.safetyPort,
+    document: core.editor.pageState,
+    isOnline: core.remoteSync.backup.isOnline,
+  });
   return {
     props,
     translator,
@@ -508,21 +519,13 @@ function useWorkspaceController(
     conflict: core.conflict,
     remoteSync: core.remoteSync,
     remoteUnavailable: core.remoteUnavailable,
-    context: commands.context,
-    selectedBlockId: commands.selectedBlockId,
-    selectBlock: commands.selectBlock,
-    focus: commands.focus,
-    visibilityError: commands.visibilityError,
-    setVisibilityError: commands.setVisibilityError,
     announcement,
     profileFocusToken,
     selectProfile,
-    handleUndo: commands.handleUndo,
-    handleRedo: commands.handleRedo,
-    timeZone: environment.timeZone,
-    rendererLabels: environment.rendererLabels,
-    previewNow: environment.previewNow,
-    ...view,
+    linkSafety,
+    ...commands,
+    ...environment,
+    ...useViewState(),
   };
 }
 
@@ -597,6 +600,7 @@ function InspectorColumn({
         timeZone={c.timeZone}
         mediaPicker={c.props.mediaPicker}
         linkPreviewPort={c.props.linkPreviewPort}
+        linkSafety={c.linkSafety}
         onUpdateData={(blockId, target, nextData) =>
           updateBlockDataCommand(c.context, blockId, target, nextData)
         }

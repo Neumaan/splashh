@@ -344,6 +344,23 @@ export function buildRpcPayload(
   if (pathname === "/api/rpc/slug/checkAvailability") {
     return { json: { available: true } };
   }
+  if (
+    pathname === "/api/rpc/safety/getPageStatus" ||
+    pathname === "/api/rpc/safety/checkPageDestinations"
+  ) {
+    const pageId = typeof body["pageId"] === "string" ? body["pageId"] : "";
+    return { json: { pageId, items: [] } };
+  }
+  if (pathname === "/api/rpc/safety/submitAppeal") {
+    return {
+      json: {
+        appealId: "01945000-0000-7000-8000-000000000099",
+        flagId: typeof body["flagId"] === "string" ? body["flagId"] : "",
+        status: "pending",
+        createdAt: "2026-12-25T10:00:00.000Z",
+      },
+    };
+  }
   if (pathname === "/api/rpc/media/list") {
     return {
       json: {

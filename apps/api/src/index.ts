@@ -48,6 +48,11 @@ import {
   advanceOwnedPublication,
   type PublicationServiceDeps,
 } from "./publish/service";
+import {
+  SupplementalBlocklistProvider,
+  WebRiskUpdateProvider,
+} from "./safety/providers";
+import { LinkSafetyService } from "./safety/service";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createClickBuffer } from "./short-links/click-buffer";
@@ -267,23 +272,45 @@ const cachePurger = {
 
 const assetReadiness = createMediaAssetReadinessResolver(database);
 const shortLinks = createShortLinkProvisioner(database);
+const safetyLogger = {
+  info: (value: unknown) => {
+    log.info(value);
+  },
+  warn: (value: unknown) => {
+    log.warn(value);
+  },
+};
+const primarySafetyProvider = new WebRiskUpdateProvider({
+  db: database,
+  apiKey: env.WEB_RISK_API_KEY,
+  qualified: env.SAFETY_PRIMARY_QUALIFIED === "true",
+  baseUrl: env.WEB_RISK_API_BASE_URL,
+});
+const supplementalSafetyProvider = new SupplementalBlocklistProvider({
+  db: database,
+  feedUrl: env.SAFETY_SUPPLEMENTAL_FEED_URL,
+  feedToken: env.SAFETY_SUPPLEMENTAL_FEED_TOKEN,
+  sendAlert: (input) => sendOpsAlert(input, env, safetyLogger),
+});
+const linkSafety = new LinkSafetyService({
+  db: database,
+  primary: primarySafetyProvider,
+  supplemental: supplementalSafetyProvider,
+  analytics,
+  emailEnv: env,
+  logger: safetyLogger,
+});
 const publicationService: PublicationServiceDeps = {
   db: database,
   analytics,
   cachePurger,
   assetReadiness,
+  destinationSafety: linkSafety,
   shortLinks,
   publicationQueue,
   publicationScheduler,
   alert: publicationAlert,
-  logger: {
-    info: (value) => {
-      log.info(value);
-    },
-    warn: (value) => {
-      log.warn(value);
-    },
-  },
+  logger: safetyLogger,
 };
 
 const app = buildApp({
@@ -316,6 +343,8 @@ const app = buildApp({
   mediaStorage,
   linkPreviewStore,
   assetReadiness,
+  destinationSafety: linkSafety,
+  linkSafety,
   analytics,
   exportQueue,
   cachePurger,
@@ -355,6 +384,7 @@ const functions = createFunctions(
     advancePublication: (input) =>
       advanceOwnedPublication(publicationService, input),
     clickStore: upstashClickStore,
+    linkSafety,
   }),
 );
 

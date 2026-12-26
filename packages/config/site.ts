@@ -93,5 +93,6 @@ export const site = {
     r2Endpoint: (accountId: string) =>
       `https://${accountId}.r2.cloudflarestorage.com`,
     posthog: "https://us.i.posthog.com",
+    webRisk: "https://webrisk.googleapis.com",
   },
 } as const satisfies Site;

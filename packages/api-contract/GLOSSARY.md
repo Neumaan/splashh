@@ -59,6 +59,7 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 
 | **Public page snapshot** | The strict public read projection `{ slug, publishedAt, document }` from `publicPageSnapshotSchema` for a live published page; it excludes owner/account fields, dashboard title, drafts and revisions (T07.01, D231). |
 | **Page-view beacon envelope** | The strict `publicPageViewInputSchema` wire body `{ slug, source }` with bounded arrival attribution, acknowledged by `publicPageViewAcceptedSchema` `{ accepted: true }`; collection, dedup, visitor keys and timezone buckets remain T14.05 work (T07.01). |
+| **Safety procedure** | One of the T07.05 `safety.*` strict oRPC routes: creator `checkPageDestinations`/`getPageStatus`/`submitAppeal`, and authorized admin `listAppeals`/`reviewAppeal`; appeal schemas pin exact `flagId` and `destination` bounds from `limits.safety` (T07.05). |
 
 ## Boundaries
 
