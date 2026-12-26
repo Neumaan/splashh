@@ -1,6 +1,6 @@
 # T07.04 - Link previews
 
-Status: ready-for-agent
+Status: closed
 Category: enhancement
 Blocked by: T02.05 and T06.11
 Milestone: M1
@@ -233,3 +233,15 @@ Created from the owner-confirmed Q1-Q46 design on 2026-12-21. Implementation and
 - `O-S7-04-04`: final gate/WebKit embed failure, deployed/device visual review and production network behavior.
 - Gate evidence: `.scratch/spec-7-public-pages-and-links/t0704-verify-baseline.log`, `t0704-verify-final.log`, `t0704-mutation-security-final.log`, `t0704-mutation-config.log`.
 - **Status:** the implementation slice is complete and exercised through its real entry points, but T07.04 is not accepted: real-Postgres execution, deployed Redis/R2/cache/quota evidence, cross-instance coalescing and deployed/device proof remain open, and the full `pnpm verify` gate failed on one unrelated WebKit e2e test.
+
+**Owner completion decision (2026-12-26).** The T07.04 implementation slice is accepted as **code-complete with release acceptance open**, matching the T07.01/T07.03 closure pattern. `Status: closed` records implementation closure only; the acceptance checkboxes above remain unchecked for deployed/real-environment proof. The implementation was already integrated on `spec-7` in `664344a` (implementer commit `5781cdb`); no production behavior was changed during this closure pass.
+
+### Completion verification addendum (T07.04) — 2026-12-26
+
+Local gap-closing on `spec-7` at `00d53d8`. No production behavior was changed and all earlier deployed release dependencies remain open unless noted below.
+
+- **Real-Postgres contract now executed.** With local PostgreSQL 18.7 running (`localhost:5432`, `app_test`, committed migrations `0000`–`0010` applied by database global setup), `TEST_DATABASE_URL=postgres://app:app@localhost:5432/app_test pnpm exec vitest run --project database apps/api/tests/links/link-previews.db.test.ts` passed **1 file / 3 tests** (owned preview-image ingestion as a ready media asset, storage-failure cleanup, and owner-scoped quota/access bounds). This resolves the local execution part of `O-S7-04-02`; earlier report wording that the suite was unexecuted is superseded by this run. The full `pnpm test:db` project was not re-run in this pass.
+- **Targeted T07.04 unit suite re-run** passed **13 files / 200 tests** (`packages/api-contract/tests/links.test.ts`, `packages/security/tests/{guarded-session,transport,types}.test.ts`, `apps/api/tests/links`, `apps/web/tests/{link-preview,link-fields,block-registry}.test.ts(x)`, `packages/config/tests/invariants.test.ts`).
+- **Static checks.** `pnpm typecheck` passed **14/14 packages**; targeted `oxlint --type-aware --deny-warnings` on the T07.04 touched paths passed; `pnpm lint:urls`, `pnpm lint:structural` and `pnpm lint:boundaries` passed.
+- **Formatting fixed for T07.04-touched files.** `prettier --write packages/security/index.ts packages/security/GLOSSARY.md` removed formatting drift in the two files T07.04 touched. Full `pnpm format:check` still fails on 15 pre-existing files outside this slice (T07.06/T07.07 and other existing files); full `pnpm lint` fails only in pre-existing T07.06 files (`apps/api/src/public/reports.ts`, `apps/api/src/rpc/moderation-handlers.ts`, `apps/marketing/src/lib/report.ts`, `packages/db/lib/abuse-reports.ts`, `e2e/support/web-harness.ts`); `pnpm knip` reports only 5 pre-existing unused exports (`reportRateLimit`, `reportCategoryOptions`, `publicReportEndpoint`, `reportTargetOptions`, `ApiMessageKey`). Full `pnpm verify` was not claimed green in this pass.
+- **Still open:** `O-S7-04-01` (deployed Upstash Redis/cache, atomic quota Lua script, TTLs and cross-instance coalescing), `O-S7-04-03` (deployed R2 media storage and signed preview access), and `O-S7-04-04` (full `pnpm verify` plus deployed/device visual and production network proof). `O-S7-04-02` is resolved locally by the 3-test real-Postgres pass above; deployed real-environment evidence remains part of the open release set.
