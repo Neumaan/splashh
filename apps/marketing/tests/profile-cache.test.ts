@@ -185,6 +185,46 @@ describe("public profile explicit edge cache (D134, ADR 0006)", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("serves one cached HTML body for QR-tagged and untagged arrivals on actual cache hits", async () => {
+    const cache = new MemoryEdgeCache();
+    const calls: string[] = [];
+    let now = T0;
+    const render = renderFromApi(
+      () => ({ status: 200, payload: snapshotFor(DOCUMENT) }),
+      calls,
+      () => now,
+    );
+    const request = (search: string) =>
+      handleProfileCacheRequest({
+        apiOrigin: API,
+        deployId: DEPLOY_ID,
+        slug: "asha",
+        search,
+        now: () => now,
+        cache,
+        render,
+      });
+
+    const taggedMiss = await request("?src=qr");
+    now = T0 + 1_000;
+    const untaggedHit = await request("");
+    now = T0 + 2_000;
+    const taggedHit = await request("?src=qr");
+
+    expect(taggedMiss.status).toBe(200);
+    expect(untaggedHit.status).toBe(200);
+    expect(taggedHit.status).toBe(200);
+    // One render, one canonical entry: the cached HTML is source-neutral and
+    // the ProfileBeacon reads src from each visitor's own URL on the hit.
+    expect(calls).toHaveLength(1);
+    expect([...cache.entries.keys()]).toEqual([
+      publicProfileCacheKey(site.urls.marketing, "asha", DEPLOY_ID),
+    ]);
+    const firstBody = await taggedMiss.text();
+    await expect(untaggedHit.text()).resolves.toBe(firstBody);
+    await expect(taggedHit.text()).resolves.toBe(firstBody);
+  });
+
   it("serves a HIT at t0, renews headers at t0+4m and refuses old HTML at t0+5m", async () => {
     const cache = new MemoryEdgeCache();
     const calls: string[] = [];
