@@ -81,7 +81,52 @@ export const exportStatus = pgEnum("export_status", [
   "failed",
 ]);
 
-/** Image media pipeline states (T06.11, D228): unready assets block publish. */
+export const abuseReportCategory = pgEnum("abuse_report_category", [
+  "phishing-malware",
+  "scam-spam",
+  "impersonation",
+  "harassment",
+  "prohibited-content",
+  "other",
+]);
+
+export const abuseReportTargetKind = pgEnum("abuse_report_target_kind", [
+  "page",
+  "block",
+  "link",
+]);
+
+export const abuseReportRevisionStatus = pgEnum(
+  "abuse_report_revision_status",
+  ["verified", "unknown"],
+);
+
+export const abuseReportCaseStatus = pgEnum("abuse_report_case_status", [
+  "open",
+  "resolved",
+  "merged",
+]);
+
+export const abuseReportSubmissionKind = pgEnum(
+  "abuse_report_submission_kind",
+  ["report", "follow_up"],
+);
+
+export const abuseReportOutcome = pgEnum("abuse_report_outcome", [
+  "no_action",
+  "link_disabled",
+  "page_suspended",
+]);
+
+export const abuseReportDecision = pgEnum("abuse_report_decision", [
+  "no_action",
+  "link_disabled",
+  "page_suspended",
+  "merged",
+  "reopened",
+  "erased",
+]);
+
 export const mediaAssetStatus = pgEnum("media_asset_status", [
   "processing",
   "ready",
@@ -104,3 +149,4 @@ export const mediaHoldReleaseMode = pgEnum("media_hold_release_mode", [
   "reconciled",
   "discarded",
 ]);
+

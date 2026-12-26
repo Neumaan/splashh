@@ -8,6 +8,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const HMAC_ALGORITHM = "sha256";
 const UTF8 = "utf8";
 const HEX = "hex";
+const BASE64URL = "base64url";
 const HEX_CHARS_PER_BYTE = 2;
 /**
  * `Buffer.from(value, "hex")` silently stops at the first invalid character and
@@ -46,6 +47,22 @@ export function hashOtpCode(code: string, salt: string): string {
 }
 
 /**
+ * Deterministic HMAC-derived public capability token. The service stores only
+ * a hash of the result, so retries can recompute the same follow-up reference
+ * without persisting a plaintext copy. Purpose separation prevents a token
+ * derived for one flow from being accepted by another.
+ */
+export function deriveHmacToken(
+  secret: string,
+  purpose: string,
+  value: string,
+): string {
+  return createHmac(HMAC_ALGORITHM, secret)
+    .update(`${purpose}\u0000${value}`, UTF8)
+    .digest(BASE64URL);
+}
+
+/**
  * Verifies an HMAC-SHA256 signature over `payload`. A malformed signature is an
  * authentication failure like any other, so it returns `false` and never throws.
  */
@@ -63,3 +80,4 @@ export function verifyWebhookSignature(
   }
   return constantTimeEquals(expected, received);
 }
+

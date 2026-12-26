@@ -65,7 +65,7 @@ describe("contentSecurityPolicy", () => {
     expect(contentSecurityPolicy({ apiOrigin: API_ORIGIN })).toBe(
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: https:; connect-src 'self' https://api.example.com; " +
-        "frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
+        "frame-ancestors 'self'; base-uri 'none'; form-action 'self' https://api.example.com",
     );
   });
 
@@ -125,7 +125,7 @@ describe("contentSecurityPolicy", () => {
         "frame-src https://www.youtube.com https://player.vimeo.com " +
         "https://open.spotify.com https://embed.music.apple.com " +
         "https://w.soundcloud.com; frame-ancestors 'self'; " +
-        "base-uri 'none'; form-action 'self'",
+        "base-uri 'none'; form-action 'self' https://api.example.com",
     );
     const frameDirective = policy
       .split("; ")

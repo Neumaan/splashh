@@ -9,6 +9,7 @@ import type { PublicPublishedPage } from "@saas/db";
 import { AppError, type ErrorCode } from "@saas/errors";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
+import { registerPublicReportRoutes, type PublicReportsRouteDeps } from "./reports";
 import { toErrorEnvelope } from "../errors";
 
 /**
@@ -32,6 +33,7 @@ export interface PublicPagesPort {
 
 export interface PublicRouteDeps {
   readonly publicPages?: PublicPagesPort | undefined;
+  readonly publicReports?: PublicReportsRouteDeps | undefined;
 }
 
 const NO_STORE = "no-store";
@@ -77,6 +79,7 @@ function snapshotResponse(
   }
   const parsed = publicPageSnapshotSchema.safeParse({
     slug: row.slug,
+    revisionId: row.revisionId,
     publishedAt: row.publishedAt.toISOString(),
     document: row.document,
   });
@@ -120,4 +123,6 @@ export function configurePublicRoutes(
     const accepted = publicPageViewAcceptedSchema.parse({ accepted: true });
     return reply.code(HTTP_OK).header("cache-control", NO_STORE).send(accepted);
   });
+
+  registerPublicReportRoutes(app, deps.publicReports);
 }

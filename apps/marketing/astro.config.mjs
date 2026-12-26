@@ -14,8 +14,9 @@ const site = siteConfig.urls.marketing;
 export default defineConfig({
   site,
 
-  // Static by default. The creator profile route opts into SSR with
-  // `export const prerender = false`, which is the only server-rendered page.
+  // Static by default. The creator profile and visitor report routes opt into
+  // SSR with `export const prerender = false`; they are the only
+  // server-rendered pages.
   output: "static",
 
   adapter: cloudflare({ imageService: "compile" }),

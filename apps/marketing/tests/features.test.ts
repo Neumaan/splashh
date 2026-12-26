@@ -271,6 +271,7 @@ describe("T05.11 publication gate", () => {
       "home",
       "profilePattern",
       "profile",
+      "report",
     ]);
     expect(
       [...HEADER_NAV_ITEMS, ...FOOTER_PRODUCT_ITEMS].some((item) =>

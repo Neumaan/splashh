@@ -172,6 +172,36 @@
     "opensInNewTab": "Opens in a new tab",
     "selectProfile": "Select public profile"
   },
+  "report": {
+    "controlLabel": "Report this page",
+    "heading": "Report this page",
+    "prohibitedContentHint": "Use this form to report prohibited content such as phishing or malware, scams or spam, impersonation, harassment, or other prohibited content.",
+    "targetLabel": "What are you reporting?",
+    "targetPage": "Whole page",
+    "targetBlock": "Block {number}",
+    "targetLink": "Link {number}",
+    "categoryLabel": "Reason",
+    "categories": {
+      "phishingMalware": "Phishing or malware",
+      "scamSpam": "Scam or spam",
+      "impersonation": "Impersonation",
+      "harassment": "Harassment",
+      "prohibitedContent": "Prohibited content",
+      "other": "Other"
+    },
+    "detailsLabel": "Details (optional)",
+    "detailsHint": "Up to {max} characters.",
+    "emailLabel": "Email (optional)",
+    "emailHint": "Only used to follow up about this report.",
+    "websiteLabel": "Website",
+    "submitLabel": "Send report",
+    "submittingLabel": "Sending...",
+    "successTitle": "Report sent",
+    "successMessage": "Thank you. Your report was received.",
+    "errorTitle": "Could not send report",
+    "errorMessage": "Please try again later.",
+    "rateLimitedMessage": "Too many attempts. Please try again later."
+  },
   "embed": {
     "titles": {
       "youtube": "YouTube video",

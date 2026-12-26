@@ -35,6 +35,7 @@ import { createProfileBlockRegistry } from "../src/lib/profile-registry";
 const PAGE_NOW = new Date("2026-12-23T10:00:00.000Z");
 const SNAPSHOT: PublicPageSnapshot = {
   slug: "asha",
+  revisionId: "01980000-0000-7000-8000-000000000001",
   publishedAt: "2026-12-20T12:30:00.000Z",
   document: {
     schemaVersion: 1,

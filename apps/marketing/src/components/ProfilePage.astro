@@ -3,6 +3,7 @@ import { routes } from "@saas/config/routes";
 import { PageRenderer } from "@saas/page-renderer";
 
 import ProfileBeacon from "./ProfileBeacon.astro";
+import ReportControl from "./ReportControl.astro";
 import ProfileLayout from "../layouts/ProfileLayout.astro";
 import { formatDocumentTitle, marketingTranslator } from "../lib/i18n";
 import {
@@ -42,6 +43,7 @@ const notFound = result.status === "not-found";
     <Fragment slot="head">
       <slot name="head" />
     </Fragment>
+    <ReportControl slot="footer" slug={result.snapshot.slug} />
     <PageRenderer
       document={result.snapshot.document}
       now={new Date(nowMs)}

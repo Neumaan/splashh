@@ -108,6 +108,7 @@ describe("findPublishedPageBySlug on Postgres 18", () => {
     const result = await findPublishedPageBySlug(db, "asha");
     expect(result).toStrictEqual({
       slug: "asha",
+      revisionId: expect.any(String),
       publishedAt: PUBLISHED_AT,
       document: DOCUMENT,
     });
@@ -170,6 +171,19 @@ describe("findPublishedPageBySlug on Postgres 18", () => {
       .where(eq(schema.pages.id, pageId));
     expect(await findPublishedPageBySlug(db, "asha")).toBeDefined();
 
+    // Account deletion/rename moves an active slug claim into cooldown before
+    // the page row disappears; the claim's FK to the page is ON DELETE SET NULL,
+    // so deleting a page while the claim is still active would violate the
+    // active-claim consistency check instead of modelling real deletion.
+    await db
+      .update(schema.slugClaims)
+      .set({
+        status: "cooldown",
+        pageId: null,
+        userId: null,
+        reusableAt: new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000),
+      })
+      .where(eq(schema.slugClaims.slug, "asha"));
     await db.delete(schema.pages).where(eq(schema.pages.id, pageId));
     expect(await findPublishedPageBySlug(db, "asha")).toBeUndefined();
     expect(await db.select().from(schema.pageRevisions)).toEqual([]);

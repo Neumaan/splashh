@@ -826,6 +826,7 @@ describe("T05.14 publication gate", () => {
       "home",
       "profilePattern",
       "profile",
+      "report",
     ]);
     const navItems = [
       ...HEADER_NAV_ITEMS,

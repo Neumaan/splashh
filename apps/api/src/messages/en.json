@@ -1,0 +1,16 @@
+{
+  "reportResult": {
+    "documentTitle": "Report result \u2014 {productName}",
+    "successTitle": "Report received",
+    "successBody": "Thank you. Your report was received.",
+    "followUpLabel": "Follow-up reference",
+    "followUpBody": "Keep this reference to add information to this report within {hours} hours.",
+    "errorTitle": "Report not sent",
+    "validationMessage": "Check the form and try again.",
+    "botMessage": "We could not verify this submission. Reload the form and try again.",
+    "rateLimitedMessage": "Too many attempts. Please try again in {retryAfter} seconds.",
+    "notFoundMessage": "This page is not available for reporting.",
+    "unavailableMessage": "Reporting is temporarily unavailable. Please try again later.",
+    "backLabel": "Back to {productName}"
+  }
+}

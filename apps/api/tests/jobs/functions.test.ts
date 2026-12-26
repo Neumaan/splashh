@@ -17,6 +17,7 @@ import { createFunctions } from "../../src/jobs/functions";
 function ports() {
   return {
     purgeExpiredWebhooks: vi.fn().mockResolvedValue(3),
+    purgeExpiredReports: vi.fn().mockResolvedValue(0),
     purgeDeletedAccounts: vi.fn().mockResolvedValue(1),
     purgeUnconfirmedMedia: vi.fn().mockResolvedValue(0),
     checkNeonUsage: vi.fn().mockResolvedValue(undefined),

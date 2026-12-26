@@ -176,6 +176,42 @@ export interface PlanEntitlements {
 }
 
 export interface Limits {
+  readonly abuseReports: {
+    readonly categories: readonly (
+      | "phishing-malware"
+      | "scam-spam"
+      | "impersonation"
+      | "harassment"
+      | "prohibited-content"
+      | "other"
+    )[];
+    readonly outcomes: readonly (
+      | "no_action"
+      | "link_disabled"
+      | "page_suspended"
+    )[];
+    readonly detailsMaxChars: number;
+    readonly submissionTokenMaxChars: number;
+    readonly targetIdMaxChars: number;
+    readonly followUpRefMaxChars: number;
+    readonly rate: {
+      readonly perIp: number;
+      readonly window: string;
+      readonly windowSeconds: number;
+    };
+    readonly followUpWindowHours: number;
+    readonly retentionReceiptDays: number;
+    readonly retentionResolutionDays: number;
+    readonly upcomingExpiryHours: number;
+    readonly reasonMaxChars: number;
+    readonly reportedDestinationMaxChars: number;
+    readonly turnstileTokenMaxChars: number;
+    readonly timingTokenMaxChars: number;
+    readonly honeypotMaxChars: number;
+    readonly honeypotField: string;
+    readonly operatorListLimit: number;
+    readonly accountErasureReason: string;
+  };
   readonly rate: {
     readonly warnWindowSeconds: number;
     readonly auth: {
@@ -496,3 +532,4 @@ export interface Defaults {
     readonly themeMode: "system" | "light" | "dark";
   };
 }
+

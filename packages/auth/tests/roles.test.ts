@@ -86,6 +86,7 @@ describe("admin capabilities (D118)", () => {
     { resource: "subscriber", action: "read" },
     { resource: "sending", action: "pause" },
     { resource: "abuseReport", action: "review" },
+    { resource: "abuseReport", action: "erase" },
     { resource: "override", action: "create" },
     { resource: "ban", action: "ban" },
     { resource: "ban", action: "unban" },
@@ -148,6 +149,7 @@ const ALLOWED: Readonly<Record<Role, readonly string[]>> = {
     "sending:pause",
     "abuseReport:read",
     "abuseReport:review",
+    "abuseReport:erase",
     "override:create",
     "override:read",
     "override:update",
@@ -199,6 +201,7 @@ describe("the full matrix", () => {
       "suspend",
       "pause",
       "review",
+      "erase",
       "ban",
       "unban",
       "forceSignOut",
@@ -249,3 +252,4 @@ describe("banned creator (D105)", () => {
     expect(publicPageStatus(false)).toBe(200);
   });
 });
+

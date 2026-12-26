@@ -31,6 +31,7 @@ export function redirectRecord(
     pageStatus: "live",
     pagePublishedAt: new Date(NOW_MS - DAY_MS),
     ownerBanned: false,
+    pageSuspended: false,
     ...overrides,
   };
 }

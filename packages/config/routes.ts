@@ -11,7 +11,7 @@ export type { SlugRejectionReason, SlugValidation } from "./lib/types";
  * filesystem: the API routes below are mounted by `apps/api` (Specs 3–4).
  */
 export const declaredPaths = {
-  marketing: { home: "/", profile: "/@{slug}" },
+  marketing: { home: "/", profile: "/@{slug}", report: "/report" },
   app: {
     home: "/",
     signIn: "/sign-in",
@@ -34,6 +34,8 @@ export const declaredPaths = {
     resendWebhook: "/api/webhooks/resend",
     publicPage: "/api/public/pages",
     publicPageViews: "/api/public/page-views",
+    publicReports: "/api/public/reports",
+    publicReportToken: "/api/public/reports/token",
   },
 } as const;
 
@@ -44,6 +46,10 @@ export const routes = {
     profilePattern: () => declaredPaths.marketing.profile,
     profile: (slug: string) =>
       declaredPaths.marketing.profile.replace("{slug}", slug),
+    report: (slug?: string) =>
+      slug === undefined
+        ? declaredPaths.marketing.report
+        : `${declaredPaths.marketing.report}?${new URLSearchParams({ slug }).toString()}`,
   },
   app: {
     home: () => declaredPaths.app.home,
@@ -69,6 +75,8 @@ export const routes = {
     resendWebhook: () => declaredPaths.api.resendWebhook,
     publicPage: () => declaredPaths.api.publicPage,
     publicPageViews: () => declaredPaths.api.publicPageViews,
+    publicReports: () => declaredPaths.api.publicReports,
+    publicReportToken: () => declaredPaths.api.publicReportToken,
   },
   public: {
     /** The `@` prefix is fixed; a slug never includes it (D95, D96). */
@@ -77,3 +85,4 @@ export const routes = {
     shortLink: (code: string) => `/l/${code}`,
   },
 } as const;
+

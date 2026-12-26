@@ -15,13 +15,13 @@ const FRAMES = ["https://player.example.test", "https://media.example.test"];
 const BASELINE =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
   `img-src 'self' data: https:; connect-src 'self' ${API}; ` +
-  "frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
+  `frame-ancestors 'self'; base-uri 'none'; form-action 'self' ${API}`;
 
 const WITH_FRAMES =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
   `img-src 'self' data: https:; connect-src 'self' ${API}; ` +
   `frame-src ${FRAMES.join(" ")}; ` +
-  "frame-ancestors 'self'; base-uri 'none'; form-action 'self'";
+  `frame-ancestors 'self'; base-uri 'none'; form-action 'self' ${API}`;
 
 describe("shared headers leaf", () => {
   it("pins the five security headers", () => {

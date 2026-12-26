@@ -309,6 +309,9 @@ importers:
       '@saas/errors':
         specifier: workspace:*
         version: link:../../packages/errors
+      '@saas/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@saas/security':
         specifier: workspace:*
         version: link:../../packages/security

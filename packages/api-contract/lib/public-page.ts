@@ -28,6 +28,7 @@ export type PublicPageReadInput = z.infer<typeof publicPageReadInputSchema>;
 
 export const publicPageSnapshotSchema = z.strictObject({
   slug: publicPageSlugSchema,
+  revisionId: z.uuid(),
   publishedAt: z.iso.datetime(),
   document: pageDocumentV1PublishSchema,
 });
