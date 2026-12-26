@@ -4,7 +4,7 @@
  * target sync without touching drafts, stable-code revival, safety evidence
  * transitions, additive click totals and hard-deletion residue.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -884,6 +884,65 @@ describe("safety verdicts and redirect lookup", () => {
       pageStatus: "unpublished",
       pagePublishedAt: null,
       ownerBanned: true,
+    });
+  });
+
+  it("reflects an active operator page suspension and clears it once lifted", async () => {
+    const page = await seedPage("asha@example.com", "asha");
+    await sync(
+      page,
+      [{ blockId: BLOCK_A, targetUrl: "https://example.com/a", enabled: true }],
+      ["aaaaaaaa"],
+    );
+    const link = await findShortLinkForRedirectByCode(db, "aaaaaaaa");
+    if (link === undefined) {
+      throw new Error("Expected link");
+    }
+    await allow(link.id, "https://example.com/a");
+
+    // A lifted historical suspension does not suppress the redirect.
+    await db.insert(schema.pageSuspensions).values({
+      pageId: page.pageId,
+      reason: "Earlier report resolved",
+      createdAt: NOW,
+      liftedAt: NOW,
+    });
+    expect(await findShortLinkForRedirectByCode(db, "aaaaaaaa")).toMatchObject({
+      pageSuspended: false,
+    });
+    expect(
+      await findShortLinkForRedirectById(db, link.id, "aaaaaaaa"),
+    ).toMatchObject({ pageSuspended: false });
+
+    // One active suspension suppresses both code and identity-cache lookups.
+    await db.insert(schema.pageSuspensions).values({
+      pageId: page.pageId,
+      reason: "Confirmed prohibited content",
+      createdAt: LATER,
+    });
+    expect(await findShortLinkForRedirectByCode(db, "aaaaaaaa")).toMatchObject({
+      status: "active",
+      safetyStatus: "allow",
+      pageSuspended: true,
+    });
+    expect(
+      await findShortLinkForRedirectById(db, link.id, "aaaaaaaa"),
+    ).toMatchObject({ pageSuspended: true });
+
+    // Lifting the active row restores the same code without touching the link.
+    await db
+      .update(schema.pageSuspensions)
+      .set({ liftedAt: LATER, liftedByUserId: page.userId })
+      .where(
+        and(
+          eq(schema.pageSuspensions.pageId, page.pageId),
+          isNull(schema.pageSuspensions.liftedAt),
+        ),
+      );
+    expect(await findShortLinkForRedirectByCode(db, "aaaaaaaa")).toMatchObject({
+      id: link.id,
+      status: "active",
+      pageSuspended: false,
     });
   });
 

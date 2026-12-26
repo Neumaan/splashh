@@ -41,7 +41,7 @@ describe("GET /l/:code route (T07.03)", () => {
     });
   });
 
-  it("returns the same generic no-store 404 for unknown, disabled, non-public, blocked and banned codes", async () => {
+  it("returns the same generic no-store 404 for unknown, disabled, suspended, non-public, blocked and banned codes", async () => {
     const bodies: string[] = [];
     for (const record of [
       undefined,
@@ -49,6 +49,7 @@ describe("GET /l/:code route (T07.03)", () => {
       redirectRecord({ pageStatus: "unpublished" }),
       redirectRecord({ pagePublishedAt: null }),
       redirectRecord({ ownerBanned: true }),
+      redirectRecord({ pageSuspended: true }),
       redirectRecord({ safetyStatus: "blocked", safetyExpiresAt: null }),
     ]) {
       const p = resolver();

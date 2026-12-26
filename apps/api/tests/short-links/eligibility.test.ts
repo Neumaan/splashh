@@ -12,13 +12,14 @@ describe("short-link eligibility policy (T07.03)", () => {
     ).toStrictEqual({ kind: "eligible", targetUrl: TARGET });
   });
 
-  it("returns generic not_found for disabled links, non-public pages and banned owners", () => {
+  it("returns generic not_found for disabled links, suspended or non-public pages and banned owners", () => {
     const cases = [
       redirectRecord({ status: "disabled" }),
       redirectRecord({ pageStatus: "unpublished" }),
       redirectRecord({ pageStatus: "unpublished", pagePublishedAt: null }),
       redirectRecord({ pagePublishedAt: null }),
       redirectRecord({ ownerBanned: true }),
+      redirectRecord({ pageSuspended: true }),
     ];
     for (const record of cases) {
       expect(evaluateShortLinkEligibility(record, NOW_MS)).toStrictEqual({
