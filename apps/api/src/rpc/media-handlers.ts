@@ -32,13 +32,12 @@ import { implement } from "@orpc/server";
 
 import {
   mediaAssetStorageKeys,
-  mediaOriginalKey,
   mediaUploadKey,
-  mediaVariantKey,
   type MediaStorage,
   type MediaUploadAccess,
   type MediaStorageOutcome,
 } from "../storage/r2-media";
+import { storeProcessedImageObjects } from "../media/store-processed";
 import {
   type SavedDraftRewrite,
   restoreDraftBackups,
@@ -386,54 +385,27 @@ async function storeProcessedObjects(
   bytes: Uint8Array,
 ): Promise<StoredProcessedObjects> {
   const storage = requireStorage(deps);
-  const storedKeys: string[] = [];
-  const originalKey = mediaOriginalKey(ctx.state.id, assetId);
-  const originalPut = await storage
-    .putObject({
-      key: originalKey,
-      bytes,
-      contentType: processed.contentType,
-    })
-    .catch(() => ({ status: "failed" as const }));
-  if (originalPut.status !== "stored") {
+  const stored = await storeProcessedImageObjects(
+    storage,
+    ctx.state.id,
+    assetId,
+    processed,
+    bytes,
+  );
+  if (!stored.ok) {
+    const message =
+      stored.stage === "original"
+        ? "Original could not be stored"
+        : "Variant could not be stored";
     return failConfirmation(
       deps,
       ctx,
       assetId,
-      new AppError("UPSTREAM_UNAVAILABLE", "Original could not be stored"),
-      storedKeys,
+      new AppError("UPSTREAM_UNAVAILABLE", message),
+      [...stored.storedKeys],
     );
   }
-  storedKeys.push(originalKey);
-  const variants: MediaVariantInput[] = [];
-  for (const variant of processed.variants) {
-    const storageKey = mediaVariantKey(ctx.state.id, assetId, variant.width);
-    const put = await storage
-      .putObject({
-        key: storageKey,
-        bytes: variant.bytes,
-        contentType: "image/webp",
-      })
-      .catch(() => ({ status: "failed" as const }));
-    if (put.status !== "stored") {
-      return failConfirmation(
-        deps,
-        ctx,
-        assetId,
-        new AppError("UPSTREAM_UNAVAILABLE", "Variant could not be stored"),
-        storedKeys,
-      );
-    }
-    storedKeys.push(storageKey);
-    variants.push({
-      width: variant.width,
-      height: variant.height,
-      byteLength: variant.bytes.byteLength,
-      format: "webp",
-      storageKey,
-    });
-  }
-  return { originalKey, variants, storedKeys };
+  return stored;
 }
 
 async function finalizeStoredConfirmation(

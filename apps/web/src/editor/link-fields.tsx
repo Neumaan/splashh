@@ -1,20 +1,31 @@
 import {
+  isEligibleLinkPreviewDestination,
   linkDestinationKind,
   linkDestinationSchema,
   type LinkIcon,
+  type LinkPreviewOutput,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 import { linkIconKeys, type LinkIconKey } from "@saas/config/link-visuals";
-import { ChoicePills, FormField, Input, Switch } from "@saas/ui";
+import {
+  AlertBanner,
+  Button,
+  ChoicePills,
+  FormField,
+  Input,
+  Switch,
+} from "@saas/ui";
 import { curatedLinkIcons, UiIcon } from "@saas/ui/icons";
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { z } from "zod";
 
+import { parseApiError } from "../lib/error-map";
 import {
   useWebTranslator,
   type WebMessageKey,
   type WebTranslator,
 } from "../lib/i18n";
+import type { LinkPreviewPort } from "./link-preview";
 import type { PendingInputEntry } from "./working-copy";
 
 /**
@@ -38,6 +49,12 @@ export interface LinkFieldsProps {
   ) => void;
   readonly onStagePending: (entry: PendingInputEntry) => void;
   readonly onClearPending: (blockId: string, field?: string) => void;
+  /** T07.04 optional guarded metadata preview seam. */
+  readonly previewPort?: LinkPreviewPort | undefined;
+  /** Optional catalog keys so mounted inspectors can reuse established copy. */
+  readonly destinationLabelKey?: WebMessageKey | undefined;
+  readonly destinationPlaceholderKey?: WebMessageKey | undefined;
+  readonly invalidDestinationKey?: WebMessageKey | undefined;
 }
 
 interface LinkData {
@@ -85,6 +102,11 @@ interface SharedFieldProps {
   readonly readOnly: boolean;
   readonly context: CommitContext;
   readonly translator: WebTranslator;
+  readonly destinationLabelKey?: WebMessageKey | undefined;
+  readonly destinationPlaceholderKey?: WebMessageKey | undefined;
+  readonly invalidDestinationKey?: WebMessageKey | undefined;
+  readonly onDestinationEdited?: ((raw: string) => void) | undefined;
+  readonly onDestinationCommitted?: ((raw: string) => void) | undefined;
 }
 
 function pendingValue(
@@ -112,15 +134,20 @@ function validateTitle(raw: string, translator: WebTranslator): string | null {
 function validateDestination(
   raw: string,
   translator: WebTranslator,
+  invalidKey: WebMessageKey = "editor.inspector.invalidUrl",
 ): string | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
     return translator.format("editor.inspector.fieldRequired");
   }
   if (!linkDestinationSchema.safeParse(trimmed).success) {
-    return translator.format("editor.inspector.invalidUrl");
+    return translator.format(invalidKey);
   }
   return null;
+}
+
+function isEligiblePreviewUrl(raw: string): boolean {
+  return isEligibleLinkPreviewDestination(raw);
 }
 
 function validateThumbnailAssetId(
@@ -158,6 +185,34 @@ function commitValidatedField(
   );
 }
 
+function commitDestinationEdit(
+  context: CommitContext,
+  block: LinkFieldsProps["block"],
+  translator: WebTranslator,
+  invalidKey: WebMessageKey | undefined,
+  raw: string,
+  onEdited: SharedFieldProps["onDestinationEdited"],
+): void {
+  onEdited?.(raw);
+  const trimmed = raw.trim();
+  const kind = linkDestinationKind(trimmed);
+  const nextOpenInNewTab =
+    kind === "web" || block.data.openInNewTab !== true
+      ? block.data.openInNewTab
+      : false;
+  commitValidatedField(
+    context,
+    "destination",
+    raw,
+    validateDestination(raw, translator, invalidKey),
+    {
+      ...block.data,
+      destination: trimmed,
+      openInNewTab: nextOpenInNewTab,
+    },
+  );
+}
+
 function useFieldErrors(blockId: string): {
   readonly getFieldError: (field: string) => string | undefined;
   readonly setFieldError: SetFieldError;
@@ -190,12 +245,17 @@ function LinkTitleField({
   context,
   translator,
 }: SharedFieldProps): ReactElement {
-  const value =
-    pendingValue(pending, block.id, "title") ?? block.data.title ?? "";
+  const pendingTitle = pendingValue(pending, block.id, "title");
+  const value = pendingTitle ?? block.data.title ?? "";
+  const error =
+    context.getFieldError("title") ??
+    (pendingTitle === undefined
+      ? undefined
+      : (validateTitle(pendingTitle, translator) ?? undefined));
   return (
     <FormField
       label={translator.format("editor.inspector.linkTitleLabel")}
-      error={context.getFieldError("title")}
+      error={error}
       required
     >
       <Input
@@ -224,43 +284,50 @@ function LinkDestinationField({
   readOnly,
   context,
   translator,
+  destinationLabelKey = "editor.inspector.linkDestinationLabel",
+  destinationPlaceholderKey = "editor.inspector.linkDestinationPlaceholder",
+  invalidDestinationKey = "editor.inspector.invalidUrl",
+  onDestinationEdited,
+  onDestinationCommitted,
 }: SharedFieldProps): ReactElement {
-  const value =
-    pendingValue(pending, block.id, "destination") ??
-    block.data.destination ??
-    "";
+  const pendingDestination = pendingValue(pending, block.id, "destination");
+  const value = pendingDestination ?? block.data.destination ?? "";
+  const error =
+    context.getFieldError("destination") ??
+    (pendingDestination === undefined
+      ? undefined
+      : (validateDestination(
+          pendingDestination,
+          translator,
+          invalidDestinationKey,
+        ) ?? undefined));
   return (
     <FormField
-      label={translator.format("editor.inspector.linkDestinationLabel")}
-      error={context.getFieldError("destination")}
+      label={translator.format(destinationLabelKey)}
+      error={error}
       required
     >
       <Input
         value={value}
         disabled={readOnly}
         maxLength={limits.content.destinationChars}
-        placeholder={translator.format(
-          "editor.inspector.linkDestinationPlaceholder",
-        )}
+        placeholder={translator.format(destinationPlaceholderKey)}
         onChange={(event) => {
-          const raw = event.target.value;
-          const trimmed = raw.trim();
-          const kind = linkDestinationKind(trimmed);
-          const nextOpenInNewTab =
-            kind === "web" || block.data.openInNewTab !== true
-              ? block.data.openInNewTab
-              : false;
-          commitValidatedField(
+          commitDestinationEdit(
             context,
-            "destination",
-            raw,
-            validateDestination(raw, translator),
-            {
-              ...block.data,
-              destination: trimmed,
-              openInNewTab: nextOpenInNewTab,
-            },
+            block,
+            translator,
+            invalidDestinationKey,
+            event.target.value,
+            onDestinationEdited,
           );
+        }}
+        onBlur={(event) => onDestinationCommitted?.(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onDestinationCommitted?.(event.currentTarget.value);
+          }
         }}
       />
     </FormField>
@@ -406,14 +473,17 @@ function ThumbnailField({
   context,
   translator,
 }: SharedFieldProps): ReactElement {
-  const value =
-    pendingValue(pending, block.id, "thumbnailAssetId") ??
-    block.data.thumbnailAssetId ??
-    "";
+  const pendingThumbnail = pendingValue(pending, block.id, "thumbnailAssetId");
+  const value = pendingThumbnail ?? block.data.thumbnailAssetId ?? "";
+  const error =
+    context.getFieldError("thumbnailAssetId") ??
+    (pendingThumbnail === undefined
+      ? undefined
+      : (validateThumbnailAssetId(pendingThumbnail, translator) ?? undefined));
   return (
     <FormField
       label={translator.format("editor.inspector.linkThumbnailAssetIdLabel")}
-      error={context.getFieldError("thumbnailAssetId")}
+      error={error}
       required
     >
       <Input
@@ -580,6 +650,508 @@ function LinkBehaviorFields({
   );
 }
 
+type PreviewRequestState =
+  | { readonly status: "idle" }
+  | { readonly status: "loading"; readonly url: string }
+  | { readonly status: "ready"; readonly url: string }
+  | { readonly status: "unavailable"; readonly url: string }
+  | { readonly status: "error"; readonly url: string; readonly message: string }
+  | {
+      readonly status: "rate-limited";
+      readonly url: string;
+      readonly message: string;
+    };
+
+interface LinkPreviewSuggestion {
+  readonly url: string;
+  readonly title: string | null;
+  readonly image: {
+    readonly assetId: string;
+    readonly url: string;
+    readonly expiresAt: string;
+  } | null;
+}
+
+const IDLE_PREVIEW: PreviewRequestState = { status: "idle" };
+
+interface PreviewRequestContext {
+  readonly port: LinkPreviewPort | undefined;
+  readonly translator: WebTranslator;
+  readonly requestIdRef: { current: number };
+  readonly destinationRef: { current: string };
+  readonly setState: (state: PreviewRequestState) => void;
+  readonly setSuggestion: (suggestion: LinkPreviewSuggestion | null) => void;
+}
+
+function resetPreview(
+  requestIdRef: { current: number },
+  lastAutoUrlRef: { current: string | null },
+  setState: (state: PreviewRequestState) => void,
+  setSuggestion: (suggestion: LinkPreviewSuggestion | null) => void,
+): void {
+  requestIdRef.current += 1;
+  lastAutoUrlRef.current = null;
+  setState(IDLE_PREVIEW);
+  setSuggestion(null);
+}
+
+function usePreviewResets(
+  blockId: string,
+  currentDestination: string,
+  requestIdRef: { current: number },
+  lastAutoUrlRef: { current: string | null },
+  lastDestinationRef: { current: string },
+  setState: (state: PreviewRequestState) => void,
+  setSuggestion: (suggestion: LinkPreviewSuggestion | null) => void,
+): void {
+  useEffect(() => {
+    resetPreview(requestIdRef, lastAutoUrlRef, setState, setSuggestion);
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [blockId, lastAutoUrlRef, requestIdRef, setSuggestion, setState]);
+
+  useEffect(() => {
+    const previous = lastDestinationRef.current;
+    lastDestinationRef.current = currentDestination;
+    if (previous.trim() === currentDestination.trim()) {
+      return;
+    }
+    resetPreview(requestIdRef, lastAutoUrlRef, setState, setSuggestion);
+  }, [
+    currentDestination,
+    lastAutoUrlRef,
+    lastDestinationRef,
+    requestIdRef,
+    setSuggestion,
+    setState,
+  ]);
+}
+
+function applyPreviewOutput(
+  context: PreviewRequestContext,
+  trimmed: string,
+  requestId: number,
+  output: LinkPreviewOutput,
+): void {
+  if (requestId !== context.requestIdRef.current) {
+    return;
+  }
+  if (context.destinationRef.current.trim() !== trimmed) {
+    return;
+  }
+  if (output.status === "ready") {
+    context.setSuggestion({
+      url: trimmed,
+      title: output.title,
+      image: output.image,
+    });
+    context.setState({ status: "ready", url: trimmed });
+    return;
+  }
+  context.setState({ status: "unavailable", url: trimmed });
+}
+
+function applyPreviewError(
+  context: PreviewRequestContext,
+  trimmed: string,
+  requestId: number,
+  error: unknown,
+): void {
+  if (requestId !== context.requestIdRef.current) {
+    return;
+  }
+  if (context.destinationRef.current.trim() !== trimmed) {
+    return;
+  }
+  const parsed = parseApiError(error, context.translator);
+  if (parsed.code === "RATE_LIMITED") {
+    context.setState({
+      status: "rate-limited",
+      url: trimmed,
+      message: parsed.message,
+    });
+    return;
+  }
+  context.setState({
+    status: "error",
+    url: trimmed,
+    message: parsed.message,
+  });
+}
+
+async function requestPreviewOutput(
+  context: PreviewRequestContext,
+  trimmed: string,
+  mode: "automatic" | "refresh",
+  requestId: number,
+): Promise<void> {
+  await Promise.resolve();
+  const { port } = context;
+  if (port === undefined) {
+    return;
+  }
+  try {
+    const output = await port.preview({ url: trimmed, mode });
+    applyPreviewOutput(context, trimmed, requestId, output);
+  } catch (error) {
+    applyPreviewError(context, trimmed, requestId, error);
+  }
+}
+
+function runPreviewRequest(
+  context: PreviewRequestContext,
+  raw: string,
+  mode: "automatic" | "refresh",
+): void {
+  if (context.port === undefined) {
+    return;
+  }
+  const trimmed = raw.trim();
+  if (!isEligiblePreviewUrl(trimmed)) {
+    return;
+  }
+  const requestId = context.requestIdRef.current + 1;
+  context.requestIdRef.current = requestId;
+  context.setState({ status: "loading", url: trimmed });
+  void requestPreviewOutput(context, trimmed, mode, requestId);
+}
+
+interface PreviewActions {
+  readonly edited: (raw: string) => void;
+  readonly committed: (raw: string) => void;
+  readonly refresh: () => void;
+}
+
+function createPreviewActions(
+  context: PreviewRequestContext,
+  lastAutoUrlRef: { current: string | null },
+  lastDestinationRef: { current: string },
+): PreviewActions {
+  const edited = (raw: string): void => {
+    context.requestIdRef.current += 1;
+    lastAutoUrlRef.current = null;
+    lastDestinationRef.current = raw;
+    context.setState(IDLE_PREVIEW);
+    context.setSuggestion(null);
+  };
+  const committed = (raw: string): void => {
+    const trimmed = raw.trim();
+    if (!isEligiblePreviewUrl(trimmed)) {
+      return;
+    }
+    if (lastAutoUrlRef.current === trimmed) {
+      return;
+    }
+    lastAutoUrlRef.current = trimmed;
+    runPreviewRequest(context, trimmed, "automatic");
+  };
+  const refresh = (): void => {
+    const trimmed = context.destinationRef.current.trim();
+    if (!isEligiblePreviewUrl(trimmed)) {
+      return;
+    }
+    lastAutoUrlRef.current = trimmed;
+    runPreviewRequest(context, trimmed, "refresh");
+  };
+  return { edited, committed, refresh };
+}
+
+function useLinkPreview(
+  props: LinkFieldsProps,
+  currentDestination: string,
+  translator: WebTranslator,
+) {
+  const port = props.previewPort;
+  const [state, setState] = useState<PreviewRequestState>(IDLE_PREVIEW);
+  const [suggestion, setSuggestion] = useState<LinkPreviewSuggestion | null>(
+    null,
+  );
+  const requestIdRef = useRef(0);
+  const lastAutoUrlRef = useRef<string | null>(null);
+  const lastDestinationRef = useRef(currentDestination);
+  const destinationRef = useRef(currentDestination);
+  destinationRef.current = currentDestination;
+
+  usePreviewResets(
+    props.block.id,
+    currentDestination,
+    requestIdRef,
+    lastAutoUrlRef,
+    lastDestinationRef,
+    setState,
+    setSuggestion,
+  );
+
+  const context: PreviewRequestContext = {
+    port,
+    translator,
+    requestIdRef,
+    destinationRef,
+    setState,
+    setSuggestion,
+  };
+  const actions = createPreviewActions(
+    context,
+    lastAutoUrlRef,
+    lastDestinationRef,
+  );
+  return {
+    state,
+    suggestion,
+    edited: actions.edited,
+    committed: actions.committed,
+    refresh: actions.refresh,
+    loading: state.status === "loading",
+    eligible: isEligiblePreviewUrl(currentDestination),
+  };
+}
+
+function applySuggestedTitle(
+  context: CommitContext,
+  block: LinkFieldsProps["block"],
+  suggestion: LinkPreviewSuggestion | null,
+): void {
+  if (suggestion === null || suggestion.title === null) {
+    return;
+  }
+  context.setFieldError("title", null);
+  context.onClearPending(context.blockId, "title");
+  context.onUpdateData(context.blockId, `${context.blockId}:title`, {
+    ...block.data,
+    title: suggestion.title,
+  });
+}
+
+function applySuggestedImage(
+  context: CommitContext,
+  block: LinkFieldsProps["block"],
+  suggestion: LinkPreviewSuggestion | null,
+): void {
+  if (suggestion === null || suggestion.image === null) {
+    return;
+  }
+  context.setFieldError("thumbnailAssetId", null);
+  context.onClearPending(context.blockId, "icon");
+  context.onClearPending(context.blockId, "thumbnailAssetId");
+  context.onUpdateData(context.blockId, `${context.blockId}:visual`, {
+    ...block.data,
+    icon: undefined,
+    thumbnailAssetId: suggestion.image.assetId,
+  });
+}
+
+function LinkPreviewHeader({
+  preview,
+  readOnly,
+  translator,
+}: {
+  readonly preview: ReturnType<typeof useLinkPreview>;
+  readonly readOnly: boolean;
+  readonly translator: WebTranslator;
+}): ReactElement {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="text-body font-medium">
+        {translator.format("editor.inspector.linkPreviewTitle")}
+      </h3>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={readOnly || preview.loading || !preview.eligible}
+        onClick={preview.refresh}
+      >
+        {preview.loading
+          ? translator.format("editor.inspector.linkPreviewRefreshing")
+          : translator.format("editor.inspector.linkPreviewRefresh")}
+      </Button>
+    </div>
+  );
+}
+
+function LinkPreviewStatus({
+  state,
+  translator,
+}: {
+  readonly state: PreviewRequestState;
+  readonly translator: WebTranslator;
+}): ReactElement | null {
+  if (state.status === "loading") {
+    return (
+      <p aria-live="polite" className="text-help text-muted">
+        {translator.format("editor.inspector.linkPreviewRefreshing")}
+      </p>
+    );
+  }
+  if (state.status === "unavailable") {
+    return (
+      <p aria-live="polite" className="text-help text-muted">
+        {translator.format("editor.inspector.linkPreviewUnavailable")}
+      </p>
+    );
+  }
+  if (state.status === "error" || state.status === "rate-limited") {
+    return (
+      <AlertBanner tone="warn">
+        <span>{state.message}</span>
+      </AlertBanner>
+    );
+  }
+  return null;
+}
+
+function LinkPreviewSuggestedTitle({
+  title,
+  readOnly,
+  translator,
+  onUse,
+}: {
+  readonly title: string;
+  readonly readOnly: boolean;
+  readonly translator: WebTranslator;
+  readonly onUse: () => void;
+}): ReactElement {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <p className="min-w-0 text-body">
+        {translator.format("editor.inspector.linkPreviewSuggestedTitle", {
+          title,
+        })}
+      </p>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={readOnly}
+        onClick={onUse}
+      >
+        {translator.format("editor.inspector.linkPreviewUseTitle")}
+      </Button>
+    </div>
+  );
+}
+
+function LinkPreviewSuggestedImage({
+  image,
+  readOnly,
+  translator,
+  onUse,
+}: {
+  readonly image: NonNullable<LinkPreviewSuggestion["image"]>;
+  readonly readOnly: boolean;
+  readonly translator: WebTranslator;
+  readonly onUse: () => void;
+}): ReactElement {
+  return (
+    <div className="space-y-1">
+      <p className="text-help text-muted">
+        {translator.format("editor.inspector.linkPreviewSuggestedImage")}
+      </p>
+      <img
+        src={image.url}
+        alt={translator.format("editor.inspector.linkPreviewImageAlt")}
+        className="max-h-32 w-full rounded-md object-cover"
+        loading="lazy"
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={readOnly}
+        onClick={onUse}
+      >
+        {translator.format("editor.inspector.linkPreviewUseImage")}
+      </Button>
+    </div>
+  );
+}
+
+function LinkPreviewSuggestions({
+  suggestion,
+  readOnly,
+  translator,
+  onUseTitle,
+  onUseImage,
+}: {
+  readonly suggestion: LinkPreviewSuggestion;
+  readonly readOnly: boolean;
+  readonly translator: WebTranslator;
+  readonly onUseTitle: () => void;
+  readonly onUseImage: () => void;
+}): ReactElement {
+  return (
+    <div className="space-y-2" aria-live="polite">
+      {suggestion.title !== null ? (
+        <LinkPreviewSuggestedTitle
+          title={suggestion.title}
+          readOnly={readOnly}
+          translator={translator}
+          onUse={onUseTitle}
+        />
+      ) : null}
+      {suggestion.image !== null ? (
+        <LinkPreviewSuggestedImage
+          image={suggestion.image}
+          readOnly={readOnly}
+          translator={translator}
+          onUse={onUseImage}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function LinkPreviewPanel({
+  props,
+  preview,
+  translator,
+  context,
+}: {
+  readonly props: LinkFieldsProps;
+  readonly preview: ReturnType<typeof useLinkPreview>;
+  readonly translator: WebTranslator;
+  readonly context: CommitContext;
+}): ReactElement | null {
+  if (props.previewPort === undefined) {
+    return null;
+  }
+  const { state, suggestion } = preview;
+  const onUseTitle = (): void => {
+    applySuggestedTitle(context, props.block, suggestion);
+  };
+  const onUseImage = (): void => {
+    applySuggestedImage(context, props.block, suggestion);
+  };
+  return (
+    <section
+      aria-label={translator.format("editor.inspector.linkPreviewTitle")}
+      className="space-y-2 rounded-md border border-line p-3"
+    >
+      <LinkPreviewHeader
+        preview={preview}
+        readOnly={props.readOnly}
+        translator={translator}
+      />
+      {!preview.eligible ? (
+        <p className="text-help text-muted">
+          {translator.format("editor.inspector.linkPreviewEligibleHint")}
+        </p>
+      ) : null}
+      <LinkPreviewStatus state={state} translator={translator} />
+      {suggestion !== null ? (
+        <LinkPreviewSuggestions
+          suggestion={suggestion}
+          readOnly={props.readOnly}
+          translator={translator}
+          onUseTitle={onUseTitle}
+          onUseImage={onUseImage}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function LinkFields(props: LinkFieldsProps): ReactElement {
   const translator = useWebTranslator();
   const { getFieldError, setFieldError } = useFieldErrors(props.block.id);
@@ -591,17 +1163,37 @@ export function LinkFields(props: LinkFieldsProps): ReactElement {
     onClearPending: props.onClearPending,
     onUpdateData: props.onUpdateData,
   };
+  const currentDestination =
+    pendingValue(props.pending, props.block.id, "destination") ??
+    props.block.data.destination ??
+    "";
+  const preview = useLinkPreview(props, currentDestination, translator);
   const shared: SharedFieldProps = {
     block: props.block,
     pending: props.pending,
     readOnly: props.readOnly,
     context,
     translator,
+    destinationLabelKey:
+      props.destinationLabelKey ?? "editor.inspector.linkDestinationLabel",
+    destinationPlaceholderKey:
+      props.destinationPlaceholderKey ??
+      "editor.inspector.linkDestinationPlaceholder",
+    invalidDestinationKey:
+      props.invalidDestinationKey ?? "editor.inspector.invalidUrl",
+    onDestinationEdited: preview.edited,
+    onDestinationCommitted: preview.committed,
   };
   return (
     <div className="space-y-4">
       <LinkTitleField {...shared} />
       <LinkDestinationField {...shared} />
+      <LinkPreviewPanel
+        props={props}
+        preview={preview}
+        translator={translator}
+        context={context}
+      />
       <LinkVisualPicker {...shared} />
       <LinkBehaviorFields {...shared} />
     </div>

@@ -27,6 +27,7 @@ import { ProfileCard } from "./profile-card";
 import type { PublishReviewPort } from "./publish-review";
 import { PublishReviewPanel } from "./publish-review-panel";
 import type { ConflictController } from "./use-conflict";
+import type { LinkPreviewPort } from "./link-preview";
 import { useConflict } from "./use-conflict";
 import type { RemoteDraftPort } from "./remote-draft";
 import type { RemoteSyncController } from "./use-remote-sync";
@@ -86,6 +87,7 @@ export interface EditorWorkspaceProps {
   readonly backupIntervalMs?: number | undefined;
   readonly timeZone?: string | undefined;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
+  readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly reviewPort?: PublishReviewPort | undefined;
   readonly now?: Date | string | undefined;
 }
@@ -594,6 +596,7 @@ function InspectorColumn({
         visibilityError={c.visibilityError}
         timeZone={c.timeZone}
         mediaPicker={c.props.mediaPicker}
+        linkPreviewPort={c.props.linkPreviewPort}
         onUpdateData={(blockId, target, nextData) =>
           updateBlockDataCommand(c.context, blockId, target, nextData)
         }
@@ -746,9 +749,27 @@ function WorkspaceView({
 }
 
 /**
+ * Guards the editor's interactive controls from browser scroll anchoring while
+ * asynchronous link-preview status and suggestions grow the inspector column.
+ * Without this, a preview update between pointer down and pointer up can move
+ * the picker button out from under the pointer and swallow the click (T07.04).
+ */
+function useStableEditorScrollAnchoring(): void {
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.overflowAnchor;
+    root.style.overflowAnchor = "none";
+    return () => {
+      root.style.overflowAnchor = previous;
+    };
+  }, []);
+}
+
+/**
  * Editor workspace entry point.
  */
 export function EditorWorkspace(props: EditorWorkspaceProps): ReactElement {
+  useStableEditorScrollAnchoring();
   const controller = useWorkspaceController(props);
   return <WorkspaceView c={controller} />;
 }

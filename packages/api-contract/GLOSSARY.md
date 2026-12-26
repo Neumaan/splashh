@@ -54,6 +54,8 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Embed handoff** | `embedBlockHandoff` output for a publish-complete Video or Music block: `kind`, `blockId`, `provider`, `canonicalUrl`, `embedUrl`, `frameOrigin`, `activation: "visitor-action-and-consent"`, `networkBeforeActivation: "none"`; re-parses the canonical URL and cross-checks provider, embed URL and frame origin (T06.07). |
 | **Publication procedure** | One of the T07.02 owner-scoped routes `pages.publish`, `pages.publication`, `pages.retryPublish` or `pages.unpublish`; their shared result reports operation/step status, an outcome (`noop`, `publishing`, `published`, `queued`, `blocked`, `failed`, `stale`, `already_published`), blocking issues and a result-aware purge result (`sent`, `disabled`, `failed`). |
 | **Publication issue** | One server-side publish refusal linked to its destination or reason: readiness/asset issues extend the T06.12 issue vocabulary, while `destination_safety.insecure`, `destination_safety.blocked` and `destination_safety.unverified` identify each unresolved external web destination (T07.02). |
+| **Link preview procedure** | `links.preview`: authenticated owner-scoped request carrying a destination URL and `automatic` or `refresh` mode, returning `ready` or `unavailable` with an optional title and asset-backed image suggestion (T07.04). |
+| **Link preview suggestion** | The separate fetched metadata result (`status`, nullable title, nullable asset-backed image) returned by `links.preview`; it never overwrites the creator's manual Link title or thumbnail until explicitly applied (T07.04). |
 
 ## Boundaries
 

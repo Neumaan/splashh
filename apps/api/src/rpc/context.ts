@@ -22,6 +22,8 @@ import type { LimiterCheck } from "@saas/security";
 import type { CachePurgerPort } from "../cache/purge";
 import type { DraftCache } from "../cache/drafts";
 import type { AuthHookEnv } from "../auth/hooks";
+import type { LinkPreviewGuardOptions } from "../links/service";
+import type { LinkPreviewStore } from "../links/store";
 import type { AnalyticsTracker } from "../observability/posthog";
 import type { AssetReadinessResolver } from "../pages/asset-readiness";
 import type {
@@ -72,6 +74,9 @@ export interface RpcDeps {
   /** T06.11/T06.12 seam: referenced-asset readiness, absent until media ships. */
   readonly assetReadiness?: AssetReadinessResolver | undefined;
   readonly mediaStorage?: MediaStorage | undefined;
+  /** T07.04 link preview cache/quota adapter and test transport seam. */
+  readonly linkPreviewStore?: LinkPreviewStore | undefined;
+  readonly linkPreviewGuard?: LinkPreviewGuardOptions | undefined;
   /** T07.02/T13.01 seam: active-subscription entitlement, absent until T13.01. */
   readonly publicationEntitlement?: PublicationEntitlementPort | undefined;
   /** T07.05 seam: exact-destination safety evidence, absent until T07.05. */

@@ -10,6 +10,7 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 - **Never `Math.random()`** for anything a user can see or reuse.
 - **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once".
 - **Check after resolution, not before.** A hostname that resolves to a private range is rejected; every redirect is re-checked.
+- **Per-hop policy is a guard hook, not a second fetcher.** `createGuardedSession` runs `beforeHop` after URL/DNS validation before every hop (including redirects), pins each hop to its checked address, and hands the hook a capability-scoped policy session for its own policy fetches; ordinary callers cannot bypass the hook, and policy fetches consume the shared deadline, cumulative byte budget and hop limit. Mandatory safety inspection keeps its own separate policy and budget; never weaken the shared budgets or accept a policy result cached beyond its permitted freshness (T07.04).
 - **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles.
 - **Webhook signatures verify the raw bytes.** Never a re-serialized object, never a parsed body; a malformed or stale request is `false`, not a thrown error.
 - **Replay tests freeze `Date`.** The Dodo SDK owns the replay clock, so a test must use `vi.useFakeTimers()` rather than `Date.now()` for a signed window.

@@ -4,6 +4,7 @@ import { implement } from "@orpc/server";
 import { buildAccountHandlers } from "./account-handlers";
 import { buildAuthHandlers } from "./auth-handlers";
 import type { RpcContext, RpcDeps } from "./context";
+import { buildLinksHandlers } from "./links-handlers";
 import { buildSlugAndOnboardingHandlers } from "./onboarding-handlers";
 import { buildMediaHandlers } from "./media-handlers";
 import { buildPagesHandlers } from "./pages-handlers";
@@ -25,5 +26,6 @@ export function createRpcRouter(deps: RpcDeps) {
     onboarding,
     pages: buildPagesHandlers(deps),
     media: buildMediaHandlers(deps),
+    links: buildLinksHandlers(deps),
   };
 }

@@ -6,7 +6,7 @@ It owns Clerk JWT verification, the oRPC procedure implementations, the Inngest 
 
 ## Status
 
-Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
+Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`, `links`) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check
@@ -97,6 +97,32 @@ and account deletion. Production wiring deliberately omits the T13.01
 entitlement evaluator, T07.03 short-link provisioner, T07.05 destination checker,
 T07.09 share-image executor and T07.10 sitemap updater so those dependencies
 fail closed until their owning tickets ship.
+
+Spec 7 T07.04 adds the optional link-preview slice in `src/links/` and
+`src/rpc/links-handlers.ts`, mounted as authenticated, owner-scoped
+`links.preview`. The service (`src/links/service.ts`) validates the destination,
+fetches only through a `@saas/security` guarded session, and shares one 8-second
+deadline, cumulative 2 MiB response budget, 3-hop limit and per-hop robots policy
+across robots, page, image and redirect work. Robots permission is checked before every page request and
+redirect hop for the named fetcher; 404/410 means absent, while exclusion,
+denial, throttling, timeout or server error without fresh permission skips the
+optional preview. Robots permission is cached for at most one hour, honoring
+shorter HTTP freshness and existing `Age`; only successful revalidation renews
+it. `src/links/parse.ts` (cheerio) extracts Open Graph title then `<title>` and
+Open Graph image then favicon, bounded by `limits.text.linkTitle`; fetched HTML
+is never returned to the dashboard. Preview images go through the shared T06.11
+pipeline (`src/media/ingest-fetched.ts`: ownership, quota reservation, byte
+verification, magic-byte format checks, resize/strip, WebP variants, ready
+status) or are omitted on
+failure without affecting editing. Successful metadata is cached for
+`limits.linkPreview.metadataCacheSeconds` (one hour) per owner and destination
+in Upstash (`src/links/store.ts`); cache hits and coalesced in-flight requests
+consume no outbound-job allowance. Manual refresh bypasses metadata cache under
+`1/min/creator/destination` and `30/creator/rolling hour`; automatic work has a
+separate `60/creator/rolling hour` ceiling. Dispatched failures count against
+the allowance, and limits return `RateLimitedError` with retry timing while the
+creator's draft remains editable. Real Upstash and R2 provisioning remains
+environment-dependent release evidence.
 
 ## Run
 

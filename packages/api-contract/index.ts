@@ -132,6 +132,20 @@ import {
   type MediaVariant,
 } from "./lib/media";
 import {
+  isEligibleLinkPreviewDestination,
+  linksContract,
+  linkPreviewImageSchema,
+  linkPreviewInputSchema,
+  linkPreviewModeSchema,
+  linkPreviewOutputSchema,
+  linkPreviewStatusSchema,
+  type LinkPreviewImage,
+  type LinkPreviewInput,
+  type LinkPreviewMode,
+  type LinkPreviewOutput,
+  type LinkPreviewStatus,
+} from "./lib/links";
+import {
   claimSlugInputSchema,
   claimSlugOutputSchema,
   advanceStepInputSchema,
@@ -355,6 +369,13 @@ export {
   linkDestinationSchema,
   linkHandoffSchema,
   linkIconSchema,
+  isEligibleLinkPreviewDestination,
+  linksContract,
+  linkPreviewImageSchema,
+  linkPreviewInputSchema,
+  linkPreviewModeSchema,
+  linkPreviewOutputSchema,
+  linkPreviewStatusSchema,
   linkTargetKindSchema,
   normalizeEmailDestination,
   normalizePhoneDestination,
@@ -495,6 +516,11 @@ export type {
   LinkDestination,
   LinkHandoff,
   LinkIcon,
+  LinkPreviewImage,
+  LinkPreviewInput,
+  LinkPreviewMode,
+  LinkPreviewOutput,
+  LinkPreviewStatus,
   LinkTargetKind,
   ListSessionsOutput,
   MediaAcquireHoldInput,
@@ -629,6 +655,7 @@ export const contract = {
   onboarding: onboardingContract,
   pages: pagesContract,
   media: mediaContract,
+  links: linksContract,
 };
 
 /**

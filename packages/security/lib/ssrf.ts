@@ -33,6 +33,7 @@ const IPV6_FAMILY = 6;
 type IpFamily = typeof IPV4_FAMILY | typeof IPV6_FAMILY;
 const HTTP_REDIRECT_MIN = 300;
 const HTTP_REDIRECT_MAX = 400;
+const HTTP_NOT_MODIFIED = 304;
 
 interface SsrfErrorOptions extends ErrorOptions {
   readonly resolvedIp?: string;
@@ -107,7 +108,12 @@ function bareHostname(url: URL): string {
 }
 
 function isRedirectStatus(status: number): boolean {
-  return status >= HTTP_REDIRECT_MIN && status < HTTP_REDIRECT_MAX;
+  // 304 carries no Location and is a cache validation result, not a redirect.
+  return (
+    status >= HTTP_REDIRECT_MIN &&
+    status < HTTP_REDIRECT_MAX &&
+    status !== HTTP_NOT_MODIFIED
+  );
 }
 
 /**
@@ -201,7 +207,23 @@ function pinnedFetch(
     fetch(input, { ...init, dispatcher: agent } as unknown as RequestInit);
 }
 
-const systemTransport: Transport = async (url, target, timeoutMs) => {
+interface PinnedResponse {
+  readonly status: number;
+  readonly location: string | null;
+  readonly contentType: string | null;
+  readonly headers: Record<string, string>;
+  readonly body: Uint8Array;
+}
+
+async function pinnedGet(
+  url: URL,
+  target: ResolvedAddress,
+  timeoutMs: number,
+  options: {
+    readonly headers: Readonly<Record<string, string>>;
+    readonly maxResponseBytes: number;
+  },
+): Promise<PinnedResponse> {
   const agent = new Agent({ connect: { lookup: pinnedLookup(target) } });
   try {
     const response = await ky.get(url, {
@@ -212,14 +234,14 @@ const systemTransport: Transport = async (url, target, timeoutMs) => {
       timeout: timeoutMs,
       throwHttpErrors: false,
       credentials: "omit",
-      headers: {
-        accept: "text/html,application/xhtml+xml",
-        "user-agent": SSRF_USER_AGENT,
-      },
+      headers: options.headers,
       // Enforced while the body is read, not from Content-Length.
-      maxResponseSize: SSRF_MAX_BYTES,
+      maxResponseSize: options.maxResponseBytes,
     });
-
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      headers[key.toLowerCase()] = value;
+    });
     const { status } = response;
     if (isRedirectStatus(status)) {
       await response.body?.cancel();
@@ -227,35 +249,39 @@ const systemTransport: Transport = async (url, target, timeoutMs) => {
         status,
         location: response.headers.get("location"),
         contentType: null,
+        headers,
         body: new Uint8Array(),
       };
     }
-
     return {
       status,
       location: null,
       contentType: response.headers.get("content-type"),
+      headers,
       body: new Uint8Array(await response.arrayBuffer()),
     };
-  } catch (error) {
-    if (error instanceof ResponseSizeError) {
-      throw new SsrfError(
-        "response-too-large",
-        `Response exceeded ${String(SSRF_MAX_MEBIBYTES)} MB`,
-        { cause: error },
-      );
-    }
-    if (error instanceof TimeoutError) {
-      throw new SsrfError("timeout", "Request exceeded its time budget", {
-        cause: error,
-      });
-    }
-    throw new SsrfError("request-failed", "Fetch failed", {
-      host: url.host,
-      cause: error,
-    });
   } finally {
     await agent.close();
+  }
+}
+
+const systemTransport: Transport = async (url, target, timeoutMs) => {
+  try {
+    const response = await pinnedGet(url, target, timeoutMs, {
+      headers: {
+        accept: "text/html,application/xhtml+xml",
+        "user-agent": SSRF_USER_AGENT,
+      },
+      maxResponseBytes: SSRF_MAX_BYTES,
+    });
+    return {
+      status: response.status,
+      location: response.location,
+      contentType: response.contentType,
+      body: response.body,
+    };
+  } catch (error) {
+    throw transportError(url, error);
   }
 };
 
@@ -415,4 +441,369 @@ export async function fetchUserUrl(
     }
     throw error;
   }
+}
+
+// --- guarded per-hop sessions (T07.04) ---------------------------------------
+
+export type GuardedHeaders = Readonly<Record<string, string>>;
+
+export interface GuardedHopBody {
+  readonly status: number;
+  readonly location: string | null;
+  readonly contentType: string | null;
+  readonly headers: GuardedHeaders;
+  readonly body: Uint8Array;
+}
+
+export interface GuardedTransportRequest {
+  /** Already-merged request headers, including the named user agent. */
+  readonly headers: GuardedHeaders;
+  /** Remaining cumulative byte budget for this session. */
+  readonly maxResponseBytes: number;
+}
+
+/**
+ * A transport used by a guarded session. Unlike `Transport`, it receives the
+ * named fetcher headers and returns response headers so callers can honour
+ * HTTP freshness and revalidation.
+ */
+export type GuardedTransport = (
+  url: URL,
+  address: ResolvedAddress,
+  timeoutMs: number,
+  request: GuardedTransportRequest,
+) => Promise<GuardedHopBody>;
+
+export interface GuardedFetchOptions {
+  readonly resolve?: Resolver;
+  readonly transport?: GuardedTransport;
+  readonly maxRedirects?: number;
+  readonly maxBytes?: number;
+  readonly timeoutMs?: number;
+  readonly userAgent?: string;
+  readonly accept?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  /**
+   * Per-hop policy hook, run before every network request. Throw to refuse.
+   * The scoped session passed to the hook may fetch the hook's own supporting
+   * resources (for example robots.txt) through the same session budgets
+   * without re-entering this hook.
+   */
+  readonly beforeHop?: (
+    url: URL,
+    hop: number,
+    policySession: GuardedPolicySession,
+  ) => Promise<void> | void;
+  readonly onBlock?: SsrfBlockSink;
+  readonly actorId?: string;
+  readonly linkId?: string;
+  readonly requestId?: string;
+}
+
+export type GuardedPolicyFetchOptions = Pick<
+  GuardedFetchOptions,
+  | "accept"
+  | "headers"
+  | "userAgent"
+  | "onBlock"
+  | "actorId"
+  | "linkId"
+  | "requestId"
+>;
+
+/**
+ * Capability-scoped session handed only to a `beforeHop` policy hook. Its
+ * fetches share the parent session's deadline, byte and hop budgets without
+ * re-entering the policy hook; ordinary callers of a guarded session cannot
+ * skip that policy.
+ */
+export interface GuardedPolicySession {
+  fetch(
+    input: string | URL,
+    options?: GuardedPolicyFetchOptions,
+  ): Promise<GuardedSessionResponse>;
+}
+
+export interface GuardedSessionResponse {
+  readonly url: URL;
+  readonly status: number;
+  readonly contentType: string | null;
+  readonly headers: GuardedHeaders;
+  readonly body: Uint8Array;
+}
+
+export interface GuardedSession {
+  /** Fetches one navigation chain; the session shares its deadline, bytes and hops. */
+  fetch(
+    input: string | URL,
+    options?: GuardedFetchOptions,
+  ): Promise<GuardedSessionResponse>;
+}
+
+function normalizeHeaders(
+  headers: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const normalized: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    normalized[key.toLowerCase()] = value;
+  }
+  return normalized;
+}
+
+function transportError(url: URL, error: unknown): SsrfError {
+  if (error instanceof ResponseSizeError) {
+    return new SsrfError(
+      "response-too-large",
+      `Response exceeded ${String(SSRF_MAX_MEBIBYTES)} MB`,
+      { cause: error },
+    );
+  }
+  if (error instanceof TimeoutError) {
+    return new SsrfError("timeout", "Request exceeded its time budget", {
+      cause: error,
+    });
+  }
+  return new SsrfError("request-failed", "Fetch failed", {
+    host: url.host,
+    cause: error,
+  });
+}
+
+const systemGuardedTransport: GuardedTransport = async (
+  url,
+  target,
+  timeoutMs,
+  request,
+) => {
+  try {
+    return await pinnedGet(url, target, timeoutMs, {
+      headers: request.headers,
+      maxResponseBytes: request.maxResponseBytes,
+    });
+  } catch (error) {
+    throw transportError(url, error);
+  }
+};
+
+interface SessionState {
+  readonly deadline: number;
+  readonly maxRedirects: number;
+  readonly maxHops: number;
+  readonly remainingBytes: { value: number };
+  readonly hopsUsed: { value: number };
+}
+
+function sessionTooManyRedirects(maxRedirects: number): SsrfError {
+  return new SsrfError(
+    "too-many-redirects",
+    `More than ${String(maxRedirects)} redirects`,
+  );
+}
+
+function sessionBodyTooLarge(): SsrfError {
+  return new SsrfError("response-too-large", "Response exceeded its cap");
+}
+
+function sessionResolver(
+  defaults: GuardedFetchOptions,
+  options: GuardedFetchOptions,
+): Resolver {
+  return options.resolve ?? defaults.resolve ?? systemResolver;
+}
+
+function sessionTransport(
+  defaults: GuardedFetchOptions,
+  options: GuardedFetchOptions,
+): GuardedTransport {
+  return options.transport ?? defaults.transport ?? systemGuardedTransport;
+}
+
+function sessionRequestId(
+  defaults: GuardedFetchOptions,
+  options: GuardedFetchOptions,
+): string {
+  return options.requestId ?? defaults.requestId ?? newToken(REQUEST_ID_BYTES);
+}
+
+function sessionHeaders(
+  defaults: GuardedFetchOptions,
+  options: GuardedFetchOptions,
+  accept: string,
+  userAgent: string,
+): GuardedHeaders {
+  const headers: Record<string, string> = {};
+  if (defaults.headers !== undefined) {
+    Object.assign(headers, normalizeHeaders(defaults.headers));
+  }
+  if (options.headers !== undefined) {
+    Object.assign(headers, normalizeHeaders(options.headers));
+  }
+  headers["accept"] = accept;
+  headers["user-agent"] = userAgent;
+  return headers;
+}
+
+interface ResolvedSessionConfig {
+  readonly resolve: Resolver;
+  readonly transport: GuardedTransport;
+  readonly beforeHop: GuardedFetchOptions["beforeHop"];
+  readonly onBlock: SsrfBlockSink | undefined;
+  readonly actorId: string | undefined;
+  readonly linkId: string | undefined;
+  readonly requestId: string;
+  readonly headers: GuardedHeaders;
+}
+
+function resolveSessionConfig(
+  defaults: GuardedFetchOptions,
+  options: GuardedFetchOptions,
+): ResolvedSessionConfig {
+  const userAgent = options.userAgent ?? defaults.userAgent ?? SSRF_USER_AGENT;
+  const accept = options.accept ?? defaults.accept ?? "text/html";
+  return {
+    resolve: sessionResolver(defaults, options),
+    transport: sessionTransport(defaults, options),
+    beforeHop: options.beforeHop ?? defaults.beforeHop,
+    onBlock: options.onBlock ?? defaults.onBlock,
+    actorId: options.actorId ?? defaults.actorId,
+    linkId: options.linkId ?? defaults.linkId,
+    requestId: sessionRequestId(defaults, options),
+    headers: sessionHeaders(defaults, options, accept, userAgent),
+  };
+}
+
+function assertSessionHopAvailable(state: SessionState): void {
+  if (state.hopsUsed.value >= state.maxHops) {
+    throw sessionTooManyRedirects(state.maxRedirects);
+  }
+  if (state.remainingBytes.value <= 0) {
+    throw sessionBodyTooLarge();
+  }
+}
+
+async function fetchGuardedHop(
+  state: SessionState,
+  config: ResolvedSessionConfig,
+  current: URL,
+  policySession: GuardedPolicySession,
+  bypassPolicy: boolean,
+): Promise<GuardedHopBody> {
+  assertSafeUrl(current);
+  remainingBudget(state.deadline);
+  assertSessionHopAvailable(state);
+  const hostname = bareHostname(current);
+  const addresses = await config.resolve(hostname);
+  const target = selectAddress(addresses, hostname);
+  if (!bypassPolicy && config.beforeHop !== undefined) {
+    await config.beforeHop(current, state.hopsUsed.value, policySession);
+  }
+  // A policy hook may have performed its own budgeted fetch.
+  const remainingMs = remainingBudget(state.deadline);
+  assertSessionHopAvailable(state);
+  state.hopsUsed.value += 1;
+  return config.transport(current, target, remainingMs, {
+    headers: config.headers,
+    maxResponseBytes: state.remainingBytes.value,
+  });
+}
+
+function reportSessionFailure(
+  config: ResolvedSessionConfig,
+  input: string | URL,
+  error: unknown,
+): void {
+  if (!(error instanceof SsrfError)) {
+    return;
+  }
+  const event: SsrfBlockEvent = {
+    reason: error.reason,
+    host: error.host ?? hostOf(input),
+    resolvedIp: error.resolvedIp,
+    requestId: config.requestId,
+    ...(config.actorId === undefined ? {} : { actorId: config.actorId }),
+    ...(config.linkId === undefined ? {} : { linkId: config.linkId }),
+  };
+  reportSsrfBlock(event, config.onBlock);
+}
+
+async function runGuardedSessionFetch(
+  state: SessionState,
+  defaults: GuardedFetchOptions,
+  policySession: GuardedPolicySession,
+  input: string | URL,
+  options: GuardedPolicyFetchOptions,
+  bypassPolicy: boolean,
+): Promise<GuardedSessionResponse> {
+  const config = resolveSessionConfig(defaults, options);
+  try {
+    let current = parseInput(input);
+    for (;;) {
+      const response = await fetchGuardedHop(
+        state,
+        config,
+        current,
+        policySession,
+        bypassPolicy,
+      );
+      assertBodySize(response.body, state.remainingBytes.value);
+      state.remainingBytes.value -= response.body.byteLength;
+      if (!isRedirectStatus(response.status)) {
+        return {
+          url: current,
+          status: response.status,
+          contentType: response.contentType,
+          headers: normalizeHeaders(response.headers),
+          body: response.body,
+        };
+      }
+      current = redirectTarget(current, response);
+    }
+  } catch (error) {
+    reportSessionFailure(config, input, error);
+    throw error;
+  }
+}
+
+/**
+ * Creates a guarded session whose deadline, cumulative response-byte budget and
+ * hop limit are shared by every request made through it, including a policy
+ * hook's reentrant robots request. Named headers are applied per request.
+ */
+export function createGuardedSession(
+  options: GuardedFetchOptions = {},
+): GuardedSession {
+  const timeoutMs = options.timeoutMs ?? SSRF_TIMEOUT_MS;
+  const maxRedirects = options.maxRedirects ?? SSRF_MAX_REDIRECTS;
+  const maxBytes = options.maxBytes ?? SSRF_MAX_BYTES;
+  const state: SessionState = {
+    deadline: Date.now() + timeoutMs,
+    maxRedirects,
+    maxHops: maxRedirects + 1,
+    remainingBytes: { value: maxBytes },
+    hopsUsed: { value: 0 },
+  };
+  const policySession: GuardedPolicySession = {
+    fetch(input, callOptions = {}) {
+      return runGuardedSessionFetch(
+        state,
+        options,
+        policySession,
+        input,
+        callOptions,
+        true,
+      );
+    },
+  };
+  return {
+    fetch(input, callOptions = {}) {
+      return runGuardedSessionFetch(
+        state,
+        options,
+        policySession,
+        input,
+        callOptions,
+        false,
+      );
+    },
+  };
 }

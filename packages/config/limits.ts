@@ -135,6 +135,20 @@ export const limits = {
     destinationRecheckHours: 6,
     destinationEvidenceHours: 24,
   },
+  // Spec 7 confirmed optional metadata previews policy (T07.04): one-hour
+  // metadata and robots permission caches, manual refresh limited per
+  // creator/destination minute and per creator hour, automatic work limited
+  // per creator hour, and shared guarded-fetch bounds.
+  linkPreview: {
+    metadataCacheSeconds: 3_600,
+    robotsPermissionSeconds: 3_600,
+    manualPerMinutePerDestination: 1,
+    manualPerHourPerCreator: 30,
+    automaticPerHourPerCreator: 60,
+    timeoutMs: 8_000,
+    maxBytesMib: 2,
+    maxRedirects: 3,
+  },
   uploads: { imagesMib: 5, otherMib: 10, avatarsMib: 2 },
   blocksPerPage: 100,
   // D237: at most this many visible pinned blocks lead the render.

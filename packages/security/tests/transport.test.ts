@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   SSRF_MAX_BYTES,
+  SSRF_TIMEOUT_MS,
   SsrfError,
+  createGuardedSession,
   fetchUserUrl,
   type HopResponse,
   type ResolvedAddress,
@@ -20,9 +22,14 @@ interface KyOptions {
   readonly maxResponseSize: number;
 }
 
+interface MockHeaders {
+  get(name: string): string | null;
+  forEach(callback: (value: string, key: string) => void): void;
+}
+
 interface MockKyResponse {
   readonly status: number;
-  readonly headers: { get(name: string): string | null };
+  readonly headers: MockHeaders;
   readonly body?: { cancel(): Promise<void> | void } | undefined;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
@@ -125,8 +132,22 @@ function okHop(text = "ok", status = 200): HopResponse {
   };
 }
 
-function headerMap(values: Record<string, string>) {
-  return { get: (name: string) => values[name] ?? null };
+function headerMap(values: Record<string, string>): MockHeaders {
+  const entries = Object.entries(values);
+  return {
+    get: (name: string) => {
+      const key = name.toLowerCase();
+      return (
+        entries.find(([entryKey]) => entryKey.toLowerCase() === key)?.[1] ??
+        null
+      );
+    },
+    forEach: (callback: (value: string, key: string) => void) => {
+      for (const [key, value] of entries) {
+        callback(value, key);
+      }
+    },
+  };
 }
 
 function kyResponse(overrides: Partial<MockKyResponse> = {}): MockKyResponse {
@@ -293,6 +314,165 @@ describe("system transport", () => {
           resolve: publicAddresses,
         }),
       );
+
+      expect(caught.reason).toBe(reason);
+      expect(caught.message).toBe(message);
+      expect(caught.cause).toBe(error);
+      expect(agentMock.close).toHaveBeenCalledOnce();
+    },
+  );
+});
+
+describe("guarded session system transport", () => {
+  it("pins the agent, sends named headers and returns lower-cased response headers", async () => {
+    kyMock.get.mockResolvedValue(
+      kyResponse({
+        headers: headerMap({
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Trace": "abc",
+        }),
+      }),
+    );
+    const fetchMock = vi.fn<
+      (input: Request, init?: RequestInit) => Promise<Response>
+    >(() => Promise.resolve(new Response("ok")));
+    vi.stubGlobal("fetch", fetchMock);
+    const session = createGuardedSession({
+      resolve: publicAddresses,
+      userAgent: "SplashhTest/2.0",
+      accept: "text/plain",
+    });
+
+    const result = await session.fetch("https://example.com/", {
+      headers: { "If-None-Match": '"v1"' },
+    });
+
+    expect(result.status).toBe(200);
+    expect(result.contentType).toBe("text/html; charset=utf-8");
+    expect(new TextDecoder().decode(result.body)).toBe("ok");
+    expect(result.headers).toStrictEqual({
+      "content-type": "text/html; charset=utf-8",
+      "x-trace": "abc",
+    });
+
+    const options = lastKyOptions();
+    expect(options).toMatchObject({
+      redirect: "manual",
+      retry: 0,
+      throwHttpErrors: false,
+      credentials: "omit",
+      headers: {
+        accept: "text/plain",
+        "user-agent": "SplashhTest/2.0",
+        "if-none-match": '"v1"',
+      },
+      maxResponseSize: SSRF_MAX_BYTES,
+    });
+    expect(options?.timeout).toBeGreaterThan(SSRF_TIMEOUT_MS - 1_000);
+    expect(options?.timeout).toBeLessThanOrEqual(SSRF_TIMEOUT_MS);
+    expect(agentMock.ctor).toHaveBeenCalledWith({
+      connect: { lookup: expect.any(Function) },
+    });
+    expect(agentMock.close).toHaveBeenCalledOnce();
+    const lookup = agentMock.ctor.mock.calls[0]?.[0].connect.lookup;
+    const callback = vi.fn();
+    lookup?.("example.com", { all: true }, callback);
+    expect(callback).toHaveBeenCalledWith(null, [PUBLIC]);
+    await options?.fetch(new Request("https://example.com/"));
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(Request), {
+      dispatcher: agentMock.instance,
+    });
+  });
+
+  it("returns redirect details and cancels the redirect body", async () => {
+    const cancel = vi.fn();
+    kyMock.get
+      .mockResolvedValueOnce(
+        kyResponse({
+          status: 302,
+          headers: headerMap({ location: "https://example.com/next" }),
+          body: { cancel },
+        }),
+      )
+      .mockResolvedValueOnce(kyResponse());
+
+    const session = createGuardedSession({ resolve: publicAddresses });
+    const result = await session.fetch("https://example.com/");
+
+    expect(result.url.href).toBe("https://example.com/next");
+    expect(result.status).toBe(200);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(kyMock.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles a redirect response with no body", async () => {
+    kyMock.get
+      .mockResolvedValueOnce(
+        kyResponse({
+          status: 302,
+          headers: headerMap({ location: "/next" }),
+          body: undefined,
+        }),
+      )
+      .mockResolvedValueOnce(kyResponse());
+
+    const session = createGuardedSession({ resolve: publicAddresses });
+    const result = await session.fetch("https://example.com/");
+
+    expect(result.url.href).toBe("https://example.com/next");
+  });
+
+  it("returns a 304 response as a cache validation result", async () => {
+    kyMock.get.mockResolvedValue(
+      kyResponse({
+        status: 304,
+        headers: headerMap({ ETag: '"v1"' }),
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+      }),
+    );
+
+    const session = createGuardedSession({ resolve: publicAddresses });
+    const result = await session.fetch("https://example.com/robots.txt");
+
+    expect(result.status).toBe(304);
+    expect(result.headers).toStrictEqual({ etag: '"v1"' });
+    expect(result.body.byteLength).toBe(0);
+    expect(kyMock.get).toHaveBeenCalledOnce();
+  });
+
+  it.each([[new Error("boom"), "request-failed", "Fetch failed"]] as const)(
+    "maps the default transport error to %s",
+    async (error, reason, message) => {
+      kyMock.get.mockRejectedValue(error);
+
+      const session = createGuardedSession({ resolve: publicAddresses });
+      const caught = await rejection(session.fetch("https://example.com/"));
+
+      expect(caught.reason).toBe(reason);
+      expect(caught.message).toBe(message);
+      expect(caught.cause).toBe(error);
+      expect(agentMock.close).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    [
+      new kyErrors.ResponseSizeError("too big"),
+      "response-too-large",
+      "Response exceeded 2 MB",
+    ],
+    [
+      new kyErrors.TimeoutError("too slow"),
+      "timeout",
+      "Request exceeded its time budget",
+    ],
+  ] as const)(
+    "maps the default transport error to %s",
+    async (error, reason, message) => {
+      kyMock.get.mockRejectedValue(error);
+
+      const session = createGuardedSession({ resolve: publicAddresses });
+      const caught = await rejection(session.fetch("https://example.com/"));
 
       expect(caught.reason).toBe(reason);
       expect(caught.message).toBe(message);

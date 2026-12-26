@@ -6,6 +6,7 @@ export {
   SSRF_USER_AGENT,
   SsrfError,
   assertSafeUrl,
+  createGuardedSession,
   fetchUserUrl,
 } from "./lib/ssrf";
 export { hashOtpCode, safeEqual, verifyWebhookSignature } from "./lib/hmac";
@@ -73,7 +74,16 @@ export {
   type ReplayWindow,
 } from "./lib/webhooks";
 export type {
+  GuardedFetchOptions,
+  GuardedHeaders,
+  GuardedHopBody,
+  GuardedPolicyFetchOptions,
+  GuardedPolicySession,
   GuardedResponse,
+  GuardedSession,
+  GuardedSessionResponse,
+  GuardedTransport,
+  GuardedTransportRequest,
   HopResponse,
   ResolvedAddress,
   SsrfGuardOptions,
