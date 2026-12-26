@@ -136,10 +136,10 @@ describe("link safety schema", () => {
 
   it("commits the generated T07.05 migration with header comments", () => {
     const tags = journalTags();
-    const latestTag = tags.at(-1);
-    expect(latestTag).toBeDefined();
+    const safetyTag = "0009_wealthy_lionheart";
+    expect(tags).toContain(safetyTag);
     expect(tags.length).toBeGreaterThanOrEqual(10);
-    const migration = readPackageFile(`drizzle/${String(latestTag)}.sql`);
+    const migration = readPackageFile(`drizzle/${safetyTag}.sql`);
     expect(migration).toContain('CREATE TABLE "destination_safety_verdicts"');
     expect(migration).toContain('CREATE TABLE "link_safety_appeals"');
     expect(migration).toContain('CREATE TABLE "safety_feed_state"');
