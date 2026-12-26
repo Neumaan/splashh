@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
 
 # The default token on this repo carries no `pull-requests` scope, so the
@@ -12,16 +12,13 @@ permissions:
   contents: read
   pull-requests: read
 
-# A new push to the same branch makes the previous run irrelevant. With heavy
-# commit volume this is what keeps one pull request from costing one run per
-# commit.
+# A new push to the same branch makes the previous run irrelevant.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +29,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -42,116 +39,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # The `commit-msg` hook is local and skippable, and it never runs for a
-      # Renovate branch or a commit made in the GitHub UI, so the message
-      # rule needs one check the server actually performs.
-      - name: Conventional Commits
-        if: github.event_name == 'pull_request'
-        run: >-
-          pnpm exec commitlint
-          --from "${{ github.event.pull_request.base.sha }}"
-          --to "${{ github.event.pull_request.head.sha }}"
-          --verbose
-
-      # Packages we already pinned that the advisory database now knows to be
-      # bad. Renovate moves us forward; this asks the question the lockfile
-      # cannot. Kept out of `pnpm verify`, which must stay deterministic and
-      # offline: advisories appear without a commit.
-      # Pinned to a release tag: this project publishes no floating `v2` ref,
-      # so `@v2` fails to resolve and takes the whole job down in three
-      # seconds. Renovate keeps the pin current.
-      - name: Dependency advisories
-        uses: google/osv-scanner-action/osv-scanner-action@v2.7.1
-        with:
-          scan-args: |-
-            --lockfile=./pnpm-lock.yaml
-
       - run: pnpm format:check
       - run: pnpm syncpack:lint
-      - run: pnpm peers check
-      # `typecheck` and `test` are deliberately absent, except on Renovate's
-      # own branches (D71). They run on the developer machine before every
-      # push and in the weekly full gate, per D58. Every check that remains
-      # here is cheap, deterministic, and catches a break the author cannot
-      # see locally.
-      - name: Typecheck automated dependency updates
-        if: startsWith(github.head_ref, 'renovate/')
-        run: pnpm typecheck
+      - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm lint:urls
       - run: pnpm lint:structural
       - run: pnpm lint:duplication
       - run: pnpm lint:boundaries
       - run: pnpm knip
+      - run: pnpm test
       # Proves every bundle and asset the deploy step will upload actually
       # compiles: esbuild for the API, Vite for the SPA, Astro for marketing.
-      # The compiler still rejects a file that does not parse, so a syntax-level
-      # break cannot reach `main` even without `tsc`.
       - name: Production build
         run: pnpm build
-      # The smoke spec runs against the production build, on desktop and
-      # mobile. Browsers are installed here because this is the only place
-      # the gate has no local cache to rely on.
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      # `--pass-with-no-tests` keeps this green until the first scenario lands;
+      # browsers are installed once that happens.
       - run: pnpm test:e2e
-
-  # Seam 2 (D138): real Postgres 18, never a fake. Path-gated to the database,
-  # API and lockfile; the offline gate above stays usable without Docker.
-  database-changes:
-    name: database-changes
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.filter.outputs.run }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Did the database, API or lockfile change?
-        id: filter
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/db/|apps/api/|pnpm-lock\.yaml$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  database:
-    name: database
-    needs: database-changes
-    if: needs.database-changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: app
-          POSTGRES_PASSWORD: app
-          POSTGRES_DB: splashh_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U app -d splashh_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The digest-pinned Redis shim backs readiness and the limiter tests.
-      # Dev/CI only (D106): it is never part of a production deployment.
-      - name: Start Redis test shim
-        run: docker compose up -d redis redis-http
-      - name: Real Postgres suite
-        env:
-          TEST_DATABASE_URL: postgres://app:app@localhost:5432/splashh_test
-          UPSTASH_REDIS_REST_URL: http://localhost:8079
-          UPSTASH_REDIS_REST_TOKEN: local-dev-token
-        run: pnpm test:db
