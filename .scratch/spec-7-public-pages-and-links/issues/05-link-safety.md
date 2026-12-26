@@ -1,6 +1,6 @@
 # T07.05 - Link safety
 
-Status: ready-for-agent
+Status: closed
 Category: enhancement
 Blocked by: T06.05 and T03.05; provider qualification gates production activation
 Milestone: M1
@@ -209,3 +209,16 @@ Specs 6/8 own authoring/customization, Spec 14 owns full creator reporting, and 
 ## Comments
 
 Created from the owner-confirmed Q1-Q46 design on 2026-12-21. T07.05 code, DB schema/migrations, RPC/UI integration, unit tests, DB tests, and mutation gates are complete; production provider qualification (`O-S7-02-03`) remains open prior to production rollout.
+
+**Owner completion decision (2026-12-26).** The T07.05 implementation slice is accepted as **code-complete with release acceptance open**, matching the T07.01/T07.03/T07.04 closure pattern. `Status: closed` records implementation closure only; the two unchecked acceptance items above (provider-approved threat vectors/third-party-only MSW proof and named release evidence) remain explicitly open. The implementation was already integrated on `spec-7` in `1322005` (implementer commit `aa37260`); no production behavior was changed during this closure pass.
+
+### Completion verification addendum (T07.05) - 2026-12-26
+
+Local gap-closing on `spec-7` after `4a9158d` with local PostgreSQL 18.7 (`localhost:5432`, database `app_test`, committed migrations `0000`-`0010` applied by database global setup). No production behavior was changed and all earlier open release dependencies remain open unless noted below.
+
+- **Two T07.05 tests repaired after T07.06 integration.** `packages/db/tests/pool.test.ts` still had the pre-T07.06 schema-registry ordering and `packages/db/tests/safety-schema.test.ts` assumed the T07.05 migration was the latest journal tag (`0010_bouncy_korath` from T07.06 is now latest). The pool registry expectation now matches sorted schema keys, and the migration test looks up `0009_wealthy_lionheart` explicitly. Both files pass (commit `49aa669`).
+- **Targeted unit suite re-run:** `pnpm exec vitest run --project unit apps/api/tests/safety packages/db/tests/safety-schema.test.ts packages/db/tests/pool.test.ts packages/api-contract/tests/safety.test.ts packages/security/tests/ssrf.test.ts packages/security/tests/types.test.ts` -> **5 files / 101 tests passed**. Also `apps/api/tests/jobs/functions.test.ts apps/api/tests/env.test.ts apps/api/tests/observability/posthog.test.ts apps/api/tests/contract.test.ts apps/web/tests/link-fields.test.tsx` -> **5 files / 43 tests passed**.
+- **Targeted real-Postgres suite re-run:** `TEST_DATABASE_URL=postgres://app:app@localhost:5432/app_test pnpm exec vitest run --project database apps/api/tests/safety/providers.db.test.ts apps/api/tests/safety/service.db.test.ts packages/db/tests/safety.db.test.ts` -> **3 files / 15 tests passed**. Also `packages/db/tests/short-links.db.test.ts apps/api/tests/publish.db.test.ts` -> **2 files / 29 tests passed** (T07.05 publish-safety and short-link verdict seams).
+- **Static checks:** `pnpm typecheck` -> **14/14 packages passed**; `prettier --check` and targeted `oxlint --type-aware --deny-warnings` on the two touched test files passed; `pnpm lint:urls`, `pnpm lint:structural` and `pnpm lint:boundaries` passed.
+- **Full gate status on this machine:** `pnpm format:check` fails on 15 pre-existing committed files outside T07.05; full `pnpm lint` fails only in pre-existing T07.06 files (`apps/api/src/public/reports.ts`, `apps/api/src/rpc/moderation-handlers.ts`, `apps/marketing/src/lib/report.ts`, `packages/db/lib/abuse-reports.ts`, `e2e/support/web-harness.ts`, `packages/db/lib/schema/enums.ts`); `pnpm knip` reports only 5 pre-existing unused exports (`reportRateLimit`, `reportCategoryOptions`, `publicReportEndpoint`, `reportTargetOptions`, `ApiMessageKey`). Full `pnpm verify` was not claimed green in this pass (same pre-existing failures and flaky Playwright e2e recorded under O-S7-04-04/O-S7-02-04). Mutation gate scores in section 7 were recorded by the original implementation run and were not re-run in this closure pass.
+- **Still open:** `O-S7-02-03` (commercial qualification, live provider-approved threat vectors, quota/cost/backlog evidence and production `SAFETY_PRIMARY_QUALIFIED=true` activation); the MSW deviation in section 10 remains unapproved (no `msw` dependency was added; localhost `node:http` fixtures instead); deployed Cloudflare/Render/real-device evidence; full `pnpm verify`.
