@@ -119,9 +119,6 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Resolve the short deploy id
-        id: deploy
-        run: echo "id=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - name: Build the marketing Worker
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -129,7 +126,6 @@ jobs:
           SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
           PUBLIC_SENTRY_DSN: ${{ vars.PUBLIC_SENTRY_DSN }}
           PUBLIC_SENTRY_RELEASE: ${{ github.sha }}
-          PUBLIC_DEPLOY_ID: ${{ steps.deploy.outputs.id }}
         run: pnpm --filter @saas/marketing build
       - name: Deploy the marketing Worker
         env:
