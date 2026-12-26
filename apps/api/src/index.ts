@@ -40,6 +40,7 @@ import { createMediaAssetReadinessResolver } from "./media/asset-readiness";
 import { createMediaCleanup } from "./media/cleanup";
 import { createPosthogTracker } from "./observability/posthog";
 import { captureUnexpected, initSentry } from "./observability/sentry";
+import { createQrService } from "./qr/service";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createClickBuffer } from "./short-links/click-buffer";
@@ -113,6 +114,7 @@ const draftCache = createDraftCache({
 });
 const mediaStorage = mediaStorageFromEnv(env);
 const mediaCleanup = createMediaCleanup(database, mediaStorage);
+const qr = createQrService({ nowMs });
 
 const upstashClickStore = createUpstashClickStore({
   multi: () => {
@@ -267,6 +269,7 @@ const app = buildApp({
     alert: (input) => sendOpsAlert(input, env),
   },
   shortLinks: createShortLinkProvisioner(database),
+  qr,
   shortLinkRoutes: {
     resolver: {
       findById: (id, code) => findShortLinkForRedirectById(database, id, code),

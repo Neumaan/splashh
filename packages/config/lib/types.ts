@@ -338,6 +338,22 @@ export interface Limits {
     readonly edgeTtlSeconds: number;
     readonly browserTtlSeconds: number;
     readonly purgeTimeoutMs: number;
+    /** Spec 7: max public HTML lifetime from last successful verification. */
+    readonly verifiedPublicCeilingSeconds: number;
+    /** Spec 3 / D18a: short commit SHA length and missing-deploy fallback. */
+    readonly deployIdLength: number;
+    readonly deployIdFallback: string;
+    /** Spec 7 / D134: tracking parameters normalized out of cache keys. */
+    readonly normalizedQueryParameters: readonly string[];
+    readonly normalizedQueryPrefixes: readonly string[];
+  };
+  /** T07.07: QR payload, output, filename, and generation-cache bounds. */
+  readonly qr: {
+    readonly maxPayloadBytes: number;
+    readonly maxOutputBytes: number;
+    readonly filenameMaxChars: number;
+    readonly cacheEntries: number;
+    readonly cacheTtlSeconds: number;
   };
   readonly publish: {
     readonly automaticBudgetSeconds: number;

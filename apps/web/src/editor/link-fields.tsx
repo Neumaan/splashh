@@ -87,14 +87,39 @@ interface SharedFieldProps {
   readonly translator: WebTranslator;
 }
 
+function pendingEntry(
+  pending: readonly PendingInputEntry[],
+  blockId: string,
+  field: string,
+): PendingInputEntry | undefined {
+  return pending.find(
+    (entry) => entry.blockId === blockId && entry.field === field,
+  );
+}
+
 function pendingValue(
   pending: readonly PendingInputEntry[],
   blockId: string,
   field: string,
 ): string | undefined {
-  return pending.find(
-    (entry) => entry.blockId === blockId && entry.field === field,
-  )?.value;
+  return pendingEntry(pending, blockId, field)?.value;
+}
+
+function resolvePendingError(
+  pending: readonly PendingInputEntry[],
+  blockId: string,
+  field: string,
+  localError: string | undefined,
+  validate: (value: string) => string | null,
+): string | undefined {
+  if (localError !== undefined) {
+    return localError;
+  }
+  const entry = pendingEntry(pending, blockId, field);
+  if (entry === undefined) {
+    return undefined;
+  }
+  return entry.error ?? validate(entry.value) ?? undefined;
 }
 
 function validateTitle(raw: string, translator: WebTranslator): string | null {
@@ -192,10 +217,17 @@ function LinkTitleField({
 }: SharedFieldProps): ReactElement {
   const value =
     pendingValue(pending, block.id, "title") ?? block.data.title ?? "";
+  const error = resolvePendingError(
+    pending,
+    block.id,
+    "title",
+    context.getFieldError("title"),
+    (raw) => validateTitle(raw, translator),
+  );
   return (
     <FormField
       label={translator.format("editor.inspector.linkTitleLabel")}
-      error={context.getFieldError("title")}
+      error={error}
       required
     >
       <Input
@@ -229,10 +261,17 @@ function LinkDestinationField({
     pendingValue(pending, block.id, "destination") ??
     block.data.destination ??
     "";
+  const error = resolvePendingError(
+    pending,
+    block.id,
+    "destination",
+    context.getFieldError("destination"),
+    (raw) => validateDestination(raw, translator),
+  );
   return (
     <FormField
       label={translator.format("editor.inspector.linkDestinationLabel")}
-      error={context.getFieldError("destination")}
+      error={error}
       required
     >
       <Input
@@ -410,10 +449,17 @@ function ThumbnailField({
     pendingValue(pending, block.id, "thumbnailAssetId") ??
     block.data.thumbnailAssetId ??
     "";
+  const error = resolvePendingError(
+    pending,
+    block.id,
+    "thumbnailAssetId",
+    context.getFieldError("thumbnailAssetId"),
+    (raw) => validateThumbnailAssetId(raw, translator),
+  );
   return (
     <FormField
       label={translator.format("editor.inspector.linkThumbnailAssetIdLabel")}
-      error={context.getFieldError("thumbnailAssetId")}
+      error={error}
       required
     >
       <Input

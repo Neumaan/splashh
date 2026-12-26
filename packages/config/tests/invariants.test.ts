@@ -510,6 +510,21 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       edgeTtlSeconds: 86_400,
       browserTtlSeconds: 0,
       purgeTimeoutMs: 8000,
+      verifiedPublicCeilingSeconds: 300,
+      deployIdLength: 7,
+      deployIdFallback: "unknown",
+      normalizedQueryParameters: ["src", "fbclid", "igsh"],
+      normalizedQueryPrefixes: ["utm_"],
+    });
+  });
+
+  it("holds the T07.07 QR payload, output and cache bounds", () => {
+    expect(limits.qr).toStrictEqual({
+      maxPayloadBytes: 2048,
+      maxOutputBytes: 524_288,
+      filenameMaxChars: 128,
+      cacheEntries: 128,
+      cacheTtlSeconds: 3600,
     });
   });
 
@@ -658,6 +673,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.ops.retention.renderLogsDays,
       limits.ops.retention.sentryLookbackDays,
       ...Object.values(limits.shortLinks),
+      ...Object.values(limits.qr),
       limits.analytics.clickBuffer.flushToUpstashSeconds,
       limits.analytics.clickBuffer.flushToPostgresHours,
     ];

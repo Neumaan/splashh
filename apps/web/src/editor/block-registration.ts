@@ -14,6 +14,7 @@ import type { ReactElement } from "react";
 
 import type { WebMessageKey } from "../lib/i18n";
 import type { MediaPickerRenderer } from "./media-picker";
+import type { QrDownloadPort } from "./qr-download";
 import type { PendingInputEntry } from "./working-copy";
 
 /**
@@ -52,6 +53,8 @@ export interface BlockFieldMetadata {
 
 export interface BlockInspectorFieldsProps {
   readonly block: BlockDraft;
+  readonly pageId?: string | undefined;
+  readonly qrPort?: QrDownloadPort | undefined;
   readonly pending: readonly PendingInputEntry[];
   readonly readOnly: boolean;
   readonly mediaPicker?: MediaPickerRenderer | undefined;

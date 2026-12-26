@@ -31,6 +31,7 @@ import type {
   PublicationQueuePort,
   ShortLinkProvisioner,
 } from "../publish/ports";
+import type { QrService } from "../qr/service";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
 import type { ExportStorage } from "../storage/r2-exports";
 import type { MediaStorage } from "../storage/r2-media";
@@ -78,6 +79,8 @@ export interface RpcDeps {
   readonly destinationSafety?: PublicationDestinationChecker | undefined;
   /** T07.03 seam: idempotent short-link provisioning, absent until T07.03. */
   readonly shortLinks?: ShortLinkProvisioner | undefined;
+  /** T07.07 QR export service; defaults to the config-owned renderer/cache. */
+  readonly qr?: QrService | undefined;
   /** Async share-image/sitemap queue wiring. */
   readonly publicationQueue?: PublicationQueuePort | undefined;
   /** Final-failure alert path for side effects that never enqueued. */

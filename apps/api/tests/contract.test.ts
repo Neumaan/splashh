@@ -75,6 +75,8 @@ describe("contract surface", () => {
       "/pages/publication",
       "/pages/retry-publish",
       "/pages/unpublish",
+      "/qr/profile",
+      "/qr/link",
     ]) {
       expect(Object.keys(document.paths ?? {})).toContain(expectedPath);
     }

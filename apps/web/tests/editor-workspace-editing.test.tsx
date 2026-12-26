@@ -260,7 +260,7 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
     await addBlock("Link");
     await user.type(screen.getByLabelText(/Title/), "Portfolio");
     await user.type(
-      screen.getByLabelText(/Destination URL/),
+      screen.getByLabelText("Destination"),
       "https://example.com",
     );
     expectStoredBlock(storage, 0, {
@@ -392,11 +392,13 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       ]),
     });
     await waitForReady();
-    const destination = screen.getByLabelText(/Destination URL/);
+    const destination = screen.getByLabelText("Destination");
     await user.clear(destination);
     await user.type(destination, "not-a-url");
     expect(
-      screen.getByText("Enter a valid http(s), mailto:, or tel:+ destination."),
+      screen.getByText(
+        "Enter a valid http(s) link, single-recipient mailto: address, or normalized tel:+ destination.",
+      ),
     ).toBeInTheDocument();
     expect(storedPending(storage)).toStrictEqual([
       expect.objectContaining({
@@ -420,10 +422,12 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       ]),
     });
     await waitForReady();
-    const restored = screen.getByLabelText(/Destination URL/);
+    const restored = screen.getByLabelText("Destination");
     expect(restored).toHaveValue("not-a-url");
     expect(
-      screen.getByText("Enter a valid http(s), mailto:, or tel:+ destination."),
+      screen.getByText(
+        "Enter a valid http(s) link, single-recipient mailto: address, or normalized tel:+ destination.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Fix unfinished field input before publishing."),

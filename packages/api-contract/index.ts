@@ -132,6 +132,18 @@ import {
   type MediaVariant,
 } from "./lib/media";
 import {
+  qrContract,
+  qrExportSchema,
+  qrFormatSchema,
+  qrLinkInputSchema,
+  qrProfileInputSchema,
+  qrSizePxSchema,
+  type QrExport,
+  type QrFormatValue,
+  type QrLinkInput,
+  type QrProfileInput,
+} from "./lib/qr";
+import {
   claimSlugInputSchema,
   claimSlugOutputSchema,
   advanceStepInputSchema,
@@ -435,6 +447,12 @@ export {
   publishAssetReferenceSchema,
   publishReviewIssueKindSchema,
   publishReviewIssueSchema,
+  qrContract,
+  qrExportSchema,
+  qrFormatSchema,
+  qrLinkInputSchema,
+  qrProfileInputSchema,
+  qrSizePxSchema,
   regenerateBackupCodesOutputSchema,
   requestDeletionInputSchema,
   requestDeletionOutputSchema,
@@ -567,6 +585,10 @@ export type {
   PublishAssetReference,
   PublishReviewIssue,
   PublishReviewIssueKind,
+  QrExport,
+  QrFormatValue,
+  QrLinkInput,
+  QrProfileInput,
   ProviderEmbed,
   ProviderEmbedKind,
   ProviderEmbedProviderId,
@@ -629,6 +651,7 @@ export const contract = {
   onboarding: onboardingContract,
   pages: pagesContract,
   media: mediaContract,
+  qr: qrContract,
 };
 
 /**

@@ -137,6 +137,7 @@ export interface AppDeps {
   publicationEntitlement?: RpcDeps["publicationEntitlement"] | undefined;
   destinationSafety?: RpcDeps["destinationSafety"] | undefined;
   shortLinks?: RpcDeps["shortLinks"] | undefined;
+  qr?: RpcDeps["qr"] | undefined;
   publicationQueue?: RpcDeps["publicationQueue"] | undefined;
   publicationAlert?: RpcDeps["publicationAlert"] | undefined;
   /** T07.03 public redirect ports; absent in health-only test apps. */
@@ -348,6 +349,7 @@ function rpcRouterDeps(app: FastifyInstance, deps: AppDeps): RpcDeps {
     publicationEntitlement: deps.publicationEntitlement,
     destinationSafety: deps.destinationSafety,
     shortLinks: deps.shortLinks,
+    qr: deps.qr,
     publicationQueue: deps.publicationQueue,
     publicationAlert: deps.publicationAlert,
     slugLimiter: deps.slugLimiter,

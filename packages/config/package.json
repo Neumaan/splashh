@@ -13,7 +13,9 @@
     "./link-visuals": "./link-visuals.ts",
     "./social": "./social.ts",
     "./provider-embeds": "./provider-embeds.ts",
-    "./short-links": "./short-links.ts"
+    "./short-links": "./short-links.ts",
+    "./public-cache": "./public-cache.ts",
+    "./qr": "./qr.ts"
   },
   "types": "./index.ts",
   "scripts": {

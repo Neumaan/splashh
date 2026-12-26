@@ -147,7 +147,29 @@ export const limits = {
   },
   // D133 and D153: transport security durations live here, not in a route.
   security: { hstsMaxAgeSeconds: 31_536_000, preflightMaxAgeSeconds: 600 },
-  cache: { edgeTtlSeconds: 86_400, browserTtlSeconds: 0, purgeTimeoutMs: 8000 },
+  cache: {
+    edgeTtlSeconds: 86_400,
+    browserTtlSeconds: 0,
+    purgeTimeoutMs: 8000,
+    // D18a/Spec 3: the deploy id is the short commit SHA shared by the
+    // marketing build and the API purge URL.
+    verifiedPublicCeilingSeconds: 300,
+    deployIdLength: 7,
+    deployIdFallback: "unknown",
+    // Spec 7 / D134/T07.01/T07.07: source and campaign parameters stay out of
+    // the cache key (`src=qr` included) while the visitor URL keeps them for
+    // arrival attribution.
+    normalizedQueryParameters: ["src", "fbclid", "igsh"],
+    normalizedQueryPrefixes: ["utm_"],
+  },
+  // T07.07 confirmed design: bounded URL payload and cached QR render output.
+  qr: {
+    maxPayloadBytes: 2048,
+    maxOutputBytes: 524_288,
+    filenameMaxChars: 128,
+    cacheEntries: 128,
+    cacheTtlSeconds: 3600,
+  },
   // Spec 7 confirmed publication policy (T07.02/T07.05/T07.11): automatic
   // attempts have a 60-second budget, published HTML permission is five
   // minutes, and destination evidence is rechecked every six hours with a

@@ -12,6 +12,7 @@ import { limits } from "@saas/config/limits";
 import {
   addClickCounts,
   claimInitialPageSlug,
+  findOwnedShortLinkForBlock,
   findShortLinkForRedirectByCode,
   findShortLinkForRedirectById,
   hardDeleteClaimedUser,
@@ -404,6 +405,112 @@ describe("short-link allocation", () => {
     expect(result).toStrictEqual({ ok: false, reason: "not_found" });
     expect(await db.select().from(schema.shortLink)).toEqual([]);
     expect(await db.select().from(schema.shortCodeReservations)).toEqual([]);
+  });
+});
+
+describe("owner-scoped block short-link lookup (T07.07)", () => {
+  it("returns only the owner's active link for the exact page and block", async () => {
+    const owner = await seedPage("owner@example.com", "owner");
+    const other = await seedPage("other@example.com", "other");
+    await sync(
+      owner,
+      [
+        { blockId: BLOCK_A, targetUrl: "https://example.com/a", enabled: true },
+        { blockId: BLOCK_B, targetUrl: "https://example.com/b", enabled: true },
+      ],
+      ["aaaaaaaa", "bbbbbbbb"],
+    );
+    await sync(
+      other,
+      [{ blockId: BLOCK_A, targetUrl: "https://example.com/x", enabled: true }],
+      ["cccccccc"],
+    );
+
+    const found = await findOwnedShortLinkForBlock(db, {
+      userId: owner.userId,
+      pageId: owner.pageId,
+      blockId: BLOCK_A,
+    });
+    expect(found).toMatchObject({
+      userId: owner.userId,
+      pageId: owner.pageId,
+      blockId: BLOCK_A,
+      code: "aaaaaaaa",
+      targetUrl: "https://example.com/a",
+      status: "active",
+    });
+    expect(
+      await findOwnedShortLinkForBlock(db, {
+        userId: owner.userId,
+        pageId: owner.pageId,
+        blockId: "01980000-0000-7000-8000-0000000000ff",
+      }),
+    ).toBeUndefined();
+    expect(
+      await findOwnedShortLinkForBlock(db, {
+        userId: owner.userId,
+        pageId: other.pageId,
+        blockId: BLOCK_A,
+      }),
+    ).toBeUndefined();
+    expect(
+      await findOwnedShortLinkForBlock(db, {
+        userId: other.userId,
+        pageId: owner.pageId,
+        blockId: BLOCK_A,
+      }),
+    ).toBeUndefined();
+    expect(
+      await findOwnedShortLinkForBlock(db, {
+        userId: other.userId,
+        pageId: other.pageId,
+        blockId: BLOCK_A,
+      }),
+    ).toMatchObject({ code: "cccccccc" });
+  });
+
+  it("returns no code for a disabled link and revives the same code when active again", async () => {
+    const owner = await seedPage("owner@example.com", "owner");
+    await sync(
+      owner,
+      [{ blockId: BLOCK_A, targetUrl: "https://example.com/a", enabled: true }],
+      ["aaaaaaaa"],
+    );
+    await sync(
+      owner,
+      [
+        {
+          blockId: BLOCK_A,
+          targetUrl: "https://example.com/a",
+          enabled: false,
+        },
+      ],
+      [],
+    );
+    expect(
+      await findOwnedShortLinkForBlock(db, {
+        userId: owner.userId,
+        pageId: owner.pageId,
+        blockId: BLOCK_A,
+      }),
+    ).toBeUndefined();
+
+    await sync(
+      owner,
+      [{ blockId: BLOCK_A, targetUrl: "https://example.com/b", enabled: true }],
+      [],
+    );
+    expect(
+      await findOwnedShortLinkForBlock(db, {
+        userId: owner.userId,
+        pageId: owner.pageId,
+        blockId: BLOCK_A,
+      }),
+    ).toMatchObject({
+      code: "aaaaaaaa",
+      targetUrl: "https://example.com/b",
+      status: "active",
+    });
   });
 });
 

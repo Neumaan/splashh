@@ -1,3 +1,4 @@
+import { publicProfileCacheKey } from "@saas/config/public-cache";
 import { site } from "@saas/config/site";
 import { routes } from "@saas/config/routes";
 import { safeFetch } from "@saas/errors";
@@ -33,9 +34,13 @@ export interface PurgeEnv {
   CLOUDFLARE_ZONE_ID?: string | undefined;
 }
 
-/** D18a: the deploy id is part of the key so an old template cannot serve it. */
-export function cacheKey(slug: string, deployId: string): string {
-  return `${site.urls.marketing}${routes.public.creator(slug)}?v=${deployId}`;
+/**
+ * D18a/T07.01/T07.07: the deploy id is part of the key so an old template
+ * cannot serve it, and source/campaign tags (`src=qr` included) are normalized
+ * out so tagged and untagged arrivals share one HTML cache entry and one purge.
+ */
+export function cacheKey(slug: string, deployId: string, search = ""): string {
+  return publicProfileCacheKey(site.urls.marketing, slug, deployId, search);
 }
 
 /** Live media cache key (T06.11): revalidated against authorization on use. */
