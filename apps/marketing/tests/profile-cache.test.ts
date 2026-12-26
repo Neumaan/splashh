@@ -49,6 +49,7 @@ const SCHEDULED_DOCUMENT: PageDocumentV1Publish = {
 function snapshotFor(document: PageDocumentV1Publish): PublicPageSnapshot {
   return {
     slug: "asha",
+    revisionId: "01980000-0000-7000-8000-000000000001",
     publishedAt: new Date(T0 - MINUTE_MS).toISOString(),
     document,
   };

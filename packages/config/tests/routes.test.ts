@@ -43,7 +43,7 @@ describe("declared routes have files on disk", () => {
     },
   );
 
-  it("declares the eight Spec 3, Spec 4 and Spec 7 public API routes", () => {
+  it("declares the ten Spec 3, Spec 4 and Spec 7 public API routes", () => {
     expect(Object.values(declaredPaths.api)).toEqual([
       "/health",
       "/api/rpc",
@@ -53,6 +53,9 @@ describe("declared routes have files on disk", () => {
       "/api/webhooks/resend",
       "/api/public/pages",
       "/api/public/page-views",
+      "/api/public/reports",
+      "/api/public/reports/token",
     ]);
   });
 });
+

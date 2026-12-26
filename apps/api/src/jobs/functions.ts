@@ -52,6 +52,7 @@ export interface WebhookProcessResult {
 
 export interface JobPorts {
   purgeExpiredWebhooks(): Promise<number>;
+  purgeExpiredReports(): Promise<number>;
   purgeDeletedAccounts(): Promise<number>;
   purgeUnconfirmedMedia(): Promise<number>;
   checkNeonUsage(): Promise<void>;
@@ -142,10 +143,13 @@ function createMaintenanceFunction(client: Inngest, ports: JobPorts) {
       const purgedMedia = await step.run("purge-unconfirmed-media", () =>
         ports.purgeUnconfirmedMedia(),
       );
+      const redactedReports = await step.run("purge-expired-reports", () =>
+        ports.purgeExpiredReports(),
+      );
       await step.run("check-neon-usage", () => ports.checkNeonUsage());
       await step.run("alert-stuck-webhooks", () => ports.alertStuckWebhooks());
       await ports.finishRun(runId, "succeeded");
-      return { deleted, purgedAccounts, purgedMedia };
+      return { deleted, purgedAccounts, purgedMedia, redactedReports };
     },
   );
 }
@@ -365,6 +369,13 @@ function createSupplementalSafetyRefreshFunction(
  * queue advancement, async publication metadata work (share image, sitemap),
  * the six-hour click-buffer drain (D112-D113), the six-hour link safety
  * recheck, and the hourly supplemental feed refresh. Payloads carry IDs only.
+ * Six registered functions (Specs 3-4, 7): daily maintenance (webhooks,
+ * expired account hard-deletes, media cleanup, expired report redaction,
+ * Neon watch), webhook processor, async creator data export (D146, D193,
+ * D202b), delayed publication retry and queue advancement, async publication
+ * metadata work (share image, sitemap) and the six-hour click-buffer drain
+ * (D112-D113). Payloads carry IDs only; click totals carry link ids and
+ * categories.
  */
 export function createFunctions(client: Inngest, ports: JobPorts) {
   return [

@@ -1,4 +1,11 @@
 import {
+  abuseCases,
+  abuseReportDecisions,
+  abuseReports,
+  abuseReportTotals,
+  pageSuspensions,
+} from "./lib/schema/abuse-reports";
+import {
   account,
   session,
   twoFactor,
@@ -7,6 +14,13 @@ import {
 } from "./lib/schema/auth";
 import { dataExports } from "./lib/schema/data-exports";
 import {
+  abuseReportCaseStatus,
+  abuseReportCategory,
+  abuseReportDecision,
+  abuseReportOutcome,
+  abuseReportRevisionStatus,
+  abuseReportSubmissionKind,
+  abuseReportTargetKind,
   exportStatus,
   jobRunStatus,
   mediaAssetKind,
@@ -62,6 +76,18 @@ import { webhookEvents } from "./lib/schema/webhook-events";
  * `@saas/db`; `apps/api` consumes typed scoped helpers rather than raw Drizzle.
  */
 export const schema = {
+  abuseReportCaseStatus,
+  abuseReportCategory,
+  abuseReportDecision,
+  abuseReportOutcome,
+  abuseReportRevisionStatus,
+  abuseReportSubmissionKind,
+  abuseReportTargetKind,
+  abuseReportDecisions,
+  abuseReports,
+  abuseReportTotals,
+  abuseCases,
+  pageSuspensions,
   exportStatus,
   jobRunStatus,
   mediaAssetKind,
@@ -109,3 +135,4 @@ export const schema = {
   dataExports,
   reauthChallenges,
 };
+

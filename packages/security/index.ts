@@ -10,7 +10,12 @@ export {
   fetchUserUrl,
   inspectUserUrlChain,
 } from "./lib/ssrf";
-export { hashOtpCode, safeEqual, verifyWebhookSignature } from "./lib/hmac";
+export {
+  deriveHmacToken,
+  hashOtpCode,
+  safeEqual,
+  verifyWebhookSignature,
+} from "./lib/hmac";
 export {
   SHORTCODE_LENGTH,
   newNumericOtp,
@@ -91,3 +96,4 @@ export type {
   SsrfReason,
   UserUrlChainInspection,
 } from "./lib/ssrf";
+

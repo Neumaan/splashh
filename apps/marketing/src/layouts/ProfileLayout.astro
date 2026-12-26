@@ -35,5 +35,10 @@ const { title, description, noindex } = Astro.props;
     <main id="main-content" tabindex="-1" class="min-h-screen">
       <slot />
     </main>
+    {Astro.slots.has("footer") && (
+      <footer class="border-t border-ink/10 bg-bg px-5 py-6 text-ink">
+        <slot name="footer" />
+      </footer>
+    )}
   </body>
 </html>

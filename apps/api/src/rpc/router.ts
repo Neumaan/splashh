@@ -7,6 +7,7 @@ import type { RpcContext, RpcDeps } from "./context";
 import { buildLinksHandlers } from "./links-handlers";
 import { buildSlugAndOnboardingHandlers } from "./onboarding-handlers";
 import { buildMediaHandlers } from "./media-handlers";
+import { buildModerationHandlers } from "./moderation-handlers";
 import { buildPagesHandlers } from "./pages-handlers";
 import { buildSafetyHandlers } from "./safety-handlers";
 
@@ -29,5 +30,6 @@ export function createRpcRouter(deps: RpcDeps) {
     media: buildMediaHandlers(deps),
     links: buildLinksHandlers(deps),
     safety: buildSafetyHandlers(deps),
+    moderation: buildModerationHandlers(deps),
   };
 }

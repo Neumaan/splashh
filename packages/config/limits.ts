@@ -1,5 +1,21 @@
 import type { Limits } from "./lib/types";
 
+// Spec 7 / T07.06: the approved visitor report categories and retention policy.
+export const abuseReportOutcomes = [
+  "no_action",
+  "link_disabled",
+  "page_suspended",
+] as const;
+
+export const abuseReportCategories = [
+  "phishing-malware",
+  "scam-spam",
+  "impersonation",
+  "harassment",
+  "prohibited-content",
+  "other",
+] as const;
+
 const MEDIA_WIDTH_320 = 320;
 const MEDIA_WIDTH_640 = 640;
 const MEDIA_WIDTH_960 = 960;
@@ -28,6 +44,30 @@ const MEDIA_THUMBNAIL_VARIANT_WIDTHS = [
  * timing lives in defaults.ts (D77).
  */
 export const limits = {
+  // T07.06 visitor reports and moderation. Five attempts per trusted IP per
+  // rolling hour; 90-day receipt retention / 30-day resolution retention;
+  // follow-ups append for 24 hours after the first submission.
+  abuseReports: {
+    categories: abuseReportCategories,
+    outcomes: abuseReportOutcomes,
+    detailsMaxChars: 2000,
+    submissionTokenMaxChars: 256,
+    targetIdMaxChars: 128,
+    followUpRefMaxChars: 256,
+    rate: { perIp: 5, window: "rolling-hour", windowSeconds: 3600 },
+    followUpWindowHours: 24,
+    retentionReceiptDays: 90,
+    retentionResolutionDays: 30,
+    upcomingExpiryHours: 72,
+    reasonMaxChars: 1000,
+    reportedDestinationMaxChars: 2048,
+    turnstileTokenMaxChars: 4096,
+    timingTokenMaxChars: 2048,
+    honeypotMaxChars: 256,
+    honeypotField: "website",
+    operatorListLimit: 100,
+    accountErasureReason: "creator-account-erasure",
+  },
   rate: {
     // D87: fail-open limiter warnings emit at most once per minute.
     warnWindowSeconds: 60,
@@ -296,3 +336,4 @@ export const limits = {
     initialFontsKib: 200,
   },
 } as const satisfies Limits;
+

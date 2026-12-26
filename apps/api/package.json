@@ -22,6 +22,7 @@
     "@saas/db": "workspace:*",
     "@saas/email": "workspace:*",
     "@saas/errors": "workspace:*",
+    "@saas/i18n": "workspace:*",
     "@saas/security": "workspace:*",
     "@sentry/node": "^11.23.0",
     "@t3-oss/env-core": "^0.13.11",

@@ -54,7 +54,7 @@ export function contentSecurityPolicy(
   directives.push(
     "frame-ancestors 'self'",
     "base-uri 'none'",
-    "form-action 'self'",
+    `form-action 'self' ${options.apiOrigin}`,
   );
   return directives.join("; ");
 }

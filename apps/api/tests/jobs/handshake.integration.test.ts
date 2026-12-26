@@ -15,6 +15,7 @@ describe("Inngest handshake", () => {
     const client = createInngest({ INNGEST_DEV: "1" });
     const functions = createFunctions(client, {
       purgeExpiredWebhooks: () => Promise.resolve(0),
+      purgeExpiredReports: () => Promise.resolve(0),
       purgeDeletedAccounts: () => Promise.resolve(0),
       purgeUnconfirmedMedia: () => Promise.resolve(0),
       checkNeonUsage: () => Promise.resolve(),

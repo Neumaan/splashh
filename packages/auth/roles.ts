@@ -40,6 +40,7 @@ export type Action =
   | "suspend"
   | "pause"
   | "review"
+  | "erase"
   | "ban"
   | "unban"
   | "forceSignOut"
@@ -94,7 +95,7 @@ export const CAPABILITIES: Readonly<Record<Role, readonly Capability[]>> = {
     { resource: "page", actions: ["read", "suspend", "takedown", "delete"] },
     { resource: "subscriber", actions: ["read"] },
     { resource: "sending", actions: ["pause"] },
-    { resource: "abuseReport", actions: ["read", "review"] },
+    { resource: "abuseReport", actions: ["read", "review", "erase"] },
     { resource: "override", actions: ["create", "read", "update", "delete"] },
     { resource: "ban", actions: ["ban", "unban"] },
     { resource: "session", actions: ["forceSignOut"] },
@@ -166,3 +167,4 @@ export type RequireRole = (
 ) => void;
 
 export type RequireOwner = (actor: Actor, owned: Owned) => void;
+

@@ -5,13 +5,17 @@ import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
 import {
   closeDb,
+  findAbuseReportBySubmissionTokenHash,
   findPublishedPageBySlug,
+  findPublishedRevisionForReport,
+  findReportablePageBySlug,
   findShortLinkForRedirectByCode,
   findShortLinkForRedirectById,
   findWebhookEventStatus,
   getDb,
   insertWebhookEvent,
   pingDb,
+  submitAbuseReport,
 } from "@saas/db";
 import { createUpstashCheck, throttledWarning } from "@saas/security";
 import { Redis } from "@upstash/redis";
@@ -53,6 +57,7 @@ import {
   WebRiskUpdateProvider,
 } from "./safety/providers";
 import { LinkSafetyService } from "./safety/service";
+import { createReportLimiter } from "./public/report-rate-limit";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createClickBuffer } from "./short-links/click-buffer";
@@ -198,6 +203,19 @@ const freshnessVerifyLimiter = buildEmailLimiter(
   ONE_HOUR_WINDOW,
   "rl:auth:freshness:ver",
 );
+const reportLimiter = createReportLimiter({
+  check: buildEmailLimiter(
+    limits.abuseReports.rate.perIp,
+    ONE_HOUR_WINDOW,
+    "rl:reports",
+  ),
+  salt: env.RATE_LIMIT_SALT,
+  telemetry: {
+    captureException: (error) =>
+      captureUnexpected(error, "rate-limit", routes.api.publicReports()),
+    warnThrottled: throttledWarning(RATE_LIMIT_WARN_WINDOW_MS, nowMs),
+  },
+});
 
 const auth = createAuth({
   secretKey: env.CLERK_SECRET_KEY,
@@ -368,6 +386,23 @@ const app = buildApp({
   },
   publicPages: {
     findPublishedPageBySlug: (slug) => findPublishedPageBySlug(database, slug),
+  },
+  publicReports: {
+    port: {
+      findAckByTokenHash: (tokenHash) =>
+        findAbuseReportBySubmissionTokenHash(database, tokenHash),
+      findReportablePage: (slug) =>
+        findReportablePageBySlug(database, slug),
+      findPublishedRevisionForPage: (pageId, revisionId) =>
+        findPublishedRevisionForReport(database, pageId, revisionId),
+      submit: (input) => submitAbuseReport(database, input),
+    },
+    limit: reportLimiter,
+    nowMs,
+    timingSecret: env.RATE_LIMIT_SALT,
+    ...(env.TURNSTILE_SECRET_KEY === undefined
+      ? {}
+      : { turnstileSecret: env.TURNSTILE_SECRET_KEY }),
   },
 });
 clickBuffer.start();

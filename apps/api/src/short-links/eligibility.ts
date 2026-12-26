@@ -22,6 +22,7 @@ export function evaluateShortLinkEligibility(
   }
   if (
     record.ownerBanned ||
+    record.pageSuspended ||
     record.pageStatus !== "live" ||
     record.pagePublishedAt === null
   ) {

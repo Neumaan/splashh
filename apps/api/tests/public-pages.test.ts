@@ -39,6 +39,7 @@ function pagesPort(
   row:
     | {
         readonly slug: string;
+        readonly revisionId: string;
         readonly publishedAt: Date;
         readonly document: unknown;
       }
@@ -59,7 +60,12 @@ describe("public pages API (Spec 7, T07.01)", () => {
     const app = buildApp(
       deps({
         publicPages: pagesPort(
-          { slug: "asha", publishedAt: NOW, document: VALID_DOCUMENT },
+          {
+            slug: "asha",
+            revisionId: "01980000-0000-7000-8000-000000000001",
+            publishedAt: NOW,
+            document: VALID_DOCUMENT,
+          },
           calls,
         ),
       }),
@@ -73,6 +79,7 @@ describe("public pages API (Spec 7, T07.01)", () => {
     expect(res.headers["cache-control"]).toBe("no-store");
     expect(res.json()).toStrictEqual({
       slug: "asha",
+      revisionId: "01980000-0000-7000-8000-000000000001",
       publishedAt: NOW.toISOString(),
       document: VALID_DOCUMENT,
     });
@@ -114,6 +121,7 @@ describe("public pages API (Spec 7, T07.01)", () => {
         deps({
           publicPages: pagesPort({
             slug: "asha",
+            revisionId: "01980000-0000-7000-8000-000000000001",
             publishedAt: NOW,
             document,
           }),
@@ -134,7 +142,12 @@ describe("public pages API (Spec 7, T07.01)", () => {
     const app = buildApp(
       deps({
         publicPages: pagesPort(
-          { slug: "asha", publishedAt: NOW, document: VALID_DOCUMENT },
+          {
+            slug: "asha",
+            revisionId: "01980000-0000-7000-8000-000000000001",
+            publishedAt: NOW,
+            document: VALID_DOCUMENT,
+          },
           calls,
         ),
       }),

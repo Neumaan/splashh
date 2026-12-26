@@ -94,6 +94,10 @@ describe("pool", () => {
     expect(typeof db.select).toBe("function");
     expect(typeof db.insert).toBe("function");
     expect(Object.keys(db.query).toSorted()).toEqual([
+      "abuseCases",
+      "abuseReportDecisions",
+      "abuseReports",
+      "abuseReportTotals",
       "account",
       "clickCount",
       "dataExports",
@@ -106,6 +110,7 @@ describe("pool", () => {
       "mediaPlacements",
       "pagePublicationSteps",
       "pagePublications",
+      "pageSuspensions",
       "pageRevisions",
       "pages",
       "reauthChallenges",

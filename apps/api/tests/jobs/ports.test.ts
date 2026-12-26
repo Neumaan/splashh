@@ -27,6 +27,7 @@ vi.mock("@saas/db", () => ({
   markDataExportStatus: vi.fn(),
   markWebhookFailed: vi.fn(),
   markWebhookProcessed: vi.fn(),
+  purgeExpiredAbuseReports: vi.fn().mockResolvedValue({ redactedCount: 0 }),
   readSettingValue: vi.fn(),
   upsertSettingValue: vi.fn(),
 }));

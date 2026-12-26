@@ -184,7 +184,7 @@ describe("plans — D75, D76, D97, D98, D109, D115", () => {
 describe("routes — D79, D95, D96, D185", () => {
   it("declares the marketing/app files and the Spec 3 + Spec 4 API paths", () => {
     expect(declaredPaths).toStrictEqual({
-      marketing: { home: "/", profile: "/@{slug}" },
+      marketing: { home: "/", profile: "/@{slug}", report: "/report" },
       app: {
         home: "/",
         signIn: "/sign-in",
@@ -207,11 +207,15 @@ describe("routes — D79, D95, D96, D185", () => {
         resendWebhook: "/api/webhooks/resend",
         publicPage: "/api/public/pages",
         publicPageViews: "/api/public/page-views",
+        publicReports: "/api/public/reports",
+        publicReportToken: "/api/public/reports/token",
       },
     });
     expect(routes.marketing.home()).toBe("/");
     expect(routes.marketing.profilePattern()).toBe("/@{slug}");
     expect(routes.marketing.profile("asha")).toBe("/@asha");
+    expect(routes.marketing.report()).toBe("/report");
+    expect(routes.marketing.report("asha")).toBe("/report?slug=asha");
     expect(routes.app.home()).toBe("/");
     expect(routes.app.signIn()).toBe("/sign-in");
     expect(routes.app.signUp()).toBe("/sign-up");
@@ -231,6 +235,8 @@ describe("routes — D79, D95, D96, D185", () => {
     expect(routes.api.resendWebhook()).toBe("/api/webhooks/resend");
     expect(routes.api.publicPage()).toBe("/api/public/pages");
     expect(routes.api.publicPageViews()).toBe("/api/public/page-views");
+    expect(routes.api.publicReports()).toBe("/api/public/reports");
+    expect(routes.api.publicReportToken()).toBe("/api/public/reports/token");
   });
 
   it("builds the public namespace with the fixed @ and /l/ prefixes", () => {
@@ -406,6 +412,37 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     expect(limits.rate.warnWindowSeconds).toBe(60);
     expect(limits.rate.slugCheck).toStrictEqual({
       perMinutePerUser: 30,
+    });
+  });
+
+  it("holds the T07.06 visitor-report categories, caps, rate and retention limits", () => {
+    expect(limits.abuseReports).toStrictEqual({
+      categories: [
+        "phishing-malware",
+        "scam-spam",
+        "impersonation",
+        "harassment",
+        "prohibited-content",
+        "other",
+      ],
+      outcomes: ["no_action", "link_disabled", "page_suspended"],
+      detailsMaxChars: 2000,
+      submissionTokenMaxChars: 256,
+      targetIdMaxChars: 128,
+      followUpRefMaxChars: 256,
+      rate: { perIp: 5, window: "rolling-hour", windowSeconds: 3600 },
+      followUpWindowHours: 24,
+      retentionReceiptDays: 90,
+      retentionResolutionDays: 30,
+      upcomingExpiryHours: 72,
+      reasonMaxChars: 1000,
+      reportedDestinationMaxChars: 2048,
+      turnstileTokenMaxChars: 4096,
+      timingTokenMaxChars: 2048,
+      honeypotMaxChars: 256,
+      honeypotField: "website",
+      operatorListLimit: 100,
+      accountErasureReason: "creator-account-erasure",
     });
   });
 

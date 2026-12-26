@@ -1,0 +1,29 @@
+---
+import ReportPage from "../components/ReportPage.astro";
+import { loadMarketingEnv } from "../env";
+import { resolveReportPage } from "../lib/report";
+
+/**
+ * Server-rendered visitor report page at `/report?slug=...` (Spec 7, T07.06).
+ * Like the public profile it opts into SSR with `prerender = false`; the
+ * middleware only caches `/@{slug}`, so this response always carries explicit
+ * `no-store` headers, the shared security baseline and a CSP whose
+ * `form-action` permits the configured API origin for the native form POST.
+ */
+export const prerender = false;
+
+const env = loadMarketingEnv();
+const slug = Astro.url.searchParams.get("slug") ?? "";
+const resolution = await resolveReportPage({
+  apiOrigin: env.PUBLIC_API_URL,
+  slug,
+});
+
+Astro.response.status = resolution.httpStatus;
+for (const [name, value] of Object.entries(resolution.headers)) {
+  Astro.response.headers.set(name, value);
+}
+Astro.response.headers.delete("set-cookie");
+---
+
+<ReportPage result={resolution.result} apiOrigin={env.PUBLIC_API_URL} />

@@ -59,6 +59,8 @@ export interface ShortLinkRedirectRecord {
   readonly pagePublishedAt: Date | null;
   /** D105: a banned creator's public surfaces look exactly like a missing one. */
   readonly ownerBanned: boolean;
+  /** Active T07.06 operator page suspension also looks missing. */
+  readonly pageSuspended: boolean;
 }
 
 export interface PublishedShortLinkInput {
@@ -105,6 +107,7 @@ const redirectColumns = {
   pageStatus: schema.pages.status,
   pagePublishedAt: schema.pages.publishedAt,
   ownerBanned: schema.user.banned,
+  pageSuspended: sql<boolean>`exists (select 1 from ${schema.pageSuspensions} where ${schema.pageSuspensions.pageId} = ${schema.pages.id} and ${schema.pageSuspensions.liftedAt} is null)`,
 };
 
 /**

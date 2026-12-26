@@ -14,6 +14,7 @@ import {
   markDataExportStatus,
   markWebhookFailed as markRowFailed,
   markWebhookProcessed,
+  purgeExpiredAbuseReports,
   readSettingValue,
   upsertSettingValue,
   type PlatformDb,
@@ -414,6 +415,14 @@ function buildMaintenanceJobPorts(
       const deleted = await purge(db, nowMs);
       logger?.info({ event: "job.purge", deleted });
       return deleted;
+    },
+    async purgeExpiredReports() {
+      const { redactedCount } = await purgeExpiredAbuseReports(
+        db,
+        new Date(nowMs()),
+      );
+      logger?.info({ event: "job.purge_reports", redacted: redactedCount });
+      return redactedCount;
     },
     purgeDeletedAccounts() {
       return purgeAccounts(db, nowMs, cleanup, logger);

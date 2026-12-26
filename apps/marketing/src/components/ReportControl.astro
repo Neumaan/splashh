@@ -1,0 +1,26 @@
+---
+import { routes } from "@saas/config/routes";
+
+import { marketingTranslator } from "../lib/i18n";
+
+/**
+ * Footer report link shared by public profile and standalone pages (Spec 7,
+ * T07.06). It renders outside the creator-rendered surface so creator custom
+ * CSS (T08.07) cannot hide or remove it; the dedicated report page owns the
+ * native HTML form.
+ */
+interface Props {
+  readonly slug: string;
+}
+
+const { slug } = Astro.props;
+const translator = marketingTranslator;
+---
+
+<a
+  href={routes.marketing.report(slug)}
+  class="inline-flex min-h-target min-w-target items-center justify-center rounded-sm text-help font-medium text-muted underline hover:text-ink"
+  data-report-control
+>
+  {translator.format("report.controlLabel")}
+</a>

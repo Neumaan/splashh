@@ -1,0 +1,187 @@
+---
+import { limits } from "@saas/config/limits";
+import { routes } from "@saas/config/routes";
+
+import UtilityLayout from "../layouts/UtilityLayout.astro";
+import { formatDocumentTitle, marketingTranslator } from "../lib/i18n";
+import {
+  publicReportEndpoint,
+  reportCategoryOptions,
+  reportTargetOptions,
+  type ReportPageResult,
+} from "../lib/report";
+
+/**
+ * Native, zero-script report form (Spec 7, T07.06). The production `/report`
+ * SSR route resolves the strict public snapshot and server-minted challenge;
+ * this component renders only static markup so the public-page CSP keeps its
+ * `script-src 'self'` contract and the form works with JavaScript disabled.
+ */
+interface Props {
+  readonly result: ReportPageResult;
+  readonly apiOrigin: string;
+}
+
+const { result, apiOrigin } = Astro.props;
+const translator = marketingTranslator;
+const ok = result.status === "ok";
+const stateTitle = ok
+  ? "report.pageTitle"
+  : result.status === "not-found"
+    ? "report.notFoundTitle"
+    : "report.unavailableTitle";
+const stateDescription = ok
+  ? "report.pageDescription"
+  : result.status === "not-found"
+    ? "report.notFoundDescription"
+    : "report.unavailableMessage";
+const title = formatDocumentTitle(translator.format(stateTitle));
+const description = translator.format(stateDescription);
+const endpoint = publicReportEndpoint(apiOrigin);
+const targets = ok
+  ? reportTargetOptions(
+      result.snapshot.document.blocks.map((block) => ({
+        id: block.id,
+        type: block.type,
+      })),
+    )
+  : [];
+const categories = ok ? reportCategoryOptions() : [];
+---
+
+<UtilityLayout title={title} description={description} noindex>
+  {result.status === "ok" ? (
+    <section class="w-full max-w-2xl text-left">
+      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink">
+        {translator.format("report.heading")}
+      </h1>
+      <p class="mt-2 text-body text-muted">
+        {translator.format("report.pageIntro")}
+      </p>
+      <p class="mt-2 text-help text-muted">
+        {translator.format("report.prohibitedContentPolicy")}
+      </p>
+      <form
+        method="post"
+        action={endpoint}
+        accept-charset="UTF-8"
+        class="mt-6 flex flex-col gap-4"
+        data-report-form
+      >
+        <input type="hidden" name="slug" value={result.snapshot.slug} />
+        <input
+          type="hidden"
+          name="revisionId"
+          value={result.snapshot.revisionId}
+        />
+        <input
+          type="hidden"
+          name="submissionToken"
+          value={result.token.submissionToken}
+        />
+        <input
+          type="hidden"
+          name="timingToken"
+          value={result.token.timingToken}
+        />
+        <div hidden aria-hidden="true" class="absolute -left-[10000px]">
+          <label for="report-website">
+            {translator.format("report.websiteLabel")}
+          </label>
+          <input
+            id="report-website"
+            type="text"
+            name={result.token.honeypotField}
+            value=""
+            tabindex="-1"
+            autocomplete="off"
+          />
+        </div>
+        <label class="flex flex-col gap-1 text-help font-medium text-ink">
+          {translator.format("report.targetLabel")}
+          <select
+            name="target"
+            class="min-h-target rounded-sm border border-ink/20 bg-bg px-2 text-body text-ink"
+          >
+            {targets.map((target) => (
+              <option value={target.value}>{target.label}</option>
+            ))}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-help font-medium text-ink">
+          {translator.format("report.categoryLabel")}
+          <select
+            name="category"
+            required
+            class="min-h-target rounded-sm border border-ink/20 bg-bg px-2 text-body text-ink"
+          >
+            {categories.map((category) => (
+              <option value={category.value}>{category.label}</option>
+            ))}
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-help font-medium text-ink">
+          {translator.format("report.detailsLabel")}
+          <textarea
+            name="details"
+            maxlength={result.token.detailsMaxChars}
+            rows="5"
+            class="rounded-sm border border-ink/20 bg-bg px-2 py-2 text-body text-ink"
+          ></textarea>
+          <span class="text-overline text-muted">
+            {translator.format("report.detailsHint", {
+              max: result.token.detailsMaxChars,
+            })}
+          </span>
+        </label>
+        <label class="flex flex-col gap-1 text-help font-medium text-ink">
+          {translator.format("report.emailLabel")}
+          <input
+            type="email"
+            name="email"
+            maxlength={limits.auth.emailMaxChars}
+            autocomplete="email"
+            class="min-h-target rounded-sm border border-ink/20 bg-bg px-2 text-body text-ink"
+          />
+          <span class="text-overline text-muted">
+            {translator.format("report.emailHint")}
+          </span>
+        </label>
+        <p class="text-help text-muted">
+          {translator.format("report.followUpHint", {
+            hours: result.token.followUpWindowHours,
+          })}
+        </p>
+        <button
+          type="submit"
+          class="inline-flex min-h-target items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
+        >
+          {translator.format("report.submitLabel")}
+        </button>
+      </form>
+    </section>
+  ) : (
+    <section class="flex max-w-xl flex-col items-start gap-4 text-left">
+      <h1 class="font-heading text-h1 font-bold tracking-tight text-ink">
+        {translator.format(
+          result.status === "not-found"
+            ? "report.notFoundTitle"
+            : "report.unavailableTitle",
+        )}
+      </h1>
+      <p class="text-body text-muted">
+        {translator.format(
+          result.status === "not-found"
+            ? "report.notFoundDescription"
+            : "report.unavailableMessage",
+        )}
+      </p>
+      <a
+        href={routes.marketing.home()}
+        class="inline-flex min-h-target items-center justify-center rounded-pill bg-forest px-4 text-control font-semibold text-on-forest"
+      >
+        {translator.format("nav.home")}
+      </a>
+    </section>
+  )}
+</UtilityLayout>

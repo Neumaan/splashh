@@ -40,7 +40,11 @@ import {
   type ReadinessRedisPort,
   type ReadinessResult,
 } from "./readiness";
-import { configurePublicRoutes, type PublicPagesPort } from "./public/routes";
+import {
+  configurePublicRoutes,
+  type PublicPagesPort,
+} from "./public/routes";
+import type { PublicReportsRouteDeps } from "./public/reports";
 import { type RpcDeps } from "./rpc/context";
 import { createRpcRouter } from "./rpc/router";
 import {
@@ -148,6 +152,8 @@ export interface AppDeps {
   shortLinkRoutes?: ShortLinkRouteDeps | undefined;
   /** T07.01 public profile read port; absent in health-only test apps. */
   publicPages?: PublicPagesPort | undefined;
+  /** T07.06 public report intake ports; absent when intake is deferred. */
+  publicReports?: PublicReportsRouteDeps | undefined;
 }
 
 function errorCodeOf(error: unknown): string | undefined {
@@ -579,7 +585,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   configureRpc(app, deps);
   configureWebhooks(app, deps);
   configureShortLinks(app, deps);
-  configurePublicRoutes(app, { publicPages: deps.publicPages });
+  // Native HTML report forms submit urlencoded bodies; the report route parses
+  // them with the same strict schema as JSON submissions.
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string" },
+    (_request, body, done) => {
+      done(null, body);
+    },
+  );
+  configurePublicRoutes(app, {
+    publicPages: deps.publicPages,
+    publicReports: deps.publicReports,
+  });
   configureErrors(app, deps);
   return app;
 }

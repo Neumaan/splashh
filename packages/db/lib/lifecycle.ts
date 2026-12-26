@@ -10,8 +10,10 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { limits } from "@saas/config/limits";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
+import { eraseAbuseReportsForOwnerInTransaction } from "./abuse-reports";
 import { addDays, addHours } from "./dates";
 import { ownedBy } from "./owned-by";
 import { findUserSessionState, type UserSessionState } from "./users";
@@ -46,6 +48,33 @@ async function scheduleAccountDeletion(
       updatedAt: input.now,
     })
     .where(eq(schema.user.id, input.userId));
+}
+
+/**
+ * T07.06/D192: every report submission for the creator's pages expires no
+ * later than the applicable creator hard-deletion deadline. Tightening only —
+ * reactivation, retries, merges and reopening never extend a deadline.
+ */
+async function tightenAccountReportDeadlines(
+  tx: DbTx,
+  userId: string,
+  deletionScheduledFor: Date,
+): Promise<void> {
+  const userPages = tx
+    .select({ id: schema.pages.id })
+    .from(schema.pages)
+    .where(ownedBy(schema.pages, userId));
+  await tx
+    .update(schema.abuseReports)
+    .set({
+      expiresAt: sql`least(${schema.abuseReports.expiresAt}, ${deletionScheduledFor})`,
+    })
+    .where(
+      or(
+        inArray(schema.abuseReports.pageId, userPages),
+        eq(schema.abuseReports.ownerUserId, userId),
+      ),
+    );
 }
 
 async function supersedeAccountPublications(
@@ -124,6 +153,7 @@ export function requestAccountDeletion(
   const deletionScheduledFor = addDays(input.now, input.graceDays);
   return db.transaction(async (tx) => {
     await scheduleAccountDeletion(tx, input, deletionScheduledFor);
+    await tightenAccountReportDeadlines(tx, input.userId, deletionScheduledFor);
     await supersedeAccountPublications(tx, input);
     const unpublishedMediaAssetIds = await releaseAccountLivePlacements(
       tx,
@@ -212,6 +242,14 @@ export async function hardDeleteClaimedUser(
         reusableAt,
       })
       .where(ownedBy(schema.slugClaims, input.userId));
+
+    // D192: erase identifying unresolved report/evidence copies before the
+    // user row cascades away; minimal decision audit stays non-identifying.
+    await eraseAbuseReportsForOwnerInTransaction(tx, {
+      userId: input.userId,
+      reason: limits.abuseReports.accountErasureReason,
+      now: input.now,
+    });
 
     await tx
       .delete(schema.user)
