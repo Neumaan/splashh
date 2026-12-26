@@ -217,13 +217,16 @@ export {
 } from "./lib/media";
 export {
   addClickCounts,
+  findOwnedShortLinkForBlock,
   findShortLinkForRedirectByCode,
   findShortLinkForRedirectById,
   recordShortLinkSafetyVerdict,
   syncPublishedShortLinks,
   type AppliedClickCounts,
   type ClickCountInput,
+  type FindOwnedShortLinkForBlockInput,
   type LinkSafetyStatus,
+  type OwnedShortLinkForBlock,
   type PublishedShortLinkInput,
   type RecordSafetyVerdictInput,
   type ShortLinkRedirectRecord,

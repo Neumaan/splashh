@@ -37,6 +37,21 @@ describe("cache key", () => {
       "https://splashh.me/media/asset-id?v=abcdef0",
     );
   });
+
+  it("shares one key between tagged and untagged arrivals", () => {
+    expect(cacheKey("asha", "abc1234", "?src=qr")).toBe(
+      cacheKey("asha", "abc1234"),
+    );
+    expect(
+      cacheKey("asha", "abc1234", "?utm_source=instagram&src=qr&fbclid=x"),
+    ).toBe("https://splashh.me/@asha?v=abc1234");
+  });
+
+  it("drops the tag and keeps unrelated sorted parameters", () => {
+    expect(cacheKey("asha", "abc1234", "?b=2&src=qr&a=1")).toBe(
+      "https://splashh.me/@asha?v=abc1234&a=1&b=2",
+    );
+  });
 });
 
 describe("purgeProfile", () => {

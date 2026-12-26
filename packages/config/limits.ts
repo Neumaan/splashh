@@ -218,9 +218,9 @@ export const limits = {
     // marketing build and the API purge URL.
     deployIdLength: 7,
     deployIdFallback: "unknown",
-    // Spec 7 / confirmed design: source and campaign parameters stay out of
-    // the cache key (`src=qr` and other source tags included) while the
-    // visitor URL keeps them for arrival attribution.
+    // Spec 7 / D134/T07.01/T07.07: source and campaign parameters stay out of
+    // the cache key (`src=qr` included) while the visitor URL keeps them for
+    // arrival attribution.
     normalizedQueryParameters: ["src", "fbclid", "igsh"],
     normalizedQueryPrefixes: ["utm_"],
   },
@@ -230,6 +230,14 @@ export const limits = {
     maxScriptGzipBytes: 1024,
     maxRequestsPerVisit: 1,
     maxSourceChars: 2048,
+  },
+  // T07.07 confirmed design: bounded URL payload and cached QR render output.
+  qr: {
+    maxPayloadBytes: 2048,
+    maxOutputBytes: 524_288,
+    filenameMaxChars: 128,
+    cacheEntries: 128,
+    cacheTtlSeconds: 3600,
   },
   // Spec 7 confirmed publication policy (T07.02/T07.05/T07.11): automatic
   // attempts have a 60-second budget, published HTML permission is five
@@ -336,4 +344,3 @@ export const limits = {
     initialFontsKib: 200,
   },
 } as const satisfies Limits;
-

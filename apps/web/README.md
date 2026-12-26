@@ -104,6 +104,10 @@ under the `media` namespace of the lazy `src/messages/media.json` catalog (so
 the Media route's copy stays in its own chunk under the D223 cold-route budget);
 tests are `tests/media.test.tsx` and `e2e/media.spec.ts`.
 
+## Editor QR downloads (T07.07)
+
+`src/editor/qr-download.tsx` provides the accessible download dialog used in the page header (`Download page QR`) and link inspector (`Download link QR`): format (`SVG`/`PNG`) and PNG size (`256`, `512` default, `1024`) choices come from `@saas/config/qr`, labels use `Intl` number formatting and `editor.qr` catalog copy, the server response is saved through a temporary object URL that is revoked after download, and failures map through `parseApiError`. `QrDownloadControl` opens a labelled dialog with the profile export in `WorkspaceHeader` or a link export in `LinkBlockInspector`; the link section appears only for web destinations (`linkDestinationKind(destination) === "web"`), email/phone links show the web-only note, and a publish-first `NOT_FOUND` renders the localized publish guidance instead of a raw error. `src/editor/qr-download-port.ts` backs the default `QrDownloadPort` with `qr.profile`/`qr.link`; `EditorWorkspaceProps.qrPort` allows test injection while the real `pages/editor.tsx` route uses the default API port. Tests: `tests/qr-download.test.tsx`; `tests/link-fields.test.tsx`, `tests/editor-workspace-editing.test.tsx` and `tests/block-registry.test.ts` cover the wired link inspector and preserved standalone fields.
+
 ## Quality baseline & dev gallery (T05.18)
 
 - `src/pages/dev-gallery.tsx` and `src/lib/dev-gallery-copy.ts` render an interactive showcase of `@saas/ui` primitives, semantic tokens, light/warm-dark modes, form validation states, and overlays. `src/app.tsx` mounts `/dev-gallery` strictly behind `import.meta.env.DEV` so production `dist/` bundles contain zero gallery route strings or chunks.

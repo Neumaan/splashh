@@ -118,14 +118,39 @@ interface SharedFieldProps {
   readonly onDestinationCommitted?: ((raw: string) => void) | undefined;
 }
 
+function pendingEntry(
+  pending: readonly PendingInputEntry[],
+  blockId: string,
+  field: string,
+): PendingInputEntry | undefined {
+  return pending.find(
+    (entry) => entry.blockId === blockId && entry.field === field,
+  );
+}
+
 function pendingValue(
   pending: readonly PendingInputEntry[],
   blockId: string,
   field: string,
 ): string | undefined {
-  return pending.find(
-    (entry) => entry.blockId === blockId && entry.field === field,
-  )?.value;
+  return pendingEntry(pending, blockId, field)?.value;
+}
+
+function resolvePendingError(
+  pending: readonly PendingInputEntry[],
+  blockId: string,
+  field: string,
+  localError: string | undefined,
+  validate: (value: string) => string | null,
+): string | undefined {
+  if (localError !== undefined) {
+    return localError;
+  }
+  const entry = pendingEntry(pending, blockId, field);
+  if (entry === undefined) {
+    return undefined;
+  }
+  return entry.error ?? validate(entry.value) ?? undefined;
 }
 
 function validateTitle(raw: string, translator: WebTranslator): string | null {
@@ -254,13 +279,15 @@ function LinkTitleField({
   context,
   translator,
 }: SharedFieldProps): ReactElement {
-  const pendingTitle = pendingValue(pending, block.id, "title");
-  const value = pendingTitle ?? block.data.title ?? "";
-  const error =
-    context.getFieldError("title") ??
-    (pendingTitle === undefined
-      ? undefined
-      : (validateTitle(pendingTitle, translator) ?? undefined));
+  const value =
+    pendingValue(pending, block.id, "title") ?? block.data.title ?? "";
+  const error = resolvePendingError(
+    pending,
+    block.id,
+    "title",
+    context.getFieldError("title"),
+    (raw) => validateTitle(raw, translator),
+  );
   return (
     <FormField
       label={translator.format("editor.inspector.linkTitleLabel")}
@@ -299,17 +326,17 @@ function LinkDestinationField({
   onDestinationEdited,
   onDestinationCommitted,
 }: SharedFieldProps): ReactElement {
-  const pendingDestination = pendingValue(pending, block.id, "destination");
-  const value = pendingDestination ?? block.data.destination ?? "";
-  const error =
-    context.getFieldError("destination") ??
-    (pendingDestination === undefined
-      ? undefined
-      : (validateDestination(
-          pendingDestination,
-          translator,
-          invalidDestinationKey,
-        ) ?? undefined));
+  const value =
+    pendingValue(pending, block.id, "destination") ??
+    block.data.destination ??
+    "";
+  const error = resolvePendingError(
+    pending,
+    block.id,
+    "destination",
+    context.getFieldError("destination"),
+    (raw) => validateDestination(raw, translator, invalidDestinationKey),
+  );
   return (
     <FormField
       label={translator.format(destinationLabelKey)}
@@ -482,13 +509,17 @@ function ThumbnailField({
   context,
   translator,
 }: SharedFieldProps): ReactElement {
-  const pendingThumbnail = pendingValue(pending, block.id, "thumbnailAssetId");
-  const value = pendingThumbnail ?? block.data.thumbnailAssetId ?? "";
-  const error =
-    context.getFieldError("thumbnailAssetId") ??
-    (pendingThumbnail === undefined
-      ? undefined
-      : (validateThumbnailAssetId(pendingThumbnail, translator) ?? undefined));
+  const value =
+    pendingValue(pending, block.id, "thumbnailAssetId") ??
+    block.data.thumbnailAssetId ??
+    "";
+  const error = resolvePendingError(
+    pending,
+    block.id,
+    "thumbnailAssetId",
+    context.getFieldError("thumbnailAssetId"),
+    (raw) => validateThumbnailAssetId(raw, translator),
+  );
   return (
     <FormField
       label={translator.format("editor.inspector.linkThumbnailAssetIdLabel")}

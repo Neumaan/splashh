@@ -85,6 +85,23 @@ export interface SyncedShortLink {
   readonly status: ShortLinkStatus;
 }
 
+/** Owner-scoped active short link for one page block (T07.07 QR export). */
+export interface OwnedShortLinkForBlock {
+  readonly id: string;
+  readonly userId: string;
+  readonly pageId: string;
+  readonly blockId: string;
+  readonly code: string;
+  readonly targetUrl: string;
+  readonly status: ShortLinkStatus;
+}
+
+export interface FindOwnedShortLinkForBlockInput {
+  readonly userId: string;
+  readonly pageId: string;
+  readonly blockId: string;
+}
+
 export type SyncPublishedShortLinksResult =
   | { readonly ok: true; readonly links: readonly SyncedShortLink[] }
   | {
@@ -141,6 +158,38 @@ export async function findShortLinkForRedirectById(
 ): Promise<ShortLinkRedirectRecord | undefined> {
   const [row] = await selectRedirectRecords(db)
     .where(and(eq(schema.shortLink.id, id), eq(schema.shortLink.code, code)))
+    .limit(1);
+  return row;
+}
+
+/**
+ * Owner-scoped lookup of the active short link for a page block (T07.07).
+ * Draft-only links have no row until publication syncs live targets; hidden
+ * or expired links carry a disabled row and yield no downloadable QR code.
+ */
+export async function findOwnedShortLinkForBlock(
+  db: Executor,
+  input: FindOwnedShortLinkForBlockInput,
+): Promise<OwnedShortLinkForBlock | undefined> {
+  const [row] = await db
+    .select({
+      id: schema.shortLink.id,
+      userId: schema.shortLink.userId,
+      pageId: schema.shortLink.pageId,
+      blockId: schema.shortLink.blockId,
+      code: schema.shortLink.code,
+      targetUrl: schema.shortLink.targetUrl,
+      status: schema.shortLink.status,
+    })
+    .from(schema.shortLink)
+    .where(
+      and(
+        eq(schema.shortLink.pageId, input.pageId),
+        eq(schema.shortLink.blockId, input.blockId),
+        eq(schema.shortLink.status, "active"),
+        ownedBy(schema.shortLink, input.userId),
+      ),
+    )
     .limit(1);
   return row;
 }

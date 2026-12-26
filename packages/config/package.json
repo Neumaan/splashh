@@ -15,7 +15,8 @@
     "./provider-embeds": "./provider-embeds.ts",
     "./short-links": "./short-links.ts",
     "./headers": "./headers.ts",
-    "./public-cache": "./public-cache.ts"
+    "./public-cache": "./public-cache.ts",
+    "./qr": "./qr.ts"
   },
   "types": "./index.ts",
   "scripts": {

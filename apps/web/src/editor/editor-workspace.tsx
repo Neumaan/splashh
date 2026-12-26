@@ -31,6 +31,8 @@ import { PreviewPane } from "./preview-pane";
 import { ProfileCard } from "./profile-card";
 import type { PublishReviewPort } from "./publish-review";
 import { PublishReviewPanel } from "./publish-review-panel";
+import type { QrDownloadPort } from "./qr-download";
+import { apiQrDownloadPort } from "./qr-download-port";
 import type { ConflictController } from "./use-conflict";
 import type { LinkPreviewPort } from "./link-preview";
 import { useConflict } from "./use-conflict";
@@ -95,6 +97,7 @@ export interface EditorWorkspaceProps {
   readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly reviewPort?: PublishReviewPort | undefined;
   readonly safetyPort?: LinkSafetyPort | undefined;
+  readonly qrPort?: QrDownloadPort | undefined;
   readonly now?: Date | string | undefined;
 }
 
@@ -594,6 +597,8 @@ function InspectorColumn({
     <div className="min-w-0 lg:col-span-4">
       <BlockInspector
         block={selected}
+        pageId={c.props.pageId}
+        qrPort={c.props.qrPort ?? apiQrDownloadPort}
         pending={c.editor.pending}
         readOnly={c.readOnly}
         visibilityError={c.visibilityError}
@@ -710,6 +715,8 @@ function WorkspaceView({
     <div className="space-y-4">
       <AnnouncementRegion message={c.announcement} />
       <WorkspaceHeader
+        pageId={c.props.pageId}
+        qrPort={c.props.qrPort ?? apiQrDownloadPort}
         pageTitle={c.props.pageTitle}
         pageSlug={c.props.pageSlug}
         editorStatus={c.editor.status}

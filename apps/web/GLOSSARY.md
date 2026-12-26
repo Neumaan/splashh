@@ -70,6 +70,10 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 | **Publish review panel**   | The editor's validate-and-review card (`src/editor/publish-review-panel.tsx`, T06.12) listing field-linked issues from the shared contract collector plus local `pending-input` entries, running `pages.reviewPublish` on the current working state when online and conflict-free, and pausing during unresolved revision conflicts (D231–D233, D237–D238).                                                               |
 | **Link safety status**     | The editor's inline `checking`/`safe`/`blocked`/`unknown` indicator and false-positive appeal panel (`src/editor/link-safety.tsx`) backed by `safety.*` RPCs, plain-words `editor.safety.*` copy, and live `role="status"` announcements (T07.05).                                                                                                                                                                        |
 
+| **QR download control** | The accessible `QrDownloadControl` dialog (`src/editor/qr-download.tsx`, T07.07): format (`SVG`/`PNG`) and configured PNG size (`256`/`512` default/`1024`) choices, localized download/error/status copy, and temporary object-URL saving with cleanup; mounted as `Download page QR` in the page header and `Download link QR` in the web-link inspector. |
+| **QR download port** | The `QrDownloadPort` seam (`src/editor/qr-download.tsx`, `qr-download-port.ts`) with `downloadProfileQr`/`downloadLinkQr` backed by `qr.profile`/`qr.link`; injectable through `EditorWorkspaceProps.qrPort` for tests while the route uses the API port. |
+| **Link block inspector** | The custom inspector wrapper (`src/editor/link-block-inspector.tsx`) mounting the standalone `LinkFields` plus the T07.07 link QR section for web destinations; email/phone destinations show only the web-only note. |
+
 ## Boundaries
 
 - Browser code. Never imports `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security`.

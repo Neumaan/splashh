@@ -10,6 +10,7 @@ import { buildMediaHandlers } from "./media-handlers";
 import { buildModerationHandlers } from "./moderation-handlers";
 import { buildPagesHandlers } from "./pages-handlers";
 import { buildSafetyHandlers } from "./safety-handlers";
+import { buildQrHandlers } from "./qr-handlers";
 
 const base = implement(contract).$context<RpcContext>();
 
@@ -31,5 +32,6 @@ export function createRpcRouter(deps: RpcDeps) {
     links: buildLinksHandlers(deps),
     safety: buildSafetyHandlers(deps),
     moderation: buildModerationHandlers(deps),
+    qr: buildQrHandlers(deps),
   };
 }

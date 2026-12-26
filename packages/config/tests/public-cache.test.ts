@@ -43,6 +43,9 @@ describe("public profile cache key normalization (D134)", () => {
       "abc1234",
     );
     expect(
+      publicProfileCacheKey("https://splashh.me", "asha", "abc1234", "?src=qr"),
+    ).toBe(direct);
+    expect(
       publicProfileCacheKey(
         "https://splashh.me",
         "asha",
@@ -96,6 +99,32 @@ describe("public profile cache key normalization (D134)", () => {
   });
 
   it("drops an arrival v parameter in any case before adding the deploy id", () => {
+    expect(
+      publicProfileCacheKey(
+        "https://splashh.me",
+        "asha",
+        "abcdef1234567890",
+        "?v=forged&src=qr",
+      ),
+    ).toBe("https://splashh.me/@asha?v=abcdef1");
+    expect(normalizeDeployId(undefined)).toBe("unknown");
+  });
+
+  it("normalizes parameter case and keeps unrelated parameters sorted", () => {
+    expect(
+      normalizePublicCacheSearch("?SRC=qr&UTM_CAMPAIGN=launch&b=2&a=1"),
+    ).toBe("a=1&b=2");
+    expect(
+      publicProfileCacheKey(
+        "https://splashh.me/",
+        "asha",
+        "abc1234",
+        "?b=2&src=qr&a=1",
+      ),
+    ).toBe("https://splashh.me/@asha?v=abc1234&a=1&b=2");
+  });
+
+  it("replaces any v parameter with the configured deploy id", () => {
     expect(
       publicProfileCacheKey(
         "https://splashh.me",
@@ -302,5 +331,20 @@ describe("verified-public five-minute permission policy (Spec 7, D134)", () => {
       allowed: false,
       reason: "invalid-input",
     });
+  });
+
+  it("shares one key for tagged and untagged arrivals", () => {
+    const tagged = publicProfileCacheKey(
+      "https://splashh.me",
+      "asha",
+      "abc1234",
+      "?src=qr",
+    );
+    const untagged = publicProfileCacheKey(
+      "https://splashh.me",
+      "asha",
+      "abc1234",
+    );
+    expect(tagged).toBe(untagged);
   });
 });

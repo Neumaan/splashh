@@ -6,6 +6,8 @@ import { Link } from "react-router";
 
 import { useWebTranslator } from "../lib/i18n";
 import type { BackupStatus } from "./backup-scheduler";
+import type { QrDownloadPort } from "./qr-download";
+import { QrDownloadControl } from "./qr-download";
 import type { EditorStatus } from "./use-editor-state";
 import type { WriterLockStatus } from "./writer-lock";
 
@@ -17,6 +19,8 @@ import type { WriterLockStatus } from "./writer-lock";
 const HEADER_ICON_SIZE = 16;
 
 export interface WorkspaceHeaderProps {
+  readonly pageId: string;
+  readonly qrPort: QrDownloadPort;
   readonly pageTitle: string | null;
   readonly pageSlug: string;
   readonly editorStatus: EditorStatus;
@@ -98,6 +102,8 @@ function StatusChips(props: StatusChipsProps): ReactElement {
 }
 
 interface HeaderActionsProps {
+  readonly pageId: string;
+  readonly qrPort: QrDownloadPort;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly readOnly: boolean;
@@ -111,6 +117,11 @@ function HeaderActions(props: HeaderActionsProps): ReactElement {
   const translator = useWebTranslator();
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <QrDownloadControl
+        pageId={props.pageId}
+        target={{ kind: "profile" }}
+        port={props.qrPort}
+      />
       <Button
         type="button"
         variant="secondary"
@@ -175,6 +186,8 @@ export function WorkspaceHeader(props: WorkspaceHeaderProps): ReactElement {
           isOnline={props.isOnline}
         />
         <HeaderActions
+          pageId={props.pageId}
+          qrPort={props.qrPort}
           canUndo={props.canUndo}
           canRedo={props.canRedo}
           readOnly={props.readOnly}

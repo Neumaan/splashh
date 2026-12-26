@@ -198,6 +198,18 @@ import {
   type LinkPreviewStatus,
 } from "./lib/links";
 import {
+  qrContract,
+  qrExportSchema,
+  qrFormatSchema,
+  qrLinkInputSchema,
+  qrProfileInputSchema,
+  qrSizePxSchema,
+  type QrExport,
+  type QrFormatValue,
+  type QrLinkInput,
+  type QrProfileInput,
+} from "./lib/qr";
+import {
   claimSlugInputSchema,
   claimSlugOutputSchema,
   advanceStepInputSchema,
@@ -604,6 +616,12 @@ export {
   safetyReviewAppealOutputSchema,
   safetySubmitAppealInputSchema,
   safetySubmitAppealOutputSchema,
+  qrContract,
+  qrExportSchema,
+  qrFormatSchema,
+  qrLinkInputSchema,
+  qrProfileInputSchema,
+  qrSizePxSchema,
   regenerateBackupCodesOutputSchema,
   requestDeletionInputSchema,
   requestDeletionOutputSchema,
@@ -763,6 +781,10 @@ export type {
   PublishAssetReference,
   PublishReviewIssue,
   PublishReviewIssueKind,
+  QrExport,
+  QrFormatValue,
+  QrLinkInput,
+  QrProfileInput,
   ProviderEmbed,
   PublicPageReadInput,
   PublicPageSlug,
@@ -852,6 +874,7 @@ export const contract = {
   links: linksContract,
   safety: safetyContract,
   moderation: moderationContract,
+  qr: qrContract,
 };
 
 /**

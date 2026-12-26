@@ -595,6 +595,16 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the T07.07 QR payload, output and cache bounds", () => {
+    expect(limits.qr).toStrictEqual({
+      maxPayloadBytes: 2048,
+      maxOutputBytes: 524_288,
+      filenameMaxChars: 128,
+      cacheEntries: 128,
+      cacheTtlSeconds: 3600,
+    });
+  });
+
   it("holds upload, block and text maxima from D160", () => {
     expect(limits.uploads.imagesMib).toBe(5);
     expect(limits.uploads.otherMib).toBe(10);
@@ -764,6 +774,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.safety.reasonCodeMaxChars,
       limits.safety.supplementalFeedMaxBytes,
       limits.safety.appealsBatchSize,
+      ...Object.values(limits.qr),
       limits.analytics.clickBuffer.flushToUpstashSeconds,
       limits.analytics.clickBuffer.flushToPostgresHours,
       limits.cache.verifiedPublicCeilingSeconds,

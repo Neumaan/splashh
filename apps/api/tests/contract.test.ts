@@ -80,6 +80,8 @@ describe("contract surface", () => {
       "/safety/appeals/submit",
       "/safety/appeals/list",
       "/safety/appeals/review",
+      "/qr/profile",
+      "/qr/link",
     ]) {
       expect(Object.keys(document.paths ?? {})).toContain(expectedPath);
     }

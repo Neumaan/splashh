@@ -33,12 +33,15 @@ import type { ScheduleValidationError } from "./block-commands";
 import type { LinkPreviewPort } from "./link-preview";
 import { LinkSafetyStatusPanel, type LinkSafetyUiContext } from "./link-safety";
 import type { MediaPickerRenderer } from "./media-picker";
+import type { QrDownloadPort } from "./qr-download";
 import { formatScheduleForZone, parseScheduleInstant } from "./schedule";
 import { pendingEntry, pendingFieldValue } from "./validation";
 import type { PendingInputEntry } from "./working-copy";
 
 export interface BlockInspectorProps {
   readonly block: BlockDraft | null;
+  readonly pageId?: string | undefined;
+  readonly qrPort?: QrDownloadPort | undefined;
   readonly pending: readonly PendingInputEntry[];
   readonly readOnly: boolean;
   readonly visibilityError: "pin-limit" | ScheduleValidationError | null;
@@ -669,6 +672,8 @@ function InspectorContent(
     <CardContent className="space-y-5">
       <BlockFields
         block={block}
+        pageId={props.pageId}
+        qrPort={props.qrPort}
         pending={props.pending}
         readOnly={props.readOnly}
         mediaPicker={props.mediaPicker}

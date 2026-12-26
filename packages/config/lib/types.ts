@@ -187,9 +187,7 @@ export interface Limits {
       | "other"
     )[];
     readonly outcomes: readonly (
-      | "no_action"
-      | "link_disabled"
-      | "page_suspended"
+      "no_action" | "link_disabled" | "page_suspended"
     )[];
     readonly detailsMaxChars: number;
     readonly submissionTokenMaxChars: number;
@@ -406,6 +404,14 @@ export interface Limits {
     readonly maxRequestsPerVisit: number;
     readonly maxSourceChars: number;
   };
+  /** T07.07: QR payload, output, filename, and generation-cache bounds. */
+  readonly qr: {
+    readonly maxPayloadBytes: number;
+    readonly maxOutputBytes: number;
+    readonly filenameMaxChars: number;
+    readonly cacheEntries: number;
+    readonly cacheTtlSeconds: number;
+  };
   readonly publish: {
     readonly automaticBudgetSeconds: number;
     readonly publicHtmlPermissionSeconds: number;
@@ -560,4 +566,3 @@ export interface Defaults {
     readonly themeMode: "system" | "light" | "dark";
   };
 }
-

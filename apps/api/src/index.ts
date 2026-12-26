@@ -58,6 +58,7 @@ import {
 } from "./safety/providers";
 import { LinkSafetyService } from "./safety/service";
 import { createReportLimiter } from "./public/report-rate-limit";
+import { createQrService } from "./qr/service";
 import { buildApp } from "./server";
 import { installShutdown } from "./shutdown";
 import { createClickBuffer } from "./short-links/click-buffer";
@@ -134,6 +135,7 @@ const linkPreviewStore = createRedisLinkPreviewStore(redis, {
   automaticPerHourPerCreator: limits.linkPreview.automaticPerHourPerCreator,
 });
 const mediaCleanup = createMediaCleanup(database, mediaStorage);
+const qr = createQrService({ nowMs });
 
 const upstashClickStore = createUpstashClickStore({
   multi: () => {
@@ -370,6 +372,7 @@ const app = buildApp({
   publicationScheduler,
   publicationAlert,
   shortLinks,
+  qr,
   shortLinkRoutes: {
     resolver: {
       findById: (id, code) => findShortLinkForRedirectById(database, id, code),
@@ -391,8 +394,7 @@ const app = buildApp({
     port: {
       findAckByTokenHash: (tokenHash) =>
         findAbuseReportBySubmissionTokenHash(database, tokenHash),
-      findReportablePage: (slug) =>
-        findReportablePageBySlug(database, slug),
+      findReportablePage: (slug) => findReportablePageBySlug(database, slug),
       findPublishedRevisionForPage: (pageId, revisionId) =>
         findPublishedRevisionForReport(database, pageId, revisionId),
       submit: (input) => submitAbuseReport(database, input),

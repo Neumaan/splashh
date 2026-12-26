@@ -40,10 +40,7 @@ import {
   type ReadinessRedisPort,
   type ReadinessResult,
 } from "./readiness";
-import {
-  configurePublicRoutes,
-  type PublicPagesPort,
-} from "./public/routes";
+import { configurePublicRoutes, type PublicPagesPort } from "./public/routes";
 import type { PublicReportsRouteDeps } from "./public/reports";
 import { type RpcDeps } from "./rpc/context";
 import { createRpcRouter } from "./rpc/router";
@@ -145,6 +142,7 @@ export interface AppDeps {
   destinationSafety?: RpcDeps["destinationSafety"] | undefined;
   linkSafety?: RpcDeps["linkSafety"] | undefined;
   shortLinks?: RpcDeps["shortLinks"] | undefined;
+  qr?: RpcDeps["qr"] | undefined;
   publicationQueue?: RpcDeps["publicationQueue"] | undefined;
   publicationScheduler?: RpcDeps["publicationScheduler"] | undefined;
   publicationAlert?: RpcDeps["publicationAlert"] | undefined;
@@ -364,6 +362,7 @@ function rpcRouterDeps(app: FastifyInstance, deps: AppDeps): RpcDeps {
     destinationSafety: deps.destinationSafety,
     linkSafety: deps.linkSafety,
     shortLinks: deps.shortLinks,
+    qr: deps.qr,
     publicationQueue: deps.publicationQueue,
     publicationScheduler: deps.publicationScheduler,
     publicationAlert: deps.publicationAlert,
