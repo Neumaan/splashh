@@ -159,12 +159,22 @@ export interface WebDraftRecord {
  * list and the conditional private-draft store (T06.03). Tests can simulate
  * remote changes, conflicts and unavailable stores through this object.
  */
+export interface WebLinkPreviewFixture {
+  readonly status: "ready" | "unavailable";
+  readonly title: string | null;
+}
+
 export interface WebHarnessState {
   readonly pages: TestPageSummary[];
   readonly drafts: Map<string, WebDraftRecord>;
   readonly etagCounters: Map<string, number>;
   getDraftUnavailable: boolean;
   saveDraftForced: "conflict" | "unavailable" | null;
+  readonly linkPreviewRequests: Array<{
+    readonly url: string;
+    readonly mode: string;
+  }>;
+  linkPreviewResponse: WebLinkPreviewFixture;
 }
 
 export function createWebHarnessState(
@@ -176,6 +186,8 @@ export function createWebHarnessState(
     etagCounters: new Map(),
     getDraftUnavailable: false,
     saveDraftForced: null,
+    linkPreviewRequests: [],
+    linkPreviewResponse: { status: "ready", title: "Fetched preview title" },
   };
 }
 
@@ -251,6 +263,34 @@ function handlePagesRpc(
   return null;
 }
 
+function handleLinksRpc(
+  pathname: string,
+  body: Record<string, unknown>,
+  state: WebHarnessState,
+): unknown {
+  if (pathname !== "/api/rpc/links/preview") {
+    return null;
+  }
+  const url = typeof body["url"] === "string" ? body["url"] : "";
+  const mode = typeof body["mode"] === "string" ? body["mode"] : "";
+  state.linkPreviewRequests.push({ url, mode });
+  const fixture = state.linkPreviewResponse;
+  if (fixture.status === "unavailable") {
+    return {
+      url,
+      status: "unavailable",
+      title: null,
+      image: null,
+    };
+  }
+  return {
+    url,
+    status: "ready",
+    title: fixture.title,
+    image: null,
+  };
+}
+
 function listSessionsPayload(): unknown {
   return {
     json: {
@@ -289,6 +329,10 @@ export function buildRpcPayload(
     const pagesResult = handlePagesRpc(pathname, body, state);
     if (pagesResult !== null) {
       return { json: pagesResult };
+    }
+    const linksResult = handleLinksRpc(pathname, body, state);
+    if (linksResult !== null) {
+      return { json: linksResult };
     }
   }
   if (pathname === "/api/rpc/auth/listSessions") {

@@ -611,6 +611,19 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
     });
   });
 
+  it("holds the T07.04 link-preview cache, quota and fetch bounds", () => {
+    expect(limits.linkPreview).toStrictEqual({
+      metadataCacheSeconds: 3_600,
+      robotsPermissionSeconds: 3_600,
+      manualPerMinutePerDestination: 1,
+      manualPerHourPerCreator: 30,
+      automaticPerHourPerCreator: 60,
+      timeoutMs: 8_000,
+      maxBytesMib: 2,
+      maxRedirects: 3,
+    });
+  });
+
   it("holds new-account sending, pause, grace and export values", () => {
     expect(limits.newAccount).toStrictEqual({
       marketingEmailsPerDay: 50,

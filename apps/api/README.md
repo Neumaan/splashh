@@ -108,6 +108,32 @@ Spec 7 T07.03 adds the public `GET /l/{code}` redirect on Fastify (`src/short-li
 
 Spec 7 T07.01 adds the read-only public profile API and first-party beacon seam (`src/public/routes.ts`, wired in `src/server.ts`): `GET /api/public/pages?slug=...` reads only `findPublishedPageBySlug` (the live-only minimal projection over T07.02's immutable `page_revisions` referenced by `pages.published_version_id`) and returns the strict `publicPageSnapshotSchema` with `no-store`, mapping missing, non-live and malformed snapshots to one 404; `POST /api/public/page-views` validates and acknowledges `{ accepted: true }` while collection/dedup/timezone buckets remain T14.05. `src/cache/purge.ts` adds `purgePublicPageLifecycle` and `PUBLIC_PAGE_INVALIDATION_EVENTS` for immediate deploy-versioned normalized URL purges on publish, unpublish, suspension, lock and deletion; the API normalizes `GIT_COMMIT_SHA`/`RENDER_GIT_COMMIT` through `normalizeDeployId` for purge keys while keeping the raw commit as the Sentry release.
 
+Spec 7 T07.04 adds the optional link-preview slice in `src/links/` and
+`src/rpc/links-handlers.ts`, mounted as authenticated, owner-scoped
+`links.preview`. The service (`src/links/service.ts`) validates the destination,
+fetches only through a `@saas/security` guarded session, and shares one 8-second
+deadline, cumulative 2 MiB response budget, 3-hop limit and per-hop robots policy
+across robots, page, image and redirect work. Robots permission is checked before every page request and
+redirect hop for the named fetcher; 404/410 means absent, while exclusion,
+denial, throttling, timeout or server error without fresh permission skips the
+optional preview. Robots permission is cached for at most one hour, honoring
+shorter HTTP freshness and existing `Age`; only successful revalidation renews
+it. `src/links/parse.ts` (cheerio) extracts Open Graph title then `<title>` and
+Open Graph image then favicon, bounded by `limits.text.linkTitle`; fetched HTML
+is never returned to the dashboard. Preview images go through the shared T06.11
+pipeline (`src/media/ingest-fetched.ts`: ownership, quota reservation, byte
+verification, magic-byte format checks, resize/strip, WebP variants, ready
+status) or are omitted on
+failure without affecting editing. Successful metadata is cached for
+`limits.linkPreview.metadataCacheSeconds` (one hour) per owner and destination
+in Upstash (`src/links/store.ts`); cache hits and coalesced in-flight requests
+consume no outbound-job allowance. Manual refresh bypasses metadata cache under
+`1/min/creator/destination` and `30/creator/rolling hour`; automatic work has a
+separate `60/creator/rolling hour` ceiling. Dispatched failures count against
+the allowance, and limits return `RateLimitedError` with retry timing while the
+creator's draft remains editable. Real Upstash and R2 provisioning remains
+environment-dependent release evidence.
+
 ## Run
 
 ```bash

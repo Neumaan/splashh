@@ -21,6 +21,7 @@ import {
   mapGetDraftOutcome,
   mapSaveDraftOutcome,
 } from "../editor/remote-draft";
+import type { LinkPreviewPort } from "../editor/link-preview";
 import type { PublishReviewPort } from "../editor/publish-review";
 import { apiClient, browserTimezone } from "../lib/client";
 import { parseApiError } from "../lib/error-map";
@@ -167,6 +168,15 @@ function useReviewPort(
   }, [pageId, queryClient, translator]);
 }
 
+function useLinkPreviewPort(): LinkPreviewPort {
+  return useMemo<LinkPreviewPort>(
+    () => ({
+      preview: (input) => apiClient.links.preview(input),
+    }),
+    [],
+  );
+}
+
 function resolveTimeZone(sessionZone: string): string {
   return isValidTimeZone(sessionZone) ? sessionZone : browserTimezone();
 }
@@ -284,6 +294,7 @@ interface EditorRouteProps {
   readonly draftOutcome: RemoteLoadOutcome | undefined;
   readonly draftFailed: boolean;
   readonly port: RemoteDraftPort;
+  readonly linkPreviewPort: LinkPreviewPort;
   readonly reviewPort: PublishReviewPort | undefined;
 }
 
@@ -319,6 +330,7 @@ function EditorRoute(props: EditorRouteProps): ReactElement | null {
       initialRemoteDocument={resolved.initialRemoteDocument}
       initialRemoteUnavailable={resolved.remoteUnavailable}
       port={props.port}
+      linkPreviewPort={props.linkPreviewPort}
       reviewPort={props.reviewPort}
       timeZone={resolveTimeZone(session.timezone)}
     />
@@ -357,6 +369,7 @@ export function EditorPage(): ReactElement {
   const page = pageQuery.data ?? undefined;
   const draftQuery = useInitialDraft(page?.id, allowOpen);
   const port = useRemotePort(page?.id);
+  const linkPreviewPort = useLinkPreviewPort();
   const reviewPort = useReviewPort(page?.id);
   return (
     <EditorRoute
@@ -371,6 +384,7 @@ export function EditorPage(): ReactElement {
       draftOutcome={draftQuery.data}
       draftFailed={draftQuery.isError}
       port={port}
+      linkPreviewPort={linkPreviewPort}
       reviewPort={reviewPort}
     />
   );

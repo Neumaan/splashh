@@ -20,6 +20,7 @@ describe("contract types", () => {
     expectTypeOf<AppClient>().toHaveProperty("account");
     expectTypeOf<AppClient>().toHaveProperty("slug");
     expectTypeOf<AppClient>().toHaveProperty("onboarding");
+    expectTypeOf<AppClient>().toHaveProperty("links");
     expectTypeOf<
       Awaited<ReturnType<AppClient["system"]["info"]>>
     >().toEqualTypeOf<SystemInfoOutput>();

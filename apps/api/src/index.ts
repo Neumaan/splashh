@@ -29,6 +29,7 @@ import {
 } from "./cache/purge";
 import { loadApiEnv } from "./env";
 import { createInngest } from "./jobs/client";
+import { createRedisLinkPreviewStore } from "./links/store";
 import {
   createFunctions,
   EXPORT_EVENT_NAME,
@@ -116,6 +117,12 @@ const draftCache = createDraftCache({
     redis.set(key, value, { ex: options.ex }).then(() => undefined),
 });
 const mediaStorage = mediaStorageFromEnv(env);
+const linkPreviewStore = createRedisLinkPreviewStore(redis, {
+  manualPerMinutePerDestination:
+    limits.linkPreview.manualPerMinutePerDestination,
+  manualPerHourPerCreator: limits.linkPreview.manualPerHourPerCreator,
+  automaticPerHourPerCreator: limits.linkPreview.automaticPerHourPerCreator,
+});
 const mediaCleanup = createMediaCleanup(database, mediaStorage);
 
 const upstashClickStore = createUpstashClickStore({
@@ -307,6 +314,7 @@ const app = buildApp({
   draftBackupStorage,
   draftCache,
   mediaStorage,
+  linkPreviewStore,
   assetReadiness,
   analytics,
   exportQueue,

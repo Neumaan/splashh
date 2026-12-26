@@ -30,6 +30,7 @@ import type {
 } from "./block-registration";
 import { getBlockRegistryEntry } from "./block-registry";
 import type { ScheduleValidationError } from "./block-commands";
+import type { LinkPreviewPort } from "./link-preview";
 import type { MediaPickerRenderer } from "./media-picker";
 import { formatScheduleForZone, parseScheduleInstant } from "./schedule";
 import { pendingEntry, pendingFieldValue } from "./validation";
@@ -42,6 +43,7 @@ export interface BlockInspectorProps {
   readonly visibilityError: "pin-limit" | ScheduleValidationError | null;
   readonly timeZone: string;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
+  readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly onUpdateData: (
     blockId: string,
     target: string,
@@ -604,6 +606,7 @@ function InspectorContent(
         pending={props.pending}
         readOnly={props.readOnly}
         mediaPicker={props.mediaPicker}
+        linkPreviewPort={props.linkPreviewPort}
         onUpdateData={props.onUpdateData}
         onStagePending={props.onStagePending}
         onClearPending={props.onClearPending}

@@ -128,3 +128,108 @@ Specs 6/8 own authoring/customization, Spec 14 owns full creator reporting, and 
 ## Comments
 
 Created from the owner-confirmed Q1-Q46 design on 2026-12-21. Implementation and acceptance remain open.
+
+### Final report � T07.04 (2026-12-25)
+
+#### 1. Delivered behavior and entry points
+
+- **Contract** (`packages/api-contract/lib/links.ts`, `index.ts`): authenticated `links.preview` procedure with strict `automatic`/`refresh` input (trimmed URL bounded by `limits.content.destinationChars`) and a separate `ready`/`unavailable` suggestion output (nullable title bounded by `limits.text.linkTitle`, optional asset-backed image with a URL bounded by `limits.content.destinationChars`). Exports the pure `isEligibleLinkPreviewDestination` HTTPS/credential/default-port predicate shared by the editor and API.
+- **Policy** (`packages/config/limits.ts`, `lib/types.ts`): added `limits.linkPreview = { metadataCacheSeconds: 3600, robotsPermissionSeconds: 3600, manualPerMinutePerDestination: 1, manualPerHourPerCreator: 30, automaticPerHourPerCreator: 60, timeoutMs: 8000, maxBytesMib: 2, maxRedirects: 3 }`.
+- **Security** (`packages/security/lib/ssrf.ts`, `index.ts`): `createGuardedSession` with a per-hop `beforeHop` policy hook, a capability-scoped `GuardedPolicySession` for policy fetches (no caller-facing bypass), shared deadline/cumulative byte/hop budgets, manual redirects with 304 treated as a cache validation result, and a shared pinned `ky` transport. `fetchUserUrl` and `assertSafeUrl` are unchanged.
+- **API link previews** (`apps/api/src/links/{service,robots,parse,store}.ts`, `src/rpc/links-handlers.ts`, mounted in `router.ts`/`context.ts`/`server.ts`): one guarded session covers robots, page, image and redirect work. Robots permission is fetched with the named fetcher, cached at most one hour with HTTP freshness/`Age`/revalidation semantics, and checked before every page request and redirect hop. Cheerio extracts Open Graph title/image, then `<title>`, then favicon; only bounded plain text and a resolved image URL leave the parser. Successful metadata is cached per owner/destination in Redis for one hour; manual refresh bypasses the metadata cache under separate manual/automatic rolling allowances; cache hits and coalesced requests consume no allowance; dispatched failures count; quota denials map to `RateLimitedError` with retry timing.
+- **Fetched images** (`apps/api/src/media/ingest-fetched.ts`, `src/media/store-processed.ts`): preview images pass through the real T06.11 pipeline (reservation, byte/format checks, resize/strip, WebP variants, private storage, owner-scoped confirmation) and are omitted on any failure. Original/variant storage is shared with `media.confirmUpload`; a concurrent-ready confirmation is preserved instead of deleting live objects.
+- **Editor UI** (`apps/web/src/editor/link-preview.ts`, `link-fields.tsx`, `link-block-inspector.tsx`, `block-inspector.tsx`, `block-registry.ts`, `block-registration.ts`, `pages/editor.tsx`): the Link inspector fetches only on destination blur/Enter or explicit Refresh through the `LinkPreviewPort`, keeps suggestions separate from manual overrides, ignores stale/edited-away results, preserves manual fields and existing previews on failure, shows localized retry availability at limits, disables in read-only mode, and never renders fetched HTML. `useStableEditorScrollAnchoring` in `EditorWorkspace` prevents asynchronous inspector updates from moving a control between pointer down and pointer up.
+- **E2E** (`e2e/editor.spec.ts`, `e2e/support/web-harness.ts`): desktop and mobile T07.04 flows exercise commit/refresh, suggestion separation and non-blocking editing.
+- **Docs**: updated `README.md`, `AGENTS.md` and `GLOSSARY.md` for `apps/api`, `apps/web`, `packages/api-contract`, `packages/config` and `packages/security`.
+
+#### 2. Context read, starting SHA and baseline
+
+- Read root `AGENTS.md`, the Spec 7 spec and this ticket, the confirmed Spec 7 decisions in `.scratch/stack-reconciliation/decisions_H.md`, `docs/ARCHITECTURE.md`, and the `README.md`, `AGENTS.md` and `GLOSSARY.md` of every touched app/package.
+- `docs/canvas/INDEX.md` maps no T07.04-specific export; the editor Link-block export (`Page_editor__full_page_customization__1x.png`) is the visual base, and actual rendered behavior was reviewed through the Playwright editor flow.
+- Starting checkout: branch `spec7/t0704` from `ben-main`, SHA `6d4066653fd82e57465f0ec7a4c70ff8d8257fc5`; environment Node 26 / pnpm 12.8.1.
+- Baseline `pnpm verify` (`.scratch/spec-7-public-pages-and-links/t0704-verify-baseline.log`): unit gate passed `156` files / `2083` tests; `test:e2e` had 24 environment/pre-existing failures with 345 passed, 10 skipped.
+- Verified upstream state: T06.11 media pipeline and T06.03 editor seams exist and were integrated; no new runtime dependency was added (`cheerio ^1.2.0` was already present).
+
+#### 3. Behaviors tested and real seams
+
+- **Executed unit tests** (final gate: `165` files / `2201` tests passed):
+  - `packages/api-contract/tests/links.test.ts` � strict input modes/bounds, eligible-HTTPS predicate, separate suggestion output.
+  - `packages/security/tests/guarded-session.test.ts`, `transport.test.ts`, `types.test.ts`, `tests/repo.test.ts` � per-hop policy hook, scoped policy session, shared deadline/byte/hop budgets across robots/page/redirect work, redirect revalidation, 304 handling, block events without URLs, pinned transport and named headers.
+  - `apps/api/tests/links/service.test.ts` (20 tests) � robots policy before page/hops and across origins, 404/410 absent, freshness/Age/304 renewal, no-store, throttling/denial/timeout skips, cache per owner, manual/automatic allowances, failure counting, coalescing, quota denials with retry, non-HTML/oversized/empty refusals, image omission on pipeline/access failure, and shared budgets across robots/page/image requests.
+  - `apps/api/tests/links/robots.test.ts`, `parse.test.ts`, `store.test.ts` � robots grouping/matching/freshness (including fast-check consistency and unparsable `Expires`), Open Graph/title/favicon extraction and bounds, Redis metadata/robots round-trips and atomic quota-script arguments/decisions.
+  - `apps/api/tests/links/preview-handlers.test.ts` � HTTP RPC authentication, strict input, cache behavior, refresh/limit mapping and unavailable outcomes.
+  - `apps/api/tests/links/guard-fixtures.test.ts` � real local servers for private/mixed DNS, redirect-hop validation, HTTPS/443/credential refusal, shared time/size/hop budgets and graceful connection failures.
+  - `apps/web/tests/link-preview.test.tsx`, `link-fields.test.tsx`, `block-registry.test.ts` � zero requests while typing/pasting, blur/Enter/Refresh behavior, suggestion separation, stale-result handling, failure preservation, retry availability, read-only disabling, no fetched-HTML rendering, and non-blocking local saving.
+- **Real Postgres acceptance suite written** (`apps/api/tests/links/link-previews.db.test.ts`, 3 tests): fetched-image ingestion as an owned ready asset, storage-failure cleanup, and owner storage-quota bounds through the real media helpers. Not executed locally (section 4).
+- **Real seams exercised**: contract procedures through Fastify RPC, service orchestration with injected store/transport ports, the security guarded session, cheerio parser, shared T06.11 media helpers, and the real editor UI through Playwright.
+
+#### 4. Untested behavior with reasons
+
+- `apps/api/tests/links/link-previews.db.test.ts` was **not executed locally**: this machine has no PostgreSQL service, Docker/Podman or `TEST_DATABASE_URL`. It typechecks and is wired into the database project; its scenarios remain unproven here (`O-S7-04-02`).
+- Real Upstash Redis is unavailable locally (port 8079 closed), so the Redis store is verified against the `LinkPreviewRedisPort` test double only; the atomic Lua script, real TTLs, deployed cache/quota behavior and cross-instance coalescing are unproven (`O-S7-04-01`). In-flight coalescing is process-local, so simultaneous requests on separate API instances can both dispatch and consume allowance.
+- Real R2 media storage is not provisioned locally; fetched-image ingestion and signed preview access use injected storage doubles and the shared T06.11 unit pipeline, not deployed R2 (`O-S7-04-03`).
+- Deployed/device visual review and production network behavior (robots responses from real origins, real redirect chains, provider capacity) are unavailable locally; the Playwright T07.04 flows run against the local harness fixture.
+- Full `pnpm verify` is not green because of one WebKit embed-preview failure unrelated to this slice (section 8); no embed or marketing application code was changed here.
+
+#### 5. Assumptions and recorded decisions
+
+- Applied the confirmed Spec 7 policy in `decisions_H.md` (commit-only fetching, separate suggestions, one-hour caches, separate manual/automatic rolling allowances, failure counting, robots-per-hop permission, shared 8 s/2 MiB/3-hop budgets, separate mandatory-safety budget).
+- The editor has no explicit field-level Save control: local persistence is immediate/autosave and never issues a preview request. Destination commit is therefore blur or Enter, plus explicit Refresh � the commit triggers that exist in the real UI. Publish/backup actions are not destination commits.
+- Preview titles reuse the approved `limits.text.linkTitle` (80); no separate title cap was invented. The signed preview image URL is bounded by the existing `limits.content.destinationChars` (2048).
+- The security package keeps module defaults mirroring the confirmed 3-hop/2 MiB/8 s bounds; the service always passes `limits.linkPreview` explicitly so product policy still comes from config.
+- An unparsable `Expires` header is treated as stale per RFC 9111; a 304 without new freshness headers cannot renew an expired `Expires`-only record.
+- Open items `O-S7-04-01` through `O-S7-04-04` were recorded in `.scratch/stack-reconciliation/decisions_H.md`.
+
+#### 6. Third-party fakes and limits
+
+- Test doubles exist only for unavailable third parties and injected ports: the Redis client port, media storage, guarded resolver/transport, Inngest-independent service store, Playwright's intercepted `links.preview` route, and Clerk-authenticated session lookups in `preview-handlers.test.ts`.
+- `service.test.ts` and `preview-handlers.test.ts` use the repository's existing `vi.mock("@saas/db")` pattern for T06.11 media helpers and auth DB lookups. This is a known deviation from the ticket's avoid-internal-mocks wording: orchestration is isolated through injected store/transport ports, and the unexecuted real-Postgres suite owns the DB behavior. It is recorded in section 10 rather than silently accepted.
+- Production code contains no stubs, mocks, fake endpoints or TODOs; unavailable infrastructure fails closed (preview returns `unavailable` or a sanitized rate-limit error).
+
+#### 7. Mutation scores, survivors and disables
+
+- `pnpm mutation:security` (`.scratch/spec-7-public-pages-and-links/t0704-mutation-security-final.log`): **91.30% total / 92.94% covered**, break threshold 90 passed (820 killed, 9 timeouts, 63 survived, 16 no coverage, 47 errors).
+  - `lib/ssrf.ts`: **95.83% total / 97.46% covered** (337 killed, 8 timeouts, 9 survived, 6 no coverage). Survivors are equivalent or defensive: `bareHostname` bracket mutations are equivalent under `URL` normalization; empty-hostname and no-usable-address throws are unreachable after earlier validation; header-key `toUpperCase` is equivalent because undici already lower-cases names; optional actor/link event-field conditionals are observably equivalent. No-coverage mutants sit on the same defensive branches.
+- `pnpm mutation:config` (`.scratch/spec-7-public-pages-and-links/t0704-mutation-config.log`): **100.00%** (76 killed, 1 pre-existing `plans.ts` load error), threshold 90 passed.
+- No Stryker disables were added; the security config keeps `ignoreStatic: false` and the 90 break threshold.
+
+#### 8. Exact commands and outcomes
+
+- Baseline: `pnpm verify` ? unit `156` files / `2083` tests passed; `test:e2e` 345 passed, 24 failed, 10 skipped (`.scratch/spec-7-public-pages-and-links/t0704-verify-baseline.log`).
+- Targeted after review fixes: `pnpm exec vitest run --project unit packages/api-contract/tests/links.test.ts packages/security/tests/guarded-session.test.ts packages/security/tests/transport.test.ts packages/security/tests/types.test.ts apps/api/tests/links/service.test.ts apps/api/tests/links/parse.test.ts apps/api/tests/links/robots.test.ts apps/api/tests/links/store.test.ts apps/api/tests/links/preview-handlers.test.ts apps/api/tests/links/guard-fixtures.test.ts apps/web/tests/link-preview.test.tsx apps/api/tests/media/media-handlers.test.ts` ? 12 files, 164 tests passed.
+- `pnpm mutation:security` ? 91.30%, threshold 90 passed (17m47s).
+- `pnpm mutation:config` ? 100.00%, threshold 90 passed (59s).
+- Final `pnpm verify` (`.scratch/spec-7-public-pages-and-links/t0704-verify-final.log`):
+  - Passed: `format:check`, `syncpack:lint`, `peers check`, `typecheck` (14/14 projects), `lint`, `lint:urls`, `lint:structural`, `lint:boundaries` (731 modules, 2590 dependencies), `lint:duplication` (0 clones), `knip`, `test` (`165` files / `2201` tests), `build` (14 packages).
+  - Failed: `test:e2e` � 370 passed, 1 failed, 10 skipped (7.1m). Failure: `[embed-webkit] e2e/embed.spec.ts:191` inert embed placeholder not found; unrelated to this slice and not present in the editor/T07.04 flows, which passed on desktop and mobile.
+- `pnpm test:db` was not run: no local PostgreSQL service, Docker or `TEST_DATABASE_URL` is available.
+
+#### 9. Standards/spec review findings and resolutions
+
+- **Spec review** (`ses_d52a0fdb5ffesJj7It39u486o0`):
+  1. No explicit Save-triggered commit path ? confirmed the editor has no field-level Save control; commit is blur/Enter plus Refresh and local saving never fetches (documented in section 5).
+  2. Preview image fetch used a second guarded session ? the page, its robots work and the image now share one guarded session/budget; service tests assert the decreasing byte budget across robots/page/image requests.
+  3. Missing closure report ? this report.
+  4. Lua retry math after a limit decrease ? fixed the `ZRANGE` index to `count - limit`; unparsable `Expires` is now stale; parser falls back to `<title>` when `og:title` normalizes empty and to the favicon when `og:image` resolves to an unusable scheme (tests added).
+  5. Process-local coalescing ? kept, recorded as `O-S7-04-01`.
+- **Standards review** (`ses_d52a05c34ffet86UFHOLrUhSPv`):
+  1. Hardcoded HTTPS/credential/port eligibility in the editor (with an unreachable `port === "443"` branch) ? moved to the shared pure `isEligibleLinkPreviewDestination` in `@saas/api-contract`, used by web and API.
+  2. Exported `bypassBeforeHop` escape hatch and duplicated guarded transport ? replaced with the capability-scoped `GuardedPolicySession` handed only to `beforeHop`, and factored the shared pinned request/error mapping.
+  3. Duplicated object-store/confirm logic for fetched images ? extracted `storeProcessedImageObjects`, reused by uploads and fetched ingestion; concurrent-ready confirmation is preserved and the `"link-preview"` filename constant has one owner.
+  4. Output image URL unbounded ? bounded by `limits.content.destinationChars`; docs wording corrected.
+  5. Internal `vi.mock("@saas/db")` in link tests ? documented residual (section 6/10) with real-Postgres ownership in the DB suite.
+  6. Repeated HTML accept literal ? replaced with a `PAGE_ACCEPT` constant; robots-matcher pattern/path cost is bounded by the 2 MiB page cap and documented.
+
+#### 10. Approved deviations
+
+- None approved.
+- Unapproved gaps for follow-up: internal `vi.mock("@saas/db")` in two unit suites (DB behavior owned by the unexecuted real-Postgres suite); process-local coalescing; the final gate is not green because of the unrelated WebKit embed failure; real Redis/Postgres/R2 and deployed/device evidence remain unavailable.
+
+#### 11. Open release dependencies and evidence links
+
+- `O-S7-04-01`: real Upstash Redis/deployed cache, quota script, TTL and cross-instance coalescing proof.
+- `O-S7-04-02`: real Postgres execution of `apps/api/tests/links/link-previews.db.test.ts`.
+- `O-S7-04-03`: deployed R2 media storage and signed preview access proof.
+- `O-S7-04-04`: final gate/WebKit embed failure, deployed/device visual review and production network behavior.
+- Gate evidence: `.scratch/spec-7-public-pages-and-links/t0704-verify-baseline.log`, `t0704-verify-final.log`, `t0704-mutation-security-final.log`, `t0704-mutation-config.log`.
+- **Status:** the implementation slice is complete and exercised through its real entry points, but T07.04 is not accepted: real-Postgres execution, deployed Redis/R2/cache/quota evidence, cross-instance coalescing and deployed/device proof remain open, and the full `pnpm verify` gate failed on one unrelated WebKit e2e test.

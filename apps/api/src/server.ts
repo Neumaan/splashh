@@ -131,6 +131,8 @@ export interface AppDeps {
   draftCache?: RpcDeps["draftCache"] | undefined;
   assetReadiness?: RpcDeps["assetReadiness"] | undefined;
   mediaStorage?: MediaStorage | undefined;
+  linkPreviewStore?: RpcDeps["linkPreviewStore"] | undefined;
+  linkPreviewGuard?: RpcDeps["linkPreviewGuard"] | undefined;
   analytics?: AnalyticsTracker | undefined;
   exportQueue?: RpcDeps["exportQueue"] | undefined;
   cachePurger?: RpcDeps["cachePurger"] | undefined;
@@ -345,6 +347,8 @@ function rpcRouterDeps(app: FastifyInstance, deps: AppDeps): RpcDeps {
     draftCache: deps.draftCache,
     assetReadiness: deps.assetReadiness,
     mediaStorage: deps.mediaStorage,
+    linkPreviewStore: deps.linkPreviewStore,
+    linkPreviewGuard: deps.linkPreviewGuard,
     analytics: deps.analytics,
     exportQueue: deps.exportQueue,
     cachePurger: deps.cachePurger,

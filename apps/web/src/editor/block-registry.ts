@@ -26,6 +26,7 @@ import type {
   BlockRenderContext,
 } from "./block-registration";
 import { MusicFields, VideoFields } from "./embed-fields";
+import { LinkBlockInspector } from "./link-block-inspector";
 import { SocialIconsInspector } from "./social-icons-inspector";
 
 /**
@@ -112,7 +113,7 @@ const REGISTRY: { [K in BlockType]: BlockRegistryEntry<K> } = {
     schema: blockDraftSchemas.link,
     validation: blockPublishSchemas.link,
     inspector: {
-      kind: "fields",
+      kind: "custom",
       fields: [
         {
           key: "title",
@@ -132,6 +133,7 @@ const REGISTRY: { [K in BlockType]: BlockRegistryEntry<K> } = {
           maxLength: limits.content.destinationChars,
         },
       ],
+      component: LinkBlockInspector,
     },
     createDefault: (id) => ({
       id,

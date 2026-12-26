@@ -6,11 +6,14 @@ Rate limiting, HMAC verification, crypto utilities and the SSRF guard. Imported 
 
 The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a unique `jti`, the form timing token, random helpers, SHA-256 hex hashing (`sha256Hex`, T07.02), rate-limit primitives, bot-protection helpers, webhook signature verification (`lib/webhooks.ts`), the Sentry scrubber and the response header helpers (`lib/headers.ts`: re-exporting `@saas/config/headers` `securityHeaders` and `contentSecurityPolicy` with optional exact `frameSources` for a D236 scoped `frame-src`) are implemented. The public signatures are pinned by `tests/types.test.ts`; the Fastify `preHandler` that consumes the limiters lands in Spec 4 (D131).
 
-`pnpm mutation:security` runs Stryker. `lib/ip.ts` is at 100%; `lib/ssrf.ts` is ~94% with only equivalent defensive branches surviving. The gate is 90%, not 100%: the valid-CIDR table throws at module load when mutated into an invalid network, which Stryker reports as a runtime error rather than a kill.
+T07.04 extends the guard with `createGuardedSession(options?)`: one guarded fetch session sharing the configured deadline, cumulative response-byte budget and hop limit across a page request, its guarded robots-policy and image requests and redirects. A `beforeHop` policy hook runs after URL, DNS and range validation before every hop (including redirect hops) and receives a capability-scoped `GuardedPolicySession` for its own policy fetches; ordinary session callers cannot bypass the hook, and page, policy and image work count against the same session budgets. Mandatory safety inspection keeps its separate policy and budget. HTTP 304 is returned as a non-redirect response with validators so policy caches can revalidate.
+
+`pnpm mutation:security` runs Stryker. `lib/ip.ts` is at 100%; `lib/ssrf.ts` is ~96% with only defensive or equivalent branches surviving. The gate is 90%, not 100%: the valid-CIDR table throws at module load when mutated into an invalid network, which Stryker reports as a runtime error rather than a kill.
 
 ## Public surface
 
 - `fetchUserUrl(input, options?)` — the only way to fetch a user-supplied URL. Returns the final URL, status, content type and body.
+- `createGuardedSession(options?)` — a single guarded fetch session with shared deadline, cumulative byte budget and hop limit. `beforeHop` enforces a per-hop policy (e.g. robots permission) before every request and receives a capability-scoped `GuardedPolicySession` for policy fetches that share the same budgets; 304 responses preserve `ETag`/`Last-Modified` for revalidation.
 - `assertSafeUrl(url)` — the URL-only checks, for callers that need validation without a request.
 - `isPublicAddress(address)` — the range check. `BlockList` maps IPv4-mapped IPv6, both dotted and hex, onto the IPv4 rules.
 - `SsrfError` with a machine-readable `reason`; every rejection emits one structured D91 block event with no URL or body.
@@ -31,6 +34,7 @@ The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a uni
 - **Pin the socket to the checked address.** The guard creates a per-hop undici `Agent`; the connector never re-resolves, so a DNS-rebinding race cannot swap in a private address.
 - **Manual redirects, at most 3.** Every hop repeats the URL, DNS and range checks; a redirect to `http://169.254.169.254/` fails on the protocol before any connection.
 - **One 8-second deadline** shared by every hop, and a **2 MB cap enforced while reading**, not from `Content-Length`.
+- **Per-hop policy shares the budgets.** `createGuardedSession` runs `beforeHop` after URL, DNS and range validation on every hop, including redirects, and its policy fetches draw from the same deadline, cumulative byte budget and hop limit; only the guard's own redirect statuses count as hops (304 is not a redirect).
 - **Content type is returned, not judged.** An unfurler expects HTML; an avatar fetch expects an image. The caller rejects what it did not ask for.
 
 ## Boundary

@@ -13,6 +13,7 @@ import type { Icon } from "@saas/ui/icons";
 import type { ReactElement } from "react";
 
 import type { WebMessageKey } from "../lib/i18n";
+import type { LinkPreviewPort } from "./link-preview";
 import type { MediaPickerRenderer } from "./media-picker";
 import type { PendingInputEntry } from "./working-copy";
 
@@ -55,6 +56,7 @@ export interface BlockInspectorFieldsProps {
   readonly pending: readonly PendingInputEntry[];
   readonly readOnly: boolean;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
+  readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly onUpdateData: (
     blockId: string,
     target: string,

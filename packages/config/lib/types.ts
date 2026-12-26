@@ -359,6 +359,17 @@ export interface Limits {
     readonly destinationRecheckHours: number;
     readonly destinationEvidenceHours: number;
   };
+  /** T07.04 optional metadata preview cache, rolling quotas and fetch bounds. */
+  readonly linkPreview: {
+    readonly metadataCacheSeconds: number;
+    readonly robotsPermissionSeconds: number;
+    readonly manualPerMinutePerDestination: number;
+    readonly manualPerHourPerCreator: number;
+    readonly automaticPerHourPerCreator: number;
+    readonly timeoutMs: number;
+    readonly maxBytesMib: number;
+    readonly maxRedirects: number;
+  };
   readonly uploads: {
     readonly imagesMib: number;
     readonly otherMib: number;

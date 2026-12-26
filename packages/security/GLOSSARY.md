@@ -21,6 +21,9 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Block event**      | The closed D91 log shape for a rejected URL: reason, host, resolvedIp, requestId and optional actor/link ids — never a URL or body.                                                                                                                     |
 | **Scoped frame-src** | The optional `frame-src` directive added by `contentSecurityPolicy` only when the caller supplies exact frame origins, used for D236 provider embeds after activation and consent; no wildcard, and omitted/empty keeps the baseline policy (`T06.07`). |
 | **SHA-256 hex**      | `sha256Hex(input)`: the `node:crypto` UTF-8 SHA-256 hex digest helper used for stable publication content hashes (`T07.02`).                                                                                                                            |
+| **Guarded session**  | `createGuardedSession(options?)`: one guarded fetch context whose deadline, cumulative response-byte budget and hop limit span page requests, redirects and guarded per-hop policy fetches (T07.04).                                                                                             |
+| **Hop policy**       | The `beforeHop` callback run after URL/DNS/range validation before every hop; it receives a capability-scoped policy session for policy fetches (never exposed to ordinary callers), and its work shares the session budgets while mandatory safety inspection keeps a separate budget (T07.04). |
+
 
 ## Boundaries
 

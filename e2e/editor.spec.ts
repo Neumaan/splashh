@@ -47,6 +47,7 @@ const MIDPOINT_DIVISOR = 2;
 const DRAG_STEPS = 6;
 const LINK_COUNT_WITH_DUPLICATE = 3;
 const LINK_COUNT_AFTER_REMOVE = 2;
+const PREVIEW_REQUEST_COUNT_AFTER_REFRESH = 2;
 const PROFILE_LINK_COUNT = 2;
 const TEXT_BLOCK_INDEX = 2;
 const DIVIDER_BLOCK_INDEX = 3;
@@ -971,4 +972,53 @@ test("reconciles an offline-to-online remote revision into a conflict and keeps 
         : undefined;
     })
     .toBe(`${SEED_NAME} local still typing`);
+});
+
+test("T07.04 link previews fetch only on commit and refresh, keep suggestions separate and never block editing", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  state.linkPreviewResponse = {
+    status: "ready",
+    title: "Fetched preview title",
+  };
+  await openReadyEditor(page, state);
+  await addBlockByPointer(page, "Link");
+
+  const title = page.getByLabel("Title", { exact: true });
+  const destination = page.getByLabel("Destination URL", { exact: true });
+  await title.fill("Manual title");
+  await destination.click();
+  await page.keyboard.type("https://example.com/article");
+  expect(state.linkPreviewRequests).toHaveLength(0);
+
+  // Pasting/filling alone is an edit, not a commit, and sends no request.
+  await destination.fill("https://example.org/other");
+  expect(state.linkPreviewRequests).toHaveLength(0);
+
+  await destination.press("Enter");
+  const panel = page.getByRole("region", { name: "Link preview" });
+  await expect(panel).toContainText("Suggested title: Fetched preview title");
+  expect(state.linkPreviewRequests).toStrictEqual([
+    { url: "https://example.org/other", mode: "automatic" },
+  ]);
+
+  // Fetched suggestions stay separate from the creator's manual override.
+  await expect(title).toHaveValue("Manual title");
+  await panel.getByRole("button", { name: "Refresh preview" }).click();
+  await expect
+    .poll(() => state.linkPreviewRequests.length)
+    .toBe(PREVIEW_REQUEST_COUNT_AFTER_REFRESH);
+  expect(state.linkPreviewRequests[1]).toStrictEqual({
+    url: "https://example.org/other",
+    mode: "refresh",
+  });
+
+  await panel.getByRole("button", { name: "Use title" }).click();
+  await expect(title).toHaveValue("Fetched preview title");
+  await expect
+    .poll(
+      async () => (await storedDocument(page))?.blocks?.[0]?.data?.["title"],
+    )
+    .toBe("Fetched preview title");
 });
