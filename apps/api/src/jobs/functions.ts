@@ -31,6 +31,20 @@ export interface ClickFlushResult {
   readonly clicks: number;
 }
 
+export interface LinkSafetyRecheckResult {
+  readonly checked: number;
+  readonly blocked: number;
+  readonly disabledLinks: number;
+  readonly notified: number;
+}
+
+export interface SupplementalSafetyRefreshResult {
+  readonly ok: boolean;
+  readonly degraded: boolean;
+  readonly changed: boolean;
+  readonly alertSent: boolean;
+}
+
 /** Whether a stored event had a registered handler; `false` is not an error. */
 export interface WebhookProcessResult {
   handled: boolean;
@@ -77,6 +91,10 @@ export interface JobPorts {
   alertFinalFailure(runId: string, error: unknown): Promise<void>;
   /** D112-D113 six-hourly drain of the Upstash click buffer into Postgres. */
   flushClickCounts(): Promise<ClickFlushResult>;
+  /** T07.05 six-hourly destination safety recheck across active short links. */
+  recheckLinkSafety(): Promise<LinkSafetyRecheckResult>;
+  /** T07.05 hourly supplemental blocklist & primary threat-list refresh. */
+  refreshSupplementalSafetyFeed(): Promise<SupplementalSafetyRefreshResult>;
 }
 
 const webhookEventData = z.object({
@@ -293,13 +311,60 @@ function createClickFlushFunction(client: Inngest, ports: JobPorts) {
   );
 }
 
+function createLinkSafetyRecheckFunction(client: Inngest, ports: JobPorts) {
+  return client.createFunction(
+    {
+      id: `${APP_ID}-recheck-link-safety`,
+      name: "Recheck link safety",
+      triggers: [{ cron: limits.safety.recheckCron }],
+      retries: limits.ops.jobs.retries,
+      onFailure: async ({ error, runId }) => {
+        await handleFinalFailure(ports, runId, error);
+      },
+    },
+    async ({ step, runId }) => {
+      await ports.startRun(runId, "recheckLinkSafety");
+      const result = await step.run("recheck-due-short-links", () =>
+        ports.recheckLinkSafety(),
+      );
+      await ports.finishRun(runId, "succeeded");
+      return result;
+    },
+  );
+}
+
+function createSupplementalSafetyRefreshFunction(
+  client: Inngest,
+  ports: JobPorts,
+) {
+  return client.createFunction(
+    {
+      id: `${APP_ID}-refresh-supplemental-safety-feed`,
+      name: "Refresh supplemental safety feed",
+      triggers: [{ cron: limits.safety.supplementalRefreshCron }],
+      retries: limits.ops.jobs.retries,
+      onFailure: async ({ error, runId }) => {
+        await handleFinalFailure(ports, runId, error);
+      },
+    },
+    async ({ step, runId }) => {
+      await ports.startRun(runId, "refreshSupplementalSafetyFeed");
+      const result = await step.run("refresh-safety-feeds", () =>
+        ports.refreshSupplementalSafetyFeed(),
+      );
+      await ports.finishRun(runId, "succeeded");
+      return result;
+    },
+  );
+}
+
 /**
- * Six registered functions (Specs 3-4, 7): daily maintenance (webhooks,
+ * Eight registered functions (Specs 3-4, 7): daily maintenance (webhooks,
  * expired account hard-deletes, media cleanup, Neon watch), webhook processor,
  * async creator data export (D146, D193, D202b), delayed publication retry and
- * queue advancement, async publication metadata work (share image, sitemap)
- * and the six-hour click-buffer drain (D112-D113). Payloads carry IDs only;
- * click totals carry link ids and categories.
+ * queue advancement, async publication metadata work (share image, sitemap),
+ * the six-hour click-buffer drain (D112-D113), the six-hour link safety
+ * recheck, and the hourly supplemental feed refresh. Payloads carry IDs only.
  */
 export function createFunctions(client: Inngest, ports: JobPorts) {
   return [
@@ -309,5 +374,7 @@ export function createFunctions(client: Inngest, ports: JobPorts) {
     createPublicationAsyncFunction(client, ports),
     createPublicationAdvanceFunction(client, ports),
     createClickFlushFunction(client, ports),
+    createLinkSafetyRecheckFunction(client, ports),
+    createSupplementalSafetyRefreshFunction(client, ports),
   ];
 }

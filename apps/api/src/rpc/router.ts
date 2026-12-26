@@ -7,6 +7,7 @@ import type { RpcContext, RpcDeps } from "./context";
 import { buildSlugAndOnboardingHandlers } from "./onboarding-handlers";
 import { buildMediaHandlers } from "./media-handlers";
 import { buildPagesHandlers } from "./pages-handlers";
+import { buildSafetyHandlers } from "./safety-handlers";
 
 const base = implement(contract).$context<RpcContext>();
 
@@ -25,5 +26,6 @@ export function createRpcRouter(deps: RpcDeps) {
     onboarding,
     pages: buildPagesHandlers(deps),
     media: buildMediaHandlers(deps),
+    safety: buildSafetyHandlers(deps),
   };
 }

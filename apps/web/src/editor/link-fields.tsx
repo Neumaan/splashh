@@ -1,6 +1,7 @@
 import {
   linkDestinationKind,
   linkDestinationSchema,
+  type DestinationSafetyStatusItem,
   type LinkIcon,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
@@ -15,6 +16,10 @@ import {
   type WebMessageKey,
   type WebTranslator,
 } from "../lib/i18n";
+import {
+  LinkSafetyStatusPanel,
+  type SubmitLinkAppealInput,
+} from "./link-safety";
 import type { PendingInputEntry } from "./working-copy";
 
 /**
@@ -31,6 +36,10 @@ export interface LinkFieldsProps {
   };
   readonly pending: readonly PendingInputEntry[];
   readonly readOnly: boolean;
+  readonly safetyStatus?: DestinationSafetyStatusItem | undefined;
+  readonly safetyChecking?: boolean | undefined;
+  readonly onSubmitAppeal?:
+    ((input: SubmitLinkAppealInput) => Promise<void>) | undefined;
   readonly onUpdateData: (
     blockId: string,
     target: string,
@@ -602,6 +611,14 @@ export function LinkFields(props: LinkFieldsProps): ReactElement {
     <div className="space-y-4">
       <LinkTitleField {...shared} />
       <LinkDestinationField {...shared} />
+      <LinkSafetyStatusPanel
+        blockId={props.block.id}
+        destination={props.block.data.destination ?? ""}
+        status={props.safetyStatus}
+        checking={props.safetyChecking}
+        readOnly={props.readOnly}
+        onSubmitAppeal={props.onSubmitAppeal}
+      />
       <LinkVisualPicker {...shared} />
       <LinkBehaviorFields {...shared} />
     </div>

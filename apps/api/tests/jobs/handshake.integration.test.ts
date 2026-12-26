@@ -30,6 +30,20 @@ describe("Inngest handshake", () => {
       finishRun: () => Promise.resolve(),
       alertFinalFailure: () => Promise.resolve(),
       flushClickCounts: () => Promise.resolve({ entries: 0, clicks: 0 }),
+      recheckLinkSafety: () =>
+        Promise.resolve({
+          checked: 0,
+          blocked: 0,
+          disabledLinks: 0,
+          notified: 0,
+        }),
+      refreshSupplementalSafetyFeed: () =>
+        Promise.resolve({
+          ok: true,
+          degraded: false,
+          changed: false,
+          alertSent: false,
+        }),
     });
     const app = buildApp({
       db: { ping: () => Promise.resolve() },
@@ -47,8 +61,8 @@ describe("Inngest handshake", () => {
     const response = await app.inject({ method: "GET", url: "/api/inngest" });
     expect(response.statusCode).toBe(200);
     const body: { function_count?: number } = response.json();
-    // Each of the six registered functions also generates an Inngest
+    // Each of the eight registered functions also generates an Inngest
     // failure-handler function from its `onFailure` callback.
-    expect(body.function_count).toBe(12);
+    expect(body.function_count).toBe(16);
   });
 });

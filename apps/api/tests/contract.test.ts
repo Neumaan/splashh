@@ -75,6 +75,11 @@ describe("contract surface", () => {
       "/pages/publication",
       "/pages/retry-publish",
       "/pages/unpublish",
+      "/safety/check-page-destinations",
+      "/safety/page-status",
+      "/safety/appeals/submit",
+      "/safety/appeals/list",
+      "/safety/appeals/review",
     ]) {
       expect(Object.keys(document.paths ?? {})).toContain(expectedPath);
     }

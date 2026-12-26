@@ -16,6 +16,7 @@ import { limits } from "@saas/config/limits";
 import type { ShortLinkSourceCategory } from "@saas/config/short-links";
 import { AppError } from "@saas/errors";
 import { ownedBy } from "./owned-by";
+import { verifyOwnedPageExists } from "./safety";
 import { schema } from "../schema";
 
 type Db = NodePgDatabase<typeof schema>;
@@ -172,6 +173,64 @@ function resetSafetyEvidence() {
   };
 }
 
+interface ValidAllowVerdict {
+  readonly checkedAt: Date;
+  readonly expiresAt: Date;
+}
+
+async function loadAllowVerdictsByUrl(
+  tx: DbTx,
+  input: {
+    readonly userId: string;
+    readonly pageId: string;
+    readonly now: Date;
+  },
+): Promise<Map<string, ValidAllowVerdict>> {
+  const rows = await tx
+    .select({
+      targetUrl: schema.destinationSafetyVerdicts.targetUrl,
+      checkedAt: schema.destinationSafetyVerdicts.checkedAt,
+      expiresAt: schema.destinationSafetyVerdicts.expiresAt,
+    })
+    .from(schema.destinationSafetyVerdicts)
+    .where(
+      and(
+        eq(schema.destinationSafetyVerdicts.pageId, input.pageId),
+        ownedBy(schema.destinationSafetyVerdicts, input.userId),
+        eq(schema.destinationSafetyVerdicts.status, "allow"),
+      ),
+    );
+  const byUrl = new Map<string, ValidAllowVerdict>();
+  for (const row of rows) {
+    if (
+      row.checkedAt !== null &&
+      row.expiresAt !== null &&
+      row.expiresAt.getTime() > input.now.getTime()
+    ) {
+      byUrl.set(row.targetUrl, {
+        checkedAt: row.checkedAt,
+        expiresAt: row.expiresAt,
+      });
+    }
+  }
+  return byUrl;
+}
+
+function safetyColumnsForTarget(
+  targetUrl: string,
+  allowVerdict: ValidAllowVerdict | undefined,
+) {
+  if (allowVerdict === undefined) {
+    return resetSafetyEvidence();
+  }
+  return {
+    safetyStatus: "allow" as const,
+    safetyCheckedUrl: targetUrl,
+    safetyCheckedAt: allowVerdict.checkedAt,
+    safetyExpiresAt: allowVerdict.expiresAt,
+  };
+}
+
 const syncedColumns = {
   blockId: schema.shortLink.blockId,
   code: schema.shortLink.code,
@@ -189,6 +248,7 @@ async function createPublishedLink(
     readonly generateCode: () => string;
     readonly attempts: number;
     readonly now: Date;
+    readonly allowVerdict: ValidAllowVerdict | undefined;
   },
 ): Promise<SyncedShortLink> {
   const code = await reserveCode(tx, {
@@ -208,6 +268,7 @@ async function createPublishedLink(
       code,
       targetUrl: input.targetUrl,
       status: "active",
+      ...safetyColumnsForTarget(input.targetUrl, input.allowVerdict),
       createdAt: input.now,
     })
     .returning(syncedColumns);
@@ -224,16 +285,23 @@ async function updatePublishedLink(
     readonly userId: string;
     readonly existing: typeof schema.shortLink.$inferSelect;
     readonly link: PublishedShortLinkInput;
+    readonly allowVerdict: ValidAllowVerdict | undefined;
   },
 ): Promise<SyncedShortLink | undefined> {
   const { existing, link } = input;
   const changed = existing.targetUrl !== link.targetUrl;
+  const adoptUnverifiedAllow =
+    !changed &&
+    existing.safetyStatus === "unknown" &&
+    input.allowVerdict !== undefined;
   const [updated] = await tx
     .update(schema.shortLink)
     .set({
       targetUrl: link.targetUrl,
       status: link.enabled ? "active" : "disabled",
-      ...(changed ? resetSafetyEvidence() : {}),
+      ...(changed || adoptUnverifiedAllow
+        ? safetyColumnsForTarget(link.targetUrl, input.allowVerdict)
+        : {}),
     })
     .where(
       and(
@@ -255,6 +323,7 @@ async function upsertPublishedLink(
     readonly generateCode: () => string;
     readonly attempts: number;
     readonly now: Date;
+    readonly allowVerdict: ValidAllowVerdict | undefined;
   },
 ): Promise<SyncedShortLink | undefined> {
   const { link, existing } = input;
@@ -270,12 +339,14 @@ async function upsertPublishedLink(
       generateCode: input.generateCode,
       attempts: input.attempts,
       now: input.now,
+      allowVerdict: input.allowVerdict,
     });
   }
   return updatePublishedLink(tx, {
     userId: input.userId,
     existing,
     link,
+    allowVerdict: input.allowVerdict,
   });
 }
 
@@ -316,17 +387,7 @@ async function syncInExecutor(
 ): Promise<SyncPublishedShortLinksResult> {
   const attempts =
     input.maxAllocationAttempts ?? limits.shortLinks.maxAllocationAttempts;
-  const [page] = await tx
-    .select({ id: schema.pages.id })
-    .from(schema.pages)
-    .where(
-      and(
-        eq(schema.pages.id, input.pageId),
-        ownedBy(schema.pages, input.userId),
-      ),
-    )
-    .limit(1);
-  if (page === undefined) {
+  if (!(await verifyOwnedPageExists(tx, input.userId, input.pageId))) {
     return { ok: false, reason: "not_found" };
   }
 
@@ -342,6 +403,11 @@ async function syncInExecutor(
   const byBlock = new Map(
     existingRows.map((row) => [row.blockId, row] as const),
   );
+  const allowVerdicts = await loadAllowVerdictsByUrl(tx, {
+    userId: input.userId,
+    pageId: input.pageId,
+    now: input.now,
+  });
   const synced: SyncedShortLink[] = [];
   const kept = new Set<string>();
   for (const link of input.links) {
@@ -354,6 +420,7 @@ async function syncInExecutor(
       generateCode: input.generateCode,
       attempts,
       now: input.now,
+      allowVerdict: allowVerdicts.get(link.targetUrl),
     });
     if (result !== undefined) {
       synced.push(result);

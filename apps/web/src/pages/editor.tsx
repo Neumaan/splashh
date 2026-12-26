@@ -1,5 +1,7 @@
 import {
   PAGE_DOCUMENT_SCHEMA_VERSION,
+  safetyCheckPageDestinationsOutputSchema,
+  safetyGetPageStatusOutputSchema,
   type PageDocumentV1Draft,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
@@ -12,6 +14,7 @@ import { Link, useParams } from "react-router";
 
 import { SESSION_QUERY_KEY, useSessionQuery } from "../components/auth-guard";
 import { EditorWorkspace } from "../editor/editor-workspace";
+import type { LinkSafetyPort } from "../editor/link-safety";
 import type {
   RemoteDraftPort,
   RemoteLoadOutcome,
@@ -167,6 +170,38 @@ function useReviewPort(
   }, [pageId, queryClient, translator]);
 }
 
+function useSafetyPort(pageId: string | undefined): LinkSafetyPort | undefined {
+  return useMemo<LinkSafetyPort | undefined>(() => {
+    if (pageId === undefined) {
+      return undefined;
+    }
+    return {
+      getPageStatus: async () => {
+        const res = await apiClient.safety.getPageStatus({ pageId });
+        const parsed = safetyGetPageStatusOutputSchema.safeParse(res);
+        return parsed.success ? parsed.data.items : [];
+      },
+      checkDestinations: async (destinations) => {
+        const res = await apiClient.safety.checkPageDestinations({
+          pageId,
+          destinations: [...destinations],
+        });
+        const parsed = safetyCheckPageDestinationsOutputSchema.safeParse(res);
+        return parsed.success ? parsed.data.items : [];
+      },
+      submitAppeal: async (input) => {
+        await apiClient.safety.submitAppeal({
+          pageId,
+          blockId: input.blockId ?? null,
+          destination: input.destination,
+          flagId: input.flagId,
+          note: input.note,
+        });
+      },
+    };
+  }, [pageId]);
+}
+
 function resolveTimeZone(sessionZone: string): string {
   return isValidTimeZone(sessionZone) ? sessionZone : browserTimezone();
 }
@@ -285,6 +320,7 @@ interface EditorRouteProps {
   readonly draftFailed: boolean;
   readonly port: RemoteDraftPort;
   readonly reviewPort: PublishReviewPort | undefined;
+  readonly safetyPort: LinkSafetyPort | undefined;
 }
 
 function EditorRoute(props: EditorRouteProps): ReactElement | null {
@@ -320,6 +356,7 @@ function EditorRoute(props: EditorRouteProps): ReactElement | null {
       initialRemoteUnavailable={resolved.remoteUnavailable}
       port={props.port}
       reviewPort={props.reviewPort}
+      safetyPort={props.safetyPort}
       timeZone={resolveTimeZone(session.timezone)}
     />
   );
@@ -358,6 +395,7 @@ export function EditorPage(): ReactElement {
   const draftQuery = useInitialDraft(page?.id, allowOpen);
   const port = useRemotePort(page?.id);
   const reviewPort = useReviewPort(page?.id);
+  const safetyPort = useSafetyPort(page?.id);
   return (
     <EditorRoute
       translator={translator}
@@ -372,6 +410,7 @@ export function EditorPage(): ReactElement {
       draftFailed={draftQuery.isError}
       port={port}
       reviewPort={reviewPort}
+      safetyPort={safetyPort}
     />
   );
 }

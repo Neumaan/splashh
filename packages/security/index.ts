@@ -7,6 +7,7 @@ export {
   SsrfError,
   assertSafeUrl,
   fetchUserUrl,
+  inspectUserUrlChain,
 } from "./lib/ssrf";
 export { hashOtpCode, safeEqual, verifyWebhookSignature } from "./lib/hmac";
 export {
@@ -78,4 +79,5 @@ export type {
   ResolvedAddress,
   SsrfGuardOptions,
   SsrfReason,
+  UserUrlChainInspection,
 } from "./lib/ssrf";

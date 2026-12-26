@@ -77,6 +77,20 @@ export interface GuardedResponse {
   readonly body: Uint8Array;
 }
 
+export type UserUrlChainInspection =
+  | {
+      readonly complete: true;
+      readonly submittedUrl: URL;
+      readonly finalUrl: URL;
+      readonly observedUrls: readonly URL[];
+      readonly response: GuardedResponse;
+    }
+  | {
+      readonly complete: false;
+      readonly observedUrls: readonly URL[];
+      readonly error: SsrfError;
+    };
+
 type Resolver = (hostname: string) => Promise<readonly ResolvedAddress[]>;
 type Transport = (
   url: URL,
@@ -341,6 +355,7 @@ function assertBodySize(body: Uint8Array, maxBytes: number): void {
 async function runGuard(
   input: string | URL,
   options: SsrfGuardOptions,
+  onVisitedUrl?: (url: URL) => void,
 ): Promise<GuardedResponse> {
   const {
     resolve = systemResolver,
@@ -351,6 +366,7 @@ async function runGuard(
   } = options;
 
   let current = parseInput(input);
+  onVisitedUrl?.(current);
   const deadline = Date.now() + timeoutMs;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
@@ -364,6 +380,7 @@ async function runGuard(
 
     if (isRedirectStatus(response.status)) {
       current = redirectTarget(current, response);
+      onVisitedUrl?.(current);
       continue;
     }
 
@@ -390,6 +407,23 @@ function hostOf(input: string | URL): string {
   }
 }
 
+function emitSsrfBlock(
+  error: SsrfError,
+  input: string | URL,
+  options: SsrfGuardOptions,
+): void {
+  const requestId = options.requestId ?? newToken(REQUEST_ID_BYTES);
+  const event: SsrfBlockEvent = {
+    reason: error.reason,
+    host: error.host ?? hostOf(input),
+    resolvedIp: error.resolvedIp,
+    requestId,
+    ...(options.actorId === undefined ? {} : { actorId: options.actorId }),
+    ...(options.linkId === undefined ? {} : { linkId: options.linkId }),
+  };
+  reportSsrfBlock(event, options.onBlock);
+}
+
 /**
  * The only way to fetch a user-supplied URL. Every rejection is logged once,
  * here, with the closed D91 field set — the caller cannot forget to.
@@ -398,20 +432,45 @@ export async function fetchUserUrl(
   input: string | URL,
   options: SsrfGuardOptions = {},
 ): Promise<GuardedResponse> {
-  const requestId = options.requestId ?? newToken(REQUEST_ID_BYTES);
   try {
     return await runGuard(input, options);
   } catch (error) {
     if (error instanceof SsrfError) {
-      const event: SsrfBlockEvent = {
-        reason: error.reason,
-        host: error.host ?? hostOf(input),
-        resolvedIp: error.resolvedIp,
-        requestId,
-        ...(options.actorId === undefined ? {} : { actorId: options.actorId }),
-        ...(options.linkId === undefined ? {} : { linkId: options.linkId }),
+      emitSsrfBlock(error, input, options);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Inspects a user-supplied URL and its complete redirect chain through the
+ * SSRF guard, returning every visited URL (submitted, intermediate hops and
+ * final URL) even when the chain fails partway through.
+ */
+export async function inspectUserUrlChain(
+  input: string | URL,
+  options: SsrfGuardOptions = {},
+): Promise<UserUrlChainInspection> {
+  const observedUrls: URL[] = [];
+  try {
+    const response = await runGuard(input, options, (url) => {
+      observedUrls.push(url);
+    });
+    return {
+      complete: true,
+      submittedUrl: observedUrls[0] ?? response.url,
+      finalUrl: response.url,
+      observedUrls,
+      response,
+    };
+  } catch (error) {
+    if (error instanceof SsrfError) {
+      emitSsrfBlock(error, input, options);
+      return {
+        complete: false,
+        observedUrls,
+        error,
       };
-      reportSsrfBlock(event, options.onBlock);
     }
     throw error;
   }

@@ -1,13 +1,17 @@
 import {
   linkDestinationKind,
+  pageDocumentV1DraftSchema,
+  type BlockDraft,
   type BlockPublish,
+  type PageDocument,
+  type PageDocumentV1Draft,
   type PageDocumentV1Publish,
   type TextNode,
 } from "@saas/api-contract";
 
 /**
- * One creator-controlled external web destination extracted from a validated
- * publish document (T07.02/T07.05). The field path is relative to the block
+ * One creator-controlled external web destination extracted from a page
+ * document (T07.02/T07.05). The field path is relative to the block
  * (`data.destination`) or to the document (`profile.links.0.url`).
  */
 export interface PublishDestination {
@@ -18,11 +22,11 @@ export interface PublishDestination {
 
 function pushWebDestination(
   destinations: PublishDestination[],
-  destination: string,
+  destination: string | undefined,
   blockId: string | null,
   field: string,
 ): void {
-  if (linkDestinationKind(destination) === "web") {
+  if (destination !== undefined && linkDestinationKind(destination) === "web") {
     destinations.push({ destination, blockId, field });
   }
 }
@@ -34,7 +38,7 @@ function collectTextRuns(
   runs: readonly { type: "text" | "link"; destination?: string }[],
 ): void {
   runs.forEach((run, index) => {
-    if (run.type === "link" && run.destination !== undefined) {
+    if (run.type === "link") {
       pushWebDestination(
         destinations,
         run.destination,
@@ -79,7 +83,14 @@ function collectTextNodes(
   });
 }
 
-function blockIsEnabled(block: BlockPublish, now: Date): boolean {
+function blockIsEnabled(
+  block: BlockPublish | BlockDraft,
+  now: Date,
+  includeHidden: boolean,
+): boolean {
+  if (includeHidden) {
+    return true;
+  }
   if (block.visibility.hidden) {
     return false;
   }
@@ -92,10 +103,11 @@ function blockIsEnabled(block: BlockPublish, now: Date): boolean {
 
 function collectBlockDestinations(
   destinations: PublishDestination[],
-  block: BlockPublish,
+  block: BlockPublish | BlockDraft,
   now: Date,
+  includeHidden: boolean,
 ): void {
-  if (!blockIsEnabled(block, now)) {
+  if (!blockIsEnabled(block, now, includeHidden)) {
     return;
   }
   switch (block.type) {
@@ -108,27 +120,32 @@ function collectBlockDestinations(
       );
       return;
     case "image":
-      if (block.data.destination !== undefined) {
-        pushWebDestination(
+      pushWebDestination(
+        destinations,
+        block.data.destination,
+        block.id,
+        "data.destination",
+      );
+      return;
+    case "text":
+      if (block.data.nodes !== undefined) {
+        collectTextNodes(
           destinations,
-          block.data.destination,
           block.id,
-          "data.destination",
+          "data.nodes",
+          block.data.nodes,
         );
       }
       return;
-    case "text":
-      collectTextNodes(destinations, block.id, "data.nodes", block.data.nodes);
-      return;
     case "social-icons":
-      block.data.items.forEach((item, index) => {
+      for (const [index, item] of (block.data.items ?? []).entries()) {
         pushWebDestination(
           destinations,
           item.url,
           block.id,
           `data.items.${String(index)}.url`,
         );
-      });
+      }
       return;
     case "video":
     case "music":
@@ -138,6 +155,43 @@ function collectBlockDestinations(
     case "divider":
       return;
   }
+}
+
+function collectV1DocumentWebDestinations(
+  document: PageDocumentV1Draft | PageDocumentV1Publish,
+  now: Date,
+  options?: { readonly includeHidden?: boolean | undefined },
+): readonly PublishDestination[] {
+  const includeHidden = options?.includeHidden === true;
+  const destinations: PublishDestination[] = [];
+  document.profile?.links?.forEach((item, index) => {
+    pushWebDestination(
+      destinations,
+      item.url,
+      null,
+      `profile.links.${String(index)}.url`,
+    );
+  });
+  for (const block of document.blocks ?? []) {
+    collectBlockDestinations(destinations, block, now, includeHidden);
+  }
+  return destinations;
+}
+
+/**
+ * Extracts creator-controlled external web destinations from either a draft or
+ * publish-complete page document.
+ */
+export function collectDocumentWebDestinations(
+  document: PageDocument,
+  now: Date,
+  options?: { readonly includeHidden?: boolean | undefined },
+): readonly PublishDestination[] {
+  const parsed = pageDocumentV1DraftSchema.safeParse(document);
+  if (!parsed.success) {
+    return [];
+  }
+  return collectV1DocumentWebDestinations(parsed.data, now, options);
 }
 
 /**
@@ -151,19 +205,9 @@ export function collectPublishDestinations(
   document: PageDocumentV1Publish,
   now: Date,
 ): readonly PublishDestination[] {
-  const destinations: PublishDestination[] = [];
-  document.profile.links?.forEach((item, index) => {
-    pushWebDestination(
-      destinations,
-      item.url,
-      null,
-      `profile.links.${String(index)}.url`,
-    );
+  return collectV1DocumentWebDestinations(document, now, {
+    includeHidden: false,
   });
-  for (const block of document.blocks) {
-    collectBlockDestinations(destinations, block, now);
-  }
-  return destinations;
 }
 
 export function uniqueDestinations(

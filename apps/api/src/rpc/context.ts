@@ -32,6 +32,7 @@ import type {
   PublicationSchedulerPort,
   ShortLinkProvisioner,
 } from "../publish/ports";
+import type { LinkSafetyService } from "../safety/service";
 import type { DraftBackupStorage } from "../storage/r2-drafts";
 import type { ExportStorage } from "../storage/r2-exports";
 import type { MediaStorage } from "../storage/r2-media";
@@ -77,6 +78,8 @@ export interface RpcDeps {
   readonly publicationEntitlement?: PublicationEntitlementPort | undefined;
   /** T07.05 seam: exact-destination safety evidence, absent until T07.05. */
   readonly destinationSafety?: PublicationDestinationChecker | undefined;
+  /** T07.05 link safety verification, draft checks, and appeal moderation. */
+  readonly linkSafety?: LinkSafetyService | undefined;
   /** T07.03 seam: idempotent short-link provisioning, absent until T07.03. */
   readonly shortLinks?: ShortLinkProvisioner | undefined;
   /** Async share-image/sitemap queue wiring. */

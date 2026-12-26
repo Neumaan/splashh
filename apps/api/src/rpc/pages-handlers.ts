@@ -32,6 +32,10 @@ import {
   emptyPageDocument,
   serializePageDocument,
 } from "../pages/page-document-copy";
+import {
+  collectDocumentWebDestinations,
+  uniqueDestinations,
+} from "../publish/destinations";
 import { requireOwnedDraftTarget } from "./owned-page";
 import { buildPublishHandlers } from "./publish-handlers";
 import { buildReviewPublishHandler } from "./publish-review-handlers";
@@ -410,6 +414,36 @@ function buildGetDraftHandler(deps: RpcDeps) {
   });
 }
 
+async function syncSavedDraftSafety(
+  deps: RpcDeps,
+  ctx: AuthenticatedSession,
+  pageId: string,
+  document: PageDocument,
+): Promise<void> {
+  if (deps.linkSafety === undefined) {
+    return;
+  }
+  const destinations = uniqueDestinations(
+    collectDocumentWebDestinations(document, ctx.now, {
+      includeHidden: true,
+    }),
+  );
+  try {
+    await deps.linkSafety.syncDraftDestinations({
+      userId: ctx.state.id,
+      pageId,
+      destinations,
+      now: ctx.now,
+    });
+  } catch (error) {
+    deps.logger?.warn({
+      event: "pages.draft_safety_sync_failed",
+      pageId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 function buildSaveDraftHandler(deps: RpcDeps) {
   return base.pages.saveDraft.handler(async ({ input, context }) => {
     const { ctx, page } = await requireOwnedDraftTarget(
@@ -445,6 +479,7 @@ function buildSaveDraftHandler(deps: RpcDeps) {
       return { status: "unavailable", reason: "not-configured" } as const;
     }
     deps.analytics?.trackPageDraftSaved(ctx.state.id, page.id);
+    await syncSavedDraftSafety(deps, ctx, page.id, validated.data);
     scheduleDraftCacheRefresh(
       deps.draftCache,
       {

@@ -62,6 +62,11 @@ const server = {
   CLOUDFLARE_API_BASE_URL: absent,
   CORS_DEV_ORIGINS: absent,
   OPS_ALERT_EMAIL: absent,
+  WEB_RISK_API_KEY: absent,
+  WEB_RISK_API_BASE_URL: absent,
+  SAFETY_PRIMARY_QUALIFIED: z.enum(["true", "false"]).optional(),
+  SAFETY_SUPPLEMENTAL_FEED_URL: absent,
+  SAFETY_SUPPLEMENTAL_FEED_TOKEN: absent,
 } satisfies Record<string, z.ZodType>;
 
 /** A development origin in production would widen CORS to an arbitrary host. */

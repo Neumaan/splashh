@@ -11,6 +11,7 @@ The SSRF guard, field encryption (`lib/encryption.ts`), signed tokens with a uni
 ## Public surface
 
 - `fetchUserUrl(input, options?)` — the only way to fetch a user-supplied URL. Returns the final URL, status, content type and body.
+- `inspectUserUrlChain(input, options?)` — runs the same SSRF guard (`runGuard`) and returns `{ ok, submittedUrl, finalUrl, observedUrls, failureReason? }` so callers (such as T07.05 link-safety inspection) observe every visited hop including partial `observedUrls` before a mid-chain failure.
 - `assertSafeUrl(url)` — the URL-only checks, for callers that need validation without a request.
 - `isPublicAddress(address)` — the range check. `BlockList` maps IPv4-mapped IPv6, both dotted and hex, onto the IPv4 rules.
 - `SsrfError` with a machine-readable `reason`; every rejection emits one structured D91 block event with no URL or body.

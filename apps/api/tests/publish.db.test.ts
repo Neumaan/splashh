@@ -128,6 +128,7 @@ function buildAnalyticsDouble() {
     trackPagePublished: vi.fn(),
     trackAssetUploaded: vi.fn(),
     trackAssetDeleted: vi.fn(),
+    trackLinkSafetyBlocked: vi.fn(),
     shutdown: vi.fn().mockResolvedValue(undefined),
   };
 }

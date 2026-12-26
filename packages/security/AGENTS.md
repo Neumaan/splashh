@@ -8,7 +8,7 @@ Cryptography, tokens, rate-limit primitives and the SSRF guard.
 
 - **Constant time, always.** Signatures and tokens are compared with `timingSafeEqual`, never `===`.
 - **Never `Math.random()`** for anything a user can see or reuse.
-- **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once".
+- **The SSRF guard is the only way to fetch a user-supplied URL.** No exceptions, no "just this once". `inspectUserUrlChain` must share `runGuard` internally rather than duplicating redirect/DNS/socket logic (T07.05).
 - **Check after resolution, not before.** A hostname that resolves to a private range is rejected; every redirect is re-checked.
 - **Rate limits come from `@saas/config`.** A quota is a plan entitlement; this package only enforces abuse throttles. Short-link code length and alphabet are config-owned too (`limits.shortLinks`), never a local literal (T07.03).
 - **Webhook signatures verify the raw bytes.** Never a re-serialized object, never a parsed body; a malformed or stale request is `false`, not a thrown error.

@@ -137,6 +137,7 @@ export interface AppDeps {
   cancelBilling?: RpcDeps["cancelBilling"] | undefined;
   publicationEntitlement?: RpcDeps["publicationEntitlement"] | undefined;
   destinationSafety?: RpcDeps["destinationSafety"] | undefined;
+  linkSafety?: RpcDeps["linkSafety"] | undefined;
   shortLinks?: RpcDeps["shortLinks"] | undefined;
   publicationQueue?: RpcDeps["publicationQueue"] | undefined;
   publicationScheduler?: RpcDeps["publicationScheduler"] | undefined;
@@ -351,6 +352,7 @@ function rpcRouterDeps(app: FastifyInstance, deps: AppDeps): RpcDeps {
     cancelBilling: deps.cancelBilling,
     publicationEntitlement: deps.publicationEntitlement,
     destinationSafety: deps.destinationSafety,
+    linkSafety: deps.linkSafety,
     shortLinks: deps.shortLinks,
     publicationQueue: deps.publicationQueue,
     publicationScheduler: deps.publicationScheduler,

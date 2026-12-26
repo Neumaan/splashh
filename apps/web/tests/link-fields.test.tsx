@@ -49,6 +49,9 @@ interface HarnessProps {
   readonly initialData?: LinkFieldsProps["block"]["data"];
   readonly initialPending?: readonly PendingInputEntry[];
   readonly readOnly?: boolean;
+  readonly safetyStatus?: LinkFieldsProps["safetyStatus"];
+  readonly safetyChecking?: LinkFieldsProps["safetyChecking"];
+  readonly onSubmitAppeal?: LinkFieldsProps["onSubmitAppeal"];
   readonly onUpdateData?: LinkFieldsProps["onUpdateData"];
   readonly onStagePending?: LinkFieldsProps["onStagePending"];
   readonly onClearPending?: LinkFieldsProps["onClearPending"];
@@ -58,6 +61,9 @@ function Harness({
   initialData,
   initialPending,
   readOnly = false,
+  safetyStatus,
+  safetyChecking,
+  onSubmitAppeal,
   onUpdateData,
   onStagePending,
   onClearPending,
@@ -98,6 +104,9 @@ function Harness({
         block={{ id: BLOCK_ID, data }}
         pending={pending}
         readOnly={readOnly}
+        safetyStatus={safetyStatus}
+        safetyChecking={safetyChecking}
+        onSubmitAppeal={onSubmitAppeal}
         onUpdateData={handleUpdate}
         onStagePending={handleStage}
         onClearPending={handleClear}
@@ -416,5 +425,123 @@ describe("LinkFields", () => {
     expect(onUpdateData).not.toHaveBeenCalled();
     expect(onStagePending).not.toHaveBeenCalled();
     expect(onClearPending).not.toHaveBeenCalled();
+  });
+
+  it("renders inline safety statuses (checking, safe, unknown) accessibly", () => {
+    render(
+      <Harness
+        initialData={{ title: "Site", destination: WEB_DESTINATION }}
+        safetyChecking
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Checking link safety...",
+    );
+
+    cleanup();
+    render(
+      <Harness
+        initialData={{ title: "Site", destination: WEB_DESTINATION }}
+        safetyStatus={{
+          destination: WEB_DESTINATION,
+          status: "safe",
+          reasonCode: null,
+          flagId: null,
+          checkedAt: "2026-12-25T10:00:00.000Z",
+          expiresAt: "2026-12-26T10:00:00.000Z",
+          appeal: null,
+        }}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Link verified safe.");
+
+    cleanup();
+    render(
+      <Harness
+        initialData={{ title: "Site", destination: WEB_DESTINATION }}
+        safetyStatus={{
+          destination: WEB_DESTINATION,
+          status: "unknown",
+          reasonCode: null,
+          flagId: null,
+          checkedAt: null,
+          expiresAt: null,
+          appeal: null,
+        }}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Safety check pending or unavailable.",
+    );
+  });
+
+  it("shows a plain-words block reason and lets creators submit an appeal accessibly", async () => {
+    const onSubmitAppeal = vi.fn().mockResolvedValue(undefined);
+    const FLAG_ID = "33333333-3333-4333-8333-333333333333";
+    const { user } = renderFields({
+      initialData: { title: "Shop", destination: WEB_DESTINATION },
+      onSubmitAppeal,
+      safetyStatus: {
+        destination: WEB_DESTINATION,
+        status: "blocked",
+        reasonCode: "phishing",
+        flagId: FLAG_ID,
+        checkedAt: "2026-12-25T10:00:00.000Z",
+        expiresAt: null,
+        appeal: null,
+      },
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "This link appears to point to a deceptive or phishing site.",
+    );
+    await user.click(screen.getByRole("button", { name: "Appeal block" }));
+    await user.click(screen.getByRole("button", { name: "Submit appeal" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter a brief explanation before submitting an appeal.",
+    );
+    expect(onSubmitAppeal).not.toHaveBeenCalled();
+
+    const noteInput = screen.getByLabelText("Why should this link be allowed?");
+    await user.type(noteInput, "This is my official portfolio site.");
+    await user.click(screen.getByRole("button", { name: "Submit appeal" }));
+    expect(onSubmitAppeal).toHaveBeenCalledWith({
+      blockId: BLOCK_ID,
+      destination: WEB_DESTINATION,
+      flagId: FLAG_ID,
+      note: "This is my official portfolio site.",
+    });
+  });
+
+  it("disables appeal actions in read-only mode and displays pending appeal status", () => {
+    render(
+      <Harness
+        initialData={{ title: "Shop", destination: WEB_DESTINATION }}
+        readOnly
+        onSubmitAppeal={vi.fn()}
+        safetyStatus={{
+          destination: WEB_DESTINATION,
+          status: "blocked",
+          reasonCode: "malware",
+          flagId: "33333333-3333-4333-8333-333333333333",
+          checkedAt: "2026-12-25T10:00:00.000Z",
+          expiresAt: null,
+          appeal: {
+            id: "44444444-4444-4444-8444-444444444444",
+            status: "pending",
+            decisionReason: null,
+            createdAt: "2026-12-25T10:05:00.000Z",
+            reviewedAt: null,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Appeal pending review.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Appeal block" }),
+    ).not.toBeInTheDocument();
   });
 });

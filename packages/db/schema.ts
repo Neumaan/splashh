@@ -21,6 +21,8 @@ import {
   pagePublicationStepStatus,
   slugClaimStatus,
   linkSafetyStatus,
+  safetyAppealStatus,
+  safetyFeedKind,
   shortLinkStatus,
   userRole,
   webhookProvider,
@@ -40,6 +42,12 @@ import {
   pages,
 } from "./lib/schema/pages";
 import { reauthChallenges } from "./lib/schema/reauth-challenges";
+import {
+  destinationSafetyVerdicts,
+  linkSafetyAppeals,
+  safetyFeedEntries,
+  safetyFeedState,
+} from "./lib/schema/safety";
 import { settings } from "./lib/schema/settings";
 import {
   clickCount,
@@ -68,6 +76,8 @@ export const schema = {
   pagePublicationStepStatus,
   shortLinkStatus,
   linkSafetyStatus,
+  safetyAppealStatus,
+  safetyFeedKind,
   slugClaimStatus,
   userRole,
   webhookProvider,
@@ -75,6 +85,10 @@ export const schema = {
   shortLink,
   clickCount,
   shortCodeReservations,
+  destinationSafetyVerdicts,
+  linkSafetyAppeals,
+  safetyFeedState,
+  safetyFeedEntries,
   jobRuns,
   mediaAssets,
   mediaAssetVariants,

@@ -115,6 +115,24 @@ export const limits = {
     safetyAllowVerdictHours: 24,
     signalMaxChars: 256,
   },
+  // T07.05 confirmed design (2026-12-21): 6-hour destination recheck, 24-hour
+  // allow lifespan, hourly supplemental feed refresh, 24-hour supplemental
+  // degradation window, primary list freshness ceilings, and appeal bounds.
+  safety: {
+    recheckCron: "0 */6 * * *",
+    recheckHours: 6,
+    allowVerdictHours: 24,
+    recheckBatchSize: 100,
+    supplementalRefreshCron: "0 * * * *",
+    supplementalDegradedAfterHours: 24,
+    primaryFreshnessFallbackMinutes: 30,
+    primaryFreshnessCeilingHours: 24,
+    appealNoteMaxChars: 1000,
+    appealDecisionReasonMaxChars: 500,
+    reasonCodeMaxChars: 64,
+    supplementalFeedMaxBytes: 5_242_880,
+    appealsBatchSize: 20,
+  },
   db: {
     // Neon Free: five connections fit the pooler and the CU budget (D128).
     poolMax: 5,
