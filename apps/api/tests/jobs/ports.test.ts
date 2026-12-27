@@ -148,4 +148,18 @@ describe("job ports", () => {
     });
     expect(addCounts).toHaveBeenLastCalledWith(db, []);
   });
+
+  it("fails closed when link safety job ports are not configured", async () => {
+    const defaults = createJobPorts(db, {}, () => NOW, false);
+    await expect(defaults.recheckLinkSafety()).rejects.toMatchObject({
+      code: "INTERNAL",
+      message: "Link safety job ports not configured",
+    });
+    await expect(
+      defaults.refreshSupplementalSafetyFeed(),
+    ).rejects.toMatchObject({
+      code: "INTERNAL",
+      message: "Link safety job ports not configured",
+    });
+  });
 });

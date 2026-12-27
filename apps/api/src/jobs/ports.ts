@@ -73,14 +73,13 @@ export interface LinkSafetyJobPorts {
 
 const DEFAULT_LINK_SAFETY_PORTS: LinkSafetyJobPorts = {
   recheckDueShortLinks: () =>
-    Promise.resolve({ checked: 0, blocked: 0, disabledLinks: 0, notified: 0 }),
+    Promise.reject(
+      new AppError("INTERNAL", "Link safety job ports not configured"),
+    ),
   refreshSupplementalFeed: () =>
-    Promise.resolve({
-      ok: true,
-      degraded: false,
-      changed: false,
-      alertSent: false,
-    }),
+    Promise.reject(
+      new AppError("INTERNAL", "Link safety job ports not configured"),
+    ),
 };
 
 const DEFAULT_CLEANUP_PORTS: AccountCleanupPorts = {

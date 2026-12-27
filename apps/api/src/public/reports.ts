@@ -22,6 +22,7 @@ import {
   honeypotIsClean,
   issueTimingToken,
   newToken,
+  scrubSensitive,
   sha256Hex,
   verifyTimingToken,
   verifyTurnstile,
@@ -454,7 +455,9 @@ async function consumeRateLimit(
   } catch (error) {
     request.log.warn({
       event: "public_reports.rate_limit_unavailable",
-      error: error instanceof Error ? error.message : "unknown",
+      error: scrubSensitive(
+        error instanceof Error ? error.message : "unknown",
+      ).slice(0, limits.ops.errorMaxChars),
     });
     return { allowed: true };
   }

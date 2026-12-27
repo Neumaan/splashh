@@ -1,13 +1,22 @@
-import type { AuthInstance } from "@saas/auth";
+/**
+ * Real Postgres 18 + Fastify + Clerk session contract for `links.preview`
+ * (T07.04): authentication, strict input validation, guarded preview fetching,
+ * one-hour metadata cache, manual refresh, rate-limit mapping, and unavailable
+ * outcomes. The preview store and guarded HTTP transport are injected ports;
+ * session/user lookups run against real Postgres.
+ */
+import { createAuth } from "@saas/auth";
 import { site } from "@saas/config/site";
-import type * as DbModule from "@saas/db";
+import { completeUserConsent, schema, upsertClerkUser } from "@saas/db";
 import type {
   GuardedHopBody,
   GuardedTransport,
   ResolvedAddress,
 } from "@saas/security";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { testPool, truncatePublicTables } from "../../../../tests/setup/db-url";
 import { loggerOptions } from "../../src/logger";
 import type {
   CachedLinkPreviewMetadata,
@@ -18,21 +27,12 @@ import type {
 } from "../../src/links/store";
 import { buildApp } from "../../src/server";
 
-const dbMocks = vi.hoisted(() => ({
-  findUserByClerkId: vi.fn(),
-  findClerkSessionVerifiedAt: vi.fn(),
-  findUserSessionState: vi.fn(),
-  findLiveSession: vi.fn(),
-}));
+const pool = testPool();
+const db = drizzle(pool, { casing: "snake_case", schema });
 
-vi.mock("@saas/db", async (importOriginal) => {
-  const actual = await importOriginal<typeof DbModule>();
-  return { ...actual, ...dbMocks };
-});
-
-const OWNER_ID = "01950000-0000-7000-8000-000000000001";
 const NOW = new Date("2026-12-22T10:00:00.000Z");
 const PUBLIC: ResolvedAddress = { address: "93.184.216.34", family: 4 };
+const CLERK_USER_ID = "user_clerk_preview_test";
 const encoder = new TextEncoder();
 
 function body(
@@ -71,24 +71,50 @@ function rpcError(payload: Record<string, unknown>): Record<string, unknown> {
   return data["error"];
 }
 
+function cookieFor(clerkUserId: string): string {
+  return `__session=${encodeURIComponent(clerkUserId)}`;
+}
+
+async function seedCreator(clerkUserId: string): Promise<string> {
+  const userId = await upsertClerkUser(db, {
+    clerkUserId,
+    email: "asha@example.com",
+    emailVerified: true,
+    name: "Asha",
+    twoFactorEnabled: false,
+    now: NOW,
+  });
+  await completeUserConsent(db, {
+    userId,
+    termsVersion: "2026-01-01",
+    timezone: "UTC",
+    now: NOW,
+  });
+  return userId;
+}
+
 async function callPreview(
   app: ReturnType<typeof buildApp>,
   json: unknown,
+  cookie: string | null = cookieFor(CLERK_USER_ID),
 ): Promise<{ statusCode: number; body: Record<string, unknown> }> {
+  const headers: Record<string, string> = {
+    origin: site.urls.app,
+    "content-type": "application/json",
+  };
+  if (cookie !== null) {
+    headers["cookie"] = cookie;
+  }
   const response = await app.inject({
     method: "POST",
     url: "/api/rpc/links/preview",
-    headers: {
-      origin: site.urls.app,
-      cookie: "session=test",
-      "content-type": "application/json",
-    },
+    headers,
     payload: { json, meta: [] },
   });
   return { statusCode: response.statusCode, body: response.json() };
 }
 
-function fakeStore(options: { readonly deny?: boolean } = {}) {
+function fakeStore(options: { readonly deny?: boolean | undefined } = {}) {
   const metadata = new Map<string, CachedLinkPreviewMetadata>();
   const robots = new Map<string, CachedRobotsPermission>();
   const jobs: LinkPreviewJobRequest[] = [];
@@ -99,33 +125,30 @@ function fakeStore(options: { readonly deny?: boolean } = {}) {
       metadata.set(`${ownerId}:${digest}`, value);
       return Promise.resolve();
     },
-    getRobots: (digest) => Promise.resolve(robots.get(digest) ?? null),
-    setRobots: (digest, value) => {
-      robots.set(digest, value);
+    getRobots: (originDigest) =>
+      Promise.resolve(robots.get(originDigest) ?? null),
+    setRobots: (originDigest, value) => {
+      robots.set(originDigest, value);
       return Promise.resolve();
     },
     consumeJob: (input): Promise<LinkPreviewJobDecision> => {
       jobs.push(input);
-      return Promise.resolve(
-        options.deny === true
-          ? { allowed: false, retryAfterSeconds: 17 }
-          : { allowed: true },
-      );
+      if (options.deny === true) {
+        return Promise.resolve({ allowed: false, retryAfterSeconds: 17 });
+      }
+      return Promise.resolve({ allowed: true });
     },
   };
-  return { store, jobs, metadata, robots };
+  return { store, jobs };
 }
 
 function makeApp(
   linkOptions: {
     readonly deny?: boolean;
     readonly transport?: GuardedTransport;
-    readonly unauthenticated?: boolean;
   } = {},
 ) {
-  const storeState = fakeStore(
-    linkOptions.deny === undefined ? {} : { deny: linkOptions.deny },
-  );
+  const storeState = fakeStore({ deny: linkOptions.deny });
   const transport: GuardedTransport =
     linkOptions.transport ??
     ((url) => {
@@ -134,41 +157,39 @@ function makeApp(
           body("User-agent: *\nAllow: /", {
             contentType: "text/plain",
             headers: {
-              "content-type": "text/plain",
               "cache-control": "max-age=3600",
+              "content-type": "text/plain",
             },
           }),
         );
       }
       return Promise.resolve(
         body(
-          '<html><head><meta property="og:title" content="Example preview"><title>Fallback</title></head></html>',
+          '<html><head><meta property="og:title" content="Example preview"></head></html>',
         ),
       );
     });
-  const auth = {
-    provider: "clerk" as const,
-    verifySession: vi.fn().mockResolvedValue(
-      linkOptions.unauthenticated === true
-        ? null
-        : {
-            clerkUserId: "user_clerk_test",
-            sessionId: "sess_test_1",
-            authTime: NOW,
-            expiresAt: new Date(NOW.getTime() + 86_400_000),
-          },
-    ),
-    getUserProfile: vi.fn().mockResolvedValue(null),
-    listSessions: vi.fn().mockResolvedValue([]),
-    revokeSession: vi.fn().mockResolvedValue(false),
-    deleteUser: vi.fn().mockResolvedValue(undefined),
-  };
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fake auth port satisfies fields requireActiveSession reads
-  const authPort = auth as unknown as AuthInstance;
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- Drizzle client is wider than the mocked helpers
-  const db = {} as DbModule.PlatformDb;
+  const auth = createAuth({
+    secretKey: "sk_test_local_secret",
+    publishableKey: "pk_test_local_publishable",
+    authorizedParties: [site.urls.app, site.urls.marketing],
+    verifyRequest: (request) => {
+      const cookieHeader = request.headers.get("cookie") ?? "";
+      const match = /(?:^|;\s*)__session=([^;]+)/.exec(cookieHeader);
+      if (match === null) {
+        return Promise.resolve(null);
+      }
+      const clerkUserId = decodeURIComponent(match[1] ?? "");
+      return Promise.resolve({
+        clerkUserId,
+        sessionId: `sess_${clerkUserId}`,
+        authTime: NOW,
+        expiresAt: new Date(NOW.getTime() + 86_400_000),
+      });
+    },
+  });
   const app = buildApp({
-    db: { ping: () => Promise.resolve() },
+    db: { ping: () => pool.query("select 1").then(() => undefined) },
     redis: { ping: () => Promise.resolve("PONG") },
     clock: { uptimeSeconds: () => 42, nowMs: () => NOW.getTime() },
     logger: loggerOptions("silent"),
@@ -177,7 +198,7 @@ function makeApp(
     corsDevOrigins: [],
     production: false,
     dbClient: db,
-    auth: authPort,
+    auth,
     authEnv: {},
     linkPreviewStore: storeState.store,
     linkPreviewGuard: {
@@ -185,52 +206,32 @@ function makeApp(
       transport,
     },
   });
-  return { app, storeState, auth };
+  return { app, storeState };
 }
 
-describe("links.preview HTTP RPC handler", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    dbMocks.findUserByClerkId.mockResolvedValue({ id: OWNER_ID });
-    dbMocks.findClerkSessionVerifiedAt.mockResolvedValue(NOW);
-    dbMocks.findUserSessionState.mockResolvedValue({
-      id: OWNER_ID,
-      email: "asha@example.com",
-      name: "Asha",
-      role: "creator",
-      timezone: "UTC",
-      twoFactorEnabled: false,
-      hasPassword: true,
-      linkedProviders: [],
-      onboardingStep: "completed",
-      onboardingCompletedAt: NOW,
-      termsAcceptedAt: NOW,
-      ageConfirmedAt: NOW,
-      deletionRequestedAt: null,
-      deletionScheduledFor: null,
-      banned: false,
-      banReason: null,
-    });
-    dbMocks.findLiveSession.mockResolvedValue({
-      id: "session-1",
-      userId: OWNER_ID,
-      lastVerifiedAt: NOW,
-      expiresAt: new Date(NOW.getTime() + 86_400_000),
-    });
-  });
+beforeEach(async () => {
+  await truncatePublicTables(pool);
+});
 
+afterAll(async () => {
+  await pool.end();
+});
+
+describe("links.preview HTTP RPC handler (real Postgres)", () => {
   it("requires an authenticated session", async () => {
-    const { app, storeState } = makeApp({ unauthenticated: true });
-    const response = await callPreview(app, {
-      url: "https://example.test/article",
-      mode: "automatic",
-    });
+    const { app, storeState } = makeApp();
+    const response = await callPreview(
+      app,
+      { url: "https://example.test/article", mode: "automatic" },
+      null,
+    );
     expect(response.statusCode).toBe(401);
     expect(rpcError(response.body)["code"]).toBe("UNAUTHENTICATED");
     expect(storeState.jobs).toHaveLength(0);
   });
 
   it("validates strict input before any work", async () => {
+    await seedCreator(CLERK_USER_ID);
     const { app, storeState } = makeApp();
     for (const json of [
       { url: "https://example.test/article" },
@@ -245,6 +246,7 @@ describe("links.preview HTTP RPC handler", () => {
   });
 
   it("serves the guarded preview and one-hour metadata cache through HTTP", async () => {
+    const ownerId = await seedCreator(CLERK_USER_ID);
     const { app, storeState } = makeApp();
     const url = "https://example.test/article";
 
@@ -258,7 +260,7 @@ describe("links.preview HTTP RPC handler", () => {
     });
     expect(storeState.jobs).toHaveLength(1);
     expect(storeState.jobs[0]).toMatchObject({
-      ownerId: OWNER_ID,
+      ownerId,
       kind: "automatic",
     });
 
@@ -269,6 +271,7 @@ describe("links.preview HTTP RPC handler", () => {
   });
 
   it("bypasses cache for manual refresh and maps limit denials with retry availability", async () => {
+    await seedCreator(CLERK_USER_ID);
     const { app, storeState } = makeApp();
     const url = "https://example.test/article";
     await callPreview(app, { url, mode: "automatic" });
@@ -293,6 +296,7 @@ describe("links.preview HTTP RPC handler", () => {
   });
 
   it("returns unavailable for ineligible URLs and upstream failures without errors", async () => {
+    await seedCreator(CLERK_USER_ID);
     const transport = vi.fn<GuardedTransport>(() =>
       Promise.resolve(body("upstream error", { status: 500 })),
     );

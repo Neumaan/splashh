@@ -8,6 +8,8 @@ import {
   type PlatformDb,
 } from "@saas/db";
 
+import { InternalError, UpstreamError } from "@saas/errors";
+
 import { processImageBytes, type ProcessedImage } from "../media/image";
 import { mediaUploadKey, type MediaStorage } from "../storage/r2-media";
 import { storeProcessedImageObjects } from "./store-processed";
@@ -195,7 +197,7 @@ export async function ingestFetchedImage(
     );
     storedKeys.push(...stored.storedKeys);
     if (!stored.ok) {
-      throw new Error(`${stored.stage} store failed`);
+      throw new UpstreamError(undefined, `${stored.stage} store failed`);
     }
     const outcome = await confirmFetchedAsset(
       deps,
@@ -205,7 +207,7 @@ export async function ingestFetchedImage(
       stored,
     );
     if (outcome === "failed") {
-      throw new Error("confirmation failed");
+      throw new InternalError("confirmation failed");
     }
     // A concurrent confirmation already made the asset ready; its stored
     // objects are live and must not be deleted by this losing request.

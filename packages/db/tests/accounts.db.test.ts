@@ -57,14 +57,14 @@ describe("auth, page, slug and lifecycle tables on Postgres 18", () => {
       db.execute(
         sql`insert into "user" (name, email, terms_version) values ('Bad', 'bad@example.com', '2026-12-01')`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
 
     await expect(
       db.execute(
         sql`insert into "user" (name, email, deletion_requested_at, deletion_scheduled_for)
             values ('Bad2', 'bad2@example.com', '2026-12-14T10:00:00Z', '2026-12-14T09:00:00Z')`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
   });
 
   it("enforces ownedBy isolation on pages and data_exports", async () => {

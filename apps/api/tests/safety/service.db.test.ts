@@ -547,6 +547,23 @@ describe("T07.05 LinkSafetyService + RPC + Publish + ShortLink integration", () 
     });
     expect(recheckMap.get(cleanUrl)).toBe("allow");
 
+    // 2b. A failing redirect chain / HTTPS-443 violation must NOT be masked by an unexpired allow.
+    chainResults.set(cleanUrl, {
+      ok: false,
+      observedUrls: [cleanUrl, "http://downgraded.example/hop"],
+      failureReason: "protocol-not-allowed",
+    });
+    const downgradedMap = await linkSafety.checkDestinations({
+      userId,
+      pageId,
+      destinations: [cleanUrl],
+      now: new Date(nowMs),
+      recheckAfterHours: limits.safety.recheckHours,
+      evidenceHours: limits.safety.allowVerdictHours,
+    });
+    expect(downgradedMap.get(cleanUrl)).toBe("unresolved");
+    chainResults.delete(cleanUrl);
+
     // 3. Past 24h expiry with primary still failing -> unresolved and /l/{code} returns 503.
     nowMs = BASE_NOW_MS + 25 * 3_600_000;
     const expiredMap = await linkSafety.checkDestinations({

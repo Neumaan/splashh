@@ -1,10 +1,13 @@
 /**
- * Real Postgres 18 + Fastify + Better Auth end-to-end HTTP boundary contract
- * (`T04.07`): verifies cookie attributes, raw-IP suppression (`D91`), password
- * policy, password reset cross-device session revocation, deletion-grace lock,
- * explicit reactivation, slug claim + cooldown, and R2 export fail-closed status.
+ * Real Postgres 18 + Fastify + Clerk RPC boundary contract (`T04.07`):
+ * verifies consented session view, slug claim with title (D234), deletion-grace
+ * lock with immediate billing cancel and explicit reactivation, stale-session
+ * freshness guards on sensitive account/auth RPCs, and trimmed timezone storage
+ * on `completeConsent` and `updateProfile`.
+ *
+ * Sign-up, credential cookies, and raw IP suppression are owned by Clerk after
+ * the Better Auth -> Clerk migration (see `packages/auth`).
  */
-import { createAuth } from "@saas/auth";
 import { defaults } from "@saas/config/defaults";
 import { site } from "@saas/config/site";
 import { schema } from "@saas/db";
@@ -16,18 +19,18 @@ import { testPool, truncatePublicTables } from "../../../tests/setup/db-url";
 import { loggerOptions } from "../src/logger";
 import { buildApp, type AppDeps } from "../src/server";
 import { createR2ExportStorage } from "../src/storage/r2-exports";
+import { createTestClerkAuth, seedClerkUserCookie } from "./clerk-test-auth";
 
 const pool = testPool();
 const db = drizzle(pool, { casing: "snake_case", schema });
 const APP_ORIGIN = site.urls.app;
 const FIXED_NOW_MS = new Date("2026-12-14T10:00:00.000Z").getTime();
+const FIXED_NOW = new Date(FIXED_NOW_MS);
 
-function buildRealAuthApp(overrides: Partial<AppDeps> = {}) {
-  const auth = createAuth({
-    secretKey: "sk_test_local_secret",
-    publishableKey: "pk_test_local_publishable",
-    authorizedParties: [site.urls.app, site.urls.marketing],
-  });
+function buildRealAuthApp(
+  overrides: Partial<AppDeps> = {},
+  authTimeMs: () => number = () => FIXED_NOW_MS,
+) {
   return buildApp({
     db: { ping: () => pool.query("select 1").then(() => undefined) },
     redis: { ping: () => Promise.resolve("PONG") },
@@ -38,21 +41,11 @@ function buildRealAuthApp(overrides: Partial<AppDeps> = {}) {
     corsDevOrigins: [],
     production: false,
     dbClient: db,
-    auth,
+    auth: createTestClerkAuth(authTimeMs),
     authEnv: {},
     exportStorage: createR2ExportStorage({}),
     ...overrides,
   });
-}
-
-function cookieHeaderFrom(headers: Record<string, unknown>): string {
-  const raw = headers["set-cookie"];
-  const list = Array.isArray(raw)
-    ? raw.filter((entry): entry is string => typeof entry === "string")
-    : typeof raw === "string"
-      ? [raw]
-      : [];
-  return list.map((entry) => entry.split(";")[0] ?? "").join("; ");
 }
 
 beforeEach(async () => {
@@ -63,29 +56,13 @@ afterEach(async () => {
 });
 
 describe("Spec 4 API + Postgres 18 boundary", () => {
-  it("creates host-only cookies, stores consent, suppresses raw IP, and claims slug", async () => {
+  it("serves the consented Clerk session view and claims slug with title", async () => {
     const app = buildRealAuthApp();
-    const signUp = await app.inject({
-      method: "POST",
-      url: "/api/auth/sign-up/email",
-      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: {
-        name: "Asha",
-        email: "asha@example.com",
-        password: "my-unique-passphrase-2026",
-        ageConfirmed: true,
-        termsAccepted: true,
-        termsVersion: defaults.legal.termsVersion,
-        timezone: "Asia/Kolkata",
-      },
+    const cookie = await seedClerkUserCookie(db, {
+      email: "asha@example.com",
+      timezone: "Asia/Kolkata",
+      now: FIXED_NOW,
     });
-    expect(signUp.statusCode).toBe(200);
-    expect(String(signUp.headers["set-cookie"])).not.toContain("Domain=");
-
-    const cookie = cookieHeaderFrom(signUp.headers);
-    const sessionsInDb = await db.select().from(schema.session);
-    expect(sessionsInDb).toHaveLength(1);
-    expect(sessionsInDb[0]?.ipAddress).toBeNull();
 
     const sessionRes = await app.inject({
       method: "POST",
@@ -115,7 +92,7 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
         cookie,
         "content-type": "application/json",
       },
-      payload: { json: { slug: "asha" }, meta: [] },
+      payload: { json: { title: "Asha Studio", slug: "asha" }, meta: [] },
     });
     expect(claimed.statusCode).toBe(200);
     expect(claimed.json()).toMatchObject({
@@ -129,20 +106,10 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
   it("blocks protected RPC calls during deletion grace, cancels billing immediately, and restores on reactivate", async () => {
     const cancelBilling = vi.fn().mockResolvedValue(undefined);
     const app = buildRealAuthApp({ cancelBilling });
-    const signUp = await app.inject({
-      method: "POST",
-      url: "/api/auth/sign-up/email",
-      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: {
-        name: "Asha",
-        email: "asha-del@example.com",
-        password: "my-unique-passphrase-2026",
-        ageConfirmed: true,
-        termsAccepted: true,
-        termsVersion: defaults.legal.termsVersion,
-      },
+    const cookie = await seedClerkUserCookie(db, {
+      email: "asha-del@example.com",
+      now: FIXED_NOW,
     });
-    const cookie = cookieHeaderFrom(signUp.headers);
 
     const exportRes = await app.inject({
       method: "POST",
@@ -209,41 +176,16 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     expect(users[0]?.deletionRequestedAt).toBeNull();
   });
 
-  it("rejects duplicate email sign-up (pre-hijack guard) and stale session changes until freshness OTP", async () => {
+  it("refuses stale session changes on sensitive account and auth RPCs", async () => {
     let clockMs = FIXED_NOW_MS;
-    const app = buildRealAuthApp({
-      clock: { uptimeSeconds: () => 1, nowMs: () => clockMs },
+    const app = buildRealAuthApp(
+      { clock: { uptimeSeconds: () => 1, nowMs: () => clockMs } },
+      () => FIXED_NOW_MS,
+    );
+    const cookie = await seedClerkUserCookie(db, {
+      email: "asha-fresh@example.com",
+      now: FIXED_NOW,
     });
-    const signUp = await app.inject({
-      method: "POST",
-      url: "/api/auth/sign-up/email",
-      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: {
-        name: "Asha",
-        email: "asha-fresh@example.com",
-        password: "my-unique-passphrase-2026",
-        ageConfirmed: true,
-        termsAccepted: true,
-        termsVersion: defaults.legal.termsVersion,
-      },
-    });
-    expect(signUp.statusCode).toBe(200);
-    const cookie = cookieHeaderFrom(signUp.headers);
-
-    const dupSignUp = await app.inject({
-      method: "POST",
-      url: "/api/auth/sign-up/email",
-      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: {
-        name: "Mallory",
-        email: "asha-fresh@example.com",
-        password: "another-unique-passphrase-2026",
-        ageConfirmed: true,
-        termsAccepted: true,
-        termsVersion: defaults.legal.termsVersion,
-      },
-    });
-    expect(dupSignUp.statusCode).toBe(409);
 
     clockMs += 11 * 60 * 1000;
     const staleEmailChange = await app.inject({
@@ -271,74 +213,17 @@ describe("Spec 4 API + Postgres 18 boundary", () => {
     expect(adminDisableAttempt.statusCode).toBe(401);
   });
 
-  it("persists trimmed account timezone from padded email sign-up input", async () => {
-    const app = buildRealAuthApp();
-    const signUp = await app.inject({
-      method: "POST",
-      url: "/api/auth/sign-up/email",
-      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: {
-        name: "Asha",
-        email: "asha-tz@example.com",
-        password: "my-unique-passphrase-2026",
-        ageConfirmed: true,
-        termsAccepted: true,
-        termsVersion: defaults.legal.termsVersion,
-        timezone: "  Asia/Kolkata  ",
-      },
-    });
-    expect(signUp.statusCode).toBe(200);
-
-    const users = await db
-      .select()
-      .from(schema.user)
-      .where(eq(schema.user.email, "asha-tz@example.com"));
-    expect(users[0]?.timezone).toBe("Asia/Kolkata");
-
-    const cookie = cookieHeaderFrom(signUp.headers);
-    const sessionRes = await app.inject({
-      method: "POST",
-      url: "/api/rpc/auth/session",
-      headers: {
-        origin: APP_ORIGIN,
-        cookie,
-        "content-type": "application/json",
-      },
-      payload: { json: {}, meta: [] },
-    });
-    expect(sessionRes.statusCode).toBe(200);
-    expect(sessionRes.json()).toMatchObject({
-      json: { timezone: "Asia/Kolkata" },
-    });
-  });
-
   it("persists trimmed account timezone from padded completeConsent and updateProfile inputs", async () => {
     const app = buildRealAuthApp();
-    const signUp = await app.inject({
-      method: "POST",
-      url: "/api/auth/sign-up/email",
-      headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-      payload: {
-        name: "Asha",
-        email: "asha-consent-tz@example.com",
-        password: "my-unique-passphrase-2026",
-        ageConfirmed: true,
-        termsAccepted: true,
-        termsVersion: defaults.legal.termsVersion,
-        timezone: "UTC",
-      },
+    const cookie = await seedClerkUserCookie(db, {
+      email: "asha-consent-tz@example.com",
+      consent: false,
+      now: FIXED_NOW,
     });
-    expect(signUp.statusCode).toBe(200);
-    const cookie = cookieHeaderFrom(signUp.headers);
-
-    await db
-      .update(schema.user)
-      .set({ ageConfirmedAt: null, termsAcceptedAt: null, termsVersion: null })
-      .where(eq(schema.user.email, "asha-consent-tz@example.com"));
 
     const consentRes = await app.inject({
       method: "POST",
-      url: "/api/rpc/auth/consent/complete",
+      url: "/api/rpc/auth/completeConsent",
       headers: {
         origin: APP_ORIGIN,
         cookie,

@@ -183,7 +183,7 @@ describe("page lifecycle metadata on Postgres 18", () => {
       db.execute(
         sql`update "pages" set "status" = 'live' where "id" = ${pageId}`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
 
     // Published_at alone is not enough: the live page must reference its
     // immutable published revision (T07.02).
@@ -191,7 +191,7 @@ describe("page lifecycle metadata on Postgres 18", () => {
       db.execute(
         sql`update "pages" set "status" = 'live', "published_at" = ${NOW} where "id" = ${pageId}`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
 
     const [revision] = await db
       .insert(schema.pageRevisions)

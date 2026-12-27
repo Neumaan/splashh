@@ -293,6 +293,36 @@ async function renewRobotsRecord(
   enforceRobots(record, url);
 }
 
+async function applyRobotsResponse(
+  context: RobotsPolicyContext,
+  originDigest: string,
+  response: GuardedSessionResponse,
+  url: URL,
+): Promise<void> {
+  const { headers } = response;
+  if (response.status === HTTP_NOT_FOUND || response.status === HTTP_GONE) {
+    const record = buildRobotsRecord(
+      context,
+      { absent: true, groups: [] },
+      headers,
+    );
+    await storeStorableRobots(context, originDigest, headers, record);
+    return;
+  }
+  if (isSuccessStatus(response.status)) {
+    const groups = parseRobots(new TextDecoder().decode(response.body));
+    const record = buildRobotsRecord(
+      context,
+      { absent: false, groups },
+      headers,
+    );
+    await storeStorableRobots(context, originDigest, headers, record);
+    enforceRobots(record, url);
+    return;
+  }
+  throw new PreviewPolicyRefusal();
+}
+
 async function revalidateRobots(
   context: RobotsPolicyContext,
   originDigest: string,
@@ -305,27 +335,7 @@ async function revalidateRobots(
     await renewRobotsRecord(context, originDigest, previous, response, url);
     return;
   }
-  if (response.status === HTTP_NOT_FOUND || response.status === HTTP_GONE) {
-    const record = buildRobotsRecord(
-      context,
-      { absent: true, groups: [] },
-      response.headers,
-    );
-    await storeStorableRobots(context, originDigest, response.headers, record);
-    return;
-  }
-  if (isSuccessStatus(response.status)) {
-    const body = new TextDecoder().decode(response.body);
-    const record = buildRobotsRecord(
-      context,
-      { absent: false, groups: parseRobots(body) },
-      response.headers,
-    );
-    await storeStorableRobots(context, originDigest, response.headers, record);
-    enforceRobots(record, url);
-    return;
-  }
-  throw new PreviewPolicyRefusal();
+  await applyRobotsResponse(context, originDigest, response, url);
 }
 
 async function fetchFreshRobots(
@@ -335,28 +345,7 @@ async function fetchFreshRobots(
   url: URL,
 ): Promise<void> {
   const response = await requestRobots(session, url.origin, null);
-  const { headers } = response;
-  if (response.status === HTTP_NOT_FOUND || response.status === HTTP_GONE) {
-    const fresh = buildRobotsRecord(
-      context,
-      { absent: true, groups: [] },
-      headers,
-    );
-    await storeStorableRobots(context, originDigest, headers, fresh);
-    return;
-  }
-  if (isSuccessStatus(response.status)) {
-    const groups = parseRobots(new TextDecoder().decode(response.body));
-    const fresh = buildRobotsRecord(
-      context,
-      { absent: false, groups },
-      headers,
-    );
-    await storeStorableRobots(context, originDigest, headers, fresh);
-    enforceRobots(fresh, url);
-    return;
-  }
-  throw new PreviewPolicyRefusal();
+  await applyRobotsResponse(context, originDigest, response, url);
 }
 
 async function ensureRobotsAllowed(

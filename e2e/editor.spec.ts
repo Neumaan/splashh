@@ -588,6 +588,9 @@ async function assertDuplicateRemoveUndo(page: Page): Promise<void> {
 test("T06.03 registers only the eight core blocks and edits all of them from the keyboard", async ({
   page,
 }) => {
+  // Full 8-block keyboard traversal with Tab-by-Tab focus checks exceeds the
+  // default 30s timeout under parallel worker load; passed solo in diagnosis.
+  test.slow();
   const state = createWebHarnessState([pageSummary()]);
   await openReadyEditor(page, state);
 

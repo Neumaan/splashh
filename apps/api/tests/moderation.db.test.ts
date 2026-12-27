@@ -33,7 +33,7 @@ import {
 } from "@saas/db";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { testPool, truncatePublicTables } from "../../../tests/setup/db-url";
 import { loggerOptions } from "../src/logger";
@@ -113,6 +113,7 @@ function rpcErrorCode(body: Record<string, unknown>): unknown {
 }
 
 function createHarness() {
+  const purgeSlug = vi.fn(() => Promise.resolve({ status: "sent" as const }));
   const auth = createAuth({
     secretKey: "sk_test_local_secret",
     publishableKey: "pk_test_local_publishable",
@@ -144,8 +145,9 @@ function createHarness() {
     production: false,
     dbClient: db,
     auth,
+    cachePurger: { purgeSlug },
   });
-  return { app };
+  return { app, purgeSlug };
 }
 
 function cookieFor(clerkUserId: string): string {
@@ -643,8 +645,8 @@ describe("moderation list, review, reopen, merge, erase and purge", () => {
     expect(cases[0]?.decisions[0]?.decision).toBe("link_disabled");
   });
 
-  it("suspends the page on page_suspended and hides it from the public lookup", async () => {
-    const { app } = createHarness();
+  it("suspends the page on page_suspended, purges its cache URL, and hides it from the public lookup", async () => {
+    const { app, purgeSlug } = createHarness();
     const adminId = await seedOperator({
       clerkUserId: "clerk_admin_suspend",
       email: "admin-suspend@example.test",
@@ -701,6 +703,8 @@ describe("moderation list, review, reopen, merge, erase and purge", () => {
       decision: "page_suspended",
       reason,
     });
+    expect(purgeSlug).toHaveBeenCalledTimes(1);
+    expect(purgeSlug).toHaveBeenCalledWith(page.slug);
   });
 
   it("reopens resolved cases and merges open cases without extending deadlines or dropping evidence", async () => {

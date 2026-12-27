@@ -1,13 +1,11 @@
 /**
- * Real Postgres 18 + Fastify + Better Auth contract for the pages management
+ * Real Postgres 18 + Fastify + Clerk contract for the pages management
  * RPC (T06.02, D234, D212): owner-scoped listing with search and cursor
  * batches, atomic create/duplicate slug claims, the typed current-slug delete
  * confirmation, slug cooldown after deletion, cache purging, draft backup
  * removal, and D240 events emitted only after success. The R2 drafts port is
  * an injected `vi.fn()` double (the sanctioned port-double pattern).
  */
-import { createAuth } from "@saas/auth";
-import { defaults } from "@saas/config/defaults";
 import { site } from "@saas/config/site";
 import { schema } from "@saas/db";
 import { eq } from "drizzle-orm";
@@ -22,6 +20,7 @@ import {
   createDraftBackupStorage,
   type DraftBackupStorage,
 } from "../src/storage/r2-drafts";
+import { createTestClerkAuth, seedClerkUserCookie } from "./clerk-test-auth";
 
 const pool = testPool();
 const db = drizzle(pool, { casing: "snake_case", schema });
@@ -94,11 +93,6 @@ function buildPageDoubles(): PageDoubles {
 }
 
 function buildPagesApp(doubles: PageDoubles, overrides: Partial<AppDeps> = {}) {
-  const auth = createAuth({
-    secretKey: "sk_test_local_secret",
-    publishableKey: "pk_test_local_publishable",
-    authorizedParties: [site.urls.app, site.urls.marketing],
-  });
   return buildApp({
     db: { ping: () => pool.query("select 1").then(() => undefined) },
     redis: { ping: () => Promise.resolve("PONG") },
@@ -109,7 +103,7 @@ function buildPagesApp(doubles: PageDoubles, overrides: Partial<AppDeps> = {}) {
     corsDevOrigins: [],
     production: false,
     dbClient: db,
-    auth,
+    auth: createTestClerkAuth(() => FIXED_NOW_MS),
     authEnv: {},
     analytics: doubles.analytics,
     cachePurger: { purgeSlug: doubles.purgeSlug },
@@ -120,30 +114,13 @@ function buildPagesApp(doubles: PageDoubles, overrides: Partial<AppDeps> = {}) {
 }
 
 async function signUpAndCookie(
-  app: ReturnType<typeof buildPagesApp>,
+  _app: ReturnType<typeof buildPagesApp>,
   email: string,
 ): Promise<string> {
-  const signUp = await app.inject({
-    method: "POST",
-    url: "/api/auth/sign-up/email",
-    headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-    payload: {
-      name: "Asha",
-      email,
-      password: "my-unique-passphrase-2026",
-      ageConfirmed: true,
-      termsAccepted: true,
-      termsVersion: defaults.legal.termsVersion,
-    },
+  return seedClerkUserCookie(db, {
+    email,
+    now: new Date(FIXED_NOW_MS),
   });
-  expect(signUp.statusCode).toBe(200);
-  const raw = signUp.headers["set-cookie"];
-  const list = Array.isArray(raw)
-    ? raw.filter((entry): entry is string => typeof entry === "string")
-    : typeof raw === "string"
-      ? [raw]
-      : [];
-  return list.map((entry) => entry.split(";")[0] ?? "").join("; ");
 }
 
 async function callRpc(
@@ -355,7 +332,7 @@ describe("pages management RPC on Postgres 18", () => {
     });
     const pageId = rpcData(created.body)["id"];
 
-    const renamed = await callRpc(app, cookie, "rename-title", {
+    const renamed = await callRpc(app, cookie, "renameTitle", {
       pageId,
       title: "Renamed studio",
     });

@@ -342,6 +342,10 @@ export interface Limits {
     readonly appealDecisionReasonMaxChars: number;
     readonly reasonCodeMaxChars: number;
     readonly supplementalFeedMaxBytes: number;
+    readonly supplementalVersionMaxChars: number;
+    readonly hashMaxHostSuffixes: number;
+    readonly hashMaxPathComponents: number;
+    readonly liveCheckDebounceMs: number;
     readonly appealsBatchSize: number;
   };
   readonly db: {

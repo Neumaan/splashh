@@ -1,5 +1,5 @@
 /**
- * Real Postgres 18 + Fastify + Better Auth contract for the publish-review RPC
+ * Real Postgres 18 + Fastify + Clerk contract for the publish-review RPC
  * (T06.12, D231–D233, D237–D238, D241): owner-scoped readiness review of the
  * submitted current working state, every ticket-listed issue kind surfaced
  * field-linked, referenced assets revalidated through the readiness port (and
@@ -8,8 +8,6 @@
  * asset-readiness port is an injected `vi.fn()` double (the sanctioned
  * port-double pattern).
  */
-import { createAuth } from "@saas/auth";
-import { defaults } from "@saas/config/defaults";
 import { site } from "@saas/config/site";
 import { schema } from "@saas/db";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -24,6 +22,7 @@ import {
   createDraftBackupStorage,
   type DraftBackupStorage,
 } from "../src/storage/r2-drafts";
+import { createTestClerkAuth, seedClerkUserCookie } from "./clerk-test-auth";
 
 const pool = testPool();
 const db = drizzle(pool, { casing: "snake_case", schema });
@@ -104,11 +103,6 @@ function buildReviewApp(
   withAssetReadiness: boolean,
   overrides: Partial<AppDeps> = {},
 ) {
-  const auth = createAuth({
-    secretKey: "sk_test_local_secret",
-    publishableKey: "pk_test_local_publishable",
-    authorizedParties: [site.urls.app, site.urls.marketing],
-  });
   const draftCache: DraftCache = {
     refresh: vi.fn((_input: DraftCacheRefreshInput): Promise<void> =>
       Promise.resolve(),
@@ -124,7 +118,7 @@ function buildReviewApp(
     corsDevOrigins: [],
     production: false,
     dbClient: db,
-    auth,
+    auth: createTestClerkAuth(() => FIXED_NOW_MS),
     authEnv: {},
     analytics: doubles.analytics,
     cachePurger: {
@@ -145,30 +139,13 @@ function buildReviewApp(
 }
 
 async function signUpAndCookie(
-  app: ReturnType<typeof buildReviewApp>,
+  _app: ReturnType<typeof buildReviewApp>,
   email: string,
 ): Promise<string> {
-  const signUp = await app.inject({
-    method: "POST",
-    url: "/api/auth/sign-up/email",
-    headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-    payload: {
-      name: "Asha",
-      email,
-      password: "my-unique-passphrase-2026",
-      ageConfirmed: true,
-      termsAccepted: true,
-      termsVersion: defaults.legal.termsVersion,
-    },
+  return seedClerkUserCookie(db, {
+    email,
+    now: new Date(FIXED_NOW_MS),
   });
-  expect(signUp.statusCode).toBe(200);
-  const raw = signUp.headers["set-cookie"];
-  const list = Array.isArray(raw)
-    ? raw.filter((entry): entry is string => typeof entry === "string")
-    : typeof raw === "string"
-      ? [raw]
-      : [];
-  return list.map((entry) => entry.split(";")[0] ?? "").join("; ");
 }
 
 async function callRpc(
@@ -235,7 +212,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: READY_DOCUMENT,
     });
@@ -263,13 +240,13 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
       profile: { displayName: "Asha" },
       blocks: [],
     };
-    const saved = await callRpc(app, cookie, "save-draft", {
+    const saved = await callRpc(app, cookie, "saveDraft", {
       pageId,
       document: savedDocument,
     });
     expect(saved.statusCode).toBe(200);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: {
         schemaVersion: 1,
@@ -312,7 +289,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const pageId = await createPage(app, cookie);
 
     // No backup exists at all; the current state still reviews ready.
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: READY_DOCUMENT,
     });
@@ -327,7 +304,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: {
         schemaVersion: 1,
@@ -355,7 +332,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: {
         schemaVersion: 1,
@@ -386,7 +363,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: {
         schemaVersion: 1,
@@ -437,7 +414,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: {
         schemaVersion: 1,
@@ -466,7 +443,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const doubles = buildReviewDoubles();
     const app = buildReviewApp(doubles, false);
 
-    const unauthenticated = await callRpc(app, "", "review-publish", {
+    const unauthenticated = await callRpc(app, "", "reviewPublish", {
       pageId: BLOCK_ID,
       document: READY_DOCUMENT,
     });
@@ -475,7 +452,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
     const benCookie = await signUpAndCookie(app, "ben@example.com");
-    const foreign = await callRpc(app, benCookie, "review-publish", {
+    const foreign = await callRpc(app, benCookie, "reviewPublish", {
       pageId,
       document: READY_DOCUMENT,
     });
@@ -488,7 +465,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: {
         schemaVersion: 1,
@@ -533,7 +510,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: { schemaVersion: 9, blocks: [] },
     });
@@ -549,7 +526,7 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     const cookie = await signUpAndCookie(app, "asha@example.com");
     const pageId = await createPage(app, cookie);
 
-    const review = await callRpc(app, cookie, "review-publish", {
+    const review = await callRpc(app, cookie, "reviewPublish", {
       pageId,
       document: { nope: true },
     });

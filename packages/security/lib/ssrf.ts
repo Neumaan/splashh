@@ -378,6 +378,71 @@ function assertBodySize(body: Uint8Array, maxBytes: number): void {
   }
 }
 
+interface BlockReportContext {
+  readonly onBlock?: SsrfBlockSink | undefined;
+  readonly actorId?: string | undefined;
+  readonly linkId?: string | undefined;
+  readonly requestId?: string | undefined;
+}
+
+async function prepareGuardedHop(
+  current: URL,
+  resolve: Resolver,
+  deadline: number,
+): Promise<ResolvedAddress> {
+  assertSafeUrl(current);
+  remainingBudget(deadline);
+  const hostname = bareHostname(current);
+  const addresses = await resolve(hostname);
+  return selectAddress(addresses, hostname);
+}
+
+interface RedirectLoopOptions<TResponse extends HopResponse> {
+  readonly input: string | URL;
+  readonly resolve: Resolver;
+  readonly deadline: number;
+  readonly maxBytes: (response?: TResponse) => number;
+  readonly onVisitedUrl?: ((url: URL) => void) | undefined;
+  readonly beforeHop?:
+    ((current: URL, target: ResolvedAddress) => Promise<void>) | undefined;
+  readonly fetchHop: (
+    current: URL,
+    target: ResolvedAddress,
+    remainingMs: number,
+  ) => Promise<TResponse>;
+  readonly onResponse?: ((response: TResponse) => void) | undefined;
+  readonly assertHopAvailable: () => void;
+}
+
+async function executeRedirectLoop<TResponse extends HopResponse>(
+  options: RedirectLoopOptions<TResponse>,
+): Promise<{ readonly url: URL; readonly response: TResponse }> {
+  let current = parseInput(options.input);
+  options.onVisitedUrl?.(current);
+
+  for (;;) {
+    options.assertHopAvailable();
+    const target = await prepareGuardedHop(
+      current,
+      options.resolve,
+      options.deadline,
+    );
+    if (options.beforeHop !== undefined) {
+      await options.beforeHop(current, target);
+    }
+    const remainingMs = remainingBudget(options.deadline);
+    options.assertHopAvailable();
+    const response = await options.fetchHop(current, target, remainingMs);
+    assertBodySize(response.body, options.maxBytes(response));
+    options.onResponse?.(response);
+    if (!isRedirectStatus(response.status)) {
+      return { url: current, response };
+    }
+    current = redirectTarget(current, response);
+    options.onVisitedUrl?.(current);
+  }
+}
+
 async function runGuard(
   input: string | URL,
   options: SsrfGuardOptions,
@@ -391,38 +456,31 @@ async function runGuard(
     timeoutMs = SSRF_TIMEOUT_MS,
   } = options;
 
-  let current = parseInput(input);
-  onVisitedUrl?.(current);
-  const deadline = Date.now() + timeoutMs;
+  const maxHops = maxRedirects + 1;
+  let hopsUsed = 0;
+  const { url, response } = await executeRedirectLoop({
+    input,
+    resolve,
+    deadline: Date.now() + timeoutMs,
+    maxBytes: () => maxBytes,
+    onVisitedUrl,
+    assertHopAvailable: () => {
+      if (hopsUsed >= maxHops) {
+        throw sessionTooManyRedirects(maxRedirects);
+      }
+    },
+    fetchHop: (current, target, remainingMs) => {
+      hopsUsed += 1;
+      return transport(current, target, remainingMs);
+    },
+  });
 
-  for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    assertSafeUrl(current);
-
-    const hostname = bareHostname(current);
-    const addresses = await resolve(hostname);
-    const target = selectAddress(addresses, hostname);
-    const remaining = remainingBudget(deadline);
-    const response = await transport(current, target, remaining);
-
-    if (isRedirectStatus(response.status)) {
-      current = redirectTarget(current, response);
-      onVisitedUrl?.(current);
-      continue;
-    }
-
-    assertBodySize(response.body, maxBytes);
-    return {
-      url: current,
-      status: response.status,
-      contentType: response.contentType,
-      body: response.body,
-    };
-  }
-
-  throw new SsrfError(
-    "too-many-redirects",
-    `More than ${String(maxRedirects)} redirects`,
-  );
+  return {
+    url,
+    status: response.status,
+    contentType: response.contentType,
+    body: response.body,
+  };
 }
 
 function hostOf(input: string | URL): string {
@@ -436,18 +494,18 @@ function hostOf(input: string | URL): string {
 function emitSsrfBlock(
   error: SsrfError,
   input: string | URL,
-  options: SsrfGuardOptions,
+  context: BlockReportContext,
 ): void {
-  const requestId = options.requestId ?? newToken(REQUEST_ID_BYTES);
+  const requestId = context.requestId ?? newToken(REQUEST_ID_BYTES);
   const event: SsrfBlockEvent = {
     reason: error.reason,
     host: error.host ?? hostOf(input),
     resolvedIp: error.resolvedIp,
     requestId,
-    ...(options.actorId === undefined ? {} : { actorId: options.actorId }),
-    ...(options.linkId === undefined ? {} : { linkId: options.linkId }),
+    ...(context.actorId === undefined ? {} : { actorId: context.actorId }),
+    ...(context.linkId === undefined ? {} : { linkId: context.linkId }),
   };
-  reportSsrfBlock(event, options.onBlock);
+  reportSsrfBlock(event, context.onBlock);
 }
 
 /**
@@ -740,51 +798,6 @@ function assertSessionHopAvailable(state: SessionState): void {
   }
 }
 
-async function fetchGuardedHop(
-  state: SessionState,
-  config: ResolvedSessionConfig,
-  current: URL,
-  policySession: GuardedPolicySession,
-  bypassPolicy: boolean,
-): Promise<GuardedHopBody> {
-  assertSafeUrl(current);
-  remainingBudget(state.deadline);
-  assertSessionHopAvailable(state);
-  const hostname = bareHostname(current);
-  const addresses = await config.resolve(hostname);
-  const target = selectAddress(addresses, hostname);
-  if (!bypassPolicy && config.beforeHop !== undefined) {
-    await config.beforeHop(current, state.hopsUsed.value, policySession);
-  }
-  // A policy hook may have performed its own budgeted fetch.
-  const remainingMs = remainingBudget(state.deadline);
-  assertSessionHopAvailable(state);
-  state.hopsUsed.value += 1;
-  return config.transport(current, target, remainingMs, {
-    headers: config.headers,
-    maxResponseBytes: state.remainingBytes.value,
-  });
-}
-
-function reportSessionFailure(
-  config: ResolvedSessionConfig,
-  input: string | URL,
-  error: unknown,
-): void {
-  if (!(error instanceof SsrfError)) {
-    return;
-  }
-  const event: SsrfBlockEvent = {
-    reason: error.reason,
-    host: error.host ?? hostOf(input),
-    resolvedIp: error.resolvedIp,
-    requestId: config.requestId,
-    ...(config.actorId === undefined ? {} : { actorId: config.actorId }),
-    ...(config.linkId === undefined ? {} : { linkId: config.linkId }),
-  };
-  reportSsrfBlock(event, config.onBlock);
-}
-
 async function runGuardedSessionFetch(
   state: SessionState,
   defaults: GuardedFetchOptions,
@@ -795,30 +808,46 @@ async function runGuardedSessionFetch(
 ): Promise<GuardedSessionResponse> {
   const config = resolveSessionConfig(defaults, options);
   try {
-    let current = parseInput(input);
-    for (;;) {
-      const response = await fetchGuardedHop(
-        state,
-        config,
-        current,
-        policySession,
-        bypassPolicy,
-      );
-      assertBodySize(response.body, state.remainingBytes.value);
-      state.remainingBytes.value -= response.body.byteLength;
-      if (!isRedirectStatus(response.status)) {
-        return {
-          url: current,
-          status: response.status,
-          contentType: response.contentType,
-          headers: normalizeHeaders(response.headers),
-          body: response.body,
-        };
-      }
-      current = redirectTarget(current, response);
-    }
+    const { url, response } = await executeRedirectLoop<GuardedHopBody>({
+      input,
+      resolve: config.resolve,
+      deadline: state.deadline,
+      maxBytes: () => state.remainingBytes.value,
+      assertHopAvailable: () => {
+        assertSessionHopAvailable(state);
+      },
+      beforeHop:
+        !bypassPolicy && config.beforeHop !== undefined
+          ? async (current) => {
+              await config.beforeHop?.(
+                current,
+                state.hopsUsed.value,
+                policySession,
+              );
+            }
+          : undefined,
+      fetchHop: (current, target, remainingMs) => {
+        state.hopsUsed.value += 1;
+        return config.transport(current, target, remainingMs, {
+          headers: config.headers,
+          maxResponseBytes: state.remainingBytes.value,
+        });
+      },
+      onResponse: (hop) => {
+        state.remainingBytes.value -= hop.body.byteLength;
+      },
+    });
+    return {
+      url,
+      status: response.status,
+      contentType: response.contentType,
+      headers: normalizeHeaders(response.headers),
+      body: response.body,
+    };
   } catch (error) {
-    reportSessionFailure(config, input, error);
+    if (error instanceof SsrfError) {
+      emitSsrfBlock(error, input, config);
+    }
     throw error;
   }
 }

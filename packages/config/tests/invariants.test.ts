@@ -546,6 +546,10 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       appealDecisionReasonMaxChars: 500,
       reasonCodeMaxChars: 64,
       supplementalFeedMaxBytes: 5_242_880,
+      supplementalVersionMaxChars: 128,
+      hashMaxHostSuffixes: 5,
+      hashMaxPathComponents: 4,
+      liveCheckDebounceMs: 600,
       appealsBatchSize: 20,
     });
     const recheckCronMatch = /^0 \*\/(\d+) \* \* \*$/u.exec(
@@ -773,6 +777,10 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.safety.appealDecisionReasonMaxChars,
       limits.safety.reasonCodeMaxChars,
       limits.safety.supplementalFeedMaxBytes,
+      limits.safety.supplementalVersionMaxChars,
+      limits.safety.hashMaxHostSuffixes,
+      limits.safety.hashMaxPathComponents,
+      limits.safety.liveCheckDebounceMs,
       limits.safety.appealsBatchSize,
       ...Object.values(limits.qr),
       limits.analytics.clickBuffer.flushToUpstashSeconds,

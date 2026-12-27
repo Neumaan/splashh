@@ -66,7 +66,7 @@ describe("platform tables on real Postgres 18", () => {
 
   it("round-trips a timestamptz as the same instant", async () => {
     const instant = new Date("2026-01-15T10:00:00.000Z");
-    await db.execute(sql`set timezone 'Asia/Kolkata'`);
+    await db.execute(sql`set timezone = 'Asia/Kolkata'`);
     const [row] = await db
       .insert(schema.webhookEvents)
       .values({
@@ -78,7 +78,7 @@ describe("platform tables on real Postgres 18", () => {
       })
       .returning({ receivedAt: schema.webhookEvents.receivedAt });
     expect(row?.receivedAt.toISOString()).toBe(instant.toISOString());
-    await db.execute(sql`set timezone 'UTC'`);
+    await db.execute(sql`set timezone = 'UTC'`);
   });
 
   it("rejects a duplicate provider event id but allows another provider", async () => {
@@ -92,7 +92,7 @@ describe("platform tables on real Postgres 18", () => {
       .values({ ...values, provider: "resend" });
     await expect(
       db.insert(schema.webhookEvents).values({ ...values, provider: "resend" }),
-    ).rejects.toMatchObject({ code: "23505" });
+    ).rejects.toMatchObject({ cause: { code: "23505" } });
     await expect(
       db.insert(schema.webhookEvents).values({ ...values, provider: "dodo" }),
     ).resolves.toBeDefined();
@@ -104,13 +104,13 @@ describe("platform tables on real Postgres 18", () => {
         sql`insert into webhook_events (provider, provider_event_id, event_type, payload, status)
             values ('resend', 'evt_status', 'email.sent', '{}'::jsonb, 'unknown')`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "22P02" } });
     await expect(
       db.execute(
         sql`insert into webhook_events (provider, provider_event_id, event_type, payload)
             values ('resend', repeat('x', 256), 'email.sent', '{}'::jsonb)`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
   });
 
   it("allows processing columns but not a payload update, and allows delete", async () => {
@@ -135,7 +135,9 @@ describe("platform tables on real Postgres 18", () => {
         .update(schema.webhookEvents)
         .set({ payload: { changed: true } })
         .where(eq(schema.webhookEvents.id, id)),
-    ).rejects.toThrow(/append-only/u);
+    ).rejects.toMatchObject({
+      cause: { message: expect.stringMatching(/append-only/u) },
+    });
     await expect(
       db.delete(schema.webhookEvents).where(eq(schema.webhookEvents.id, id)),
     ).resolves.toBeDefined();
@@ -178,27 +180,48 @@ describe("platform tables on real Postgres 18", () => {
       db
         .insert(schema.jobRuns)
         .values({ jobName: "maintenance", runId: "run_1" }),
-    ).rejects.toMatchObject({ code: "23505" });
+    ).rejects.toMatchObject({ cause: { code: "23505" } });
     await expect(
       db.execute(
         sql`insert into job_runs (job_name, run_id, status) values ('maintenance', 'run_2', 'succeeded')`,
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
   });
 });
 
 /** The SQLSTATE a terminated backend produces, or a reset socket. */
 const CONNECTION_LOSS = /^(?:57P01|ECONNRESET)$/u;
 
-/** Terminates `client`'s backend from a second, independent connection. */
-async function terminateBackend(
-  admin: Pool,
-  client: PoolClient,
-): Promise<void> {
+/** Fetches `client`'s backend PID before an in-flight query occupies it. */
+async function backendPid(client: PoolClient): Promise<number> {
   const result = await client.query<{ pid: number }>(
     "select pg_backend_pid() as pid",
   );
-  await admin.query("select pg_terminate_backend($1)", [result.rows[0]?.pid]);
+  const pid = result.rows[0]?.pid;
+  if (pid === undefined) {
+    throw new Error("Expected pg_backend_pid()");
+  }
+  return pid;
+}
+
+/** Runs a query and terminates its backend cleanly with no unhandled rejection. */
+async function queryAndTerminate(
+  admin: Pool,
+  client: PoolClient,
+  pid: number,
+): Promise<{ readonly rows: readonly { readonly ok: number }[] }> {
+  // Attach rejection handling before awaiting pg_terminate_backend so Node
+  // never flags the in-flight 57P01 rejection during the intervening tick.
+  const settled = client.query<{ ok: number }>("select pg_sleep(5)").then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  await admin.query("select pg_terminate_backend($1)", [pid]);
+  const outcome = await settled;
+  if (!outcome.ok) {
+    throw outcome.error;
+  }
+  return outcome.value;
 }
 
 describe("withDbRetry on real Postgres 18", () => {
@@ -206,16 +229,16 @@ describe("withDbRetry on real Postgres 18", () => {
     const retryPool = testPool();
     const admin = testPool();
     const victim = await retryPool.connect();
+    // Checked-out pg clients lose the pool's idle error listener, so absorb
+    // any late socket-close event after pg_terminate_backend.
+    victim.on("error", () => undefined);
     try {
-      await terminateBackend(admin, victim);
-
+      const pid = await backendPid(victim);
       let attempts = 0;
       const result = await withDbRetry(async () => {
         attempts += 1;
-        // The first attempt hits the terminated backend; the retry takes a
-        // fresh client from the pool, exactly as the production wrapper does.
         return attempts === 1
-          ? await victim.query<{ ok: number }>("select 1 as ok")
+          ? await queryAndTerminate(admin, victim, pid)
           : await retryPool.query<{ ok: number }>("select 1 as ok");
       });
 
@@ -235,20 +258,24 @@ describe("withDbRetry on real Postgres 18", () => {
     const retryPool = testPool();
     const admin = testPool();
     const victims = [await retryPool.connect(), await retryPool.connect()];
+    for (const victim of victims) {
+      victim.on("error", () => undefined);
+    }
     try {
-      for (const victim of victims) {
-        await terminateBackend(admin, victim);
-      }
-
+      const pids = await Promise.all(
+        victims.map((victim) => backendPid(victim)),
+      );
       let attempts = 0;
       await expect(
         withDbRetry(async () => {
-          const victim = victims[attempts];
+          const index = attempts;
+          const victim = victims[index];
+          const pid = pids[index];
           attempts += 1;
-          if (victim === undefined) {
+          if (victim === undefined || pid === undefined) {
             throw new Error("withDbRetry made more than two attempts");
           }
-          return await victim.query("select 1");
+          return await queryAndTerminate(admin, victim, pid);
         }),
       ).rejects.toMatchObject({ code: expect.stringMatching(CONNECTION_LOSS) });
       expect(attempts).toBe(2);

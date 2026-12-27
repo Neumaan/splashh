@@ -74,11 +74,19 @@ afterEach(async () => {
 describe("listOwnedPages — search, batches and ordering (D234)", () => {
   it("returns owner-scoped metadata ordered by updated_at with the id tie-breaker", async () => {
     const first = await claimPage("asha@example.com", "first", "First notes");
-    const second = await claimPage("asha@example.com", "second", "Second page");
+    const second = await createOwnedPage(db, {
+      userId: first.userId,
+      title: "Second page",
+      slug: "second",
+      now: NOW,
+    });
+    if (!second.ok) {
+      throw new Error("Expected second page create to succeed");
+    }
 
     await updateOwnedPageTitle(db, {
       pageId: second.pageId,
-      userId: second.userId,
+      userId: first.userId,
       title: "Second page",
       now: LATER,
     });
@@ -211,7 +219,8 @@ describe("listOwnedPages — search, batches and ordering (D234)", () => {
     if (!secondBatch.ok) {
       throw new Error("Expected list to succeed");
     }
-    expect(secondBatch.pages).toHaveLength(2);
+    // 1 claimed page + (batchSize + 2) created pages = batchSize + 3 total.
+    expect(secondBatch.pages).toHaveLength(3);
     expect(secondBatch.nextCursor).toBeNull();
 
     const firstIds = new Set(firstBatch.pages.map((page) => page.id));
@@ -221,7 +230,8 @@ describe("listOwnedPages — search, batches and ordering (D234)", () => {
     const allTitles = [...firstBatch.pages, ...secondBatch.pages].map(
       (page) => page.title,
     );
-    expect(allTitles).toHaveLength(limits.pages.batchSize + 2);
+    // 1 claimed page + (batchSize + 2) created pages = batchSize + 3 total.
+    expect(allTitles).toHaveLength(limits.pages.batchSize + 3);
   });
 
   it("rejects an opaque cursor that does not decode", async () => {

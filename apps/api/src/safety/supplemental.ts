@@ -7,9 +7,11 @@ import {
   upsertSafetyFeedVerified,
   type SafetyFeedStateRecord,
 } from "@saas/db";
-import { safeFetch } from "@saas/errors";
+import { PayloadTooLargeError, UpstreamError, safeFetch } from "@saas/errors";
+import { scrubSensitive } from "@saas/security";
 import { z } from "zod";
 
+import { apiTranslator } from "../messages";
 import { buildSupplementalKeys } from "./url-hash";
 import type {
   ProviderCheckOutcome,
@@ -23,11 +25,10 @@ import type {
 const SUPPLEMENTAL_FEED_KEY = "supplemental:blocklist";
 const HTTP_NOT_MODIFIED = 304;
 const HTTP_OK = 200;
-const VERSION_MAX_CHARS = 128;
 const HOURS_TO_MS = 3_600_000;
 
 const supplementalFeedSchema = z.object({
-  version: z.string().max(VERSION_MAX_CHARS).optional(),
+  version: z.string().max(limits.safety.supplementalVersionMaxChars).optional(),
   entries: z.array(
     z.object({
       key: z.string().min(1).max(limits.content.destinationChars),
@@ -111,6 +112,22 @@ export class SupplementalBlocklistProvider implements SupplementalSafetyProvider
     return headers;
   }
 
+  private async readVerifiedFeed(res: SafetyHttpResponse) {
+    if (res.status !== HTTP_OK) {
+      throw new UpstreamError(
+        undefined,
+        `Supplemental feed returned HTTP ${String(res.status)}`,
+      );
+    }
+    const bodyText = await res.text();
+    if (Buffer.byteLength(bodyText, "utf8") > this.maxBytes) {
+      throw new PayloadTooLargeError(
+        "Supplemental feed exceeded maximum byte limit",
+      );
+    }
+    return supplementalFeedSchema.parse(JSON.parse(bodyText));
+  }
+
   private async applyVerifiedResponse(
     res: SafetyHttpResponse,
     existing: SafetyFeedStateRecord | undefined,
@@ -127,14 +144,7 @@ export class SupplementalBlocklistProvider implements SupplementalSafetyProvider
       });
       return { ok: true, degraded: false, changed: false, alertSent: false };
     }
-    if (res.status !== HTTP_OK) {
-      throw new Error(`Supplemental feed returned HTTP ${String(res.status)}`);
-    }
-    const bodyText = await res.text();
-    if (Buffer.byteLength(bodyText, "utf8") > this.maxBytes) {
-      throw new Error("Supplemental feed exceeded maximum byte limit");
-    }
-    const parsed = supplementalFeedSchema.parse(JSON.parse(bodyText));
+    const parsed = await this.readVerifiedFeed(res);
     const versionToken =
       res.headers.get("etag") ??
       parsed.version ??
@@ -185,8 +195,11 @@ export class SupplementalBlocklistProvider implements SupplementalSafetyProvider
       this.sendAlert !== undefined
     ) {
       const outcome = await this.sendAlert({
-        subject: "Link safety supplemental feed stale",
-        text: `Supplemental blocklist feed ${SUPPLEMENTAL_FEED_KEY} has not been verified since ${existing.lastVerifiedAt?.toISOString() ?? "never"}. Known entries continue blocking, but stale allow evidence is disabled.`,
+        subject: apiTranslator.format("safety.supplementalStaleSubject"),
+        text: apiTranslator.format("safety.supplementalStaleBody", {
+          feedKey: SUPPLEMENTAL_FEED_KEY,
+          lastVerifiedAt: existing.lastVerifiedAt?.toISOString() ?? "never",
+        }),
         runId: `supplemental-safety-${now.toISOString()}`,
       });
       alertSent = outcome !== false;
@@ -198,7 +211,9 @@ export class SupplementalBlocklistProvider implements SupplementalSafetyProvider
       feedKey: SUPPLEMENTAL_FEED_KEY,
       kind: "supplemental",
       attemptedAt: now,
-      error: error instanceof Error ? error.message : String(error),
+      error: scrubSensitive(
+        error instanceof Error ? error.message : String(error),
+      ).slice(0, limits.ops.errorMaxChars),
       degraded: stale,
       alertSentAt,
       now,

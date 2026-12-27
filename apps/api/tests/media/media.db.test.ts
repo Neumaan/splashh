@@ -1,5 +1,5 @@
 /**
- * Real Postgres 18 + Fastify + Better Auth contract for image media (T06.11,
+ * Real Postgres 18 + Fastify + Clerk contract for image media (T06.11,
  * D228, D234, D238-D240): reservation quota/ceiling before upload access,
  * exact-object confirmation and WebP variants, deletion-claim races with
  * holds, attachments and confirmation, owner isolation, library search/filter
@@ -9,9 +9,7 @@
  * Storage ports are injected in-memory doubles (the sanctioned port-double
  * pattern); every row, lock and race runs against the real database.
  */
-import { createAuth } from "@saas/auth";
 import { limits } from "@saas/config/limits";
-import { defaults } from "@saas/config/defaults";
 import { site } from "@saas/config/site";
 import {
   acquireOwnedMediaHold,
@@ -42,6 +40,7 @@ import {
 } from "vitest";
 
 import { testPool, truncatePublicTables } from "../../../../tests/setup/db-url";
+import { createTestClerkAuth, seedClerkUserCookie } from "../clerk-test-auth";
 import { loggerOptions } from "../../src/logger";
 import { buildApp } from "../../src/server";
 import type { R2ConditionalPort } from "../../src/storage/r2-client";
@@ -78,9 +77,7 @@ function rpcJson(body: Record<string, unknown>): Record<string, unknown> {
 }
 
 function rpcData(body: Record<string, unknown>): Record<string, unknown> {
-  const json = rpcJson(body);
-  const data = json["data"];
-  return isRecord(data) ? data : {};
+  return rpcJson(body);
 }
 
 function rpcErrorCode(body: Record<string, unknown>): unknown {
@@ -209,11 +206,6 @@ function buildMediaApp(
   media: FakeMediaStore,
   draftPort?: ReturnType<typeof createFakeDraftPort>,
 ): AppDoubles {
-  const auth = createAuth({
-    secretKey: "sk_test_local_secret",
-    publishableKey: "pk_test_local_publishable",
-    authorizedParties: [site.urls.app, site.urls.marketing],
-  });
   const analytics = buildAnalyticsDouble();
   const purgeSlug = vi.fn(
     (_slug: string): Promise<{ readonly status: "sent" }> =>
@@ -243,7 +235,7 @@ function buildMediaApp(
     corsDevOrigins: [],
     production: false,
     dbClient: db,
-    auth,
+    auth: createTestClerkAuth(() => BASE_MS),
     authEnv: {},
     analytics,
     cachePurger: { purgeSlug, purgeMediaAssets },
@@ -259,30 +251,13 @@ function buildMediaApp(
 }
 
 async function signUpAndCookie(
-  app: ReturnType<typeof buildApp>,
+  _app: ReturnType<typeof buildApp>,
   email: string,
 ): Promise<string> {
-  const signUp = await app.inject({
-    method: "POST",
-    url: "/api/auth/sign-up/email",
-    headers: { origin: APP_ORIGIN, "content-type": "application/json" },
-    payload: {
-      name: "Asha",
-      email,
-      password: "my-unique-passphrase-2026",
-      ageConfirmed: true,
-      termsAccepted: true,
-      termsVersion: defaults.legal.termsVersion,
-    },
+  return seedClerkUserCookie(db, {
+    email,
+    now: new Date(BASE_MS),
   });
-  expect(signUp.statusCode).toBe(200);
-  const raw = signUp.headers["set-cookie"];
-  const list = Array.isArray(raw)
-    ? raw.filter((entry): entry is string => typeof entry === "string")
-    : typeof raw === "string"
-      ? [raw]
-      : [];
-  return list.map((entry) => entry.split(";")[0] ?? "").join("; ");
 }
 
 async function userIdByEmail(email: string): Promise<string> {

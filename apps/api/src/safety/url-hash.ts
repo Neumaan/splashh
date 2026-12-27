@@ -1,3 +1,4 @@
+import { limits } from "@saas/config/limits";
 import { sha256Hex } from "@saas/security";
 
 export interface UrlHashCandidate {
@@ -6,8 +7,6 @@ export interface UrlHashCandidate {
   readonly prefixHex: string;
 }
 
-const MAX_HOST_SUFFIXES = 5;
-const MAX_PATH_COMPONENTS = 4;
 const PREFIX_HEX_CHARS = 8; // 4 bytes = 8 lowercase hex characters
 const MIN_SPLIT_LABELS = 2;
 const ROOT_LABEL_OFFSET = 2;
@@ -44,7 +43,7 @@ function hostSuffixes(hostname: string): string[] {
     return [labels.join(".")];
   }
   const suffixes = [labels.join(".")];
-  const start = Math.max(1, labels.length - MAX_HOST_SUFFIXES);
+  const start = Math.max(1, labels.length - limits.safety.hashMaxHostSuffixes);
   for (let i = start; i <= labels.length - ROOT_LABEL_OFFSET; i += 1) {
     suffixes.push(labels.slice(i).join("."));
   }
@@ -57,7 +56,10 @@ function pathVariants(url: URL): string[] {
   const variants = new Set<string>([fullWithQuery, rawPath]);
 
   const segments = rawPath.split("/").filter((seg) => seg.length > 0);
-  const maxSegments = Math.min(segments.length, MAX_PATH_COMPONENTS - 1);
+  const maxSegments = Math.min(
+    segments.length,
+    limits.safety.hashMaxPathComponents - 1,
+  );
   let prefix = "/";
   variants.add(prefix);
   for (let i = 0; i < maxSegments; i += 1) {

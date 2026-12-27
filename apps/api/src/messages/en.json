@@ -12,5 +12,15 @@
     "notFoundMessage": "This page is not available for reporting.",
     "unavailableMessage": "Reporting is temporarily unavailable. Please try again later.",
     "backLabel": "Back to {productName}"
+  },
+  "safety": {
+    "appealApprovedSubject": "{productName}: Your link appeal was approved",
+    "appealApprovedBody": "Your appeal for {destination} on /{slug} was approved ({reason}). Any disabled short link has been restored.",
+    "appealRejectedSubject": "{productName}: Update on your link safety appeal",
+    "appealRejectedBody": "Your appeal for {destination} on /{slug} was not approved ({reason}).",
+    "linkDisabledSubject": "{productName}: A link on /{slug} was disabled for safety",
+    "linkDisabledBody": "We detected an unsafe redirect or destination at {destination} on your page /{slug}. Its short link has been disabled. Review the link in your dashboard editor or submit a false-positive appeal.",
+    "supplementalStaleSubject": "Link safety supplemental feed stale",
+    "supplementalStaleBody": "Supplemental blocklist feed {feedKey} has not been verified since {lastVerifiedAt}. Known entries continue blocking, but stale allow evidence is disabled."
   }
 }

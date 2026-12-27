@@ -135,6 +135,36 @@ const categories = ok ? reportCategoryOptions() : [];
           </span>
         </label>
         <label class="flex flex-col gap-1 text-help font-medium text-ink">
+          {translator.format("report.reportedDestinationLabel")}
+          <input
+            type="url"
+            name="reportedDestination"
+            maxlength={limits.abuseReports.reportedDestinationMaxChars}
+            autocomplete="off"
+            class="min-h-target rounded-sm border border-ink/20 bg-bg px-2 text-body text-ink"
+          />
+          <span class="text-overline text-muted">
+            {translator.format("report.reportedDestinationHint", {
+              max: limits.abuseReports.reportedDestinationMaxChars,
+            })}
+          </span>
+        </label>
+        <label class="flex flex-col gap-1 text-help font-medium text-ink">
+          {translator.format("report.followUpRefLabel")}
+          <input
+            type="text"
+            name="followUpRef"
+            maxlength={limits.abuseReports.followUpRefMaxChars}
+            autocomplete="off"
+            class="min-h-target rounded-sm border border-ink/20 bg-bg px-2 text-body text-ink"
+          />
+          <span class="text-overline text-muted">
+            {translator.format("report.followUpRefHint", {
+              hours: result.token.followUpWindowHours,
+            })}
+          </span>
+        </label>
+        <label class="flex flex-col gap-1 text-help font-medium text-ink">
           {translator.format("report.emailLabel")}
           <input
             type="email"

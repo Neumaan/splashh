@@ -171,6 +171,10 @@ export const limits = {
     appealDecisionReasonMaxChars: 500,
     reasonCodeMaxChars: 64,
     supplementalFeedMaxBytes: 5_242_880,
+    supplementalVersionMaxChars: 128,
+    hashMaxHostSuffixes: 5,
+    hashMaxPathComponents: 4,
+    liveCheckDebounceMs: 600,
     appealsBatchSize: 20,
   },
   db: {

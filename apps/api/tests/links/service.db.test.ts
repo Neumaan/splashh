@@ -1,5 +1,5 @@
 import { limits } from "@saas/config/limits";
-import type * as DbModule from "@saas/db";
+import { findOwnedMediaAsset, schema } from "@saas/db";
 import { RateLimitedError } from "@saas/errors";
 import type {
   GuardedHopBody,
@@ -9,9 +9,20 @@ import type {
   SsrfBlockSink,
 } from "@saas/security";
 import { SsrfError } from "@saas/security";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import sharp from "sharp";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
+import { testPool, truncatePublicTables } from "../../../../tests/setup/db-url";
 import { createLinkPreviewService } from "../../src/links/service";
 import {
   linkPreviewDestinationDigest,
@@ -24,21 +35,12 @@ import {
 } from "../../src/links/store";
 import type { MediaStorage } from "../../src/storage/r2-media";
 
-const dbMocks = vi.hoisted(() => ({
-  reserveOwnedMediaUpload: vi.fn(),
-  confirmOwnedMediaAsset: vi.fn(),
-  failOwnedMediaAsset: vi.fn(),
-  getOwnedMediaAssetDetail: vi.fn(),
-}));
-
-vi.mock("@saas/db", async (importOriginal) => {
-  const actual = await importOriginal<typeof DbModule>();
-  return { ...actual, ...dbMocks };
-});
+const pool = testPool();
+const db = drizzle(pool, { casing: "snake_case", schema });
 
 const OWNER = "01950000-0000-7000-8000-000000000001";
 const OTHER_OWNER = "01950000-0000-7000-8000-000000000002";
-const ASSET_ID = "01950000-0000-7000-8000-000000000101";
+const MISSING_ASSET_ID = "01950000-0000-7000-8000-000000000199";
 const PUBLIC: ResolvedAddress = { address: "93.184.216.34", family: 4 };
 const NOW_START = 1_700_000_000_000;
 const encoder = new TextEncoder();
@@ -154,33 +156,44 @@ function makeStorage(overrides: Partial<MediaStorage> = {}): MediaStorage {
   };
 }
 
-function assetDetail(
-  ownerId = OWNER,
-  assetId = ASSET_ID,
-  overrides: Record<string, unknown> = {},
-): Record<string, unknown> {
-  return {
-    asset: {
-      id: assetId,
-      userId: ownerId,
-      status: "ready",
-      kind: "image",
-      filename: "cover.png",
-    },
-    usage: { draftCount: 0, liveCount: 0, holdCount: 0 },
-    placements: [],
-    holds: [],
-    variants: [
-      {
-        assetId,
-        userId: ownerId,
-        width: limits.media.previewWidth,
-        height: 360,
-        storageKey: `media/${ownerId}/${assetId}/w-${String(limits.media.previewWidth)}.webp`,
-      },
-    ],
-    ...overrides,
-  };
+async function seedOwners(): Promise<void> {
+  await db.insert(schema.user).values([
+    { id: OWNER, email: "owner@example.com", name: "Owner" },
+    { id: OTHER_OWNER, email: "other@example.com", name: "Other" },
+  ]);
+}
+
+async function seedReadyImageAsset(
+  ownerId: string,
+  assetId: string,
+): Promise<void> {
+  const now = new Date(NOW_START);
+  await db.insert(schema.mediaAssets).values({
+    id: assetId,
+    userId: ownerId,
+    filename: "cover.png",
+    kind: "image",
+    status: "ready",
+    contentType: "image/png",
+    byteLength: 1024,
+    width: 800,
+    height: 400,
+    suggestedAlt: "cover",
+    uploadKey: `media/${ownerId}/${assetId}/upload`,
+    originalKey: `media/${ownerId}/${assetId}/original`,
+    confirmedAt: now,
+    readyAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(schema.mediaAssetVariants).values({
+    assetId,
+    userId: ownerId,
+    width: limits.media.previewWidth,
+    height: 360,
+    byteLength: 512,
+    storageKey: `media/${ownerId}/${assetId}/w-${String(limits.media.previewWidth)}.webp`,
+  });
 }
 
 describe("createLinkPreviewService", () => {
@@ -202,32 +215,15 @@ describe("createLinkPreviewService", () => {
     );
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks();
     nowMs = NOW_START;
-    dbMocks.reserveOwnedMediaUpload.mockImplementation(
-      (_db: unknown, input: { uploadKeyFor: (assetId: string) => string }) =>
-        Promise.resolve({
-          ok: true,
-          asset: {
-            id: ASSET_ID,
-            uploadKey: input.uploadKeyFor(ASSET_ID),
-          },
-        }),
-    );
-    dbMocks.confirmOwnedMediaAsset.mockResolvedValue({
-      ok: true,
-      asset: { id: ASSET_ID },
-    });
-    dbMocks.failOwnedMediaAsset.mockResolvedValue(true);
-    dbMocks.getOwnedMediaAssetDetail.mockImplementation(
-      (_db: unknown, input: { userId: string; assetId: string }) =>
-        Promise.resolve(
-          input.userId === OWNER && input.assetId === ASSET_ID
-            ? assetDetail(input.userId, input.assetId)
-            : undefined,
-        ),
-    );
+    await truncatePublicTables(pool);
+    await seedOwners();
+  });
+
+  afterAll(async () => {
+    await pool.end();
   });
 
   function makeService(
@@ -243,9 +239,7 @@ describe("createLinkPreviewService", () => {
     const storage = options.storage ?? makeStorage();
     const service = createLinkPreviewService({
       store: storeState.store,
-      // The service only calls the mocked db helpers.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- the service only calls mocked db helpers
-      db: {} as DbModule.PlatformDb,
+      db,
       storage,
       nowMs: () => nowMs,
       logger: { warn: vi.fn() },
@@ -330,11 +324,13 @@ describe("createLinkPreviewService", () => {
       status: "ready",
       title: "OG Title",
       image: {
-        assetId: ASSET_ID,
+        assetId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         url: "https://r2.test/preview/asset",
         expiresAt: new Date(NOW_START + 300_000).toISOString(),
       },
     });
+    const assetId = first.image?.assetId;
+    expect(assetId).toBeDefined();
     expect(store.jobs).toHaveLength(1);
     expect(store.jobs[0]).toMatchObject({ ownerId: OWNER, kind: "automatic" });
     expect(
@@ -343,7 +339,7 @@ describe("createLinkPreviewService", () => {
       ),
     ).toMatchObject({
       ttlSeconds: limits.linkPreview.metadataCacheSeconds,
-      value: { title: "OG Title", imageAssetId: ASSET_ID },
+      value: { title: "OG Title", imageAssetId: assetId },
     });
     expect(
       store.robots.get(linkPreviewOriginDigest("https://example.test"))?.value
@@ -377,17 +373,18 @@ describe("createLinkPreviewService", () => {
     );
     expect(requests[2]?.headers["accept"]).toBe("text/plain, */*");
     expect(requests[3]?.headers["accept"]).toContain("image/");
-    expect(dbMocks.getOwnedMediaAssetDetail).toHaveBeenCalledWith(
-      expect.anything(),
-      {
-        assetId: ASSET_ID,
+    if (assetId !== undefined) {
+      const storedAsset = await findOwnedMediaAsset(db, {
+        assetId,
         userId: OWNER,
-      },
-    );
-    expect(dbMocks.reserveOwnedMediaUpload).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ userId: OWNER, kind: "image" }),
-    );
+      });
+      expect(storedAsset).toMatchObject({
+        id: assetId,
+        userId: OWNER,
+        kind: "image",
+        status: "ready",
+      });
+    }
 
     const cached = await service.preview({
       ownerId: OWNER,
@@ -405,8 +402,16 @@ describe("createLinkPreviewService", () => {
     const { service, store } = makeService({ transport });
     const url = "https://example.test/article";
 
-    await service.preview({ ownerId: OWNER, url, mode: "automatic" });
-    await service.preview({ ownerId: OTHER_OWNER, url, mode: "automatic" });
+    const first = await service.preview({
+      ownerId: OWNER,
+      url,
+      mode: "automatic",
+    });
+    const second = await service.preview({
+      ownerId: OTHER_OWNER,
+      url,
+      mode: "automatic",
+    });
 
     expect(store.jobs).toHaveLength(2);
     expect(
@@ -419,10 +424,17 @@ describe("createLinkPreviewService", () => {
         `${OTHER_OWNER}:${linkPreviewDestinationDigest(new URL(url))}`,
       ),
     ).toBe(true);
-    expect(dbMocks.getOwnedMediaAssetDetail).toHaveBeenCalledWith(
-      expect.anything(),
-      { assetId: ASSET_ID, userId: OTHER_OWNER },
-    );
+    expect(first.image?.assetId).toBeDefined();
+    expect(second.image?.assetId).toBeDefined();
+    expect(second.image?.assetId).not.toBe(first.image?.assetId);
+    if (first.image !== null) {
+      expect(
+        await findOwnedMediaAsset(db, {
+          assetId: first.image.assetId,
+          userId: OTHER_OWNER,
+        }),
+      ).toBeUndefined();
+    }
   });
 
   it("manual refresh bypasses the metadata cache and uses the manual allowance", async () => {
@@ -645,21 +657,25 @@ describe("createLinkPreviewService", () => {
       title: "Title only",
       image: null,
     });
-    expect(dbMocks.failOwnedMediaAsset).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        assetId: ASSET_ID,
-        userId: OWNER,
-        reason: "PROCESSING_FAILED",
-      }),
-    );
+    const [failedRow] = await db
+      .select({
+        id: schema.mediaAssets.id,
+        status: schema.mediaAssets.status,
+        failureReason: schema.mediaAssets.failureReason,
+      })
+      .from(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.userId, OWNER));
+    expect(failedRow).toMatchObject({
+      status: "failed",
+      failureReason: "PROCESSING_FAILED",
+    });
     expect(
       store.metadata.get(
         `${OWNER}:${linkPreviewDestinationDigest(new URL(url))}`,
       )?.value,
     ).toStrictEqual({ title: "Title only", imageAssetId: null });
     expect(storage.deleteObject).toHaveBeenCalledWith(
-      `media/${OWNER}/${ASSET_ID}/original`,
+      `media/${OWNER}/${failedRow?.id ?? ""}/original`,
     );
   });
 
@@ -669,10 +685,9 @@ describe("createLinkPreviewService", () => {
       new URL("https://example.test/a"),
     );
     store.metadata.set(`${OWNER}:${digest}`, {
-      value: { title: "Cached", imageAssetId: ASSET_ID },
+      value: { title: "Cached", imageAssetId: MISSING_ASSET_ID },
       ttlSeconds: 3600,
     });
-    dbMocks.getOwnedMediaAssetDetail.mockResolvedValue(undefined);
     const { service } = makeService({ store });
 
     const result = await service.preview({
@@ -687,9 +702,7 @@ describe("createLinkPreviewService", () => {
       image: null,
     });
 
-    dbMocks.getOwnedMediaAssetDetail.mockResolvedValue(
-      assetDetail(OWNER, ASSET_ID),
-    );
+    await seedReadyImageAsset(OWNER, MISSING_ASSET_ID);
     const failingStorage = makeStorage({
       createPreviewAccess: vi.fn().mockResolvedValue({ status: "failed" }),
     });

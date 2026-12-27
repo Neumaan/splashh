@@ -1,5 +1,6 @@
 import { limits } from "@saas/config/limits";
 import { sha256Hex } from "@saas/security";
+import { z } from "zod";
 
 import type { RobotsGroup } from "./robots";
 
@@ -197,144 +198,58 @@ function readStoredString(value: unknown): string | null {
   return null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const metadataSchema = z.object({
+  title: z.string().nullable(),
+  imageAssetId: z.string().nullable(),
+});
 
-function parseJsonRecord(raw: string): Record<string, unknown> | null {
+const robotsRuleSchema = z.object({
+  allow: z.boolean(),
+  pattern: z.string(),
+});
+
+const robotsGroupSchema: z.ZodType<RobotsGroup> = z.object({
+  userAgents: z.array(z.string()),
+  rules: z.array(robotsRuleSchema),
+});
+
+const robotsHeadersSchema = z
+  .record(z.string(), z.unknown())
+  .transform((raw): Readonly<Record<string, string>> => {
+    const headers: Record<string, string> = {};
+    for (const [name, headerValue] of Object.entries(raw)) {
+      if (typeof headerValue === "string") {
+        headers[name] = headerValue;
+      }
+    }
+    return headers;
+  });
+
+const robotsPermissionSchema: z.ZodType<CachedRobotsPermission> = z.object({
+  absent: z.boolean(),
+  groups: z.array(robotsGroupSchema),
+  etag: z.string().nullable().catch(null),
+  lastModified: z.string().nullable().catch(null),
+  freshUntilMs: z.number().finite(),
+  headers: robotsHeadersSchema,
+});
+
+function parseJsonValue(raw: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return isRecord(parsed) ? parsed : null;
+    return JSON.parse(raw);
   } catch {
-    return null;
+    return undefined;
   }
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
 }
 
 function parseMetadata(raw: string): CachedLinkPreviewMetadata | null {
-  const record = parseJsonRecord(raw);
-  if (record === null) {
-    return null;
-  }
-  const title = record["title"];
-  const imageAssetId = record["imageAssetId"];
-  if (
-    (title !== null && typeof title !== "string") ||
-    (imageAssetId !== null && typeof imageAssetId !== "string")
-  ) {
-    return null;
-  }
-  return { title, imageAssetId };
-}
-
-function parseRobotsRule(
-  value: unknown,
-): { allow: boolean; pattern: string } | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const allow = value["allow"];
-  const pattern = value["pattern"];
-  if (typeof allow !== "boolean" || typeof pattern !== "string") {
-    return null;
-  }
-  return { allow, pattern };
-}
-
-function parseRobotsRules(
-  values: unknown[],
-): { allow: boolean; pattern: string }[] | null {
-  const parsed: { allow: boolean; pattern: string }[] = [];
-  for (const value of values) {
-    const rule = parseRobotsRule(value);
-    if (rule === null) {
-      return null;
-    }
-    parsed.push(rule);
-  }
-  return parsed;
-}
-
-function parseRobotsGroup(value: unknown): RobotsGroup | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const userAgents = value["userAgents"];
-  const rules = value["rules"];
-  if (
-    !Array.isArray(userAgents) ||
-    !Array.isArray(rules) ||
-    !userAgents.every((agent) => typeof agent === "string")
-  ) {
-    return null;
-  }
-  const parsedRules = parseRobotsRules(rules);
-  if (parsedRules === null) {
-    return null;
-  }
-  return { userAgents, rules: parsedRules };
-}
-
-function parseRobotsGroups(values: unknown[]): RobotsGroup[] | null {
-  const parsed: RobotsGroup[] = [];
-  for (const value of values) {
-    const group = parseRobotsGroup(value);
-    if (group === null) {
-      return null;
-    }
-    parsed.push(group);
-  }
-  return parsed;
-}
-
-function parseRobotsHeaders(
-  value: unknown,
-): Readonly<Record<string, string>> | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const headers: Record<string, string> = {};
-  for (const [name, headerValue] of Object.entries(value)) {
-    if (typeof headerValue === "string") {
-      headers[name] = headerValue;
-    }
-  }
-  return headers;
+  const parsed = metadataSchema.safeParse(parseJsonValue(raw));
+  return parsed.success ? parsed.data : null;
 }
 
 function parseRobots(raw: string): CachedRobotsPermission | null {
-  const record = parseJsonRecord(raw);
-  if (record === null) {
-    return null;
-  }
-  const absent = record["absent"];
-  const freshUntilMs = record["freshUntilMs"];
-  const headers = parseRobotsHeaders(record["headers"]);
-  const groups = record["groups"];
-  if (
-    typeof absent !== "boolean" ||
-    typeof freshUntilMs !== "number" ||
-    !Number.isFinite(freshUntilMs) ||
-    headers === null ||
-    !Array.isArray(groups)
-  ) {
-    return null;
-  }
-  const parsedGroups = parseRobotsGroups(groups);
-  if (parsedGroups === null) {
-    return null;
-  }
-  return {
-    absent,
-    groups: parsedGroups,
-    etag: stringOrNull(record["etag"]),
-    lastModified: stringOrNull(record["lastModified"]),
-    freshUntilMs,
-    headers,
-  };
+  const parsed = robotsPermissionSchema.safeParse(parseJsonValue(raw));
+  return parsed.success ? parsed.data : null;
 }
 
 function parseDecision(value: unknown): LinkPreviewJobDecision {

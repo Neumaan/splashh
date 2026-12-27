@@ -396,8 +396,6 @@ function collectWebUrls(document: PageDocumentV1Draft): string[] {
   return [...urls];
 }
 
-const CHECK_DEBOUNCE_MS = 600;
-
 function useInitialSafetyLoad(
   port: LinkSafetyPort | undefined,
   isOnline: boolean,
@@ -453,7 +451,7 @@ function useLiveSafetyCheck(
             setChecking(false);
           }
         });
-    }, CHECK_DEBOUNCE_MS);
+    }, limits.safety.liveCheckDebounceMs);
     return () => {
       active = false;
       window.clearTimeout(timer);

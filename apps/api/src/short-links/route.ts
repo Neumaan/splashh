@@ -1,7 +1,7 @@
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { AppError } from "@saas/errors";
-import type { RateLimitResult } from "@saas/security";
+import { scrubSensitive, type RateLimitResult } from "@saas/security";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 
@@ -70,7 +70,9 @@ async function allowed(
     // The shared limiter already fails open; this is the route boundary guard.
     request.log.warn({
       event: "short_links.rate_limit_unavailable",
-      error: error instanceof Error ? error.message : "unknown",
+      error: scrubSensitive(
+        error instanceof Error ? error.message : "unknown",
+      ).slice(0, limits.ops.errorMaxChars),
     });
     return { allowed: true };
   }
@@ -122,7 +124,9 @@ export function registerShortLinkRoute(
       } catch (error) {
         request.log.warn({
           event: "short_links.resolve_failed",
-          error: error instanceof Error ? error.message : "unknown",
+          error: scrubSensitive(
+            error instanceof Error ? error.message : "unknown",
+          ).slice(0, limits.ops.errorMaxChars),
         });
         return sendCode(reply, request, "UPSTREAM_UNAVAILABLE");
       }

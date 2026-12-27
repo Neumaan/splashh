@@ -72,6 +72,14 @@ describe("built report page fixture", () => {
     expect(okHtml).toContain(
       `maxlength="${limits.abuseReports.detailsMaxChars}"`,
     );
+    expect(okHtml).toContain('name="reportedDestination"');
+    expect(okHtml).toContain(
+      `maxlength="${limits.abuseReports.reportedDestinationMaxChars}"`,
+    );
+    expect(okHtml).toContain('name="followUpRef"');
+    expect(okHtml).toContain(
+      `maxlength="${limits.abuseReports.followUpRefMaxChars}"`,
+    );
     expect(okHtml).toContain(`maxlength="${limits.auth.emailMaxChars}"`);
     expect(okHtml).toContain(
       `${limits.abuseReports.followUpWindowHours} hours`,

@@ -16,6 +16,7 @@ import {
 import { AppError } from "@saas/errors";
 import { implement } from "@orpc/server";
 
+import { warnIncompletePurge } from "../media/access";
 import { requireActiveSession, type RpcContext, type RpcDeps } from "./context";
 
 const base = implement(contract).$context<RpcContext>();
@@ -140,6 +141,29 @@ function buildCaseHandlers(deps: RpcDeps) {
   };
 }
 
+async function purgeSuspendedPage(
+  deps: RpcDeps,
+  reviewed: {
+    readonly pageSuspended: boolean;
+    readonly pageSlug: string | null;
+    readonly pageId: string | null;
+  },
+): Promise<void> {
+  if (
+    !reviewed.pageSuspended ||
+    reviewed.pageSlug === null ||
+    deps.cachePurger === undefined
+  ) {
+    return;
+  }
+  const purge = await deps.cachePurger.purgeSlug(reviewed.pageSlug);
+  warnIncompletePurge(deps.logger, {
+    event: "moderation.suspend_purge_incomplete",
+    pageId: reviewed.pageId ?? undefined,
+    purge,
+  });
+}
+
 function buildDecisionHandlers(deps: RpcDeps) {
   return {
     review: base.moderation.review.handler(async ({ input, context }) => {
@@ -151,6 +175,7 @@ function buildDecisionHandlers(deps: RpcDeps) {
         actorUserId: operator.actorId,
         now: operator.now,
       });
+      await purgeSuspendedPage(deps, reviewed);
       return {
         reviewed: true,
         caseId: reviewed.caseId,

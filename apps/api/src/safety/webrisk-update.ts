@@ -7,7 +7,8 @@ import {
   readSafetyFeedState,
   recordSafetyFeedFailure,
 } from "@saas/db";
-import { safeFetch } from "@saas/errors";
+import { UpstreamError, safeFetch } from "@saas/errors";
+import { scrubSensitive } from "@saas/security";
 import { z } from "zod";
 
 import { buildUrlHashCandidates, type UrlHashCandidate } from "./url-hash";
@@ -241,7 +242,8 @@ export class WebRiskUpdateProvider implements PrimarySafetyProvider {
         { searchParams, throwHttpErrors: false },
       );
       if (res.status < HTTP_OK_MIN || res.status >= HTTP_REDIRECT_MIN) {
-        throw new Error(
+        throw new UpstreamError(
+          undefined,
           `Web Risk computeDiff returned HTTP ${String(res.status)}`,
         );
       }
@@ -268,7 +270,9 @@ export class WebRiskUpdateProvider implements PrimarySafetyProvider {
         feedKey,
         kind: "primary",
         attemptedAt: now,
-        error: error instanceof Error ? error.message : String(error),
+        error: scrubSensitive(
+          error instanceof Error ? error.message : String(error),
+        ).slice(0, limits.ops.errorMaxChars),
         degraded: true,
         now,
       });
