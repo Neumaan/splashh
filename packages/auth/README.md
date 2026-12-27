@@ -13,6 +13,7 @@ Active Clerk integration backed by `@clerk/backend`, `@saas/errors`, and `@saas/
 - **Owner-scoped session revocation.** `revokeSession(clerkUserId, sessionId)` verifies session ownership before revoking in Clerk.
 - **Strict freshness checks.** `resolveAuthTime` trusts only an explicit `auth_time` claim and falls back to `STALE_EPOCH` (never `iat` or `Date.now()`).
 - **Explicit-locale IANA timezone validation.** `assertValidTimezone` trims and validates through `Intl.DateTimeFormat` with `site.languages.formattingLocale`.
+- **Admin capabilities require enrolled 2FA.** `requireRole` refuses admin actions when `actor.twoFactorEnabled` is false; the visitor-report moderation resource (`abuseReport`: `read`, `review`, `erase`, T07.06) uses this guard on every operator request.
 
 ## Config keys
 

@@ -11,15 +11,11 @@ import { publicPageSlugSchema } from "./public-page";
  * whose handlers enforce the admin + enrolled-2FA guard on every request.
  */
 
-export const abuseReportCategorySchema = z.enum(
-  limits.abuseReports.categories,
-);
+export const abuseReportCategorySchema = z.enum(limits.abuseReports.categories);
 export type AbuseReportCategory = z.infer<typeof abuseReportCategorySchema>;
 
 export const abuseReportTargetKindSchema = z.enum(["page", "block", "link"]);
-export type AbuseReportTargetKind = z.infer<
-  typeof abuseReportTargetKindSchema
->;
+export type AbuseReportTargetKind = z.infer<typeof abuseReportTargetKindSchema>;
 
 export const abuseReportRevisionStatusSchema = z.enum(["verified", "unknown"]);
 export type AbuseReportRevisionStatus = z.infer<
@@ -31,13 +27,9 @@ export const abuseReportCaseStatusSchema = z.enum([
   "resolved",
   "merged",
 ]);
-export type AbuseReportCaseStatus = z.infer<
-  typeof abuseReportCaseStatusSchema
->;
+export type AbuseReportCaseStatus = z.infer<typeof abuseReportCaseStatusSchema>;
 
-export const abuseReportOutcomeSchema = z.enum(
-  limits.abuseReports.outcomes,
-);
+export const abuseReportOutcomeSchema = z.enum(limits.abuseReports.outcomes);
 export type AbuseReportOutcome = z.infer<typeof abuseReportOutcomeSchema>;
 
 export const abuseReportDecisionSchema = z.enum([
@@ -61,10 +53,7 @@ export const publicReportTokenSchema = z.strictObject({
     .trim()
     .min(1)
     .max(limits.abuseReports.submissionTokenMaxChars),
-  timingToken: z
-    .string()
-    .min(1)
-    .max(limits.abuseReports.timingTokenMaxChars),
+  timingToken: z.string().min(1).max(limits.abuseReports.timingTokenMaxChars),
   honeypotField: z
     .string()
     .trim()
@@ -84,10 +73,7 @@ export const publicReportInputSchema = z.strictObject({
     .min(1)
     .max(limits.abuseReports.submissionTokenMaxChars),
   category: abuseReportCategorySchema,
-  details: z
-    .string()
-    .max(limits.abuseReports.detailsMaxChars)
-    .optional(),
+  details: z.string().max(limits.abuseReports.detailsMaxChars).optional(),
   email: z.email().max(limits.auth.emailMaxChars).optional(),
   target: abuseReportTargetSchema.optional(),
   revisionId: z.uuid().optional(),
@@ -102,14 +88,8 @@ export const publicReportInputSchema = z.strictObject({
     .min(1)
     .max(limits.abuseReports.followUpRefMaxChars)
     .optional(),
-  website: z
-    .string()
-    .max(limits.abuseReports.honeypotMaxChars)
-    .optional(),
-  timingToken: z
-    .string()
-    .min(1)
-    .max(limits.abuseReports.timingTokenMaxChars),
+  website: z.string().max(limits.abuseReports.honeypotMaxChars).optional(),
+  timingToken: z.string().min(1).max(limits.abuseReports.timingTokenMaxChars),
   turnstileToken: z
     .string()
     .max(limits.abuseReports.turnstileTokenMaxChars)
@@ -280,7 +260,8 @@ export const moderationContract = {
     .route({
       method: "POST",
       path: "/moderation/reports/reopen",
-      summary: "Auditably reopen a resolved report case without extending deadlines",
+      summary:
+        "Auditably reopen a resolved report case without extending deadlines",
     })
     .input(moderationReopenInputSchema)
     .output(moderationReopenOutputSchema)

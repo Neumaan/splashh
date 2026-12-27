@@ -49,7 +49,9 @@ export const abuseCases = pgTable(
   "abuse_cases",
   {
     id: uuidv7Id(),
-    pageId: uuid("page_id").references(() => pages.id, { onDelete: "set null" }),
+    pageId: uuid("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     ownerUserId: uuid("owner_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -115,7 +117,9 @@ export const abuseReports = pgTable(
     caseId: uuid("case_id")
       .notNull()
       .references(() => abuseCases.id, { onDelete: "restrict" }),
-    pageId: uuid("page_id").references(() => pages.id, { onDelete: "set null" }),
+    pageId: uuid("page_id").references(() => pages.id, {
+      onDelete: "set null",
+    }),
     ownerUserId: uuid("owner_user_id").references(() => user.id, {
       onDelete: "set null",
     }),

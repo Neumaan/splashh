@@ -252,4 +252,3 @@ describe("banned creator (D105)", () => {
     expect(publicPageStatus(false)).toBe(200);
   });
 });
-

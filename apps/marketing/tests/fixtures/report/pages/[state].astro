@@ -1,0 +1,17 @@
+---
+import { site } from "@saas/config/site";
+
+import ReportPage from "../../../../src/components/ReportPage.astro";
+import { REPORT_PAGE_RESULTS } from "../fixture-data";
+
+export function getStaticPaths() {
+  return Object.keys(REPORT_PAGE_RESULTS).map((state) => ({
+    params: { state },
+    props: { result: REPORT_PAGE_RESULTS[state] },
+  }));
+}
+
+const { result } = Astro.props;
+---
+
+<ReportPage result={result} apiOrigin={site.urls.api} />

@@ -173,9 +173,17 @@
     "selectProfile": "Select public profile"
   },
   "report": {
+    "pageTitle": "Report this page",
+    "pageDescription": "Report a public page that violates the content policy.",
+    "pageIntro": "Use this form to report a public page that violates the content policy. You do not need an account.",
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The page you requested does not exist or is no longer available.",
+    "unavailableTitle": "Reporting unavailable",
+    "unavailableMessage": "Reporting is temporarily unavailable. Please try again later.",
     "controlLabel": "Report this page",
     "heading": "Report this page",
     "prohibitedContentHint": "Use this form to report prohibited content such as phishing or malware, scams or spam, impersonation, harassment, or other prohibited content.",
+    "followUpHint": "To add information later, send another report about the same unresolved page within {hours} hours.",
     "targetLabel": "What are you reporting?",
     "targetPage": "Whole page",
     "targetBlock": "Block {number}",

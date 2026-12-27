@@ -62,6 +62,11 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Safety procedure** | One of the T07.05 `safety.*` strict oRPC routes: creator `checkPageDestinations`/`getPageStatus`/`submitAppeal`, and authorized admin `listAppeals`/`reviewAppeal`; appeal schemas pin exact `flagId` and `destination` bounds from `limits.safety` (T07.05). |
 | **QR export** | A `QrExport` from `qr.profile` or `qr.link`: attributed `url`, `format` (`svg`/`png`), configured `sizePx`, pixel dimensions, `contentType`, bounded `filename`, `byteLength` and base64 `dataBase64` (T07.07). |
 | **QR export procedure** | One of the owner-scoped T07.07 routes `qr.profile` (page profile QR) or `qr.link` (stable short URL for a published web link block); strict UUID inputs with optional configured format/size and the shared declared error map. |
+| **Visitor report token** | The strict `publicReportTokenSchema` challenge returned by the public token route: submission token, timing token, honeypot field name, configured categories, 2,000-character details cap and 24-hour follow-up window (T07.06). |
+| **Visitor report input** | The strict `publicReportInputSchema` anonymous submission: bounded slug, configured category, optional bounded details/email, optional page/block/link target, optional revision id, separate reported destination, optional follow-up reference, and honeypot/timing/Turnstile fields (T07.06). |
+| **Visitor report acknowledgement** | The strict `publicReportAckSchema` receipt `{ accepted: true, reportId, caseId, followUpRef, revisionStatus, expiresAt }`; idempotent retries return the same acknowledgement (T07.06). |
+| **Moderation case view** | The strict `moderationCaseSchema` operator projection: case status/outcome, first-submission/resolution timestamps, `mergedCaseIds`, erased marker, grouped submissions/decisions and `upcomingExpiry`; decisions carry actor/time/decision/reason without report evidence copies (T07.06). |
+| **Moderation procedure** | One of the strict `moderation.*` operator routes (`list`, `review`, `reopen`, `merge`, `erase`, `purgeExpired`) guarded at the API by admin + enrolled-2FA role checks (T07.06). |
 
 ## Boundaries
 

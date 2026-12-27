@@ -2,14 +2,12 @@ import { site } from "@saas/config/site";
 import {
   assertValidCatalog,
   createTranslator,
-  type MessageKey,
   type Translator,
 } from "@saas/i18n";
 
 import enCatalog from "./messages/en.json";
 
 type ApiCatalog = typeof enCatalog;
-export type ApiMessageKey = MessageKey<ApiCatalog>;
 export type ApiTranslator = Translator<ApiCatalog>;
 
 assertValidCatalog(enCatalog);

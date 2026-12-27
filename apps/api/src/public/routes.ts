@@ -9,7 +9,10 @@ import type { PublicPublishedPage } from "@saas/db";
 import { AppError, type ErrorCode } from "@saas/errors";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
-import { registerPublicReportRoutes, type PublicReportsRouteDeps } from "./reports";
+import {
+  registerPublicReportRoutes,
+  type PublicReportsRouteDeps,
+} from "./reports";
 import { toErrorEnvelope } from "../errors";
 
 /**

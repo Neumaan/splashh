@@ -1,4 +1,3 @@
-import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import {
   buildRateLimitKey,
@@ -31,8 +30,3 @@ export function createReportLimiter(options: {
     return guarded(key, nowMs);
   };
 }
-
-export const reportRateLimit = {
-  perIp: limits.abuseReports.rate.perIp,
-  windowSeconds: limits.abuseReports.rate.windowSeconds,
-} as const;

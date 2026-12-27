@@ -85,4 +85,3 @@ export const routes = {
     shortLink: (code: string) => `/l/${code}`,
   },
 } as const;
-

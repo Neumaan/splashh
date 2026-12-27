@@ -189,6 +189,25 @@ robots permission, guards, caching, quotas, metadata parsing and image ingestion
 live in `apps/api`, and the dashboard keeps suggestions separate from manual
 fields.
 
+## Visitor report contract (T07.06)
+
+`lib/abuse-reports.ts` owns the strict public report and operator moderation
+schemas and routes. `publicReportTokenSchema` is the server-minted native form
+challenge (submission token, timing token, honeypot field, configured report
+categories, 2,000-character details bound and 24-hour follow-up window);
+`publicReportInputSchema` accepts a limited slug, one configured category,
+bounded optional details, optional email, optional page/block/link target,
+optional published revision id, separately supplied reported destination,
+optional append-only follow-up reference, honeypot and timing token plus
+optional Turnstile token. `publicReportAckSchema` returns the receipt id, case
+id, follow-up reference, revision status (`verified`/`unknown`) and expiry.
+Moderation routes (`moderation.list`, `review`, `reopen`, `merge`, `erase`,
+`purgeExpired`) carry strict case/decision shapes with bounded reasons,
+`upcomingExpiry` markers, merged case ids and audit decision records without
+report evidence copies. All bounds and category/outcome vocabularies come from
+`limits.abuseReports`; behaviour (rate limiting, validation, grouping,
+enforcement, scrubbing) stays in `apps/api`/`@saas/db`.
+
 ## Entry points
 
 | Export path          | File       |

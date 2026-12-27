@@ -80,4 +80,3 @@ export function verifyWebhookSignature(
   }
   return constantTimeEquals(expected, received);
 }
-

@@ -22,6 +22,7 @@ T07.04 extends the guard with `createGuardedSession(options?)`: one guarded fetc
 - `buildRateLimitKey`, `slidingWindow`, `failOpen`, `createUpstashCheck` — functions only, no Fastify hook.
 - `honeypotIsClean`, `verifyTurnstile`, `setSsrfBreadcrumb` and random helpers. `newShortcode` builds the lowercase base36 public short-link code with `limits.shortLinks.codeLength` from `@saas/config` (T07.03); uniqueness is enforced by the database, not here.
 - `sha256Hex(input)` — UTF-8 SHA-256 hex digest through `node:crypto` for stable content hashing (publication revisions, T07.02).
+- `deriveHmacToken(secret, purpose, value)` — deterministic base64url HMAC-SHA256 derivative with purpose separation for stable public capabilities whose database row stores only a hash (visitor report follow-up references, T07.06).
 - `verifyDodoSignature(input)` — the Dodo SDK's Standard Webhooks `unwrap` over the raw bytes, with its five-minute tolerance (D141, O-S3-02).
 - `verifyResendSignature(input)` and `signSvixPayload(input)` — Svix v1 HMAC-SHA256 over `${id}.${timestamp}.${rawBody}`, constant-time compare and the config replay window. The signer exists for tests and the local replay script.
 - `scrubSensitive(value)` — the shared shape-preserving scrubber for Sentry events and breadcrumbs; it removes emails, bearer tokens, `sp1.`/`sk_`/`re_` prefixes and secret-named fields.

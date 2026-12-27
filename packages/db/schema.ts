@@ -135,4 +135,3 @@ export const schema = {
   dataExports,
   reauthChallenges,
 };
-

@@ -8,7 +8,6 @@ import {
   inArray,
   isNull,
   lte,
-  notExists,
   notInArray,
   or,
   sql,
@@ -18,6 +17,10 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import { schema } from "../schema";
 import { addDays } from "./dates";
+import {
+  livePublishedPageFilter,
+  livePublishedRevisionJoin,
+} from "./live-pages";
 
 type Db = NodePgDatabase<typeof schema>;
 export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -146,6 +149,65 @@ export interface MergeAbuseCasesResult {
 }
 
 const MS_PER_HOUR = 3_600_000;
+const ISO_DATE_LENGTH = "YYYY-MM-DD".length;
+
+/** Identifying report fields cleared on deadline expiry and D192 erasure. */
+const CLEARED_REPORT_FIELDS = {
+  pageId: null,
+  ownerUserId: null,
+  revisionId: null,
+  revisionNumber: null,
+  revisionStatus: "unknown",
+  targetId: null,
+  details: null,
+  reporterContact: null,
+  submissionTokenHash: null,
+  followUpReferenceHash: null,
+  followUpForReportId: null,
+  reportedDestination: null,
+} as const;
+
+/** Identifying case metadata cleared when its reports are scrubbed. */
+const CLEARED_CASE_FIELDS = {
+  pageId: null,
+  ownerUserId: null,
+  targetId: null,
+} as const;
+
+interface ReportablePageRow {
+  readonly pageId: string;
+  readonly userId: string;
+  readonly slug: string;
+  readonly publishedRevisionId: string | null;
+  readonly publishedAt: Date | null;
+  readonly revisionNumber: number;
+  readonly document: unknown;
+  readonly deletionScheduledFor: Date | null;
+}
+
+interface LockedAbuseCase {
+  readonly id: string;
+  readonly pageId: string | null;
+  readonly targetKind: AbuseReportTargetKind;
+  readonly targetId: string | null;
+  readonly status: AbuseReportCaseStatus;
+  readonly erasedAt: Date | null;
+}
+
+interface ResolutionSubmission {
+  readonly category: AbuseReportCategory;
+  readonly targetKind: AbuseReportTargetKind;
+  readonly followUpForReportId: string | null;
+  readonly resolvedAt: Date | null;
+}
+
+interface DecisionInput {
+  readonly caseId: string | null;
+  readonly actorUserId: string | null;
+  readonly decision: AbuseReportDecision;
+  readonly reason: string;
+  readonly now: Date;
+}
 
 function receiptExpiry(
   now: Date,
@@ -163,7 +225,7 @@ function receiptExpiry(
 }
 
 function dayKey(now: Date): string {
-  return now.toISOString().slice(0, 10);
+  return now.toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
 function targetMatches(targetId: string | null): SQL | undefined {
@@ -196,48 +258,9 @@ export async function findAbuseReportBySubmissionTokenHash(
   return findExistingSubmission(db, submissionTokenHash);
 }
 
-export async function findReportablePageBySlug(
-  db: Db,
-  slug: string,
-): Promise<ReportablePageContext | undefined> {
-  const activeSuspension = db
-    .select({ one: sql`1` })
-    .from(schema.pageSuspensions)
-    .where(
-      and(
-        eq(schema.pageSuspensions.pageId, schema.pages.id),
-        isNull(schema.pageSuspensions.liftedAt),
-      ),
-    );
-  const [row] = await db
-    .select({
-      pageId: schema.pages.id,
-      userId: schema.pages.userId,
-      slug: schema.pages.slug,
-      publishedRevisionId: schema.pages.publishedVersionId,
-      publishedAt: schema.pages.publishedAt,
-      revisionNumber: schema.pageRevisions.revisionNumber,
-      document: schema.pageRevisions.document,
-      deletionScheduledFor: schema.user.deletionScheduledFor,
-    })
-    .from(schema.pages)
-    .innerJoin(
-      schema.pageRevisions,
-      and(
-        eq(schema.pages.publishedVersionId, schema.pageRevisions.id),
-        eq(schema.pageRevisions.pageId, schema.pages.id),
-      ),
-    )
-    .innerJoin(schema.user, eq(schema.pages.userId, schema.user.id))
-    .where(
-      and(
-        eq(schema.pages.slug, slug),
-        eq(schema.pages.status, "live"),
-        eq(schema.user.banned, false),
-        notExists(activeSuspension),
-      ),
-    )
-    .limit(1);
+function toReportablePageContext(
+  row: ReportablePageRow | undefined,
+): ReportablePageContext | undefined {
   if (
     row === undefined ||
     row.publishedRevisionId === null ||
@@ -259,6 +282,29 @@ export async function findReportablePageBySlug(
         ? row.deletionScheduledFor
         : null,
   };
+}
+
+export async function findReportablePageBySlug(
+  db: Db,
+  slug: string,
+): Promise<ReportablePageContext | undefined> {
+  const [row] = await db
+    .select({
+      pageId: schema.pages.id,
+      userId: schema.pages.userId,
+      slug: schema.pages.slug,
+      publishedRevisionId: schema.pages.publishedVersionId,
+      publishedAt: schema.pages.publishedAt,
+      revisionNumber: schema.pageRevisions.revisionNumber,
+      document: schema.pageRevisions.document,
+      deletionScheduledFor: schema.user.deletionScheduledFor,
+    })
+    .from(schema.pages)
+    .innerJoin(schema.pageRevisions, livePublishedRevisionJoin())
+    .innerJoin(schema.user, eq(schema.pages.userId, schema.user.id))
+    .where(and(eq(schema.pages.slug, slug), livePublishedPageFilter(db)))
+    .limit(1);
+  return toReportablePageContext(row);
 }
 
 export async function findPublishedRevisionForReport(
@@ -289,6 +335,66 @@ export async function findPublishedRevisionForReport(
     )
     .limit(1);
   return row;
+}
+
+interface CaseRootWalk {
+  readonly rootId: string;
+  readonly rootStatus: AbuseReportCaseStatus;
+  readonly rootErasedAt: Date | null;
+  readonly earliestFirstSubmissionMs: number;
+}
+
+async function readCaseRowForRoot(tx: DbTx, caseId: string) {
+  const [row] = await tx
+    .select({
+      id: schema.abuseCases.id,
+      mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
+      status: schema.abuseCases.status,
+      erasedAt: schema.abuseCases.erasedAt,
+      firstSubmissionAt: schema.abuseCases.firstSubmissionAt,
+    })
+    .from(schema.abuseCases)
+    .where(eq(schema.abuseCases.id, caseId))
+    .limit(1)
+    .for("share");
+  return row;
+}
+
+async function findCaseRoot(
+  tx: DbTx,
+  caseId: string,
+  seen: ReadonlySet<string>,
+): Promise<CaseRootWalk | undefined> {
+  if (seen.has(caseId)) {
+    return undefined;
+  }
+  const row = await readCaseRowForRoot(tx, caseId);
+  if (row === undefined) {
+    return undefined;
+  }
+  if (row.mergedIntoCaseId === null) {
+    return {
+      rootId: row.id,
+      rootStatus: row.status,
+      rootErasedAt: row.erasedAt,
+      earliestFirstSubmissionMs: row.firstSubmissionAt.getTime(),
+    };
+  }
+  const parent = await findCaseRoot(
+    tx,
+    row.mergedIntoCaseId,
+    new Set([...seen, caseId]),
+  );
+  if (parent === undefined) {
+    return undefined;
+  }
+  return {
+    ...parent,
+    earliestFirstSubmissionMs: Math.min(
+      parent.earliestFirstSubmissionMs,
+      row.firstSubmissionAt.getTime(),
+    ),
+  };
 }
 
 async function findFollowUpRoot(
@@ -325,49 +431,20 @@ async function findFollowUpRoot(
     )
     .orderBy(asc(schema.abuseReports.receivedAt));
   const windowMs = limits.abuseReports.followUpWindowHours * MS_PER_HOUR;
+  const nowMs = input.now.getTime();
   for (const candidate of candidates) {
-    let currentId: string | undefined = candidate.caseId;
-    let earliestMs = Number.POSITIVE_INFINITY;
-    let rootStatus: AbuseReportCaseStatus | undefined;
-    let rootErasedAt: Date | null = null;
-    const seen = new Set<string>();
-    while (currentId !== undefined && !seen.has(currentId)) {
-      seen.add(currentId);
-      const [row] = await tx
-        .select({
-          id: schema.abuseCases.id,
-          mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
-          status: schema.abuseCases.status,
-          erasedAt: schema.abuseCases.erasedAt,
-          firstSubmissionAt: schema.abuseCases.firstSubmissionAt,
-        })
-        .from(schema.abuseCases)
-        .where(eq(schema.abuseCases.id, currentId))
-        .limit(1)
-        .for("share");
-      if (row === undefined) {
-        currentId = undefined;
-        break;
-      }
-      earliestMs = Math.min(earliestMs, row.firstSubmissionAt.getTime());
-      if (row.mergedIntoCaseId === null) {
-        rootStatus = row.status;
-        rootErasedAt = row.erasedAt;
-        break;
-      }
-      currentId = row.mergedIntoCaseId;
-    }
+    const root = await findCaseRoot(tx, candidate.caseId, new Set());
     if (
-      currentId === undefined ||
-      rootStatus !== "open" ||
-      rootErasedAt !== null ||
-      !Number.isFinite(earliestMs)
+      root === undefined ||
+      root.rootStatus !== "open" ||
+      root.rootErasedAt !== null ||
+      !Number.isFinite(root.earliestFirstSubmissionMs)
     ) {
       continue;
     }
-    const nowMs = input.now.getTime();
+    const earliestMs = root.earliestFirstSubmissionMs;
     if (nowMs >= earliestMs && nowMs - earliestMs <= windowMs) {
-      return { reportId: candidate.reportId, caseId: currentId };
+      return { reportId: candidate.reportId, caseId: root.rootId };
     }
   }
   return undefined;
@@ -410,6 +487,92 @@ async function incrementTotals(
     });
 }
 
+interface SubmissionGrouping {
+  readonly caseId: string;
+  readonly followUpForReportId: string | null;
+  readonly submissionKind: "report" | "follow_up";
+}
+
+async function resolveSubmissionGrouping(
+  tx: DbTx,
+  input: AbuseSubmissionInput,
+  root: { readonly reportId: string; readonly caseId: string } | undefined,
+): Promise<SubmissionGrouping> {
+  if (root !== undefined) {
+    return {
+      caseId: root.caseId,
+      followUpForReportId: root.reportId,
+      submissionKind: "follow_up",
+    };
+  }
+  const [createdCase] = await tx
+    .insert(schema.abuseCases)
+    .values({
+      pageId: input.pageId,
+      ownerUserId: input.ownerUserId,
+      targetKind: input.targetKind,
+      targetId: input.targetId,
+      status: "open",
+      firstSubmissionAt: input.now,
+      createdAt: input.now,
+      updatedAt: input.now,
+    })
+    .returning({ id: schema.abuseCases.id });
+  if (createdCase === undefined) {
+    throw new Error("Expected abuse_cases insert to return row");
+  }
+  return {
+    caseId: createdCase.id,
+    followUpForReportId: null,
+    submissionKind: "report",
+  };
+}
+
+async function insertSubmissionRow(
+  tx: DbTx,
+  input: AbuseSubmissionInput,
+  grouping: SubmissionGrouping,
+  expiresAt: Date,
+): Promise<AbuseSubmissionAckRecord> {
+  const now = input.now;
+  const [created] = await tx
+    .insert(schema.abuseReports)
+    .values({
+      caseId: grouping.caseId,
+      pageId: input.pageId,
+      ownerUserId: input.ownerUserId,
+      revisionId: input.revisionId ?? null,
+      revisionNumber: input.revisionNumber ?? null,
+      revisionStatus: input.revisionStatus,
+      targetKind: input.targetKind,
+      targetId: input.targetId,
+      category: input.category,
+      details: input.details ?? null,
+      reporterContact: input.reporterContact ?? null,
+      submissionTokenHash: input.submissionTokenHash,
+      followUpReferenceHash: input.followUpReferenceHash,
+      followUpForReportId: grouping.followUpForReportId,
+      reportedDestination: input.reportedDestination ?? null,
+      receivedAt: now,
+      expiresAt,
+      createdAt: now,
+    })
+    .returning({
+      id: schema.abuseReports.id,
+      caseId: schema.abuseReports.caseId,
+      revisionStatus: schema.abuseReports.revisionStatus,
+    });
+  if (created === undefined) {
+    throw new Error("Expected abuse_reports insert to return row");
+  }
+  return {
+    reportId: created.id,
+    caseId: created.caseId,
+    revisionStatus: created.revisionStatus,
+    expiresAt,
+  };
+}
+
 export async function submitAbuseReport(
   db: Db,
   input: AbuseSubmissionInput,
@@ -427,81 +590,18 @@ export async function submitAbuseReport(
     if (existing !== undefined) {
       return { kind: "existing", ...existing } as const;
     }
-
     const root = await findFollowUpRoot(tx, input);
-    const now = input.now;
-    let caseId: string;
-    let followUpForReportId: string | null = null;
-    let submissionKind: "report" | "follow_up" = "report";
-    if (root !== undefined) {
-      caseId = root.caseId;
-      followUpForReportId = root.reportId;
-      submissionKind = "follow_up";
-    } else {
-      const [createdCase] = await tx
-        .insert(schema.abuseCases)
-        .values({
-          pageId: input.pageId,
-          ownerUserId: input.ownerUserId,
-          targetKind: input.targetKind,
-          targetId: input.targetId,
-          status: "open",
-          firstSubmissionAt: now,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: schema.abuseCases.id });
-      if (createdCase === undefined) {
-        throw new Error("Expected abuse_cases insert to return row");
-      }
-      caseId = createdCase.id;
-    }
-
-    const expiresAt = receiptExpiry(now, input.creatorDeletionDeadline);
-    const [created] = await tx
-      .insert(schema.abuseReports)
-      .values({
-        caseId,
-        pageId: input.pageId,
-        ownerUserId: input.ownerUserId,
-        revisionId: input.revisionId ?? null,
-        revisionNumber: input.revisionNumber ?? null,
-        revisionStatus: input.revisionStatus,
-        targetKind: input.targetKind,
-        targetId: input.targetId,
-        category: input.category,
-        details: input.details ?? null,
-        reporterContact: input.reporterContact ?? null,
-        submissionTokenHash: input.submissionTokenHash,
-        followUpReferenceHash: input.followUpReferenceHash,
-        followUpForReportId,
-        reportedDestination: input.reportedDestination ?? null,
-        receivedAt: now,
-        expiresAt,
-        createdAt: now,
-      })
-      .returning({
-        id: schema.abuseReports.id,
-        caseId: schema.abuseReports.caseId,
-        revisionStatus: schema.abuseReports.revisionStatus,
-      });
-    if (created === undefined) {
-      throw new Error("Expected abuse_reports insert to return row");
-    }
+    const grouping = await resolveSubmissionGrouping(tx, input, root);
+    const expiresAt = receiptExpiry(input.now, input.creatorDeletionDeadline);
+    const ack = await insertSubmissionRow(tx, input, grouping, expiresAt);
     await incrementTotals(tx, {
-      now,
+      now: input.now,
       category: input.category,
       targetKind: input.targetKind,
-      submissionKind,
+      submissionKind: grouping.submissionKind,
       submitted: 1,
     });
-    return {
-      kind: "created",
-      reportId: created.id,
-      caseId: created.caseId,
-      revisionStatus: created.revisionStatus,
-      expiresAt,
-    } as const;
+    return { kind: "created", ...ack } as const;
   });
 }
 
@@ -529,15 +629,8 @@ function resolveRootCaseId(
   return current?.id ?? startId;
 }
 
-export async function listAbuseCasesForOperator(
-  db: Db,
-  input: {
-    readonly status?: AbuseReportCaseStatus | undefined;
-    readonly now: Date;
-    readonly limit?: number | undefined;
-  },
-): Promise<readonly ModerationCaseRecord[]> {
-  const caseRows = await db
+async function selectModerationCaseRows(db: Db) {
+  return db
     .select({
       id: schema.abuseCases.id,
       pageId: schema.abuseCases.pageId,
@@ -557,11 +650,17 @@ export async function listAbuseCasesForOperator(
     .from(schema.abuseCases)
     .leftJoin(schema.pages, eq(schema.abuseCases.pageId, schema.pages.id))
     .orderBy(desc(schema.abuseCases.firstSubmissionAt));
-  if (caseRows.length === 0) {
-    return [];
-  }
-  const caseIds = caseRows.map((row) => row.id);
-  const submissionRows = await db
+}
+
+type ModerationCaseRow = Awaited<
+  ReturnType<typeof selectModerationCaseRows>
+>[number];
+
+async function selectModerationSubmissionRows(
+  db: Db,
+  caseIds: readonly string[],
+) {
+  return db
     .select({
       id: schema.abuseReports.id,
       caseId: schema.abuseReports.caseId,
@@ -582,7 +681,14 @@ export async function listAbuseCasesForOperator(
     .from(schema.abuseReports)
     .where(inArray(schema.abuseReports.caseId, caseIds))
     .orderBy(asc(schema.abuseReports.receivedAt));
-  const decisionRows = await db
+}
+
+type ModerationSubmissionRow = Awaited<
+  ReturnType<typeof selectModerationSubmissionRows>
+>[number];
+
+async function selectModerationDecisionRows(db: Db) {
+  return db
     .select({
       id: schema.abuseReportDecisions.id,
       caseId: schema.abuseReportDecisions.caseId,
@@ -593,16 +699,25 @@ export async function listAbuseCasesForOperator(
     })
     .from(schema.abuseReportDecisions)
     .orderBy(asc(schema.abuseReportDecisions.decidedAt));
+}
 
+type ModerationDecisionRow = Awaited<
+  ReturnType<typeof selectModerationDecisionRows>
+>[number];
+
+interface ModerationCaseGroup {
+  readonly mergedCaseIds: string[];
+  readonly submissions: ModerationSubmissionRecord[];
+  readonly decisions: ModerationDecisionRecord[];
+}
+
+function groupModerationCases(
+  caseRows: readonly ModerationCaseRow[],
+  submissionRows: readonly ModerationSubmissionRow[],
+  decisionRows: readonly ModerationDecisionRow[],
+): ReadonlyMap<string, ModerationCaseGroup> {
   const byId = new Map(caseRows.map((row) => [row.id, row] as const));
-  const roots = new Map<
-    string,
-    {
-      mergedCaseIds: string[];
-      submissions: ModerationSubmissionRecord[];
-      decisions: ModerationDecisionRecord[];
-    }
-  >();
+  const roots = new Map<string, ModerationCaseGroup>();
   for (const row of caseRows) {
     const rootId = resolveRootCaseId(row.id, byId);
     let group = roots.get(rootId);
@@ -615,25 +730,40 @@ export async function listAbuseCasesForOperator(
     }
   }
   for (const submission of submissionRows) {
-    const row = byId.get(submission.caseId);
-    if (row === undefined) {
+    if (!byId.has(submission.caseId)) {
       continue;
     }
-    const rootId = resolveRootCaseId(submission.caseId, byId);
-    roots.get(rootId)?.submissions.push(submission);
+    roots
+      .get(resolveRootCaseId(submission.caseId, byId))
+      ?.submissions.push(submission);
   }
   for (const decision of decisionRows) {
-    if (decision.caseId === null) {
+    if (decision.caseId === null || !byId.has(decision.caseId)) {
       continue;
     }
-    const row = byId.get(decision.caseId);
-    if (row === undefined) {
-      continue;
-    }
-    const rootId = resolveRootCaseId(decision.caseId, byId);
-    roots.get(rootId)?.decisions.push(decision);
+    roots
+      .get(resolveRootCaseId(decision.caseId, byId))
+      ?.decisions.push(decision);
   }
+  return roots;
+}
 
+export async function listAbuseCasesForOperator(
+  db: Db,
+  input: {
+    readonly status?: AbuseReportCaseStatus | undefined;
+    readonly now: Date;
+    readonly limit?: number | undefined;
+  },
+): Promise<readonly ModerationCaseRecord[]> {
+  const caseRows = await selectModerationCaseRows(db);
+  if (caseRows.length === 0) {
+    return [];
+  }
+  const caseIds = caseRows.map((row) => row.id);
+  const submissionRows = await selectModerationSubmissionRows(db, caseIds);
+  const decisionRows = await selectModerationDecisionRows(db);
+  const groups = groupModerationCases(caseRows, submissionRows, decisionRows);
   const limit = Math.max(
     1,
     Math.min(
@@ -649,7 +779,7 @@ export async function listAbuseCasesForOperator(
     if (input.status !== undefined && row.status !== input.status) {
       continue;
     }
-    const group = roots.get(row.id) ?? {
+    const group = groups.get(row.id) ?? {
       mergedCaseIds: [],
       submissions: [],
       decisions: [],
@@ -693,6 +823,224 @@ export async function disableShortLinkForPageBlock(
   return disabled.length;
 }
 
+async function lockAbuseCaseForUpdate(
+  tx: DbTx,
+  caseId: string,
+): Promise<LockedAbuseCase | undefined> {
+  const [found] = await tx
+    .select({
+      id: schema.abuseCases.id,
+      pageId: schema.abuseCases.pageId,
+      targetKind: schema.abuseCases.targetKind,
+      targetId: schema.abuseCases.targetId,
+      status: schema.abuseCases.status,
+      erasedAt: schema.abuseCases.erasedAt,
+    })
+    .from(schema.abuseCases)
+    .where(eq(schema.abuseCases.id, caseId))
+    .limit(1)
+    .for("update");
+  return found;
+}
+
+async function loadCaseGroupIds(
+  tx: DbTx,
+  rootCaseId: string,
+): Promise<readonly string[]> {
+  const caseLinks = await tx
+    .select({
+      id: schema.abuseCases.id,
+      mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
+    })
+    .from(schema.abuseCases);
+  const caseById = new Map(caseLinks.map((row) => [row.id, row] as const));
+  const caseIds = caseLinks
+    .map((row) => row.id)
+    .filter((id) => resolveRootCaseId(id, caseById) === rootCaseId);
+  if (!caseIds.includes(rootCaseId)) {
+    caseIds.push(rootCaseId);
+  }
+  return caseIds;
+}
+
+async function insertDecision(tx: DbTx, input: DecisionInput): Promise<void> {
+  await tx.insert(schema.abuseReportDecisions).values({
+    caseId: input.caseId,
+    actorUserId: input.actorUserId,
+    decision: input.decision,
+    reason: input.reason,
+    decidedAt: input.now,
+    createdAt: input.now,
+  });
+}
+
+async function markGroupSubmissionsResolved(
+  tx: DbTx,
+  groupCaseIds: readonly string[],
+  now: Date,
+): Promise<readonly ResolutionSubmission[]> {
+  const submissions = await tx
+    .select({
+      category: schema.abuseReports.category,
+      targetKind: schema.abuseReports.targetKind,
+      followUpForReportId: schema.abuseReports.followUpForReportId,
+      resolvedAt: schema.abuseReports.resolvedAt,
+    })
+    .from(schema.abuseReports)
+    .where(inArray(schema.abuseReports.caseId, groupCaseIds));
+  const resolutionDeadline = addDays(
+    now,
+    limits.abuseReports.retentionResolutionDays,
+  );
+  await tx
+    .update(schema.abuseReports)
+    .set({
+      resolvedAt: now,
+      expiresAt: sql`least(${schema.abuseReports.expiresAt}, ${resolutionDeadline})`,
+    })
+    .where(inArray(schema.abuseReports.caseId, groupCaseIds));
+  return submissions;
+}
+
+async function readPageSlug(
+  tx: DbTx,
+  pageId: string | null,
+): Promise<string | null> {
+  if (pageId === null) {
+    return null;
+  }
+  const [page] = await tx
+    .select({ slug: schema.pages.slug })
+    .from(schema.pages)
+    .where(eq(schema.pages.id, pageId))
+    .limit(1);
+  return page?.slug ?? null;
+}
+
+async function applyResolutionEnforcement(
+  tx: DbTx,
+  found: LockedAbuseCase,
+  input: {
+    readonly decision: AbuseReportOutcome;
+    readonly actorUserId: string;
+    readonly reason: string;
+    readonly now: Date;
+  },
+): Promise<{
+  readonly disabledLinkCount: number;
+  readonly pageSuspended: boolean;
+}> {
+  let disabledLinkCount = 0;
+  let pageSuspended = false;
+  if (input.decision === "link_disabled") {
+    if (found.pageId === null) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        "Cannot disable a link for an erased page",
+      );
+    }
+    const blockId = found.targetKind === "page" ? null : found.targetId;
+    disabledLinkCount = await disableShortLinkForPageBlock(tx, {
+      pageId: found.pageId,
+      blockId,
+    });
+  }
+  if (input.decision === "page_suspended") {
+    if (found.pageId === null) {
+      throw new AppError("VALIDATION_FAILED", "Cannot suspend an erased page");
+    }
+    await tx
+      .insert(schema.pageSuspensions)
+      .values({
+        pageId: found.pageId,
+        suspendedByUserId: input.actorUserId,
+        reason: input.reason,
+        createdAt: input.now,
+      })
+      .onConflictDoNothing();
+    pageSuspended = true;
+  }
+  return { disabledLinkCount, pageSuspended };
+}
+
+async function recordCaseResolution(
+  tx: DbTx,
+  caseId: string,
+  input: {
+    readonly decision: AbuseReportOutcome;
+    readonly actorUserId: string;
+    readonly reason: string;
+    readonly now: Date;
+  },
+): Promise<void> {
+  await tx
+    .update(schema.abuseCases)
+    .set({
+      status: "resolved",
+      outcome: input.decision,
+      resolvedAt: input.now,
+      resolvedByUserId: input.actorUserId,
+      resolutionReason: input.reason,
+      updatedAt: input.now,
+    })
+    .where(eq(schema.abuseCases.id, caseId));
+  await insertDecision(tx, {
+    caseId,
+    actorUserId: input.actorUserId,
+    decision: input.decision,
+    reason: input.reason,
+    now: input.now,
+  });
+}
+
+async function recordResolvedTotals(
+  tx: DbTx,
+  submissions: readonly ResolutionSubmission[],
+  now: Date,
+): Promise<void> {
+  // Non-identifying resolved totals preserve category/target/submission kind
+  // only; no case, page or visitor identifier is written here.
+  const resolvedTotals = new Map<
+    string,
+    {
+      readonly category: AbuseReportCategory;
+      readonly targetKind: AbuseReportTargetKind;
+      readonly submissionKind: "report" | "follow_up";
+      count: number;
+    }
+  >();
+  for (const submission of submissions) {
+    // A reopened case resolves its reports again; only count submissions
+    // that were still unresolved so the non-identifying total increments once.
+    if (submission.resolvedAt !== null) {
+      continue;
+    }
+    const submissionKind =
+      submission.followUpForReportId === null ? "report" : "follow_up";
+    const key = `${submission.category}|${submission.targetKind}|${submissionKind}`;
+    const existing = resolvedTotals.get(key);
+    if (existing === undefined) {
+      resolvedTotals.set(key, {
+        category: submission.category,
+        targetKind: submission.targetKind,
+        submissionKind,
+        count: 1,
+      });
+    } else {
+      existing.count += 1;
+    }
+  }
+  for (const total of resolvedTotals.values()) {
+    await incrementTotals(tx, {
+      now,
+      category: total.category,
+      targetKind: total.targetKind,
+      submissionKind: total.submissionKind,
+      resolved: total.count,
+    });
+  }
+}
+
 export async function resolveAbuseCase(
   db: Db,
   input: {
@@ -704,19 +1052,7 @@ export async function resolveAbuseCase(
   },
 ): Promise<ResolveAbuseCaseResult> {
   return db.transaction(async (tx) => {
-    const [found] = await tx
-      .select({
-        id: schema.abuseCases.id,
-        pageId: schema.abuseCases.pageId,
-        targetKind: schema.abuseCases.targetKind,
-        targetId: schema.abuseCases.targetId,
-        status: schema.abuseCases.status,
-        erasedAt: schema.abuseCases.erasedAt,
-      })
-      .from(schema.abuseCases)
-      .where(eq(schema.abuseCases.id, input.caseId))
-      .limit(1)
-      .for("update");
+    const found = await lockAbuseCaseForUpdate(tx, input.caseId);
     if (found === undefined) {
       throw new AppError("NOT_FOUND", "Case not found");
     }
@@ -726,156 +1062,23 @@ export async function resolveAbuseCase(
     if (found.status !== "open") {
       throw new AppError("CONFLICT", "Case is already closed");
     }
-
-    const caseLinks = await tx
-      .select({
-        id: schema.abuseCases.id,
-        mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
-      })
-      .from(schema.abuseCases);
-    const caseById = new Map(caseLinks.map((row) => [row.id, row] as const));
-    const groupCaseIds = caseLinks
-      .map((row) => row.id)
-      .filter((id) => resolveRootCaseId(id, caseById) === found.id);
-    if (!groupCaseIds.includes(found.id)) {
-      groupCaseIds.push(found.id);
-    }
-    const submissions = await tx
-      .select({
-        id: schema.abuseReports.id,
-        category: schema.abuseReports.category,
-        targetKind: schema.abuseReports.targetKind,
-        followUpForReportId: schema.abuseReports.followUpForReportId,
-        resolvedAt: schema.abuseReports.resolvedAt,
-      })
-      .from(schema.abuseReports)
-      .where(inArray(schema.abuseReports.caseId, groupCaseIds));
-    const resolutionDeadline = addDays(
+    const groupCaseIds = await loadCaseGroupIds(tx, found.id);
+    const submissions = await markGroupSubmissionsResolved(
+      tx,
+      groupCaseIds,
       input.now,
-      limits.abuseReports.retentionResolutionDays,
     );
-    await tx
-      .update(schema.abuseReports)
-      .set({
-        resolvedAt: input.now,
-        expiresAt: sql`least(${schema.abuseReports.expiresAt}, ${resolutionDeadline})`,
-      })
-      .where(inArray(schema.abuseReports.caseId, groupCaseIds));
-
-    let disabledLinkCount = 0;
-    let pageSuspended = false;
-    let pageSlug: string | null = null;
-    if (found.pageId !== null) {
-      const [page] = await tx
-        .select({ slug: schema.pages.slug })
-        .from(schema.pages)
-        .where(eq(schema.pages.id, found.pageId))
-        .limit(1);
-      pageSlug = page?.slug ?? null;
-    }
-    if (input.decision === "link_disabled") {
-      if (found.pageId === null) {
-        throw new AppError(
-          "VALIDATION_FAILED",
-          "Cannot disable a link for an erased page",
-        );
-      }
-      const blockId = found.targetKind === "page" ? null : found.targetId;
-      disabledLinkCount = await disableShortLinkForPageBlock(tx, {
-        pageId: found.pageId,
-        blockId,
-      });
-    }
-    if (input.decision === "page_suspended") {
-      if (found.pageId === null) {
-        throw new AppError(
-          "VALIDATION_FAILED",
-          "Cannot suspend an erased page",
-        );
-      }
-      await tx
-        .insert(schema.pageSuspensions)
-        .values({
-          pageId: found.pageId,
-          suspendedByUserId: input.actorUserId,
-          reason: input.reason,
-          createdAt: input.now,
-        })
-        .onConflictDoNothing();
-      pageSuspended = true;
-    }
-
-    await tx
-      .update(schema.abuseCases)
-      .set({
-        status: "resolved",
-        outcome: input.decision,
-        resolvedAt: input.now,
-        resolvedByUserId: input.actorUserId,
-        resolutionReason: input.reason,
-        updatedAt: input.now,
-      })
-      .where(eq(schema.abuseCases.id, found.id));
-
-    await tx.insert(schema.abuseReportDecisions).values({
-      caseId: found.id,
-      actorUserId: input.actorUserId,
-      decision: input.decision,
-      reason: input.reason,
-      decidedAt: input.now,
-      createdAt: input.now,
-    });
-
-    // Non-identifying resolved totals preserve category/target/submission kind
-    // only; no case, page or visitor identifier is written here.
-    const resolvedTotals = new Map<
-      string,
-      {
-        readonly category: AbuseReportCategory;
-        readonly targetKind: AbuseReportTargetKind;
-        readonly submissionKind: "report" | "follow_up";
-        count: number;
-      }
-    >();
-    for (const submission of submissions) {
-      // A reopened case resolves its reports again; only count submissions
-      // that were still unresolved so the non-identifying total increments once.
-      if (submission.resolvedAt !== null) {
-        continue;
-      }
-      const submissionKind =
-        submission.followUpForReportId === null ? "report" : "follow_up";
-      const key = `${submission.category}|${submission.targetKind}|${submissionKind}`;
-      const existing = resolvedTotals.get(key);
-      if (existing === undefined) {
-        resolvedTotals.set(key, {
-          category: submission.category,
-          targetKind: submission.targetKind,
-          submissionKind,
-          count: 1,
-        });
-      } else {
-        existing.count += 1;
-      }
-    }
-    for (const total of resolvedTotals.values()) {
-      await incrementTotals(tx, {
-        now: input.now,
-        category: total.category,
-        targetKind: total.targetKind,
-        submissionKind: total.submissionKind,
-        resolved: total.count,
-      });
-    }
-
+    const pageSlug = await readPageSlug(tx, found.pageId);
+    const enforcement = await applyResolutionEnforcement(tx, found, input);
+    await recordCaseResolution(tx, found.id, input);
+    await recordResolvedTotals(tx, submissions, input.now);
     return {
       caseId: found.id,
       outcome: input.decision,
       resolvedAt: input.now,
       pageId: found.pageId,
       pageSlug,
-      disabledLinkCount,
-      pageSuspended,
+      ...enforcement,
     };
   });
 }
@@ -890,16 +1093,7 @@ export async function reopenAbuseCase(
   },
 ): Promise<{ readonly caseId: string; readonly reopened: true }> {
   return db.transaction(async (tx) => {
-    const [found] = await tx
-      .select({
-        id: schema.abuseCases.id,
-        status: schema.abuseCases.status,
-        erasedAt: schema.abuseCases.erasedAt,
-      })
-      .from(schema.abuseCases)
-      .where(eq(schema.abuseCases.id, input.caseId))
-      .limit(1)
-      .for("update");
+    const found = await lockAbuseCaseForUpdate(tx, input.caseId);
     if (found === undefined) {
       throw new AppError("NOT_FOUND", "Case not found");
     }
@@ -921,16 +1115,101 @@ export async function reopenAbuseCase(
         updatedAt: input.now,
       })
       .where(eq(schema.abuseCases.id, found.id));
-    await tx.insert(schema.abuseReportDecisions).values({
+    await insertDecision(tx, {
       caseId: found.id,
       actorUserId: input.actorUserId,
       decision: "reopened",
       reason: input.reason,
-      decidedAt: input.now,
-      createdAt: input.now,
+      now: input.now,
     });
     return { caseId: found.id, reopened: true } as const;
   });
+}
+
+interface MergeCandidateRow {
+  readonly id: string;
+  readonly status: AbuseReportCaseStatus;
+  readonly mergedIntoCaseId: string | null;
+  readonly erasedAt: Date | null;
+}
+
+async function lockMergeCandidates(
+  tx: DbTx,
+  input: { readonly sourceCaseId: string; readonly targetCaseId: string },
+): Promise<
+  | { readonly source: MergeCandidateRow; readonly target: MergeCandidateRow }
+  | undefined
+> {
+  const rows = await tx
+    .select({
+      id: schema.abuseCases.id,
+      status: schema.abuseCases.status,
+      mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
+      erasedAt: schema.abuseCases.erasedAt,
+    })
+    .from(schema.abuseCases)
+    .where(
+      inArray(schema.abuseCases.id, [input.sourceCaseId, input.targetCaseId]),
+    )
+    .for("update");
+  const source = rows.find((row) => row.id === input.sourceCaseId);
+  const target = rows.find((row) => row.id === input.targetCaseId);
+  if (source === undefined || target === undefined) {
+    throw new AppError("NOT_FOUND", "Case not found");
+  }
+  return { source, target };
+}
+
+function assertMergeable(
+  source: MergeCandidateRow,
+  target: MergeCandidateRow,
+): void {
+  if (source.erasedAt !== null || target.erasedAt !== null) {
+    throw new AppError("CONFLICT", "Cannot merge an erased case");
+  }
+  if (source.status !== "open" || target.status !== "open") {
+    throw new AppError("CONFLICT", "Both cases must be open to merge");
+  }
+  if (target.mergedIntoCaseId !== null) {
+    throw new AppError("CONFLICT", "Target case is already merged");
+  }
+}
+
+async function markCaseMerged(
+  tx: DbTx,
+  sourceId: string,
+  targetId: string,
+  input: {
+    readonly actorUserId: string;
+    readonly reason: string;
+    readonly now: Date;
+  },
+): Promise<number> {
+  const submissions = await tx
+    .select({ id: schema.abuseReports.id })
+    .from(schema.abuseReports)
+    .where(eq(schema.abuseReports.caseId, sourceId));
+  if (submissions.length === 0) {
+    throw new AppError("VALIDATION_FAILED", "Case has no submissions to merge");
+  }
+  // Only the case grouping link changes; every submission row, its evidence,
+  // contact and deadline stays on the original row untouched.
+  await tx
+    .update(schema.abuseCases)
+    .set({
+      status: "merged",
+      mergedIntoCaseId: targetId,
+      updatedAt: input.now,
+    })
+    .where(eq(schema.abuseCases.id, sourceId));
+  await insertDecision(tx, {
+    caseId: sourceId,
+    actorUserId: input.actorUserId,
+    decision: "merged",
+    reason: input.reason,
+    now: input.now,
+  });
+  return submissions.length;
 }
 
 export async function mergeAbuseCases(
@@ -947,64 +1226,18 @@ export async function mergeAbuseCases(
     throw new AppError("VALIDATION_FAILED", "Cannot merge a case into itself");
   }
   return db.transaction(async (tx) => {
-    const rows = await tx
-      .select({
-        id: schema.abuseCases.id,
-        status: schema.abuseCases.status,
-        mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
-        erasedAt: schema.abuseCases.erasedAt,
-      })
-      .from(schema.abuseCases)
-      .where(
-        inArray(schema.abuseCases.id, [
-          input.sourceCaseId,
-          input.targetCaseId,
-        ]),
-      )
-      .for("update");
-    const source = rows.find((row) => row.id === input.sourceCaseId);
-    const target = rows.find((row) => row.id === input.targetCaseId);
-    if (source === undefined || target === undefined) {
+    const candidates = await lockMergeCandidates(tx, input);
+    if (candidates === undefined) {
       throw new AppError("NOT_FOUND", "Case not found");
     }
-    if (source.erasedAt !== null || target.erasedAt !== null) {
-      throw new AppError("CONFLICT", "Cannot merge an erased case");
-    }
-    if (source.status !== "open" || target.status !== "open") {
-      throw new AppError("CONFLICT", "Both cases must be open to merge");
-    }
-    if (target.mergedIntoCaseId !== null) {
-      throw new AppError("CONFLICT", "Target case is already merged");
-    }
-    const submissions = await tx
-      .select({ id: schema.abuseReports.id })
-      .from(schema.abuseReports)
-      .where(eq(schema.abuseReports.caseId, source.id));
-    if (submissions.length === 0) {
-      throw new AppError(
-        "VALIDATION_FAILED",
-        "Case has no submissions to merge",
-      );
-    }
-    // Only the case grouping link changes; every submission row, its evidence,
-    // contact and deadline stays on the original row untouched.
-    await tx
-      .update(schema.abuseCases)
-      .set({
-        status: "merged",
-        mergedIntoCaseId: target.id,
-        updatedAt: input.now,
-      })
-      .where(eq(schema.abuseCases.id, source.id));
-    await tx.insert(schema.abuseReportDecisions).values({
-      caseId: source.id,
-      actorUserId: input.actorUserId,
-      decision: "merged",
-      reason: input.reason,
-      decidedAt: input.now,
-      createdAt: input.now,
-    });
-    return { merged: true, movedCount: submissions.length } as const;
+    assertMergeable(candidates.source, candidates.target);
+    const movedCount = await markCaseMerged(
+      tx,
+      candidates.source.id,
+      candidates.target.id,
+      input,
+    );
+    return { merged: true, movedCount } as const;
   });
 }
 
@@ -1016,18 +1249,7 @@ async function scrubReportsInCase(
   await tx
     .update(schema.abuseReports)
     .set({
-      pageId: null,
-      ownerUserId: null,
-      revisionId: null,
-      revisionNumber: null,
-      revisionStatus: "unknown",
-      targetId: null,
-      details: null,
-      reporterContact: null,
-      submissionTokenHash: null,
-      followUpReferenceHash: null,
-      followUpForReportId: null,
-      reportedDestination: null,
+      ...CLEARED_REPORT_FIELDS,
       scrubbedAt: sql`coalesce(${schema.abuseReports.scrubbedAt}, ${now})`,
     })
     .where(eq(schema.abuseReports.caseId, caseId));
@@ -1042,9 +1264,7 @@ async function scrubCaseMetadata(
   await tx
     .update(schema.abuseCases)
     .set({
-      pageId: null,
-      ownerUserId: null,
-      targetId: null,
+      ...CLEARED_CASE_FIELDS,
       ...(erase ? { erasedAt: now } : {}),
       scrubbedAt: sql`coalesce(${schema.abuseCases.scrubbedAt}, ${now})`,
       updatedAt: now,
@@ -1087,16 +1307,7 @@ export async function eraseAbuseCase(
   },
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [found] = await tx
-      .select({
-        id: schema.abuseCases.id,
-        status: schema.abuseCases.status,
-        erasedAt: schema.abuseCases.erasedAt,
-      })
-      .from(schema.abuseCases)
-      .where(eq(schema.abuseCases.id, input.caseId))
-      .limit(1)
-      .for("update");
+    const found = await lockAbuseCaseForUpdate(tx, input.caseId);
     if (found === undefined) {
       throw new AppError("NOT_FOUND", "Case not found");
     }
@@ -1107,32 +1318,88 @@ export async function eraseAbuseCase(
       throw new AppError("CONFLICT", "Only unresolved cases can be erased");
     }
     // Include every merged source case already grouped under this open case.
-    const caseLinks = await tx
-      .select({
-        id: schema.abuseCases.id,
-        mergedIntoCaseId: schema.abuseCases.mergedIntoCaseId,
-      })
-      .from(schema.abuseCases);
-    const caseById = new Map(caseLinks.map((row) => [row.id, row] as const));
-    const caseIds = caseLinks
-      .map((row) => row.id)
-      .filter((id) => resolveRootCaseId(id, caseById) === found.id);
-    if (!caseIds.includes(found.id)) {
-      caseIds.push(found.id);
-    }
+    const caseIds = await loadCaseGroupIds(tx, found.id);
     for (const caseId of caseIds) {
       await scrubReportsInCase(tx, caseId, input.now);
       await scrubCaseMetadata(tx, caseId, input.now, true);
     }
-    await tx.insert(schema.abuseReportDecisions).values({
+    await insertDecision(tx, {
       caseId: null,
       actorUserId: input.actorUserId,
       decision: "erased",
       reason: input.reason,
-      decidedAt: input.now,
-      createdAt: input.now,
+      now: input.now,
     });
   });
+}
+
+async function selectOwnerReportIdsForErasure(
+  tx: DbTx,
+  userId: string,
+): Promise<readonly { readonly id: string; readonly caseId: string }[]> {
+  const userPages = tx
+    .select({ id: schema.pages.id })
+    .from(schema.pages)
+    .where(eq(schema.pages.userId, userId));
+  return tx
+    .select({
+      id: schema.abuseReports.id,
+      caseId: schema.abuseReports.caseId,
+    })
+    .from(schema.abuseReports)
+    .where(
+      and(
+        isNull(schema.abuseReports.scrubbedAt),
+        or(
+          eq(schema.abuseReports.ownerUserId, userId),
+          inArray(schema.abuseReports.pageId, userPages),
+        ),
+      ),
+    )
+    .for("update");
+}
+
+async function scrubReportsByIds(
+  tx: DbTx,
+  reportIds: readonly string[],
+  now: Date,
+): Promise<void> {
+  await tx
+    .update(schema.abuseReports)
+    .set({ ...CLEARED_REPORT_FIELDS, scrubbedAt: now })
+    .where(inArray(schema.abuseReports.id, reportIds));
+}
+
+async function caseHasUnscrubbedReports(
+  tx: DbTx,
+  caseId: string,
+): Promise<boolean> {
+  const [remaining] = await tx
+    .select({ id: schema.abuseReports.id })
+    .from(schema.abuseReports)
+    .where(
+      and(
+        eq(schema.abuseReports.caseId, caseId),
+        isNull(schema.abuseReports.scrubbedAt),
+      ),
+    )
+    .limit(1);
+  return remaining !== undefined;
+}
+
+async function eraseCasesWithoutRemainingReports(
+  tx: DbTx,
+  caseIds: readonly string[],
+  now: Date,
+): Promise<readonly string[]> {
+  const erasedCaseIds: string[] = [];
+  for (const caseId of caseIds) {
+    if (!(await caseHasUnscrubbedReports(tx, caseId))) {
+      await scrubCaseMetadata(tx, caseId, now, true);
+      erasedCaseIds.push(caseId);
+    }
+  }
+  return erasedCaseIds;
 }
 
 export async function eraseAbuseReportsForOwnerInTransaction(
@@ -1144,79 +1411,30 @@ export async function eraseAbuseReportsForOwnerInTransaction(
     readonly now: Date;
   },
 ): Promise<readonly string[]> {
-  const userPages = tx
-    .select({ id: schema.pages.id })
-    .from(schema.pages)
-    .where(eq(schema.pages.userId, input.userId));
-  const reportRows = await tx
-    .select({
-      id: schema.abuseReports.id,
-      caseId: schema.abuseReports.caseId,
-    })
-    .from(schema.abuseReports)
-    .where(
-      and(
-        isNull(schema.abuseReports.scrubbedAt),
-        or(
-          eq(schema.abuseReports.ownerUserId, input.userId),
-          inArray(schema.abuseReports.pageId, userPages),
-        ),
-      ),
-    )
-    .for("update");
+  const reportRows = await selectOwnerReportIdsForErasure(tx, input.userId);
   if (reportRows.length === 0) {
     return [];
   }
   // Erase only the rows that identify this creator; sibling or resolved
   // submissions in a merged/multi-report case keep their own evidence.
-  const reportIds = reportRows.map((row) => row.id);
-  await tx
-    .update(schema.abuseReports)
-    .set({
-      pageId: null,
-      ownerUserId: null,
-      revisionId: null,
-      revisionNumber: null,
-      revisionStatus: "unknown",
-      targetId: null,
-      details: null,
-      reporterContact: null,
-      submissionTokenHash: null,
-      followUpReferenceHash: null,
-      followUpForReportId: null,
-      reportedDestination: null,
-      scrubbedAt: input.now,
-    })
-    .where(inArray(schema.abuseReports.id, reportIds));
-
-  const affectedCaseIds = [
-    ...new Set(reportRows.map((row) => row.caseId)),
-  ];
-  const erasedCaseIds: string[] = [];
-  for (const caseId of affectedCaseIds) {
-    const [remaining] = await tx
-      .select({ id: schema.abuseReports.id })
-      .from(schema.abuseReports)
-      .where(
-        and(
-          eq(schema.abuseReports.caseId, caseId),
-          isNull(schema.abuseReports.scrubbedAt),
-        ),
-      )
-      .limit(1);
-    if (remaining === undefined) {
-      await scrubCaseMetadata(tx, caseId, input.now, true);
-      erasedCaseIds.push(caseId);
-    }
-  }
+  await scrubReportsByIds(
+    tx,
+    reportRows.map((row) => row.id),
+    input.now,
+  );
+  const affectedCaseIds = [...new Set(reportRows.map((row) => row.caseId))];
+  const erasedCaseIds = await eraseCasesWithoutRemainingReports(
+    tx,
+    affectedCaseIds,
+    input.now,
+  );
   await promoteUnmergedChildren(tx, erasedCaseIds, input.now);
-  await tx.insert(schema.abuseReportDecisions).values({
+  await insertDecision(tx, {
     caseId: null,
     actorUserId: input.actorUserId ?? null,
     decision: "erased",
     reason: input.reason,
-    decidedAt: input.now,
-    createdAt: input.now,
+    now: input.now,
   });
   return erasedCaseIds;
 }
@@ -1236,71 +1454,61 @@ export async function eraseAbuseReportsForOwner(
   });
 }
 
+async function lockExpiredReports(
+  tx: DbTx,
+  now: Date,
+): Promise<readonly { readonly id: string; readonly caseId: string }[]> {
+  return tx
+    .select({
+      id: schema.abuseReports.id,
+      caseId: schema.abuseReports.caseId,
+    })
+    .from(schema.abuseReports)
+    .where(
+      and(
+        lte(schema.abuseReports.expiresAt, now),
+        isNull(schema.abuseReports.scrubbedAt),
+      ),
+    )
+    .for("update");
+}
+
+async function scrubCaseAfterExpiry(
+  tx: DbTx,
+  caseIds: readonly string[],
+  now: Date,
+): Promise<void> {
+  for (const caseId of caseIds) {
+    if (await caseHasUnscrubbedReports(tx, caseId)) {
+      continue;
+    }
+    await tx
+      .update(schema.abuseCases)
+      .set({
+        ...CLEARED_CASE_FIELDS,
+        scrubbedAt: sql`coalesce(${schema.abuseCases.scrubbedAt}, ${now})`,
+        updatedAt: now,
+      })
+      .where(eq(schema.abuseCases.id, caseId));
+  }
+}
+
 export async function scrubExpiredAbuseReports(
   db: Db,
   now: Date,
 ): Promise<{ readonly scrubbedCount: number }> {
   return db.transaction(async (tx) => {
-    const expired = await tx
-      .select({
-        id: schema.abuseReports.id,
-        caseId: schema.abuseReports.caseId,
-      })
-      .from(schema.abuseReports)
-      .where(
-        and(
-          lte(schema.abuseReports.expiresAt, now),
-          isNull(schema.abuseReports.scrubbedAt),
-        ),
-      )
-      .for("update");
+    const expired = await lockExpiredReports(tx, now);
     if (expired.length === 0) {
       return { scrubbedCount: 0 } as const;
     }
-    const ids = expired.map((row) => row.id);
-    await tx
-      .update(schema.abuseReports)
-      .set({
-        pageId: null,
-        ownerUserId: null,
-        revisionId: null,
-        revisionNumber: null,
-        revisionStatus: "unknown",
-        targetId: null,
-        details: null,
-        reporterContact: null,
-        submissionTokenHash: null,
-        followUpReferenceHash: null,
-        followUpForReportId: null,
-        reportedDestination: null,
-        scrubbedAt: now,
-      })
-      .where(inArray(schema.abuseReports.id, ids));
+    await scrubReportsByIds(
+      tx,
+      expired.map((row) => row.id),
+      now,
+    );
     const affectedCaseIds = [...new Set(expired.map((row) => row.caseId))];
-    for (const caseId of affectedCaseIds) {
-      const [remaining] = await tx
-        .select({ id: schema.abuseReports.id })
-        .from(schema.abuseReports)
-        .where(
-          and(
-            eq(schema.abuseReports.caseId, caseId),
-            isNull(schema.abuseReports.scrubbedAt),
-          ),
-        )
-        .limit(1);
-      if (remaining === undefined) {
-        await tx
-          .update(schema.abuseCases)
-          .set({
-            pageId: null,
-            ownerUserId: null,
-            targetId: null,
-            scrubbedAt: sql`coalesce(${schema.abuseCases.scrubbedAt}, ${now})`,
-            updatedAt: now,
-          })
-          .where(eq(schema.abuseCases.id, caseId));
-      }
-    }
+    await scrubCaseAfterExpiry(tx, affectedCaseIds, now);
     return { scrubbedCount: expired.length } as const;
   });
 }

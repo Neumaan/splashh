@@ -351,6 +351,14 @@ export function buildRpcPayload(
     const pageId = typeof body["pageId"] === "string" ? body["pageId"] : "";
     return { json: { pageId, items: [] } };
   }
+  const misc = handleMiscRpc(pathname, body);
+  return misc === null ? { json: {} } : misc;
+}
+
+function handleMiscRpc(
+  pathname: string,
+  body: Record<string, unknown>,
+): { readonly json: unknown } | null {
   if (pathname === "/api/rpc/safety/submitAppeal") {
     return {
       json: {
@@ -378,7 +386,7 @@ export function buildRpcPayload(
       },
     };
   }
-  return { json: {} };
+  return null;
 }
 
 export interface WebApiRouteOptions {

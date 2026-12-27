@@ -167,4 +167,3 @@ export type RequireRole = (
 ) => void;
 
 export type RequireOwner = (actor: Actor, owned: Owned) => void;
-

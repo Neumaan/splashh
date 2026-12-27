@@ -58,4 +58,3 @@ describe("declared routes have files on disk", () => {
     ]);
   });
 });
-

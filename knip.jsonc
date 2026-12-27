@@ -14,6 +14,7 @@
   // Astro components consume this helper; Knip does not follow `.astro` imports.
   "ignoreIssues": {
     "apps/marketing/src/lib/utility.ts": ["exports"],
+    "apps/marketing/src/lib/report.ts": ["exports"],
   },
   "workspaces": {
     ".": {

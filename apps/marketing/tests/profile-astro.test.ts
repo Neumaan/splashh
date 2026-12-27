@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 import { limits } from "@saas/config/limits";
+import { routes } from "@saas/config/routes";
 import { build } from "astro";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -114,6 +115,15 @@ describe("built public profile HTML artifact", () => {
       attributes.includes(beaconName),
     );
     expect(emittedBeaconScripts).toHaveLength(1);
+  });
+
+  it("keeps the report control in the profile footer outside the creator surface", () => {
+    const controlIndex = html.indexOf("data-report-control");
+    const profileSurfaceIndex = html.indexOf('class="spr-page');
+    expect(profileSurfaceIndex).toBeGreaterThan(-1);
+    expect(controlIndex).toBeGreaterThan(profileSurfaceIndex);
+    expect(html).toContain(`href="${routes.marketing.report("asha")}"`);
+    expect(html).toContain("Report this page");
   });
 
   it("emits renderer CSS after the shared tokens so the split and theme seams work", () => {

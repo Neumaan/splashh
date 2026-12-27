@@ -2,7 +2,7 @@
 
 Public Astro site, deployed to Cloudflare Workers.
 
-It serves the landing page, blog, feature pages, and the creator profile at `/@{slug}`. The profile is the only route with `prerender = false`; everything else is static and cached at the edge.
+It serves the landing page, blog, feature pages, the creator profile at `/@{slug}` and the visitor report page at `/report`. The profile and report routes use `prerender = false`; everything else is static and cached at the edge.
 
 ## Status
 
@@ -54,8 +54,8 @@ Shell implemented (`stub: true` remains until the content tickets land). `BaseLa
 
 ## Public profile (T07.01, D134, D223)
 
-`src/pages/@[slug].astro` (`export const prerender = false`) is the only SSR
-route. It loads typed env (`loadMarketingEnv()`), reads the strict public
+`src/pages/@[slug].astro` (`export const prerender = false`) is one of the two
+SSR routes (with the T07.06 `/report` page). It loads typed env (`loadMarketingEnv()`), reads the strict public
 snapshot from `GET ${PUBLIC_API_URL}/api/public/pages?slug=...` through
 `safeFetch` (`src/lib/profile.ts`), validates it with
 `publicPageSnapshotSchema` including slug match, and renders the shared
@@ -121,6 +121,10 @@ consent (O-S6-02). `tests/profile-cache.test.ts` covers the explicit cache
 layer's HIT/MISS, source-normalized shared entries, t0/t0+4m/t0+5m permission,
 visibility transitions and malformed metadata; a local Worker run with a stub
 API is not deployed evidence. T07.02 and T08.01 remain open dependencies.
+
+## Visitor reports (T07.06)
+
+`src/components/ReportControl.astro` renders the catalog-backed “Report this page” link in the `ProfileLayout` footer slot outside the creator-rendered surface, so creator custom CSS cannot hide or remove it. It links to `routes.marketing.report(slug)` (`/report?slug=...`). `src/pages/report.astro` (`prerender = false`) resolves the request through `resolveReportPage` in `src/lib/report.ts`: it loads the strict public profile snapshot and the server-minted challenge from `GET /api/public/reports/token` (via `safeFetch`), renders `ReportPage.astro` only when both exist, and returns strict `no-store` 404/503 states otherwise (missing page vs unavailable intake stay distinct). `ReportPage.astro` is static SSR markup inside the neutral `UtilityLayout` with zero client JavaScript: a native `POST` form to `routes.api.publicReports()` carrying slug, revision id, submission token, timing token, honeypot, target (whole page/block/individual link from the rendered document), configured categories, 2000-character-capped optional details, optional email and follow-up guidance; the approved prohibited-content policy copy comes from `src/messages/en.json` under `report.*`. The middleware caches only `/@{slug}`; `/report` always sets `no-store`, the shared security headers and a CSP whose `form-action` permits the configured API origin. `tests/report.test.ts` covers the catalog helpers and snapshot-then-challenge resolution; `tests/fixtures/report` + `tests/report-astro.test.ts` compile the production component and verify the zero-script native form fields, configured categories/limits, explicit no-form states and report footer control; `tests/profile-astro.test.ts` asserts the footer control renders outside the creator surface. Deployed provider/browser report flow evidence remains open with T14.01-T14.04.
 
 ## Provider embed activation (T06.07)
 

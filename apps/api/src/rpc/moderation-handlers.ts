@@ -53,8 +53,7 @@ async function requireOperator(
 }
 
 function isUpcomingExpiry(expiresAt: Date, now: Date): boolean {
-  const expiryWindowMs =
-    limits.abuseReports.upcomingExpiryHours * MS_PER_HOUR;
+  const expiryWindowMs = limits.abuseReports.upcomingExpiryHours * MS_PER_HOUR;
   const expiresMs = expiresAt.getTime();
   return (
     expiresMs > now.getTime() && expiresMs - now.getTime() <= expiryWindowMs
@@ -86,7 +85,10 @@ function toModerationSubmission(
   };
 }
 
-function toModerationCase(row: ModerationCaseRecord, now: Date): ModerationCase {
+function toModerationCase(
+  row: ModerationCaseRecord,
+  now: Date,
+): ModerationCase {
   const submissions = row.submissions.map((submission) =>
     toModerationSubmission(submission, now),
   );
@@ -118,14 +120,7 @@ function toModerationCase(row: ModerationCaseRecord, now: Date): ModerationCase 
   };
 }
 
-/**
- * Minimum operator moderation RPCs (T07.06/T15.04 forward): every request
- * passes `requireActiveSession` and `requireRole`, which refuses non-admins
- * and admins without enrolled 2FA. Decisions record actor/time/decision/reason
- * with no copied evidence; enforcement actually disables links or suspends the
- * page.
- */
-export function buildModerationHandlers(deps: RpcDeps) {
+function buildCaseHandlers(deps: RpcDeps) {
   return {
     list: base.moderation.list.handler(async ({ input, context }) => {
       const operator = await requireOperator(deps, context, "read");
@@ -138,6 +133,15 @@ export function buildModerationHandlers(deps: RpcDeps) {
       };
     }),
 
+    purgeExpired: base.moderation.purgeExpired.handler(async ({ context }) => {
+      const operator = await requireOperator(deps, context, "review");
+      return purgeExpiredAbuseReports(operator.db, operator.now);
+    }),
+  };
+}
+
+function buildDecisionHandlers(deps: RpcDeps) {
+  return {
     review: base.moderation.review.handler(async ({ input, context }) => {
       const operator = await requireOperator(deps, context, "review");
       const reviewed = await resolveAbuseCase(operator.db, {
@@ -190,12 +194,19 @@ export function buildModerationHandlers(deps: RpcDeps) {
       });
       return { erased: true };
     }),
+  };
+}
 
-    purgeExpired: base.moderation.purgeExpired.handler(
-      async ({ context }) => {
-        const operator = await requireOperator(deps, context, "review");
-        return purgeExpiredAbuseReports(operator.db, operator.now);
-      },
-    ),
+/**
+ * Minimum operator moderation RPCs (T07.06/T15.04 forward): every request
+ * passes `requireActiveSession` and `requireRole`, which refuses non-admins
+ * and admins without enrolled 2FA. Decisions record actor/time/decision/reason
+ * with no copied evidence; enforcement actually disables links or suspends the
+ * page.
+ */
+export function buildModerationHandlers(deps: RpcDeps) {
+  return {
+    ...buildCaseHandlers(deps),
+    ...buildDecisionHandlers(deps),
   };
 }

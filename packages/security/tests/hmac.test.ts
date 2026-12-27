@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { assert, property, string } from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { safeEqual, verifyWebhookSignature } from "../index";
+import { deriveHmacToken, safeEqual, verifyWebhookSignature } from "../index";
 
 /**
  * Behaviour under test, written before the implementation:
@@ -196,6 +196,51 @@ describe("safeEqual", () => {
   it("compares UTF-8 bytes rather than characters", () => {
     // "é" is two bytes in UTF-8, "e" is one, so the byte lengths differ.
     expect(safeEqual("café", "cafe")).toBe(false);
+  });
+});
+
+describe("deriveHmacToken", () => {
+  const DERIVED_SECRET = "secret_test_0000000000000000";
+  const OTHER_DERIVED_SECRET = "secret_test_1111111111111111";
+  /**
+   * HMAC-SHA256("follow-up\0report-1", DERIVED_SECRET) base64url encoded,
+   * computed out of band with `node:crypto` and recorded as a literal.
+   */
+  const KNOWN_DERIVED_TOKEN = "bf4NwC9IlufiQA7J-sZATm3gotNpUy1iUftL3zCtMxk";
+
+  it("derives the known base64url token for a literal secret, purpose and value", () => {
+    expect(deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1")).toBe(
+      KNOWN_DERIVED_TOKEN,
+    );
+  });
+
+  it("is deterministic for identical inputs so stored-hash retries recompute it", () => {
+    const first = deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1");
+    const second = deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1");
+
+    expect(first).toBe(second);
+  });
+
+  it("separates the purpose even for the same value and secret", () => {
+    expect(deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1")).not.toBe(
+      deriveHmacToken(DERIVED_SECRET, "other", "report-1"),
+    );
+  });
+
+  it("binds both the value and the secret into the token", () => {
+    expect(deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1")).not.toBe(
+      deriveHmacToken(DERIVED_SECRET, "follow-up", "report-2"),
+    );
+    expect(deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1")).not.toBe(
+      deriveHmacToken(OTHER_DERIVED_SECRET, "follow-up", "report-1"),
+    );
+  });
+
+  it("emits URL-safe base64url characters without padding", () => {
+    const token = deriveHmacToken(DERIVED_SECRET, "follow-up", "report-1");
+
+    expect(token).toMatch(/^[A-Za-z0-9_-]+$/u);
+    expect(token).not.toContain("=");
   });
 });
 

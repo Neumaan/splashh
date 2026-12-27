@@ -1,7 +1,11 @@
-import { and, eq, isNotNull, notExists, sql } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
 import { schema } from "../schema";
+import {
+  livePublishedPageFilter,
+  livePublishedRevisionJoin,
+} from "./live-pages";
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -26,15 +30,6 @@ export async function findPublishedPageBySlug(
   // Public projection: ownerId is deliberately absent because the row is
   // public only while the page is live and points to a published revision.
   // A banned creator or active T07.06 page suspension looks missing (D105).
-  const activeSuspension = db
-    .select({ one: sql`1` })
-    .from(schema.pageSuspensions)
-    .where(
-      and(
-        eq(schema.pageSuspensions.pageId, schema.pages.id),
-        sql`${schema.pageSuspensions.liftedAt} is null`,
-      ),
-    );
   const rows = await db
     .select({
       slug: schema.pages.slug,
@@ -43,22 +38,14 @@ export async function findPublishedPageBySlug(
       document: schema.pageRevisions.document,
     })
     .from(schema.pages)
-    .innerJoin(
-      schema.pageRevisions,
-      and(
-        eq(schema.pages.publishedVersionId, schema.pageRevisions.id),
-        eq(schema.pageRevisions.pageId, schema.pages.id),
-      ),
-    )
+    .innerJoin(schema.pageRevisions, livePublishedRevisionJoin())
     .innerJoin(schema.user, eq(schema.pages.userId, schema.user.id))
     .where(
       and(
         eq(schema.pages.slug, slug),
-        eq(schema.pages.status, "live"),
-        eq(schema.user.banned, false),
+        livePublishedPageFilter(db),
         isNotNull(schema.pages.publishedVersionId),
         isNotNull(schema.pages.publishedAt),
-        notExists(activeSuspension),
       ),
     )
     .limit(1);

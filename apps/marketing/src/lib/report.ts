@@ -43,10 +43,7 @@ export function publicReportEndpoint(apiOrigin: string): string {
   return `${apiOrigin.replace(/\/+$/u, "")}${routes.api.publicReports()}`;
 }
 
-export function publicReportTokenUrl(
-  apiOrigin: string,
-  slug: string,
-): string {
+export function publicReportTokenUrl(apiOrigin: string, slug: string): string {
   const origin = apiOrigin.replace(/\/+$/u, "");
   const query = new URLSearchParams({ slug }).toString();
   return `${origin}${routes.api.publicReportToken()}?${query}`;
@@ -165,6 +162,26 @@ export const REPORT_HTTP_SERVICE_UNAVAILABLE = 503;
  * challenge. Missing pages and unavailable intake stay distinct; the form is
  * only rendered when both the public snapshot and operator-backed intake exist.
  */
+function notFoundResolution(
+  headers: Readonly<Record<string, string>>,
+): ReportPageResolution {
+  return {
+    result: { status: "not-found" },
+    httpStatus: REPORT_HTTP_NOT_FOUND,
+    headers,
+  };
+}
+
+function unavailableResolution(
+  headers: Readonly<Record<string, string>>,
+): ReportPageResolution {
+  return {
+    result: { status: "unavailable" },
+    httpStatus: REPORT_HTTP_SERVICE_UNAVAILABLE,
+    headers,
+  };
+}
+
 export async function resolveReportPage(input: {
   readonly apiOrigin: string;
   readonly slug: string;
@@ -172,11 +189,7 @@ export async function resolveReportPage(input: {
 }): Promise<ReportPageResolution> {
   const headers = profileUnavailableHeaders(input.apiOrigin);
   if (input.slug.length === 0) {
-    return {
-      result: { status: "not-found" },
-      httpStatus: REPORT_HTTP_NOT_FOUND,
-      headers,
-    };
+    return notFoundResolution(headers);
   }
   const snapshot = await loadPublicProfileSnapshot(
     input.apiOrigin,
@@ -184,18 +197,10 @@ export async function resolveReportPage(input: {
     input.fetcher,
   );
   if (snapshot.status === "not-found") {
-    return {
-      result: { status: "not-found" },
-      httpStatus: REPORT_HTTP_NOT_FOUND,
-      headers,
-    };
+    return notFoundResolution(headers);
   }
   if (snapshot.status === "unavailable") {
-    return {
-      result: { status: "unavailable" },
-      httpStatus: REPORT_HTTP_SERVICE_UNAVAILABLE,
-      headers,
-    };
+    return unavailableResolution(headers);
   }
   const token = await loadReportToken(
     input.apiOrigin,
@@ -203,18 +208,10 @@ export async function resolveReportPage(input: {
     input.fetcher,
   );
   if (token.status === "not-found") {
-    return {
-      result: { status: "not-found" },
-      httpStatus: REPORT_HTTP_NOT_FOUND,
-      headers,
-    };
+    return notFoundResolution(headers);
   }
   if (token.status === "unavailable") {
-    return {
-      result: { status: "unavailable" },
-      httpStatus: REPORT_HTTP_SERVICE_UNAVAILABLE,
-      headers,
-    };
+    return unavailableResolution(headers);
   }
   return {
     result: {

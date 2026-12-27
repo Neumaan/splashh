@@ -175,6 +175,7 @@ describe("minimal Astro rendering through @saas/i18n", () => {
       "500.astro",
       "@[slug].astro",
       "index.astro",
+      "report.astro",
     ]);
   });
 });
