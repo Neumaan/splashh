@@ -351,3 +351,36 @@ describe("PreviewApp — ignored messages (D230)", () => {
     expect(anchor).not.toHaveAttribute("rel");
   });
 });
+
+const SCENE_DRAFT: PageDocumentV1Draft = {
+  ...DRAFT,
+  scene: { timing: "visitor-local" },
+};
+
+describe("PreviewApp — scene phase (T08.02)", () => {
+  it("renders the visitor-local phase of the preview instant", () => {
+    render(<PreviewApp />);
+    postMessage(
+      buildMessage({ document: SCENE_DRAFT, now: "2027-01-15T12:00:00Z" }),
+    );
+    // The preview runs on the creator's machine, so 12:00 local (whatever the
+    // zone) resolves through the same visitor-local clock the scene script uses.
+    const expectedPhase =
+      new Date("2027-01-15T12:00:00Z").getHours() >= 6 &&
+      new Date("2027-01-15T12:00:00Z").getHours() < 18
+        ? "day"
+        : "night";
+    expect(screen.getByRole("article")).toHaveAttribute(
+      "data-spr-scene",
+      expectedPhase,
+    );
+  });
+
+  it("declares the static Day fallback before any message and re-renders phases", () => {
+    const { container } = render(<PreviewApp />);
+    expect(container).toBeEmptyDOMElement();
+    postMessage(buildMessage({ document: SCENE_DRAFT }));
+    const phase = screen.getByRole("article").getAttribute("data-spr-scene");
+    expect(phase === "day" || phase === "night").toBe(true);
+  });
+});

@@ -341,6 +341,12 @@ export const limits = {
     perCreator: 50,
     nameMaxChars: 80,
   },
+  // CUS-02 (Spec 8): the complete first-party scene timing script (wrappers
+  // included) fits 1 KiB gzip with no dependencies, requests or visitor
+  // storage. Distinct from the Spec 7 analytics beacon budget.
+  publicScene: {
+    maxScriptGzipBytes: 1024,
+  },
   newAccount: { marketingEmailsPerDay: 50, firstDays: 7 },
   pause: { bounceRatePercent: 10, minSends: 100, window: "utc-calendar-month" },
   deletionGraceDays: 14,

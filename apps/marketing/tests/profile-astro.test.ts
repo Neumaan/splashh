@@ -146,3 +146,89 @@ describe("built public profile HTML artifact", () => {
     expect(rendererIndex).toBeGreaterThan(tokensIndex);
   });
 });
+
+describe("built visitor-local scene artifact (T08.02)", () => {
+  let sceneHtml = "";
+
+  beforeAll(() => {
+    sceneHtml = readFileSync(
+      join(FIXTURE_DIST, "@sunset", "index.html"),
+      "utf8",
+    );
+  });
+
+  it("declares the static Day fallback with both scene phase rules", () => {
+    // Cached HTML is visitor-independent: the declared phase is always the
+    // Day fallback, and both phase rules ship so the script only flips the
+    // attribute.
+    expect(sceneHtml).toContain('data-spr-scene="day"');
+    expect(sceneHtml).toContain('data-spr-scene-timing="visitor-local"');
+    expect(sceneHtml).toContain('data-spr-scene-day-start="6"');
+    expect(sceneHtml).toContain('data-spr-scene-day-end="18"');
+    expect(sceneHtml).toContain(
+      '[data-spr-scene="day"]{--spr-theme-backdrop:#f0eff8}',
+    );
+    expect(sceneHtml).toContain(
+      '[data-spr-scene="night"]{--spr-theme-backdrop:#0f0b1f}',
+    );
+    // The scene page carries no page-visibility window, and the asha page
+    // stays scene-free.
+    expect(html).not.toContain("data-spr-scene");
+  });
+
+  it("loads only same-origin external module scripts on the scene page", () => {
+    const sceneScriptTags = [
+      ...sceneHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gu),
+    ].map((match) => match[1] ?? "");
+    // The scene page carries the beacon, the embed activation and the scene
+    // timing script — all processed external first-party modules.
+    expect(sceneScriptTags.length).toBeGreaterThanOrEqual(3);
+    for (const attributes of sceneScriptTags) {
+      expect(attributes).not.toMatch(/\bis:inline\b/u);
+      expect(attributes).toContain('type="module"');
+      expect(attributes).toMatch(/src="\/_astro\/[^"]+\.js"/u);
+      expect(attributes).not.toContain("http://");
+      expect(attributes).not.toContain("https://");
+    }
+  });
+
+  it("keeps the complete production scene script within the 1024 gzip budget", () => {
+    const assetDir = join(FIXTURE_DIST, "_astro");
+    const jsFiles = readdirSync(assetDir).filter((name) =>
+      name.endsWith(".js"),
+    );
+    const sceneFiles = jsFiles.filter((name) =>
+      readFileSync(join(assetDir, name), "utf8").includes("sprSceneTiming"),
+    );
+    expect(sceneFiles).toHaveLength(1);
+    const sceneName = sceneFiles[0];
+    expect(sceneName).toBeDefined();
+    if (sceneName === undefined) {
+      return;
+    }
+    const sceneScript = readFileSync(join(assetDir, sceneName), "utf8");
+    const gzipBytes = gzipSync(Buffer.from(sceneScript, "utf8"), {
+      level: 9,
+    }).length;
+    expect(gzipBytes).toBeLessThanOrEqual(
+      limits.publicScene.maxScriptGzipBytes,
+    );
+    expect(limits.publicScene.maxScriptGzipBytes).toBe(1024);
+    // No runtime dependencies, transitive chunks, requests or visitor storage:
+    // the complete scene switcher is one self-contained first-party module.
+    expect(sceneScript).not.toMatch(/\bimport\s/u);
+    expect(sceneScript).not.toMatch(/\brequire\s*\(/u);
+    expect(sceneScript).not.toMatch(/\bhttps?:\/\//u);
+    expect(sceneScript).not.toMatch(/\bfetch\s*\(/u);
+    expect(sceneScript).not.toMatch(/\bsendBeacon\b/u);
+    expect(sceneScript).not.toMatch(
+      /\b(localStorage|sessionStorage|document\.cookie)\b/u,
+    );
+    expect(sceneScript).toContain("visibilitychange");
+    expect(sceneScript).toContain("focus");
+    expect(sceneScript).toContain("pageshow");
+    expect(sceneScript).toContain("sprSceneDayStart");
+    expect(sceneScript).toContain("sprSceneDayEnd");
+    expect(sceneHtml).toContain(`src="/_astro/${sceneName}"`);
+  });
+});

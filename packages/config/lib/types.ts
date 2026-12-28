@@ -408,6 +408,10 @@ export interface Limits {
     readonly maxRequestsPerVisit: number;
     readonly maxSourceChars: number;
   };
+  /** Spec 8 / CUS-02: complete first-party scene timing script bounds. */
+  readonly publicScene: {
+    readonly maxScriptGzipBytes: number;
+  };
   /** T07.07: QR payload, output, filename, and generation-cache bounds. */
   readonly qr: {
     readonly maxPayloadBytes: number;
