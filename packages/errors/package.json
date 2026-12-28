@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "ky": "^2.2.0"
+    "ky": "^2.3.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
