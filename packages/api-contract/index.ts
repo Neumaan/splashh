@@ -2,6 +2,32 @@ import { oc, type ContractRouterClient } from "@orpc/contract";
 import { z } from "zod";
 
 import {
+  collectThemeSnapshotAssetIds,
+  themesContract,
+  themeSnapshotAssetSchema,
+  themeSnapshotDocumentSchema,
+  themeSnapshotNameSchema,
+  themeSnapshotViewSchema,
+  themesDeleteInputSchema,
+  themesDeleteOutputSchema,
+  themesGetInputSchema,
+  themesListInputSchema,
+  themesListOutputSchema,
+  themesSaveInputSchema,
+  themesSaveOutputSchema,
+  type ThemeSnapshotAssetView,
+  type ThemeSnapshotDocument,
+  type ThemeSnapshotName,
+  type ThemeSnapshotView,
+  type ThemesDeleteInput,
+  type ThemesDeleteOutput,
+  type ThemesGetInput,
+  type ThemesListInput,
+  type ThemesListOutput,
+  type ThemesSaveInput,
+  type ThemesSaveOutput,
+} from "./lib/themes";
+import {
   abuseReportCaseStatusSchema,
   abuseReportCategorySchema,
   abuseReportDecisionSchema,
@@ -384,6 +410,7 @@ import {
   blockDraftSchema,
   blockDraftSchemas,
   blockPlacementSchema,
+  blockTypeNames,
   blockPublishSchema,
   blockPublishSchemas,
   blockVisibilitySchema,
@@ -406,6 +433,8 @@ import {
   pageDocumentV1PublishSchema,
   pageProfileDraftSchema,
   pageProfileSchema,
+  themeSchema,
+  themeTypeDefaultsSchema,
   PAGE_DOCUMENT_SCHEMA_VERSION,
   socialItemSchema,
   socialNetworkSchema,
@@ -431,6 +460,7 @@ import {
   type PageDocumentV1Publish,
   type PageProfile,
   type PageProfileDraft,
+  type PageTheme,
   type SocialItem,
   type SocialNetwork,
   type TextLinkRunNode,
@@ -440,6 +470,27 @@ import {
   type TextParagraphNode,
   type TextRunNode,
 } from "./lib/page-document";
+
+export {
+  themeAppearanceValuesSchema,
+  themeBackdropFocalPointSchema,
+  themeBackdropSchema,
+  themeControlsSchema,
+  themeCoreSchema,
+  themeModeSchema,
+  themeOverrideSchema,
+  themePaletteSchema,
+  themeSurfaceSchema,
+  themeTypographySchema,
+  type ThemeAppearanceValues,
+  type ThemeBackdrop,
+  type ThemeControls,
+  type ThemeMode,
+  type ThemeOverride,
+  type ThemePalette,
+  type ThemeSurface,
+  type ThemeTypography,
+} from "./lib/theme";
 
 export {
   abuseReportCaseStatusSchema,
@@ -557,6 +608,10 @@ export {
   pageDocumentV1PublishSchema,
   pageProfileDraftSchema,
   pageProfileSchema,
+  themeSchema,
+  themeTypeDefaultsSchema,
+  blockTypeNames,
+  type PageTheme,
   pageStatusSchema,
   pageSummarySchema,
   parseProviderShareUrl,
@@ -875,6 +930,7 @@ export const contract = {
   safety: safetyContract,
   moderation: moderationContract,
   qr: qrContract,
+  themes: themesContract,
 };
 
 /**
@@ -882,5 +938,33 @@ export const contract = {
  * needs no client transport dependency; the API's router is checked against it
  * with `expectTypeOf` and every call is verified in-process (spec §7.3).
  */
+export {
+  collectThemeSnapshotAssetIds,
+  themesContract,
+  themeSnapshotAssetSchema,
+  themeSnapshotDocumentSchema,
+  themeSnapshotNameSchema,
+  themeSnapshotViewSchema,
+  themesDeleteInputSchema,
+  themesDeleteOutputSchema,
+  themesGetInputSchema,
+  themesListInputSchema,
+  themesListOutputSchema,
+  themesSaveInputSchema,
+  themesSaveOutputSchema,
+};
+export type {
+  ThemeSnapshotAssetView,
+  ThemeSnapshotDocument,
+  ThemeSnapshotName,
+  ThemeSnapshotView,
+  ThemesDeleteInput,
+  ThemesDeleteOutput,
+  ThemesGetInput,
+  ThemesListInput,
+  ThemesListOutput,
+  ThemesSaveInput,
+  ThemesSaveOutput,
+};
 export type ContractClient = ContractRouterClient<typeof contract>;
 export type AppClient = ContractClient;

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { musicShareUrlSchema, videoShareUrlSchema } from "./provider-embeds";
 import { isValidTimeZone } from "./schedule";
+import { themeCoreSchema, themeOverrideSchema } from "./theme";
 
 /**
  * The versioned page document contract (D233, D234, T06.01): a strict draft
@@ -751,6 +752,42 @@ export const blockDraftSchemas = {
   music: musicBlockDraftSchema,
 } as const;
 
+// --- theme (T08.01) ------------------------------------------------------------
+
+/**
+ * Block-type default keys are exactly the registered draft catalog (D229):
+ * `satisfies` rejects a name outside the catalog, and `tests/theme.test.ts`
+ * pins that no registered type is missing, so an unregistered growth type is
+ * rejected from a theme just as it is from a document's blocks.
+ */
+export const blockTypeNames = [
+  "link",
+  "header",
+  "text",
+  "divider",
+  "image",
+  "social-icons",
+  "video",
+  "music",
+] as const satisfies readonly (keyof typeof blockDraftSchemas)[];
+
+/** Per-block-type theme defaults keyed by the registered catalog. */
+export const themeTypeDefaultsSchema = z.partialRecord(
+  z.enum(blockTypeNames),
+  themeOverrideSchema,
+);
+
+/**
+ * The complete page theme (T08.01, CUS-01): `page-document.ts` composes the
+ * theme core with the catalog-keyed type defaults, so a theme is either
+ * absent or complete in both draft and publish documents (D233's shared
+ * validators applied to a field with no unfinished states).
+ */
+export const themeSchema = themeCoreSchema.extend({
+  typeDefaults: themeTypeDefaultsSchema.optional(),
+});
+export type PageTheme = z.infer<typeof themeSchema>;
+
 // --- page profile: public draft content in one fixed region (D234, T06.13) ---
 
 /**
@@ -815,13 +852,15 @@ function enforceDocumentByteCap(value: unknown, ctx: z.RefinementCtx): void {
 /**
  * Strict v1 draft: `profile` and `blocks` may be missing, and every block's
  * data fields may be missing, but a present value must satisfy the publish
- * field validators (D233).
+ * field validators (D233). The theme (T08.01) is optional and complete when
+ * present; an absent theme renders the default preset.
  */
 export const pageDocumentV1DraftSchema = z
   .strictObject({
     schemaVersion: z.literal(PAGE_DOCUMENT_SCHEMA_VERSION),
     profile: pageProfileDraftSchema.optional(),
     blocks: z.array(blockDraftSchema).max(limits.blocksPerPage).optional(),
+    theme: themeSchema.optional(),
   })
   .superRefine(enforceDocumentByteCap);
 export type PageDocumentV1Draft = z.infer<typeof pageDocumentV1DraftSchema>;
@@ -831,6 +870,7 @@ export const pageDocumentV1PublishSchema = z.strictObject({
   schemaVersion: z.literal(PAGE_DOCUMENT_SCHEMA_VERSION),
   profile: pageProfileSchema,
   blocks: z.array(blockPublishSchema).max(limits.blocksPerPage),
+  theme: themeSchema.optional(),
 });
 export type PageDocumentV1Publish = z.infer<typeof pageDocumentV1PublishSchema>;
 

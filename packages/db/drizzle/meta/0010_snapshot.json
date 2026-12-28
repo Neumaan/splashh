@@ -1,6 +1,6 @@
 {
   "id": "6f157a1d-cab1-4e8f-a34b-f1b5734d2494",
-  "prevId": "5c4bfdc1-63d5-46bc-8a2e-24e92a7fdf1c",
+  "prevId": "657d8da5-0d44-4d7a-bc76-27735c764285",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3706,6 +3706,629 @@
         }
       },
       "isRLSEnabled": false
+    },
+    "public.destination_safety_verdicts": {
+      "name": "destination_safety_verdicts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "page_id": {
+          "name": "page_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_url": {
+          "name": "target_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "link_safety_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unknown'"
+        },
+        "flag_id": {
+          "name": "flag_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "observed_urls": {
+          "name": "observed_urls",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "last_attempt_at": {
+          "name": "last_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_attempt_error": {
+          "name": "last_attempt_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "destination_safety_verdicts_page_target_unique": {
+          "name": "destination_safety_verdicts_page_target_unique",
+          "columns": [
+            {
+              "expression": "page_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_url",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "destination_safety_verdicts_user_id_idx": {
+          "name": "destination_safety_verdicts_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "destination_safety_verdicts_page_id_idx": {
+          "name": "destination_safety_verdicts_page_id_idx",
+          "columns": [
+            {
+              "expression": "page_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "destination_safety_verdicts_status_expires_idx": {
+          "name": "destination_safety_verdicts_status_expires_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "destination_safety_verdicts_user_id_user_id_fk": {
+          "name": "destination_safety_verdicts_user_id_user_id_fk",
+          "tableFrom": "destination_safety_verdicts",
+          "tableTo": "user",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "destination_safety_verdicts_page_id_pages_id_fk": {
+          "name": "destination_safety_verdicts_page_id_pages_id_fk",
+          "tableFrom": "destination_safety_verdicts",
+          "tableTo": "pages",
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "destination_safety_verdicts_target_url_valid": {
+          "name": "destination_safety_verdicts_target_url_valid",
+          "value": "char_length(btrim(\"destination_safety_verdicts\".\"target_url\")) > 0 and char_length(\"destination_safety_verdicts\".\"target_url\") <= 2048"
+        },
+        "destination_safety_verdicts_evidence_consistent": {
+          "name": "destination_safety_verdicts_evidence_consistent",
+          "value": "(\"destination_safety_verdicts\".\"status\" = 'unknown' and \"destination_safety_verdicts\".\"flag_id\" is null and \"destination_safety_verdicts\".\"checked_at\" is null and \"destination_safety_verdicts\".\"expires_at\" is null) or (\"destination_safety_verdicts\".\"status\" = 'blocked' and \"destination_safety_verdicts\".\"flag_id\" is not null and \"destination_safety_verdicts\".\"reason_code\" is not null and char_length(btrim(\"destination_safety_verdicts\".\"reason_code\")) > 0 and \"destination_safety_verdicts\".\"checked_at\" is not null and \"destination_safety_verdicts\".\"expires_at\" is null) or (\"destination_safety_verdicts\".\"status\" = 'allow' and \"destination_safety_verdicts\".\"flag_id\" is null and \"destination_safety_verdicts\".\"reason_code\" is null and \"destination_safety_verdicts\".\"checked_at\" is not null and \"destination_safety_verdicts\".\"expires_at\" is not null and \"destination_safety_verdicts\".\"expires_at\" > \"destination_safety_verdicts\".\"checked_at\")"
+        },
+        "destination_safety_verdicts_reason_code_length": {
+          "name": "destination_safety_verdicts_reason_code_length",
+          "value": "\"destination_safety_verdicts\".\"reason_code\" is null or char_length(\"destination_safety_verdicts\".\"reason_code\") <= 64"
+        },
+        "destination_safety_verdicts_last_attempt_error_length": {
+          "name": "destination_safety_verdicts_last_attempt_error_length",
+          "value": "\"destination_safety_verdicts\".\"last_attempt_error\" is null or char_length(\"destination_safety_verdicts\".\"last_attempt_error\") <= 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.link_safety_appeals": {
+      "name": "link_safety_appeals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "page_id": {
+          "name": "page_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict_id": {
+          "name": "verdict_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_id": {
+          "name": "block_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_url": {
+          "name": "target_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flag_id": {
+          "name": "flag_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flag_reason_code": {
+          "name": "flag_reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creator_note": {
+          "name": "creator_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "safety_appeal_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "reviewed_by_user_id": {
+          "name": "reviewed_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decision_reason": {
+          "name": "decision_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "link_safety_appeals_one_pending_per_flag": {
+          "name": "link_safety_appeals_one_pending_per_flag",
+          "columns": [
+            {
+              "expression": "page_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "flag_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"link_safety_appeals\".\"status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "link_safety_appeals_user_id_idx": {
+          "name": "link_safety_appeals_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "link_safety_appeals_status_created_idx": {
+          "name": "link_safety_appeals_status_created_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "link_safety_appeals_user_id_user_id_fk": {
+          "name": "link_safety_appeals_user_id_user_id_fk",
+          "tableFrom": "link_safety_appeals",
+          "tableTo": "user",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "link_safety_appeals_page_id_pages_id_fk": {
+          "name": "link_safety_appeals_page_id_pages_id_fk",
+          "tableFrom": "link_safety_appeals",
+          "tableTo": "pages",
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "link_safety_appeals_verdict_id_destination_safety_verdicts_id_fk": {
+          "name": "link_safety_appeals_verdict_id_destination_safety_verdicts_id_fk",
+          "tableFrom": "link_safety_appeals",
+          "tableTo": "destination_safety_verdicts",
+          "columnsFrom": ["verdict_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "link_safety_appeals_reviewed_by_user_id_user_id_fk": {
+          "name": "link_safety_appeals_reviewed_by_user_id_user_id_fk",
+          "tableFrom": "link_safety_appeals",
+          "tableTo": "user",
+          "columnsFrom": ["reviewed_by_user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "link_safety_appeals_target_url_valid": {
+          "name": "link_safety_appeals_target_url_valid",
+          "value": "char_length(btrim(\"link_safety_appeals\".\"target_url\")) > 0 and char_length(\"link_safety_appeals\".\"target_url\") <= 2048"
+        },
+        "link_safety_appeals_flag_reason_valid": {
+          "name": "link_safety_appeals_flag_reason_valid",
+          "value": "char_length(btrim(\"link_safety_appeals\".\"flag_reason_code\")) > 0 and char_length(\"link_safety_appeals\".\"flag_reason_code\") <= 64"
+        },
+        "link_safety_appeals_creator_note_valid": {
+          "name": "link_safety_appeals_creator_note_valid",
+          "value": "char_length(btrim(\"link_safety_appeals\".\"creator_note\")) > 0 and char_length(\"link_safety_appeals\".\"creator_note\") <= 1000"
+        },
+        "link_safety_appeals_resolution_consistent": {
+          "name": "link_safety_appeals_resolution_consistent",
+          "value": "(\"link_safety_appeals\".\"status\" = 'pending' and \"link_safety_appeals\".\"reviewed_by_user_id\" is null and \"link_safety_appeals\".\"reviewed_at\" is null and \"link_safety_appeals\".\"decision_reason\" is null) or (\"link_safety_appeals\".\"status\" in ('approved', 'rejected') and \"link_safety_appeals\".\"reviewed_by_user_id\" is not null and \"link_safety_appeals\".\"reviewed_at\" is not null and \"link_safety_appeals\".\"decision_reason\" is not null and char_length(btrim(\"link_safety_appeals\".\"decision_reason\")) > 0 and char_length(\"link_safety_appeals\".\"decision_reason\") <= 500)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.safety_feed_entries": {
+      "name": "safety_feed_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "feed_key": {
+          "name": "feed_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_key": {
+          "name": "entry_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "threat_type": {
+          "name": "threat_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "safety_feed_entries_feed_entry_unique": {
+          "name": "safety_feed_entries_feed_entry_unique",
+          "columns": [
+            {
+              "expression": "feed_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entry_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "safety_feed_entries_entry_key_idx": {
+          "name": "safety_feed_entries_entry_key_idx",
+          "columns": [
+            {
+              "expression": "entry_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "safety_feed_entries_feed_key_safety_feed_state_feed_key_fk": {
+          "name": "safety_feed_entries_feed_key_safety_feed_state_feed_key_fk",
+          "tableFrom": "safety_feed_entries",
+          "tableTo": "safety_feed_state",
+          "columnsFrom": ["feed_key"],
+          "columnsTo": ["feed_key"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "safety_feed_entries_entry_key_not_blank": {
+          "name": "safety_feed_entries_entry_key_not_blank",
+          "value": "char_length(btrim(\"safety_feed_entries\".\"entry_key\")) > 0"
+        },
+        "safety_feed_entries_threat_type_valid": {
+          "name": "safety_feed_entries_threat_type_valid",
+          "value": "char_length(btrim(\"safety_feed_entries\".\"threat_type\")) > 0 and char_length(\"safety_feed_entries\".\"threat_type\") <= 64"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.safety_feed_state": {
+      "name": "safety_feed_state",
+      "schema": "",
+      "columns": {
+        "feed_key": {
+          "name": "feed_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "safety_feed_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_token": {
+          "name": "version_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_verified_at": {
+          "name": "last_verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_attempt_at": {
+          "name": "last_attempt_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "degraded": {
+          "name": "degraded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "degraded_alerted_at": {
+          "name": "degraded_alerted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "safety_feed_state_key_not_blank": {
+          "name": "safety_feed_state_key_not_blank",
+          "value": "char_length(btrim(\"safety_feed_state\".\"feed_key\")) > 0"
+        },
+        "safety_feed_state_last_error_length": {
+          "name": "safety_feed_state_last_error_length",
+          "value": "\"safety_feed_state\".\"last_error\" is null or char_length(\"safety_feed_state\".\"last_error\") <= 2000"
+        },
+        "safety_feed_state_valid_window": {
+          "name": "safety_feed_state_valid_window",
+          "value": "\"safety_feed_state\".\"valid_until\" is null or \"safety_feed_state\".\"last_verified_at\" is null or \"safety_feed_state\".\"valid_until\" >= \"safety_feed_state\".\"last_verified_at\""
+        }
+      },
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -3853,6 +4476,16 @@
       "name": "webhook_status",
       "schema": "public",
       "values": ["received", "processing", "processed", "failed"]
+    },
+    "public.safety_appeal_status": {
+      "name": "safety_appeal_status",
+      "schema": "public",
+      "values": ["pending", "approved", "rejected"]
+    },
+    "public.safety_feed_kind": {
+      "name": "safety_feed_kind",
+      "schema": "public",
+      "values": ["primary", "supplemental"]
     }
   },
   "schemas": {},

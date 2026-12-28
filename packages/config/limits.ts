@@ -335,6 +335,12 @@ export const limits = {
     imageCaption: 500,
     reviewFieldMaxChars: 256,
   },
+  // CUS-01 (Spec 8): private named theme snapshots per creator and the
+  // user-visible name cap.
+  themes: {
+    perCreator: 50,
+    nameMaxChars: 80,
+  },
   newAccount: { marketingEmailsPerDay: 50, firstDays: 7 },
   pause: { bounceRatePercent: 10, minSends: 100, window: "utc-calendar-month" },
   deletionGraceDays: 14,

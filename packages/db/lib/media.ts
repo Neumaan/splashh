@@ -832,6 +832,19 @@ export function claimOwnedMediaDeletion(
     if (usage.draftCount + usage.liveCount > 0) {
       return { ok: false, reason: "referenced" };
     }
+    // T08.01: a private theme snapshot reference blocks deletion too.
+    const [themeReferenceCount] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(schema.themeAssetReferences)
+      .where(
+        and(
+          eq(schema.themeAssetReferences.assetId, asset.id),
+          ownedBy(schema.themeAssetReferences, input.userId),
+        ),
+      );
+    if ((themeReferenceCount?.count ?? 0) > 0) {
+      return { ok: false, reason: "referenced" };
+    }
     const variants = await tx
       .select()
       .from(schema.mediaAssetVariants)
