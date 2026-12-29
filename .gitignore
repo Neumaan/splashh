@@ -24,8 +24,3 @@ Thumbs.db
 
 # Local-only skill references: kept on disk, never committed.
 .agents/saas-engineering-standards/
-
-# Versioned source documents used to write the architecture and tickets.
-# Local-only reference set; docs/README.md indexes them for readers who have
-# them, but they are not part of the repository.
-docs/saas/

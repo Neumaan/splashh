@@ -11,3 +11,6 @@ test-results
 *.sarif
 pnpm-lock.yaml
 tests/guardrails/fixtures
+
+# Preserve the formatting of imported source documents.
+/docs/saas/
