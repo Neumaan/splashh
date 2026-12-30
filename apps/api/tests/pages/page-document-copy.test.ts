@@ -93,7 +93,6 @@ describe("copyPageDocumentForDuplicate", () => {
     });
   });
 
-
   it("keeps a copy-free draft valid without rewriting anything", () => {
     const copy = copyPageDocumentForDuplicate({
       schemaVersion: 1,
