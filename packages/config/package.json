@@ -16,7 +16,8 @@
     "./short-links": "./short-links.ts",
     "./headers": "./headers.ts",
     "./public-cache": "./public-cache.ts",
-    "./qr": "./qr.ts"
+    "./qr": "./qr.ts",
+    "./sections": "./sections.ts"
   },
   "types": "./index.ts",
   "scripts": {
