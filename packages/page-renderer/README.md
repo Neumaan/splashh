@@ -24,7 +24,7 @@ Phosphor icon or ready thumbnail, Highlight, accessible web-only Open in new
 tab, linked images and inline links; Header with placement alignment;
 structured Text with nested lists; Divider; Image crop/focal point, caption,
 optional link and meaningful/decorative alt; Social icons with network glyphs
-and accessible labels), the visibility and next-transition handoff with its T08.06 section extensions (joint ancestor-and-child visibility, the shared top-level pin budget, section-aware transitions), the section container markup with stable id anchors and the optional in-flow navigation
+and accessible labels), the visibility and next-transition handoff with its T08.06 section extensions (joint ancestor-and-child visibility, the shared top-level pin budget, section-aware transitions), the section container markup with stable id anchors, the optional in-flow navigation and the T08.04 layout kinds (grid/cards column tracks fitted to the actual container through config-derived `minmax` minimums, the single-child banner, and the script-free CSS scroll-snap carousel with named keyboard-operable Previous/Next and position information)
 (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`) and the
 scoped stylesheet.
 
@@ -125,6 +125,18 @@ that lead the render, D237) and reads no `process.env` or
   `createBlockRendererRegistry` and `BlockRendererRegistry.register`, so Specs
   8/10/11/12 register new block renderers without changing the page shell.
   Unknown types fail closed (no markup) rather than crashing.
+- The T08.04 layout kinds key on the `data-spr-layout` attribute T08.06 emits
+  (plus `data-spr-columns` for grid/cards). Grid and cards render
+  `repeat(auto-fill, minmax(minimum, 1fr))` tracks from
+  `@saas/config/sections` (`sectionColumnMinimumPx`, `sectionColumnGapPx`), so
+  the columns fit the actual container: three minimum tracks at the default
+  gap need 624 px, a 560 px container fits two, and narrower containers shrink
+  to one. The pure `fitSectionColumns`/`sectionColumnsWidth` helpers export
+  the same arithmetic for hosts and tests. The banner renders its single
+  child full-width. The carousel is CSS scroll-snap only — a named region,
+  keyboard-focusable scroll track, visible named Previous/Next anchors and
+  per-slide position information from `RendererLabels` — with no JavaScript,
+  no autoplay, no focus trap and no required dragging.
 - `theme` is an allowlisted CSS-variable seam only (`themeVariableNames` passed
   through `themeStyle`); T08.01 owns the theme JSON schema/presets. Existing
   `@saas/ui` tokens remain the fallback and dangerous values are dropped.
