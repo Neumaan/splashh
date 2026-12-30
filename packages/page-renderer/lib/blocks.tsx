@@ -35,6 +35,7 @@ import {
   type BlockRenderer,
   type BlockRendererRegistry,
 } from "./registry.ts";
+import type { ResolvedThemeAppearance } from "./theme.ts";
 
 /**
  * Per-type block rendering (D229/D236). A Video or Music block renders a
@@ -121,11 +122,13 @@ function LinkBlock({
   links,
   media,
   labels,
+  theme,
 }: {
   block: LinkBlockModel;
   links: LinkMode;
   media: MediaPresentation | undefined;
   labels: RendererLabels;
+  theme: ResolvedThemeAppearance | undefined;
 }) {
   const {
     title,
@@ -141,10 +144,15 @@ function LinkBlock({
   const newTab = openInNewTab && linkDestinationKind(destination) === "web";
   const navigates = links === "enabled";
   const hasVisual = icon !== undefined || thumbnailAssetId !== undefined;
+  // T08.01: the resolved link treatment; filled is the stylesheet default,
+  // outline is the class-driven alternative.
+  const outline =
+    theme !== undefined && theme.values.controls.linkStyle === "outline";
   const className = [
     "spr-link",
     highlight ? "spr-link-highlight" : "",
     hasVisual ? "spr-link-has-visual" : "",
+    outline ? "spr-link-outline" : "",
   ]
     .filter((part) => part.length > 0)
     .join(" ");
@@ -354,6 +362,7 @@ function renderLinkBlock(props: BlockContentProps): ReactNode {
       links={props.links}
       media={props.media}
       labels={props.labels}
+      theme={props.theme}
     />
   );
 }

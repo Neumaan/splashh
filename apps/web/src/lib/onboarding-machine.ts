@@ -6,16 +6,22 @@ export { ONBOARDING_STEPS } from "./onboarding-steps";
 export interface OnboardingContext {
   readonly step: OnboardingStep;
   readonly claimedSlug: string | null;
+  /** The page the slug step claimed, so the theme step can write its draft. */
+  readonly claimedPageId: string | null;
 }
 
 export type OnboardingEvent =
   | { readonly type: "HYDRATE"; readonly step: OnboardingStep }
-  | { readonly type: "CLAIM_SLUG"; readonly slug: string }
+  | {
+      readonly type: "CLAIM_SLUG";
+      readonly slug: string;
+      readonly pageId: string;
+    }
   | { readonly type: "ADVANCE"; readonly next: OnboardingStep }
   | { readonly type: "SKIP"; readonly next: OnboardingStep };
 
 function typedContext(): OnboardingContext {
-  return { step: "slug", claimedSlug: null };
+  return { step: "slug", claimedSlug: null, claimedPageId: null };
 }
 
 function typedEvent(): OnboardingEvent {
@@ -40,6 +46,8 @@ export const onboardingMachine = setup({
       step: () => "theme" as const,
       claimedSlug: ({ event }) =>
         event.type === "CLAIM_SLUG" ? event.slug : null,
+      claimedPageId: ({ event }) =>
+        event.type === "CLAIM_SLUG" ? event.pageId : null,
     }),
     moveNext: assign({
       step: ({ event }) =>
@@ -54,6 +62,7 @@ export const onboardingMachine = setup({
   context: {
     step: "slug",
     claimedSlug: null,
+    claimedPageId: null,
   },
   on: {
     HYDRATE: [

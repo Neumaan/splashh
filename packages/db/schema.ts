@@ -63,6 +63,7 @@ import {
   safetyFeedState,
 } from "./lib/schema/safety";
 import { settings } from "./lib/schema/settings";
+import { themeAssetReferences, themeSnapshots } from "./lib/schema/themes";
 import {
   clickCount,
   shortCodeReservations,
@@ -134,4 +135,6 @@ export const schema = {
   slugClaims,
   dataExports,
   reauthChallenges,
+  themeSnapshots,
+  themeAssetReferences,
 };

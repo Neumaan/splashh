@@ -17,7 +17,7 @@ placeholder title with a canonical persistent provider link), the full D237
 visibility seam (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`,
 `VisibilityDocument`), the `RendererLabels` (including `embedTitles`,
 `opensInNewTab` and `selectProfile`) / `MediaPresentation` host seams, and the
-scoped `spr-`-prefixed stylesheet plus its entry point. T07.01 adds the host-extensible block renderer registry (`createBlockRendererRegistry`, `defaultBlockRendererRegistry`, `BlockRendererRegistry`, `isBlockTypeName`), the single-column/desktop-split `layout` seam (`stack`/`split`), the allowlisted CSS-variable theme seam (`themeStyle`, `themeVariableNames`, `ThemeVariables` with no invented presets; T08.01 owns the schema) and the escaping helpers (`escapeHtmlText`, `escapeCssCustomPropertyValue`) used by React server rendering. Zod schemas and inferred document types stay in `@saas/api-contract` (T06.01).
+scoped `spr-`-prefixed stylesheet plus its entry point. T07.01 adds the host-extensible block renderer registry (`createBlockRendererRegistry`, `defaultBlockRendererRegistry`, `BlockRendererRegistry`, `isBlockTypeName`), the single-column/desktop-split `layout` seam (`stack`/`split`), the T08.01 theme seam (theme resolution with provenance `resolveThemeAppearance`, `defaultPageTheme`, the generated `themeStylesheet` and `themeVariableNames`, plus the escaping helpers (`escapeHtmlText`, `escapeCssCustomPropertyValue`) used by React server rendering. Zod schemas and inferred document types stay in `@saas/api-contract` (T06.01).
 
 ## What it must never do
 

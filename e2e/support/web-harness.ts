@@ -164,6 +164,14 @@ export interface WebLinkPreviewFixture {
   readonly title: string | null;
 }
 
+export interface WebThemeSnapshotFixture {
+  id: string;
+  name: string;
+  theme: Record<string, unknown>;
+  assets: Array<{ assetId: string; ready: boolean }>;
+  updatedAt: string;
+}
+
 export interface WebHarnessState {
   readonly pages: TestPageSummary[];
   readonly drafts: Map<string, WebDraftRecord>;
@@ -175,6 +183,8 @@ export interface WebHarnessState {
     readonly mode: string;
   }>;
   linkPreviewResponse: WebLinkPreviewFixture;
+  /** T08.01 private theme snapshots; mutable like the other harness stores. */
+  readonly themeSnapshots: WebThemeSnapshotFixture[];
 }
 
 export function createWebHarnessState(
@@ -188,7 +198,78 @@ export function createWebHarnessState(
     saveDraftForced: null,
     linkPreviewRequests: [],
     linkPreviewResponse: { status: "ready", title: "Fetched preview title" },
+    themeSnapshots: [],
   };
+}
+
+function handleThemesSaveRpc(
+  body: Record<string, unknown>,
+  state: WebHarnessState,
+): {
+  readonly status: string;
+  readonly name?: string;
+  readonly snapshot?: WebThemeSnapshotFixture;
+} | null {
+  const name = typeof body["name"] === "string" ? body["name"] : "";
+  const theme = isThemeRecord(body["theme"]) ? body["theme"] : {};
+  const taken = state.themeSnapshots.find((entry) => entry.name === name);
+  if (body["operation"] === "create" && taken !== undefined) {
+    return { status: "name_taken", name };
+  }
+  if (body["operation"] === "replace") {
+    const themeId = typeof body["themeId"] === "string" ? body["themeId"] : "";
+    const index = state.themeSnapshots.findIndex(
+      (entry) => entry.id === themeId,
+    );
+    if (index === -1) {
+      return null;
+    }
+    state.themeSnapshots[index] = {
+      ...state.themeSnapshots[index],
+      name,
+      theme,
+      updatedAt: "2026-12-28T12:00:00.000Z",
+    };
+    return { status: "saved", snapshot: state.themeSnapshots[index] };
+  }
+  const created: WebThemeSnapshotFixture = {
+    id: "01960000-0000-7000-8000-0000000000aa",
+    name,
+    theme,
+    assets: [],
+    updatedAt: "2026-12-28T12:00:00.000Z",
+  };
+  state.themeSnapshots.push(created);
+  return { status: "saved", snapshot: created };
+}
+
+function handleThemesRpc(
+  pathname: string,
+  body: Record<string, unknown>,
+  state: WebHarnessState,
+): unknown {
+  if (pathname === "/api/rpc/themes/list") {
+    return { snapshots: state.themeSnapshots };
+  }
+  if (pathname === "/api/rpc/themes/get") {
+    const themeId = typeof body["themeId"] === "string" ? body["themeId"] : "";
+    return state.themeSnapshots.find((entry) => entry.id === themeId) ?? null;
+  }
+  if (pathname === "/api/rpc/themes/save") {
+    return handleThemesSaveRpc(body, state);
+  }
+  if (pathname === "/api/rpc/themes/delete") {
+    const themeId = typeof body["themeId"] === "string" ? body["themeId"] : "";
+    const index = state.themeSnapshots.findIndex(
+      (entry) => entry.id === themeId,
+    );
+    if (index === -1) {
+      return null;
+    }
+    state.themeSnapshots.splice(index, 1);
+    return { deleted: true };
+  }
+  return null;
 }
 
 /** Simulates another writer publishing a newer remote revision. */
@@ -200,6 +281,10 @@ export function setRemoteDraft(
   const next = (state.etagCounters.get(pageId) ?? 0) + 1;
   state.etagCounters.set(pageId, next);
   state.drafts.set(pageId, { document, etag: `etag-remote-${String(next)}` });
+}
+
+function isThemeRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function readRpcBody(request: {
@@ -333,6 +418,10 @@ export function buildRpcPayload(
     const linksResult = handleLinksRpc(pathname, body, state);
     if (linksResult !== null) {
       return { json: linksResult };
+    }
+    const themesResult = handleThemesRpc(pathname, body, state);
+    if (themesResult !== null) {
+      return { json: themesResult };
     }
   }
   if (pathname === "/api/rpc/auth/listSessions") {

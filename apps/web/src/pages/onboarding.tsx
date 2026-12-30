@@ -1,8 +1,14 @@
-import type { OnboardingStep, SessionView } from "@saas/api-contract";
+import {
+  PAGE_DOCUMENT_SCHEMA_VERSION,
+  type OnboardingStep,
+  type PageDocumentV1Draft,
+  type SessionView,
+} from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 import { plans } from "@saas/config/plans";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
+import { themePresets } from "@saas/config/themes";
 import {
   AlertBanner,
   Button,
@@ -35,6 +41,7 @@ import {
   type WebTranslator,
 } from "../lib/i18n";
 import { ONBOARDING_STEPS, onboardingMachine } from "../lib/onboarding-machine";
+import { applyThemePreset } from "../editor/theme-commands";
 import { useSlugAvailability } from "../lib/slug-availability";
 
 type WizardStep = (typeof ONBOARDING_STEPS)[number];
@@ -145,7 +152,7 @@ function SlugStepFields({
  * atomically through one `onboarding.claimSlug` call.
  */
 function useSlugClaimForm(
-  onClaimed: (slug: string, updated: SessionView) => void,
+  onClaimed: (slug: string, updated: SessionView, pageId: string) => void,
 ) {
   const translator = useWebTranslator();
   const [title, setTitle] = useState("");
@@ -172,7 +179,7 @@ function useSlugClaimForm(
         title: title.trim(),
         slug: slug.trim().toLowerCase(),
       });
-      onClaimed(result.slug, result.session);
+      onClaimed(result.slug, result.session, result.pageId);
     } catch (err) {
       setError(parseApiError(err, translator).message);
     } finally {
@@ -198,7 +205,11 @@ function useSlugClaimForm(
 function SlugStep({
   onClaimed,
 }: {
-  readonly onClaimed: (slug: string, updated: SessionView) => void;
+  readonly onClaimed: (
+    slug: string,
+    updated: SessionView,
+    pageId: string,
+  ) => void;
 }) {
   const translator = useWebTranslator();
   const form = useSlugClaimForm(onClaimed);
@@ -233,6 +244,68 @@ function SlugStep({
         </Button>
       </CardFooter>
     </form>
+  );
+}
+
+/**
+ * The Spec 4 theme step wired to the real T08.01 preset picker (CUS-01):
+ * picking a launch theme writes it into the claimed page's draft backup
+ * before the step advances, so the choice survives reloads and devices
+ * (D199). Skip keeps the starter look. One machine, no second flow.
+ */
+function ThemeStep({
+  pageId,
+  submitting,
+  onPick,
+  onSkip,
+  error,
+}: {
+  readonly pageId: string | null;
+  readonly submitting: boolean;
+  readonly onPick: (presetId: Parameters<typeof applyThemePreset>[1]) => void;
+  readonly onSkip: () => void;
+  readonly error: string | null;
+}) {
+  const translator = useWebTranslator();
+  return (
+    <section data-testid="onboarding-theme-step">
+      <CardHeader>
+        <CardTitle>{translator.format("onboarding.themeHeading")}</CardTitle>
+        <CardDescription>
+          {translator.format("onboarding.themeDescription")}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {themePresets.map((preset) => (
+            <Button
+              key={preset.id}
+              variant="secondary"
+              disabled={submitting || pageId === null}
+              loading={submitting}
+              onClick={() => onPick(preset.id)}
+            >
+              {translator.format("onboarding.themePick")} · {preset.name}
+            </Button>
+          ))}
+        </div>
+      </CardContent>
+      {error !== null ? (
+        <CardContent>
+          <AlertBanner tone="danger">{error}</AlertBanner>
+        </CardContent>
+      ) : null}
+      <CardFooter>
+        <Button
+          variant="secondary"
+          disabled={submitting}
+          loading={submitting}
+          onClick={onSkip}
+        >
+          {translator.format("onboarding.skipButton")}
+        </Button>
+      </CardFooter>
+    </section>
   );
 }
 
@@ -329,12 +402,24 @@ function OnboardingStepBody({
   onClaimed,
   onSkip,
   onComplete,
+  pageId,
+  onPickTheme,
+  themeError,
 }: {
   readonly step: OnboardingStep;
   readonly submitting: boolean;
-  readonly onClaimed: (slug: string, updated: SessionView) => void;
+  readonly onClaimed: (
+    slug: string,
+    updated: SessionView,
+    pageId: string,
+  ) => void;
   readonly onSkip: (step: "theme" | "links") => void;
   readonly onComplete: () => void;
+  readonly pageId: string | null;
+  readonly onPickTheme: (
+    presetId: Parameters<typeof applyThemePreset>[1],
+  ) => void;
+  readonly themeError: string | null;
 }) {
   const translator = useWebTranslator();
 
@@ -343,12 +428,12 @@ function OnboardingStepBody({
   }
   if (step === "theme") {
     return (
-      <SkippableStep
-        heading={translator.format("onboarding.themeHeading")}
-        description={translator.format("onboarding.themeDescription")}
+      <ThemeStep
+        pageId={pageId}
         submitting={submitting}
-        skipLabel={translator.format("onboarding.skipButton")}
+        onPick={onPickTheme}
         onSkip={() => onSkip("theme")}
+        error={themeError}
       />
     );
   }
@@ -392,9 +477,159 @@ function OnboardingHeader({
   );
 }
 
-function useOnboardingWizardState(session: SessionView) {
+/**
+ * The theme-step state (T08.01 wiring): resolves the claimed page after a
+ * reload and applies a picked preset by writing it into that page's draft
+ * backup before the step advances, so the choice survives reloads and
+ * devices (D199). Failures surface a retryable inline message.
+ */
+function useOnboardingThemePick(
+  step: OnboardingStep,
+  claimedPageId: string | null,
+  onAdvanced: (session: SessionView) => void,
+): {
+  readonly pageId: string | null;
+  readonly error: string | null;
+  readonly setError: (error: string | null) => void;
+  readonly pick: (
+    presetId: Parameters<typeof applyThemePreset>[1],
+  ) => Promise<void>;
+} {
+  const translator = useWebTranslator();
+  const [fallbackPageId, setFallbackPageId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (step !== "theme" || claimedPageId !== null) {
+      return undefined;
+    }
+    let cancelled = false;
+    const resolve = async (): Promise<void> => {
+      try {
+        const result = await apiClient.pages.list({});
+        if (!cancelled) {
+          setFallbackPageId(result.pages[0]?.id ?? null);
+        }
+      } catch {
+        if (!cancelled) {
+          setError(translator.format("onboarding.themeSaveFailed"));
+        }
+      }
+    };
+    void resolve();
+    return () => {
+      cancelled = true;
+    };
+  }, [step, claimedPageId, translator]);
+
+  const pageId = claimedPageId ?? fallbackPageId;
+
+  const pick = (
+    presetId: Parameters<typeof applyThemePreset>[1],
+  ): Promise<void> =>
+    pickOnboardingTheme({
+      pageId,
+      presetId,
+      onUnavailable: () =>
+        setError(translator.format("onboarding.themeSaveFailed")),
+      onError: (err) => setError(parseApiError(err, translator).message),
+      onAdvanced,
+    });
+
+  return { pageId, error, setError, pick };
+}
+
+/** Writes the picked preset into the claimed page's draft and advances. */
+async function pickOnboardingTheme(options: {
+  readonly pageId: string | null;
+  readonly presetId: Parameters<typeof applyThemePreset>[1];
+  readonly onUnavailable: () => void;
+  readonly onError: (err: unknown) => void;
+  readonly onAdvanced: (session: SessionView) => void;
+}): Promise<void> {
+  if (options.pageId === null) {
+    options.onUnavailable();
+    return;
+  }
+  try {
+    const draft = await apiClient.pages.getDraft({ pageId: options.pageId });
+    if (draft.status === "unavailable") {
+      options.onUnavailable();
+      return;
+    }
+    const baseDocument: PageDocumentV1Draft =
+      draft.status === "present"
+        ? draft.document
+        : { schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION };
+    const saved = await apiClient.pages.saveDraft({
+      pageId: options.pageId,
+      document: applyThemePreset(baseDocument, options.presetId),
+      ...(draft.status === "present" ? { baseEtag: draft.etag } : {}),
+    });
+    if (saved.status !== "saved") {
+      options.onUnavailable();
+      return;
+    }
+    const updated = await apiClient.onboarding.advanceStep({
+      step: "links",
+    });
+    options.onAdvanced(updated);
+  } catch (err) {
+    options.onError(err);
+  }
+}
+
+/** Skip and complete actions with their shared session/error handling. */
+function useOnboardingStepActions(options: {
+  readonly setSubmitting: (submitting: boolean) => void;
+  readonly setActionError: (error: string | null) => void;
+  readonly onAdvanced: (session: SessionView) => void;
+}): {
+  readonly handleSkip: (step: "theme" | "links") => Promise<void>;
+  readonly handleComplete: () => Promise<void>;
+} {
   const translator = useWebTranslator();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const advance = async (step: OnboardingStep): Promise<SessionView> => {
+    const updated = await apiClient.onboarding.advanceStep({ step });
+    queryClient.setQueryData(SESSION_QUERY_KEY, updated);
+    options.onAdvanced(updated);
+    return updated;
+  };
+
+  const handleSkip = async (step: "theme" | "links"): Promise<void> => {
+    options.setActionError(null);
+    options.setSubmitting(true);
+    try {
+      const updated = await apiClient.onboarding.skipStep({ step });
+      queryClient.setQueryData(SESSION_QUERY_KEY, updated);
+    } catch (err) {
+      options.setActionError(parseApiError(err, translator).message);
+    } finally {
+      options.setSubmitting(false);
+    }
+  };
+
+  const handleComplete = async (): Promise<void> => {
+    options.setActionError(null);
+    options.setSubmitting(true);
+    try {
+      await advance("completed");
+      await navigate(routes.app.home());
+    } catch (err) {
+      options.setActionError(parseApiError(err, translator).message);
+    } finally {
+      options.setSubmitting(false);
+    }
+  };
+
+  return { handleSkip, handleComplete };
+}
+
+function useOnboardingWizardState(session: SessionView) {
+  const translator = useWebTranslator();
   const queryClient = useQueryClient();
   const [state, send] = useMachine(onboardingMachine);
   const [submitting, setSubmitting] = useState(false);
@@ -404,41 +639,39 @@ function useOnboardingWizardState(session: SessionView) {
     send({ type: "HYDRATE", step: session.onboardingStep });
   }, [session.onboardingStep, send]);
 
-  async function handleSkip(step: "theme" | "links"): Promise<void> {
-    setActionError(null);
-    setSubmitting(true);
-    try {
-      const updated = await apiClient.onboarding.skipStep({ step });
-      queryClient.setQueryData(SESSION_QUERY_KEY, updated);
-      send({ type: "SKIP", next: updated.onboardingStep });
-    } catch (err) {
-      setActionError(parseApiError(err, translator).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  const onAdvanced = (updated: SessionView): void => {
+    queryClient.setQueryData(SESSION_QUERY_KEY, updated);
+    send({ type: "ADVANCE", next: updated.onboardingStep });
+  };
 
-  async function handleComplete(): Promise<void> {
-    setActionError(null);
+  const theme = useOnboardingThemePick(
+    state.context.step,
+    state.context.claimedPageId,
+    onAdvanced,
+  );
+  const { handleSkip, handleComplete } = useOnboardingStepActions({
+    setSubmitting,
+    setActionError,
+    onAdvanced: (updated) =>
+      send({ type: "ADVANCE", next: updated.onboardingStep }),
+  });
+  const pickTheme = (
+    presetId: Parameters<typeof applyThemePreset>[1],
+  ): void => {
     setSubmitting(true);
-    try {
-      const updated = await apiClient.onboarding.advanceStep({
-        step: "completed",
-      });
-      queryClient.setQueryData(SESSION_QUERY_KEY, updated);
-      send({ type: "ADVANCE", next: "completed" });
-      await navigate(routes.app.home());
-    } catch (err) {
-      setActionError(parseApiError(err, translator).message);
-    } finally {
+    void theme.pick(presetId).finally(() => {
       setSubmitting(false);
-    }
-  }
+    });
+  };
 
-  function handleClaimed(claimedSlug: string, updated: SessionView): void {
+  function handleClaimed(
+    claimedSlug: string,
+    updated: SessionView,
+    pageId: string,
+  ): void {
     setActionError(null);
     queryClient.setQueryData(SESSION_QUERY_KEY, updated);
-    send({ type: "CLAIM_SLUG", slug: claimedSlug });
+    send({ type: "CLAIM_SLUG", slug: claimedSlug, pageId });
   }
 
   return {
@@ -446,6 +679,9 @@ function useOnboardingWizardState(session: SessionView) {
     currentStep: state.context.step,
     submitting,
     actionError,
+    themeError: theme.error,
+    pageId: theme.pageId,
+    handlePickTheme: pickTheme,
     handleSkip,
     handleComplete,
     handleClaimed,
@@ -472,6 +708,9 @@ function OnboardingWizard({ session }: { readonly session: SessionView }) {
             onClaimed={wizard.handleClaimed}
             onSkip={(step) => void wizard.handleSkip(step)}
             onComplete={() => void wizard.handleComplete()}
+            pageId={wizard.pageId}
+            onPickTheme={wizard.handlePickTheme}
+            themeError={wizard.themeError}
           />
         </Card>
       </div>
