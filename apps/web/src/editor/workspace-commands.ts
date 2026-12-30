@@ -255,7 +255,6 @@ export function deleteSectionCommand(
   );
 }
 
-
 export type VisibilityError = "pin-limit" | ScheduleValidationError | null;
 
 export const PROFILE_BLOCK_ID = "profile";
