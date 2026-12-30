@@ -1,5 +1,6 @@
 import {
   pageDocumentV1DraftSchema,
+  type BlockDraft,
   type PageDocumentV1Draft,
 } from "@saas/api-contract";
 import { AlertBanner } from "@saas/ui";
@@ -29,6 +30,7 @@ import {
 } from "./link-safety";
 import { buildRendererLabels } from "./renderer-labels";
 import { PreviewPane } from "./preview-pane";
+import { SectionPanel } from "./section-panel";
 import { ProfileCard } from "./profile-card";
 import type { PublishReviewPort } from "./publish-review";
 import { PublishReviewPanel } from "./publish-review-panel";
@@ -558,12 +560,36 @@ function ThemeDesignPanelSection({
   );
 }
 
+/** The block items of the document, skipping section containers (T08.06). */
+function blockItemsOf(document: PageDocumentV1Draft): readonly BlockDraft[] {
+  const items: BlockDraft[] = [];
+  for (const item of document.blocks ?? []) {
+    if (item.type !== "section") {
+      items.push(item);
+    }
+  }
+  return items;
+}
+
+/** Every block in the document, including section children (T08.06). */
+function allBlocksOf(document: PageDocumentV1Draft): readonly BlockDraft[] {
+  const items: BlockDraft[] = [];
+  for (const item of document.blocks ?? []) {
+    if (item.type === "section") {
+      items.push(...(item.blocks ?? []));
+    } else {
+      items.push(item);
+    }
+  }
+  return items;
+}
+
 function BlocksColumn({
   c,
 }: {
   readonly c: WorkspaceController;
 }): ReactElement {
-  const blocks = c.editor.pageState.blocks ?? [];
+  const blocks = blockItemsOf(c.editor.pageState);
   return (
     <div className="min-w-0 space-y-4 lg:col-span-4">
       <ThemeDesignPanelSection c={c} />
@@ -592,6 +618,11 @@ function BlocksColumn({
         readOnly={c.readOnly}
         onAdd={(type) => addBlockCommand(c.context, type)}
       />
+      <SectionPanel
+        document={c.editor.pageState}
+        context={c.context}
+        readOnly={c.readOnly}
+      />
       <BlockList
         blocks={blocks}
         selectedBlockId={c.selectedBlockId}
@@ -617,7 +648,7 @@ function InspectorColumn({
   readonly c: WorkspaceController;
   readonly selectedBlockId: string | null;
 }): ReactElement {
-  const blocks = c.editor.pageState.blocks ?? [];
+  const blocks = allBlocksOf(c.editor.pageState);
   const selected =
     blocks.find((block) => block.id === selectedBlockId) ?? blocks[0] ?? null;
   return (

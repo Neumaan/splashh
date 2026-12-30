@@ -17,6 +17,7 @@
     "./headers": "./headers.ts",
     "./public-cache": "./public-cache.ts",
     "./qr": "./qr.ts",
+    "./sections": "./sections.ts",
     "./themes": "./themes.ts"
   },
   "types": "./index.ts",

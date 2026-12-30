@@ -1,5 +1,11 @@
 import { limits } from "@saas/config/limits";
 import { linkIconKeys } from "@saas/config/link-visuals";
+import {
+  sectionLayoutKinds,
+  sectionNameMaxChars,
+  sectionNavLabelMaxChars,
+  sectionsMax,
+} from "@saas/config/sections";
 import { socialNetworkPolicy } from "@saas/config/social";
 import { z } from "zod";
 
@@ -737,6 +743,198 @@ export const blockDraftSchema = z.discriminatedUnion("type", [
 ]);
 export type BlockDraft = z.infer<typeof blockDraftSchema>;
 
+// --- section containers (T08.06, CUS-06) --------------------------------------
+
+/**
+ * The per-section layout slot (T08.06/T08.04 seam): the confirmed layout
+ * vocabulary comes from `@saas/config/sections`, and an absent value means the
+ * confirmed default `list`. T08.04 owns rendering the non-list kinds; this
+ * contract only carries the value so the representation ships before it.
+ */
+export const sectionLayoutSchema = z.enum(sectionLayoutKinds);
+export type SectionLayout = z.infer<typeof sectionLayoutSchema>;
+
+/**
+ * The optional in-flow navigation entry (T08.06): present means the
+ * creator-selected section appears in the page's navigation, and its label is
+ * public content that exists even when the section has no visible heading.
+ */
+export const sectionNavigationSchema = z.strictObject({
+  label: z.string().trim().min(1).max(sectionNavLabelMaxChars),
+});
+export type SectionNavigation = z.infer<typeof sectionNavigationSchema>;
+
+/**
+ * The draft section: name and children may be missing while present values
+ * still satisfy the publish validators (D233). Children are blocks only — one
+ * level of sections, no nesting — and a child may never be pinned because the
+ * three pins are a shared top-level budget (document-level refinement).
+ */
+export const sectionDraftSchema = z.strictObject({
+  id: z.uuid(),
+  type: z.literal("section"),
+  name: z.string().trim().min(1).max(sectionNameMaxChars).optional(),
+  visibility: blockVisibilitySchema,
+  layout: sectionLayoutSchema.optional(),
+  navigation: sectionNavigationSchema.optional(),
+  blocks: z.array(blockDraftSchema).optional(),
+});
+export type SectionDraft = z.infer<typeof sectionDraftSchema>;
+
+/**
+ * The publish section: a trimmed bounded name, the D237 visibility, the
+ * optional layout slot and navigation entry, and at least one publish-complete
+ * child block (an empty section is an unfinished draft state).
+ */
+export const sectionPublishSchema = z.strictObject({
+  id: z.uuid(),
+  type: z.literal("section"),
+  name: z.string().trim().min(1).max(sectionNameMaxChars),
+  visibility: blockVisibilitySchema,
+  layout: sectionLayoutSchema.optional(),
+  navigation: sectionNavigationSchema.optional(),
+  blocks: z.array(blockPublishSchema).min(1),
+});
+export type SectionPublish = z.infer<typeof sectionPublishSchema>;
+
+/** One document item's contribution to the shared section rules (T08.06). */
+interface ItemStats {
+  readonly isSection: boolean;
+  readonly id: string | undefined;
+  readonly children: readonly unknown[];
+}
+
+function statsOfItem(item: unknown): ItemStats {
+  if (!isRecordLike(item) || item["type"] !== "section") {
+    const id = isRecordLike(item) ? item["id"] : undefined;
+    return {
+      isSection: false,
+      id: typeof id === "string" ? id : undefined,
+      children: [],
+    };
+  }
+  const id = item["id"];
+  const children = item["blocks"];
+  return {
+    isSection: true,
+    id: typeof id === "string" ? id : undefined,
+    children: Array.isArray(children) ? children : [],
+  };
+}
+
+/** Rejects a pinned child: the three pins are a shared top-level budget. */
+function checkPinnedChildren(
+  children: readonly unknown[],
+  index: number,
+  ctx: z.RefinementCtx,
+): void {
+  children.forEach((child, childIndex) => {
+    if (
+      isRecordLike(child) &&
+      isRecordLike(child["visibility"]) &&
+      child["visibility"]["pinned"] === true
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "blocks", childIndex, "visibility", "pinned"],
+        message:
+          "a block inside a section cannot be pinned; pins are a shared top-level budget",
+      });
+    }
+  });
+}
+
+/**
+ * Document-level section rules shared by draft and publish (T08.06): at most
+ * `sectionsMax` sections, every container and child counting toward the
+ * existing `limits.blocksPerPage` block cap, section ids unique and disjoint
+ * from block ids, and no pinned children (the pins are a shared top-level
+ * budget of three over sections and ungrouped blocks).
+ */
+function checkDocumentItems(
+  items: readonly unknown[],
+  ctx: z.RefinementCtx,
+): void {
+  let sections = 0;
+  let totalNodes = 0;
+  const blockIds = new Set<string>();
+  const sectionIds: string[] = [];
+  items.forEach((item, index) => {
+    totalNodes += 1;
+    const stats = statsOfItem(item);
+    if (!stats.isSection) {
+      if (stats.id !== undefined) {
+        blockIds.add(stats.id);
+      }
+      return;
+    }
+    sections += 1;
+    if (stats.id !== undefined) {
+      sectionIds.push(stats.id);
+    }
+    totalNodes += stats.children.length;
+    checkPinnedChildren(stats.children, index, ctx);
+  });
+  if (sections > sectionsMax) {
+    ctx.addIssue({
+      code: "custom",
+      message: `documents hold at most ${sectionsMax} sections`,
+    });
+  }
+  if (totalNodes > limits.blocksPerPage) {
+    ctx.addIssue({
+      code: "custom",
+      message: `sections, children and ungrouped blocks exceed the ${limits.blocksPerPage}-node cap`,
+    });
+  }
+  const seenSectionIds = new Set<string>();
+  for (const id of sectionIds) {
+    if (seenSectionIds.has(id) || blockIds.has(id)) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "section ids must be unique and must not collide with block ids",
+      });
+      return;
+    }
+    seenSectionIds.add(id);
+  }
+}
+
+function isRecordLike(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * The top-level document items: the eight block types plus the section
+ * container, discriminated on `type` (T08.06).
+ */
+const documentItemDraftSchema = z.discriminatedUnion("type", [
+  linkBlockDraftSchema,
+  headerBlockDraftSchema,
+  textBlockDraftSchema,
+  dividerBlockDraftSchema,
+  imageBlockDraftSchema,
+  socialIconsBlockDraftSchema,
+  videoBlockDraftSchema,
+  musicBlockDraftSchema,
+  sectionDraftSchema,
+]);
+export type DocumentItemDraft = z.infer<typeof documentItemDraftSchema>;
+
+const documentItemPublishSchema = z.discriminatedUnion("type", [
+  linkBlockPublishSchema,
+  headerBlockPublishSchema,
+  textBlockPublishSchema,
+  dividerBlockPublishSchema,
+  imageBlockPublishSchema,
+  socialIconsBlockPublishSchema,
+  videoBlockPublishSchema,
+  musicBlockPublishSchema,
+  sectionPublishSchema,
+]);
+export type DocumentItemPublish = z.infer<typeof documentItemPublishSchema>;
+
 /**
  * Per-type draft schemas for the editor block registry (D229): each entry
  * validates one block of that type against the shared field validators above.
@@ -850,26 +1048,37 @@ function enforceDocumentByteCap(value: unknown, ctx: z.RefinementCtx): void {
 }
 
 /**
- * Strict v1 draft: `profile` and `blocks` may be missing, and every block's
- * data fields may be missing, but a present value must satisfy the publish
- * field validators (D233). The theme (T08.01) is optional and complete when
- * present; an absent theme renders the default preset.
+ * Strict v1 draft: `profile` and `blocks` may be missing, every block's data
+ * fields may be missing and a section may hold no name or children, but a
+ * present value must satisfy the publish field validators (D233). The theme
+ * (T08.01) is optional and complete when present; an absent theme renders the
+ * default preset.
  */
 export const pageDocumentV1DraftSchema = z
   .strictObject({
     schemaVersion: z.literal(PAGE_DOCUMENT_SCHEMA_VERSION),
     profile: pageProfileDraftSchema.optional(),
-    blocks: z.array(blockDraftSchema).max(limits.blocksPerPage).optional(),
+    blocks: z
+      .array(documentItemDraftSchema)
+      .max(limits.blocksPerPage)
+      .superRefine(checkDocumentItems)
+      .optional(),
     theme: themeSchema.optional(),
   })
   .superRefine(enforceDocumentByteCap);
 export type PageDocumentV1Draft = z.infer<typeof pageDocumentV1DraftSchema>;
 
-/** Strict v1 publish: profile complete, blocks complete, zero blocks allowed. */
+/**
+ * Strict v1 publish: profile complete, items complete (blocks and sections),
+ * zero blocks allowed (T08.06).
+ */
 export const pageDocumentV1PublishSchema = z.strictObject({
   schemaVersion: z.literal(PAGE_DOCUMENT_SCHEMA_VERSION),
   profile: pageProfileSchema,
-  blocks: z.array(blockPublishSchema).max(limits.blocksPerPage),
+  blocks: z
+    .array(documentItemPublishSchema)
+    .max(limits.blocksPerPage)
+    .superRefine(checkDocumentItems),
   theme: themeSchema.optional(),
 });
 export type PageDocumentV1Publish = z.infer<typeof pageDocumentV1PublishSchema>;

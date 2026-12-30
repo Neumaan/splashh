@@ -8,7 +8,10 @@
  * - Unreadable sources return `undefined` so the caller falls back to the
  *   documented empty v1 document, which is the fallback's exact shape.
  */
-import { pageDocumentV1DraftSchema } from "@saas/api-contract";
+import {
+  pageDocumentV1DraftSchema,
+  type DocumentItemDraft,
+} from "@saas/api-contract";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -44,6 +47,18 @@ const SOURCE_DRAFT = {
 const UUID_FORM =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
+function placementOf(item: DocumentItemDraft | undefined): unknown {
+  return item !== undefined && item.type !== "section"
+    ? item.placement
+    : undefined;
+}
+
+function visibilityOf(item: DocumentItemDraft | undefined): unknown {
+  return item !== undefined && item.type !== "section"
+    ? item.visibility
+    : undefined;
+}
+
 describe("copyPageDocumentForDuplicate", () => {
   it("rewrites block ids and preserves every other field", () => {
     const copy = copyPageDocumentForDuplicate(SOURCE_DRAFT);
@@ -54,20 +69,29 @@ describe("copyPageDocumentForDuplicate", () => {
     if (!parsed.success) {
       return;
     }
+    const items = parsed.data.blocks ?? [];
     expect(parsed.data.profile).toStrictEqual({ displayName: "Asha Brown" });
-    expect(parsed.data.blocks).toHaveLength(2);
-    const [image, divider] = parsed.data.blocks ?? [];
+    expect(items).toHaveLength(2);
+    const image = items[0];
+    const divider = items[1];
     expect(image?.id).toMatch(UUID_FORM);
     expect(image?.id).not.toBe(SOURCE_DRAFT.blocks[0]?.id);
     expect(image?.type).toBe("image");
     if (image?.type === "image") {
       // Owned immutable media references are reused verbatim (D234).
-      expect(image.data.assetId).toBe(SOURCE_DRAFT.blocks[0]?.data.assetId);
+      expect(image.data.assetId).toBe(
+        SOURCE_DRAFT.blocks[0]?.type === "image"
+          ? SOURCE_DRAFT.blocks[0].data.assetId
+          : undefined,
+      );
     }
     expect(divider?.id).toMatch(UUID_FORM);
     expect(divider?.id).not.toBe(SOURCE_DRAFT.blocks[1]?.id);
-    expect(divider?.placement).toStrictEqual({ alignment: "left" });
-    expect(divider?.visibility).toStrictEqual({ hidden: false, pinned: true });
+    expect(placementOf(divider)).toStrictEqual({ alignment: "left" });
+    expect(visibilityOf(divider)).toStrictEqual({
+      hidden: false,
+      pinned: true,
+    });
   });
 
   it("keeps a copy-free draft valid without rewriting anything", () => {

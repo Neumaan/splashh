@@ -142,7 +142,10 @@ function storedProfile(storage: WorkingCopyStorage) {
 }
 
 function storedFirstBlockData(storage: WorkingCopyStorage) {
-  return storedDocument(storage)?.blocks?.[0]?.data;
+  const first = storedDocument(storage)?.blocks?.[0];
+  return first !== undefined && first.type !== "section"
+    ? first.data
+    : undefined;
 }
 
 interface RenderOptions {
@@ -435,7 +438,10 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       screen.queryByText("Fix unfinished field input before publishing."),
     ).not.toBeInTheDocument();
     expect(storedPending(storage)).toStrictEqual([]);
-    expect(storedDocument(storage)?.blocks?.[0]?.data).toMatchObject({
+    const head = storedDocument(storage)?.blocks?.[0];
+    expect(
+      head !== undefined && head.type !== "section" ? head.data : undefined,
+    ).toMatchObject({
       destination: "https://example.com",
     });
   });
@@ -913,7 +919,10 @@ describe("EditorWorkspace — all eight blocks and field validation (D229, T06.0
       throw new Error("missing image picker button");
     }
     await user.click(imagePickButton);
-    expect(storedDocument(storage)?.blocks?.[0]?.data).toMatchObject({
+    const head = storedDocument(storage)?.blocks?.[0];
+    expect(
+      head !== undefined && head.type !== "section" ? head.data : undefined,
+    ).toMatchObject({
       assetId: "01980100-0000-7000-8000-000000000010",
       alt: "Chosen alt",
     });

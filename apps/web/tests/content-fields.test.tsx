@@ -168,7 +168,10 @@ function Harness({
     isDocument: isDraftDocument,
     storage,
   });
-  const block = state.pageState.blocks?.find((item) => item.id === blockId);
+  const block = state.pageState.blocks?.find(
+    (item): item is BlockDraft =>
+      item.id === blockId && item.type !== "section",
+  );
   const contentBlock =
     block !== undefined && isContentBlockDraft(block) ? block : undefined;
   editor = state;
@@ -179,7 +182,7 @@ function Harness({
     updater: (current: BlockDraft) => BlockDraft,
   ): void => {
     const blocks = (state.pageState.blocks ?? []).map((item) =>
-      item.id === id ? updater(item) : item,
+      item.id === id && item.type !== "section" ? updater(item) : item,
     );
     state.applyTyping(`${id}:block`, { ...state.pageState, blocks });
   };
