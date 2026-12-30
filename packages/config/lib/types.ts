@@ -512,6 +512,12 @@ export interface Limits {
     readonly imageCaption: number;
     readonly reviewFieldMaxChars: number;
   };
+  readonly themes: {
+    /** Private named theme snapshots per creator (CUS-01). */
+    readonly perCreator: number;
+    /** Private theme name cap, user-visible characters. */
+    readonly nameMaxChars: number;
+  };
   readonly newAccount: {
     readonly marketingEmailsPerDay: number;
     readonly firstDays: number;

@@ -38,7 +38,9 @@ beforeAll(async () => {
 describe("built public profile HTML artifact", () => {
   it("renders the escaped profile, split layout and fail-closed embeds", () => {
     expect(html).toContain('class="spr-profile-name"');
-    expect(html).toContain('class="spr-page spr-width-fluid spr-layout-split"');
+    expect(html).toContain(
+      'class="spr-page spr-width-fluid spr-layout-split spr-content-center"',
+    );
     expect(html).toContain("Asha &lt;script&gt;");
     expect(html).toContain("Sound designer &lt;img src=x onerror=");
     expect(html).toContain("Selected work &lt;script&gt;");

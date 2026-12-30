@@ -19,6 +19,7 @@ import {
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import type { PreviewWidth } from "../preview/preview-protocol";
 import { BlockInspector } from "./block-inspector";
+import { DesignPanel } from "./design-panel";
 import { BlockList } from "./block-list";
 import { BlockPicker } from "./block-picker";
 import {
@@ -33,6 +34,8 @@ import type { PublishReviewPort } from "./publish-review";
 import { PublishReviewPanel } from "./publish-review-panel";
 import type { QrDownloadPort } from "./qr-download";
 import { apiQrDownloadPort } from "./qr-download-port";
+import type { ThemeSnapshotsPort } from "./theme-snapshots-port";
+import { apiThemeSnapshotsPort } from "./theme-snapshots-port";
 import type { ConflictController } from "./use-conflict";
 import type { LinkPreviewPort } from "./link-preview";
 import { useConflict } from "./use-conflict";
@@ -98,6 +101,7 @@ export interface EditorWorkspaceProps {
   readonly reviewPort?: PublishReviewPort | undefined;
   readonly safetyPort?: LinkSafetyPort | undefined;
   readonly qrPort?: QrDownloadPort | undefined;
+  readonly themeSnapshotsPort?: ThemeSnapshotsPort | undefined;
   readonly now?: Date | string | undefined;
 }
 
@@ -532,6 +536,28 @@ function useWorkspaceController(
   };
 }
 
+/** The T08.01 appearance panel: one undoable edit per theme change. */
+function ThemeDesignPanelSection({
+  c,
+}: {
+  readonly c: WorkspaceController;
+}): ReactElement {
+  return (
+    <DesignPanel
+      document={c.editor.pageState}
+      selectedBlockId={c.selectedBlockId}
+      readOnly={c.readOnly}
+      snapshotsPort={c.props.themeSnapshotsPort ?? apiThemeSnapshotsPort}
+      onEdit={(next, message) => {
+        if (c.readOnly) return;
+        c.editor.applyPageState(next);
+        c.context.announce(message);
+      }}
+      onAnnounce={c.context.announce}
+    />
+  );
+}
+
 function BlocksColumn({
   c,
 }: {
@@ -540,6 +566,7 @@ function BlocksColumn({
   const blocks = c.editor.pageState.blocks ?? [];
   return (
     <div className="min-w-0 space-y-4 lg:col-span-4">
+      <ThemeDesignPanelSection c={c} />
       <ProfileCard
         profile={c.editor.pageState.profile}
         pending={c.editor.pending}

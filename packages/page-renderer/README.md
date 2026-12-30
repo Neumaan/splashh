@@ -9,10 +9,14 @@ markup.
 
 Implemented for T06.04, the T06.05 Link slice, the T06.06 content/social
 slice, the T06.07 Video/Music presentation slice, the T06.10 D237
-visibility rules, the T06.13 fixed profile region and the T07.01 public-host
-layout/theme/registry/escaping seams (`stub: false`): the
-`PageRenderer` props entry (including `layout="stack"|"split"`,
-allowlisted `theme` variables and a host `registry`), the fixed
+visibility rules, the T06.13 fixed profile region, the T07.01 public-host
+layout/registry/escaping seams and the T08.01 theme seam (`stub: false`): the
+`PageRenderer` props entry (including `layout="stack"|"split"`, the
+document-carried theme and a host `registry`), the T08.01 theme resolution
+(`resolveThemeAppearance` with per-property provenance through theme → type
+defaults → section → block, `defaultPageTheme`, the validated-value
+`themeStylesheet` with visitor-system dark media queries and per-block override
+rules), the fixed
 `ProfileContent` (display name `h1`,
 media-seam avatar or initials, escaped plain-text bio and independent ordered
 profile links), the per-type `BlockContent` (Link blocks with a curated

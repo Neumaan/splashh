@@ -1,7 +1,19 @@
+import type { BlockPublish, BlockType, PageTheme } from "@saas/api-contract";
+
 import { BlockContent } from "./blocks.tsx";
 import { ProfileContent } from "./profile.tsx";
-import type { PageRendererProps } from "./props.ts";
-import { themeStyle } from "./theme.ts";
+import type {
+  BlockRendererRegistry,
+  LinkMode,
+  MediaPresentation,
+  PageRendererProps,
+  RendererLabels,
+} from "./props.ts";
+import {
+  defaultPageTheme,
+  resolveThemeAppearance,
+  themeStylesheet,
+} from "./theme.ts";
 import { renderableBlocks, visibleBlocks } from "./visibility.ts";
 
 /**
@@ -11,8 +23,11 @@ import { renderableBlocks, visibleBlocks } from "./visibility.ts";
  * host's server render; equal data, time and viewport produce equal markup.
  *
  * The public host passes `layout="split"` for the canvas desktop split;
- * narrow viewports keep the single column. Theme values arrive only through
- * the allowlisted CSS-variable seam and fall back to shared tokens.
+ * narrow viewports keep the single column. The page theme (T08.01) arrives
+ * inside the document: the renderer resolves it, emits the scoped
+ * CSS-variable stylesheet and marks each block with its resolved appearance
+ * classes, falling back to the default preset when the document carries no
+ * theme.
  */
 
 const ALIGNMENTS = {
@@ -23,6 +38,38 @@ const ALIGNMENTS = {
 
 function alignmentClassOf(alignment: "left" | "center" | "right" | undefined) {
   return ALIGNMENTS[alignment ?? "left"];
+}
+
+const PAGE_ALIGNMENT_CLASSES = {
+  start: "spr-content-start",
+  center: "spr-content-center",
+  end: "spr-content-end",
+} as const;
+
+const SHADOW_CLASSES = {
+  none: "",
+  soft: "spr-shadow-soft",
+  lifted: "spr-shadow-lifted",
+} as const;
+
+const ENTRANCE_CLASSES = {
+  none: "",
+  fade: "spr-entrance-fade",
+  rise: "spr-entrance-rise",
+} as const;
+
+function blockHasThemeOverride(
+  theme: PageTheme | undefined,
+  blockType: BlockType,
+  blockId: string,
+): boolean {
+  if (theme === undefined) {
+    return false;
+  }
+  return (
+    theme.typeDefaults?.[blockType] !== undefined ||
+    theme.overrides?.blocks?.[blockId] !== undefined
+  );
 }
 
 /**
@@ -39,18 +86,28 @@ export function PageRenderer({
   labels,
   profileSelection,
   layout = "stack",
-  theme,
   registry,
 }: PageRendererProps) {
   const blocks = visibleBlocks(renderableBlocks(pageDocument.blocks), now);
-  const style = themeStyle(theme);
-  const pageClass = [
-    "spr-page",
-    `spr-width-${width}`,
-    `spr-layout-${layout}`,
-  ].join(" ");
+  const theme = pageDocument.theme ?? defaultPageTheme();
+  const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
+  const pageAppearance = resolveThemeAppearance(theme, baseVariant);
+  const controls = pageAppearance.values.controls;
+  const pageClass = pageClassNames(
+    width,
+    layout,
+    controls,
+    pageAppearance.values.surface,
+  );
   return (
-    <article className={pageClass} style={style}>
+    <article className={pageClass} data-spr-mode={theme.mode}>
+      <style>
+        {themeStylesheet({
+          theme,
+          media,
+          blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
+        })}
+      </style>
       <ProfileContent
         profile={pageDocument.profile}
         links={links}
@@ -60,21 +117,89 @@ export function PageRenderer({
       />
       <ol className="spr-blocks">
         {blocks.map((block) => (
-          <li
+          <ThemeAwareBlock
             key={block.id}
-            className={`spr-block spr-block-${block.type} ${alignmentClassOf(block.placement.alignment)}`}
-          >
-            <BlockContent
-              block={block}
-              links={links}
-              media={media}
-              labels={labels}
-              theme={theme}
-              registry={registry}
-            />
-          </li>
+            block={block}
+            theme={theme}
+            baseVariant={baseVariant}
+            links={links}
+            media={media}
+            labels={labels}
+            registry={registry}
+          />
         ))}
       </ol>
     </article>
+  );
+}
+
+function pageClassNames(
+  width: "fluid" | "phone" | "desktop",
+  layout: "stack" | "split",
+  controls: ReturnType<typeof resolveThemeAppearance>["values"]["controls"],
+  surface: ReturnType<typeof resolveThemeAppearance>["values"]["surface"],
+): string {
+  return [
+    "spr-page",
+    `spr-width-${width}`,
+    `spr-layout-${layout}`,
+    PAGE_ALIGNMENT_CLASSES[controls.alignment],
+    SHADOW_CLASSES[controls.shadow],
+    ENTRANCE_CLASSES[controls.entrance],
+    surface.paper ? "spr-surface-paper" : "",
+    surface.tape ? "spr-decoration-tape" : "",
+    surface.hardShadow ? "spr-shadow-hard" : "",
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+}
+
+/** One visible block with its resolved per-block theme classes and overrides. */
+function ThemeAwareBlock({
+  block,
+  theme,
+  baseVariant,
+  links,
+  media,
+  labels,
+  registry,
+}: {
+  readonly block: BlockPublish;
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly links: LinkMode;
+  readonly media: MediaPresentation | undefined;
+  readonly labels: RendererLabels;
+  readonly registry: BlockRendererRegistry | undefined;
+}) {
+  const appearance = resolveThemeAppearance(theme, baseVariant, {
+    blockType: block.type,
+    blockId: block.id,
+  });
+  const blockClass = [
+    "spr-block",
+    `spr-block-${block.type}`,
+    alignmentClassOf(block.placement.alignment),
+    SHADOW_CLASSES[appearance.values.controls.shadow],
+    ENTRANCE_CLASSES[appearance.values.controls.entrance],
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  return (
+    <li
+      className={blockClass}
+      {...(blockHasThemeOverride(theme, block.type, block.id)
+        ? { "data-spr-block-id": block.id }
+        : {})}
+    >
+      <BlockContent
+        block={block}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={appearance}
+        registry={registry}
+      />
+    </li>
   );
 }

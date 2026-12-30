@@ -12,6 +12,29 @@ export interface CommandResult {
   output: string;
 }
 
+/**
+ * Git sets these when it runs a hook (notably inside worktrees, where
+ * `GIT_INDEX_FILE` points at the invoking checkout's index). Every helper
+ * here spawns git in a different throwaway repository, so the variables are
+ * stripped: otherwise a push from a worktree's pre-push hook would make the
+ * fixture repos operate on the outer checkout instead of their own.
+ */
+const GIT_HOOK_ENV_KEYS = [
+  "GIT_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_WORK_TREE",
+  "GIT_QUARANTINE_PATH",
+  "GIT_OBJECT_DIRECTORY",
+] as const;
+
+function childEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
+  for (const key of GIT_HOOK_ENV_KEYS) {
+    delete env[key];
+  }
+  return env;
+}
+
 export function posix(path: string): string {
   return path.split("\\").join("/");
 }
@@ -31,7 +54,7 @@ export function run(
     shell: true,
     cwd,
     encoding: "utf8",
-    env: { ...process.env, ...env },
+    env: childEnv(env),
     maxBuffer: 20_000_000,
   });
   return {
@@ -49,7 +72,7 @@ export function runNode(
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, ...env },
+    env: childEnv(env),
     maxBuffer: 20_000_000,
   });
   return {

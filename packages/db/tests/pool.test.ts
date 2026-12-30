@@ -121,6 +121,8 @@ describe("pool", () => {
       "shortCodeReservations",
       "shortLink",
       "slugClaims",
+      "themeAssetReferences",
+      "themeSnapshots",
       "twoFactor",
       "user",
       "verification",

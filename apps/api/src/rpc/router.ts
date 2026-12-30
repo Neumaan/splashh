@@ -11,6 +11,7 @@ import { buildModerationHandlers } from "./moderation-handlers";
 import { buildPagesHandlers } from "./pages-handlers";
 import { buildSafetyHandlers } from "./safety-handlers";
 import { buildQrHandlers } from "./qr-handlers";
+import { buildThemesHandlers } from "./themes-handlers";
 
 const base = implement(contract).$context<RpcContext>();
 
@@ -33,5 +34,6 @@ export function createRpcRouter(deps: RpcDeps) {
     safety: buildSafetyHandlers(deps),
     moderation: buildModerationHandlers(deps),
     qr: buildQrHandlers(deps),
+    themes: buildThemesHandlers(deps),
   };
 }

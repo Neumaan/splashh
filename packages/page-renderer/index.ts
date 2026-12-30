@@ -25,10 +25,15 @@ export {
   type BlockRendererRegistry,
 } from "./lib/registry.ts";
 export {
-  themeStyle,
+  defaultPageTheme,
+  resolveThemeAppearance,
+  themeStylesheet,
   themeVariableNames,
-  type ThemeVariableName,
-  type ThemeVariables,
+  type ResolvedThemeAppearance,
+  type ThemePropertySource,
+  type ThemeStyledBlock,
+  type ThemeTarget,
+  type ThemeVariant,
 } from "./lib/theme.ts";
 export {
   nextVisibilityTransition,
