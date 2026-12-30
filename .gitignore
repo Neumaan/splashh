@@ -29,3 +29,6 @@ Thumbs.db
 # Local-only reference set; docs/README.md indexes them for readers who have
 # them, but they are not part of the repository.
 docs/saas/
+
+# Node crash dumps (worker-isolation failures drop a core file at the root).
+core

@@ -3,6 +3,7 @@ import type { MediaVariantInput } from "@saas/db";
 import type { ProcessedImage } from "./image";
 import {
   mediaOriginalKey,
+  mediaSanitizedFontKey,
   mediaVariantKey,
   type MediaStorage,
 } from "../storage/r2-media";
@@ -72,4 +73,37 @@ export async function storeProcessedImageObjects(
     });
   }
   return { ok: true, originalKey, variants, storedKeys };
+}
+
+export type StoreSanitizedFontOutcome =
+  | {
+      readonly ok: true;
+      readonly sanitizedKey: string;
+      readonly storedKeys: readonly string[];
+    }
+  | { readonly ok: false; readonly storedKeys: readonly string[] };
+
+/**
+ * T08.03 font-object storage: the sanitized rebuilt WOFF2 is the only object
+ * a font asset retains — the original upload is never stored, so nothing but
+ * the validated rebuild can ever be delivered.
+ */
+export async function storeSanitizedFontObject(
+  storage: MediaStorage,
+  ownerId: string,
+  assetId: string,
+  sanitized: Uint8Array,
+): Promise<StoreSanitizedFontOutcome> {
+  const sanitizedKey = mediaSanitizedFontKey(ownerId, assetId);
+  const put = await storage
+    .putObject({
+      key: sanitizedKey,
+      bytes: sanitized,
+      contentType: "font/woff2",
+    })
+    .catch(() => ({ status: "failed" as const }));
+  if (put.status !== "stored") {
+    return { ok: false, storedKeys: [] };
+  }
+  return { ok: true, sanitizedKey, storedKeys: [sanitizedKey] };
 }

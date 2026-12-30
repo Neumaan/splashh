@@ -353,7 +353,12 @@ export function collectThemeFontSelections(
   }
   const selections: ThemeFontSelection[] = [];
   for (const variant of ["light", "dark"] as const) {
-    readTypography(theme[variant], `theme.${variant}.typography`, null, selections);
+    readTypography(
+      theme[variant],
+      `theme.${variant}.typography`,
+      null,
+      selections,
+    );
   }
   readTypeDefaultTypography(theme, selections);
   readOverrideTypography(theme, selections);

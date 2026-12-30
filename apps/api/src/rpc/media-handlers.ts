@@ -37,12 +37,21 @@ import {
   type MediaUploadAccess,
   type MediaStorageOutcome,
 } from "../storage/r2-media";
-import { storeProcessedImageObjects } from "../media/store-processed";
+import {
+  storeProcessedImageObjects,
+  storeSanitizedFontObject,
+} from "../media/store-processed";
 import {
   type SavedDraftRewrite,
   restoreDraftBackups,
   rewriteDraftBackupsForReplacement,
 } from "../media/draft-replacement";
+import {
+  FONT_UPLOAD_CONTENT_TYPE,
+  maxFontUploadBytes,
+  sanitizeFontUpload,
+  type SanitizedFont,
+} from "../media/font";
 import {
   maxImageBytes,
   processImageBytes,
@@ -75,6 +84,7 @@ function toMediaAsset(
     byteLength: record.byteLength,
     width: record.width,
     height: record.height,
+    sanitizedByteLength: record.sanitizedByteLength,
     failureReason: record.failureReason,
     suggestedAlt: record.suggestedAlt,
     createdAt: record.createdAt.toISOString(),
@@ -169,8 +179,29 @@ function buildListHandler(deps: RpcDeps) {
 
 function validateInitUploadInput(
   input: MediaInitUploadInput,
-): "image" | "avatar" {
+): "image" | "avatar" | "font" {
   const kind = input.kind ?? "image";
+  if (kind === "font") {
+    if (input.licenceAcknowledged !== true) {
+      throw new AppError(
+        "VALIDATION_FAILED",
+        "A font upload requires an explicit licence acknowledgement",
+      );
+    }
+    if (input.byteLength > maxFontUploadBytes()) {
+      throw new AppError(
+        "PAYLOAD_TOO_LARGE",
+        "Font exceeds the upload size limit",
+      );
+    }
+    if (input.contentType !== FONT_UPLOAD_CONTENT_TYPE) {
+      throw new AppError(
+        "UNSUPPORTED_MEDIA_TYPE",
+        "Only static WOFF2 font files are supported",
+      );
+    }
+    return kind;
+  }
   if (input.byteLength > maxImageBytes(kind)) {
     throw new AppError(
       "PAYLOAD_TOO_LARGE",
@@ -203,6 +234,7 @@ function buildInitUploadHandler(deps: RpcDeps) {
       kind,
       contentType: input.contentType,
       byteLength: input.byteLength,
+      ...(kind === "font" ? { licenceAcknowledgedAt: ctx.now } : {}),
       uploadKeyFor: (assetId) => mediaUploadKey(ctx.state.id, assetId),
       now: ctx.now,
     });
@@ -351,6 +383,17 @@ async function processUploadedImage(
   asset: MediaAssetRecord,
   bytes: Uint8Array,
 ): Promise<ProcessedImage> {
+  if (asset.kind !== "image" && asset.kind !== "avatar") {
+    return failConfirmation(
+      deps,
+      ctx,
+      asset.id,
+      new AppError(
+        "UNSUPPORTED_MEDIA_TYPE",
+        "Uploaded content type does not match image bytes",
+      ),
+    );
+  }
   let processed: ProcessedImage;
   try {
     processed = await processImageBytes(bytes, asset.filename, asset.kind);
@@ -463,7 +506,7 @@ async function finalizeStoredConfirmation(
       assetId: asset.id,
     });
   }
-  deps.analytics?.trackAssetUploaded(ctx.state.id, asset.id);
+  deps.analytics?.trackAssetUploaded(ctx.state.id, asset.id, asset.kind);
   return readAssetWithUsage(ctx, confirmed.asset.id);
 }
 
@@ -491,6 +534,9 @@ function buildConfirmUploadHandler(deps: RpcDeps) {
       throw new AppError("NOT_FOUND", "Asset not found");
     }
     const bytes = await readUploadedAssetBytes(deps, ctx, asset);
+    if (asset.kind === "font") {
+      return confirmFontUpload(deps, ctx, asset, bytes);
+    }
     const processed = await processUploadedImage(deps, ctx, asset, bytes);
     const stored = await storeProcessedObjects(
       deps,
@@ -508,6 +554,81 @@ function buildConfirmUploadHandler(deps: RpcDeps) {
       stored,
     );
   });
+}
+
+/**
+ * The T08.03 font confirmation: the upload is validated and rebuilt by the
+ * isolated sanitizer, only the sanitized object is stored (the original is
+ * discarded with the staging key), and the ready asset records the measured
+ * sanitized size as its deliverable.
+ */
+async function confirmFontUpload(
+  deps: RpcDeps,
+  ctx: AuthenticatedSession,
+  asset: MediaAssetRecord,
+  bytes: Uint8Array,
+): Promise<MediaAsset> {
+  let sanitized: SanitizedFont;
+  try {
+    sanitized = await sanitizeFontUpload(bytes);
+  } catch (error) {
+    return failConfirmation(deps, ctx, asset.id, error);
+  }
+  const storage = requireStorage(deps);
+  const stored = await storeSanitizedFontObject(
+    storage,
+    ctx.state.id,
+    asset.id,
+    sanitized.bytes,
+  );
+  if (!stored.ok) {
+    return failConfirmation(
+      deps,
+      ctx,
+      asset.id,
+      new AppError(
+        "UPSTREAM_UNAVAILABLE",
+        "Sanitized font could not be stored",
+      ),
+      [...stored.storedKeys],
+    );
+  }
+  const confirmed = await confirmOwnedMediaAsset(ctx.db, {
+    assetId: asset.id,
+    userId: ctx.state.id,
+    contentType: FONT_UPLOAD_CONTENT_TYPE,
+    byteLength: sanitized.bytes.byteLength,
+    width: null,
+    height: null,
+    suggestedAlt: "",
+    originalKey: null,
+    variants: [],
+    sanitizedKey: stored.sanitizedKey,
+    sanitizedByteLength: sanitized.bytes.byteLength,
+    now: ctx.now,
+  });
+  if (!confirmed.ok) {
+    return handleFontConfirmFailure(deps, ctx, asset, stored.storedKeys, confirmed.reason);
+  }
+  return finishFontConfirmation(deps, ctx, asset, storage);
+}
+
+/** Deletes the discarded staging upload and emits the font success event. */
+async function finishFontConfirmation(
+  deps: RpcDeps,
+  ctx: AuthenticatedSession,
+  asset: MediaAssetRecord,
+  storage: MediaStorage,
+): Promise<MediaAsset> {
+  const stagedRemoval = await storage.deleteObject(asset.uploadKey);
+  if (stagedRemoval.status === "failed") {
+    deps.logger?.warn({
+      event: "media.upload_staging_delete_failed",
+      assetId: asset.id,
+    });
+  }
+  deps.analytics?.trackAssetUploaded(ctx.state.id, asset.id, "font");
+  return readAssetWithUsage(ctx, asset.id);
 }
 
 function buildGetHandler(deps: RpcDeps) {
@@ -544,16 +665,16 @@ function buildPreviewAccessHandler(deps: RpcDeps) {
     if (detail === undefined || detail.asset.status !== "ready") {
       throw new AppError("NOT_FOUND", "Ready asset not found");
     }
-    const requestedWidth = input.width ?? limits.media.previewWidth;
-    const target =
-      detail.variants.find((variant) => variant.width >= requestedWidth) ??
-      detail.variants.at(-1);
-    if (target === undefined) {
-      throw new AppError("NOT_FOUND", "Ready asset has no preview variant");
-    }
     const storage = requireStorage(deps);
+    const previewKey =
+      detail.asset.kind === "font"
+        ? detail.asset.sanitizedKey
+        : selectPreviewVariantKey(detail, input.width);
+    if (previewKey === null) {
+      throw new AppError("NOT_FOUND", "Ready asset has no preview object");
+    }
     const access = await storage.createPreviewAccess({
-      key: target.storageKey,
+      key: previewKey,
     });
     if (access.status === "not-configured") {
       throw new AppError(
@@ -569,6 +690,54 @@ function buildPreviewAccessHandler(deps: RpcDeps) {
       expiresAt: access.value.expiresAt.toISOString(),
     };
   });
+}
+
+/** Maps a font confirmation failure to its outcome, cleaning stored objects. */
+async function handleFontConfirmFailure(
+  deps: RpcDeps,
+  ctx: AuthenticatedSession,
+  asset: MediaAssetRecord,
+  storedKeys: readonly string[],
+  reason: "not_found" | "not_processing" | "quota_exceeded",
+): Promise<MediaAsset> {
+  if (reason === "quota_exceeded") {
+    return failConfirmation(
+      deps,
+      ctx,
+      asset.id,
+      new AppError("QUOTA_EXCEEDED", "Media storage quota exceeded"),
+      [...storedKeys],
+    );
+  }
+  if (reason === "not_found") {
+    await deleteStoredKeysBestEffort(deps, storedKeys);
+    throw new AppError("NOT_FOUND", "Asset not found");
+  }
+  // A concurrent confirm may have completed first: return the ready asset
+  // without re-emitting the success event or touching stored objects.
+  const current = await findOwnedMediaAsset(ctx.db, {
+    assetId: asset.id,
+    userId: ctx.state.id,
+  });
+  if (current?.status === "ready") {
+    return readAssetWithUsage(ctx, current.id);
+  }
+  await deleteStoredKeysBestEffort(deps, storedKeys);
+  throw new AppError("CONFLICT", "Asset is no longer processing");
+}
+
+function selectPreviewVariantKey(
+  detail: Awaited<ReturnType<typeof getOwnedMediaAssetDetail>>,
+  width: number | undefined,
+): string | null {
+  if (detail === undefined) {
+    return null;
+  }
+  const requestedWidth = width ?? limits.media.previewWidth;
+  const target =
+    detail.variants.find((variant) => variant.width >= requestedWidth) ??
+    detail.variants.at(-1);
+  return target === undefined ? null : target.storageKey;
 }
 
 function replacementError(

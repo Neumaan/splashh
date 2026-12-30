@@ -760,7 +760,9 @@ describe("theme font readiness (T08.03)", () => {
   const FONT_ASSET_ID = "01980400-0000-7000-8000-0000000000f3";
 
   it("reviews the shipped starter pair clean", () => {
-    expect(collectThemeFontIssues(draftWithTheme(peachThemeFixture()))).toEqual([]);
+    expect(collectThemeFontIssues(draftWithTheme(peachThemeFixture()))).toEqual(
+      [],
+    );
   });
 
   it("blocks a curated family whose files have not shipped (O-S8-06), never substituting", () => {
