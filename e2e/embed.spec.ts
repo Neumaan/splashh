@@ -56,6 +56,13 @@ const PREVIEW_LABELS = {
   },
   opensInNewTab: "Opens in a new tab",
   selectProfile: "Select public profile",
+  // T08.04: the preview-message schema requires the complete host label
+  // set, which now includes the carousel labels even when the document has
+  // no carousel section.
+  carouselGroup: "Carousel",
+  carouselPrevious: "Previous",
+  carouselNext: "Next",
+  carouselPosition: "Item {position} of {count}",
 };
 
 const PREVIEW_MESSAGE = {
