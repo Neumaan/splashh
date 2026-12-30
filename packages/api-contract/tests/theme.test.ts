@@ -14,6 +14,7 @@ import {
   collectThemeSnapshotAssetIds,
   pageDocumentV1DraftSchema,
   pageDocumentV1PublishSchema,
+  sceneSchema,
   themeAppearanceValuesSchema,
   themeBackdropSchema,
   themeModeSchema,
@@ -523,5 +524,64 @@ describe("theme font selections (T08.03)", () => {
     };
     expect(collectThemeSnapshotAssetIds(snapshot)).toContain(FONT_ASSET_ID);
     expect(collectThemeSnapshotAssetIds(snapshot)).toContain(ASSET_ID);
+  });
+});
+
+describe("scene timing (T08.02)", () => {
+  it("accepts a locked scene carrying the creator-selected phase", () => {
+    for (const phase of ["day", "night"] as const) {
+      expect(sceneSchema.safeParse({ timing: "locked", phase }).success).toBe(
+        true,
+      );
+    }
+  });
+
+  it("accepts a visitor-local scene without a phase", () => {
+    expect(sceneSchema.safeParse({ timing: "visitor-local" }).success).toBe(
+      true,
+    );
+  });
+
+  it("refuses a locked scene without the creator-selected phase", () => {
+    expect(sceneSchema.safeParse({ timing: "locked" }).success).toBe(false);
+  });
+
+  it("refuses a phase on a visitor-local scene, unknown timings and extra keys", () => {
+    expect(
+      sceneSchema.safeParse({ timing: "visitor-local", phase: "day" }).success,
+    ).toBe(false);
+    for (const timing of ["system", "sunrise", "clock", ""]) {
+      expect(sceneSchema.safeParse({ timing }).success, timing).toBe(false);
+    }
+    expect(
+      sceneSchema.safeParse({ timing: "locked", phase: "dusk" }).success,
+    ).toBe(false);
+    expect(
+      sceneSchema.safeParse({ timing: "locked", phase: "day", hour: 6 })
+        .success,
+    ).toBe(false);
+  });
+
+  it("keeps the scene optional and identical for draft and publish", () => {
+    const publish = {
+      schemaVersion: 1,
+      profile: { displayName: "Asha" },
+      blocks: [],
+      theme: completeTheme(),
+      scene: { timing: "visitor-local" as const },
+    };
+    expect(pageDocumentV1PublishSchema.safeParse(publish).success).toBe(true);
+    expect(
+      pageDocumentV1DraftSchema.safeParse({
+        schemaVersion: 1,
+        scene: { timing: "visitor-local" },
+      }).success,
+    ).toBe(true);
+    expect(
+      pageDocumentV1DraftSchema.safeParse({
+        schemaVersion: 1,
+        scene: { timing: "locked" },
+      }).success,
+    ).toBe(false);
   });
 });

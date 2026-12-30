@@ -1,4 +1,15 @@
-import type { BlockPublish, BlockType, PageTheme } from "@saas/api-contract";
+import type {
+  BlockPublish,
+  BlockType,
+  PageScene,
+  PageTheme,
+} from "@saas/api-contract";
+import {
+  sceneDayEndHourExclusive,
+  sceneDayStartHour,
+} from "@saas/config/themes";
+
+import type { ReactElement } from "react";
 
 import { BlockContent } from "./blocks.tsx";
 import { ProfileContent } from "./profile.tsx";
@@ -27,7 +38,11 @@ import { renderableBlocks, visibleBlocks } from "./visibility.ts";
  * inside the document: the renderer resolves it, emits the scoped
  * CSS-variable stylesheet and marks each block with its resolved appearance
  * classes, falling back to the default preset when the document carries no
- * theme.
+ * theme. A scene (T08.02) overrides only the backdrop: the markup declares
+ * the static phase — the locked phase, or the Day fallback for
+ * visitor-local scenes until the first-party scene script resolves the
+ * visitor clock — so cached HTML never depends on visitor time or
+ * preferences.
  */
 
 const ALIGNMENTS = {
@@ -87,9 +102,11 @@ export function PageRenderer({
   profileSelection,
   layout = "stack",
   registry,
+  scenePhase,
 }: PageRendererProps) {
   const blocks = visibleBlocks(renderableBlocks(pageDocument.blocks), now);
   const theme = pageDocument.theme ?? defaultPageTheme();
+  const scene = pageDocument.scene;
   const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
   const pageAppearance = resolveThemeAppearance(theme, baseVariant);
   const controls = pageAppearance.values.controls;
@@ -100,14 +117,17 @@ export function PageRenderer({
     pageAppearance.values.surface,
   );
   return (
-    <article className={pageClass} data-spr-mode={theme.mode}>
-      <style>
-        {themeStylesheet({
-          theme,
-          media,
-          blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
-        })}
-      </style>
+    <article
+      className={pageClass}
+      data-spr-mode={theme.mode}
+      {...sceneAttributes(scene, scenePhase)}
+    >
+      <PageThemeStyle
+        theme={theme}
+        media={media}
+        scene={scene}
+        blocks={blocks}
+      />
       <ProfileContent
         profile={pageDocument.profile}
         links={links}
@@ -131,6 +151,60 @@ export function PageRenderer({
       </ol>
     </article>
   );
+}
+
+/**
+ * The declared static scene state (T08.02): a locked scene carries its
+ * creator-selected phase; a visitor-local scene declares the Day fallback
+ * that the scene script corrects from the visitor clock. A host may render
+ * the current visitor-local phase (the editor preview passes the phase at
+ * its render instant); the public host never does, so cached HTML stays
+ * visitor-independent. The Day window hours ride the markup in config-owned
+ * data attributes, the only inputs the dependency-free script may read.
+ */
+/** The generated scoped stylesheet for the rendered theme and scene. */
+function PageThemeStyle({
+  theme,
+  media,
+  scene,
+  blocks,
+}: {
+  readonly theme: PageTheme;
+  readonly media: MediaPresentation | undefined;
+  readonly scene: PageScene | undefined;
+  readonly blocks: readonly BlockPublish[];
+}): ReactElement {
+  return (
+    <style>
+      {themeStylesheet({
+        theme,
+        media,
+        blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
+        scene,
+      })}
+    </style>
+  );
+}
+
+function sceneAttributes(
+  scene: PageScene | undefined,
+  scenePhase: "day" | "night" | undefined,
+): Record<string, string> {
+  if (scene === undefined) {
+    return {};
+  }
+  const attributes: Record<string, string> = {
+    "data-spr-scene":
+      scene.timing === "locked"
+        ? (scene.phase ?? "day")
+        : (scenePhase ?? "day"),
+    "data-spr-scene-timing": scene.timing,
+  };
+  if (scene.timing === "visitor-local") {
+    attributes["data-spr-scene-day-start"] = String(sceneDayStartHour);
+    attributes["data-spr-scene-day-end"] = String(sceneDayEndHourExclusive);
+  }
+  return attributes;
 }
 
 function pageClassNames(

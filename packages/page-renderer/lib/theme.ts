@@ -4,11 +4,13 @@ import {
   type PageTheme,
   type ThemeAppearanceValues,
   type ThemeOverride,
+  type PageScene,
 } from "@saas/api-contract";
 import {
   defaultThemePreset,
   defaultThemePresetId,
   newPageThemeMode,
+  themeDotGridPattern,
 } from "@saas/config/themes";
 
 /**
@@ -382,6 +384,8 @@ function rgbaFromHex(hex: string, opacityPercent: number): string {
 }
 
 const FOCAL_POINT_CENTER = 0.5;
+/** A dot's radius is half its diameter, in whole pattern geometry. */
+const DOT_RADIUS_DIVISOR = 2;
 const GRADIENT_ANGLE_MAX_DEGREES = 359;
 const GRADIENT_ANGLE_MIN_DEGREES = 0;
 
@@ -473,8 +477,13 @@ function dotGridBackdropDeclarations(
   const parts: string[] = [];
   const color = safeHexColor(backdrop.color);
   const dotColor = safeHexColor(backdrop.dotColor);
-  if (color !== undefined) {
-    parts.push(`--spr-theme-backdrop:${color}`);
+  if (color !== undefined && dotColor !== undefined) {
+    // The shared pattern geometry: one dot per tile, embedded in the layer so
+    // the complete background value rides a single variable.
+    const radiusPx = themeDotGridPattern.dotDiameterPx / DOT_RADIUS_DIVISOR;
+    parts.push(
+      `--spr-theme-backdrop:radial-gradient(circle,${dotColor} ${radiusPx}px,transparent ${radiusPx}px) 0 0/${themeDotGridPattern.gapPx}px ${themeDotGridPattern.gapPx}px,${color}`,
+    );
   }
   if (dotColor !== undefined) {
     parts.push(`--spr-theme-dot-color:${dotColor}`);
@@ -510,14 +519,19 @@ function imageBackdropDeclarations(
     Number.isInteger(backdrop.overlayOpacityPercent) &&
     backdrop.overlayOpacityPercent > 0
   ) {
-    layers.push(rgbaFromHex(overlay, backdrop.overlayOpacityPercent));
+    // A color alone is not a background layer: the overlay rides a
+    // same-color gradient above the image.
+    const overlayColor = rgbaFromHex(overlay, backdrop.overlayOpacityPercent);
+    layers.push(`linear-gradient(${overlayColor},${overlayColor})`);
   }
-  layers.push(`url(${src})`);
-  parts.push(`--spr-theme-backdrop:${layers.join(",")}`);
-  parts.push(
-    `background-size:${backdrop.fit === "contain" ? "contain" : "cover"}`,
+  layers.push(
+    `url(${src}) ${x}% ${y}%/${backdrop.fit === "contain" ? "contain" : "cover"}`,
   );
-  parts.push(`background-position:${x}% ${y}%`);
+  // The solid fallback is the final layer, so a failed image load shows it.
+  if (fallback !== undefined) {
+    layers.push(fallback);
+  }
+  parts.push(`--spr-theme-backdrop:${layers.join(",")}`);
   return parts;
 }
 
@@ -583,14 +597,18 @@ function blockRule(
 /**
  * Generates the scoped theme stylesheet: the base (light, or dark for
  * fixed-dark) page variables, the dark variant behind a
- * `prefers-color-scheme` media query for visitor-system mode, and per-block
- * override rules keyed by `data-spr-block-id`. Every value comes from the
- * validated theme document and the host media seam.
+ * `prefers-color-scheme` media query for visitor-system mode, per-block
+ * override rules keyed by `data-spr-block-id`, and — when the document
+ * declares a scene (T08.02) — the two phase rules that override only the
+ * backdrop, emitted after every other rule so a phase outranks the
+ * dark-variant backdrop. Every value comes from the validated theme
+ * document and the host media seam.
  */
 export function themeStylesheet(options: {
   readonly theme?: PageTheme | undefined;
   readonly media?: ThemeMediaSource | undefined;
   readonly blocks: readonly ThemeStyledBlock[];
+  readonly scene?: PageScene | undefined;
 }): string {
   const theme = options.theme ?? defaultPageTheme();
   const baseVariant: ThemeVariant =
@@ -625,5 +643,28 @@ export function themeStylesheet(options: {
     }
     rules.push(`@media (prefers-color-scheme: dark){${darkRules.join("")}}`);
   }
+  if (options.scene !== undefined) {
+    rules.push(...sceneRules(theme, options.media));
+  }
   return rules.join("");
+}
+
+/**
+ * The two scene phase rules (T08.02): the Day phase renders the light
+ * variant's backdrop, the Night phase the dark variant's. They override the
+ * backdrop only — the palette, typography and controls keep following the
+ * theme's appearance mode.
+ */
+function sceneRules(
+  theme: PageTheme,
+  media: ThemeMediaSource | undefined,
+): readonly string[] {
+  return (["day", "night"] as const).map((phase) => {
+    const variant: ThemeVariant = phase === "day" ? "light" : "dark";
+    const values = resolveThemeAppearance(theme, variant).values;
+    return `.spr-page[data-spr-scene="${phase}"]{${backdropDeclarations(
+      values.backdrop,
+      media,
+    ).join(";")}}`;
+  });
 }

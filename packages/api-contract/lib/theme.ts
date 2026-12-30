@@ -1,4 +1,6 @@
 import {
+  scenePhases,
+  sceneTimings,
   themeAlignments,
   themeBackdropFits,
   themeBackdropKinds,
@@ -198,3 +200,36 @@ export const themeCoreSchema = z.strictObject({
     })
     .optional(),
 });
+
+/**
+ * The page-level scene (T08.02, CUS-02): a timing policy that overrides only
+ * the backdrop, independently of the theme's appearance mode. A locked scene
+ * carries the creator-selected phase; a visitor-local scene follows the
+ * visitor's clock (Day 06:00 inclusive to 18:00 exclusive, the boundary in
+ * `@saas/config/themes`) and renders the static Day fallback until the
+ * first-party scene script resolves it. The Day phase renders the theme's
+ * light-variant backdrop and the Night phase the dark-variant backdrop, so
+ * the theme keeps owning every backdrop value.
+ */
+export const sceneSchema = z
+  .strictObject({
+    timing: z.enum(sceneTimings),
+    phase: z.enum(scenePhases).optional(),
+  })
+  .superRefine((scene, ctx) => {
+    if (scene.timing === "locked" && scene.phase === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["phase"],
+        message: "a locked scene must carry the creator-selected phase",
+      });
+    }
+    if (scene.timing === "visitor-local" && scene.phase !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["phase"],
+        message: "a visitor-local scene follows the visitor clock, not a phase",
+      });
+    }
+  });
+export type PageScene = z.infer<typeof sceneSchema>;

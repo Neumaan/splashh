@@ -20,6 +20,8 @@ import {
   setBlockOverride,
   setPaletteRole,
   setThemeFont,
+  setSceneTiming,
+  setVariantBackdrop,
 } from "../src/editor/theme-commands";
 
 /**
@@ -227,5 +229,65 @@ describe("theme font commands (T08.03)", () => {
       documentTheme(base).light.typography.bodyFont,
     );
     expect(after.theme?.light.typography.bodyFontAssetId).toBeUndefined();
+  });
+});
+
+describe("scene commands (T08.02)", () => {
+  it("sets the scene timing, replacing a previous scene", () => {
+    const withLocal = setSceneTiming(themedDocument(), {
+      timing: "visitor-local",
+    });
+    expect(withLocal.scene).toStrictEqual({ timing: "visitor-local" });
+    const locked = setSceneTiming(withLocal, {
+      timing: "locked",
+      phase: "night",
+    });
+    expect(locked.scene).toStrictEqual({ timing: "locked", phase: "night" });
+  });
+
+  it("removes the scene when the timing choice is the theme default", () => {
+    const withScene = setSceneTiming(themedDocument(), {
+      timing: "locked",
+      phase: "day",
+    });
+    const withoutScene = setSceneTiming(withScene, undefined);
+    expect(withoutScene.scene).toBeUndefined();
+    expect(withoutScene.theme).toStrictEqual(withScene.theme);
+  });
+
+  it("applying a preset keeps the scene timing policy", () => {
+    const withScene = setSceneTiming(themedDocument(), {
+      timing: "visitor-local",
+    });
+    const afterPreset = applyThemePreset(withScene, "dusk");
+    expect(afterPreset.scene).toStrictEqual({ timing: "visitor-local" });
+    expect(afterPreset.theme?.mode).toBe("fixed-dark");
+  });
+
+  it("reset all appearance clears the scene with the rest", () => {
+    const withScene = setSceneTiming(themedDocument(), {
+      timing: "locked",
+      phase: "night",
+    });
+    expect(resetAllAppearance(withScene).scene).toBeUndefined();
+  });
+
+  it("backdrop edits replace one variant's backdrop only", () => {
+    const night = {
+      kind: "gradient",
+      angle: 300,
+      from: "#0d1017",
+      to: "#10151d",
+    } as const;
+    const after = setVariantBackdrop(
+      applyThemePreset(themedDocument(), "peach"),
+      "dark",
+      night,
+    );
+    expect(after.theme?.dark.backdrop).toStrictEqual(night);
+    expect(after.theme?.light.backdrop).toStrictEqual({
+      kind: "solid",
+      color: "#fbeee4",
+    });
   });
 });

@@ -533,3 +533,43 @@ describe("pages.reviewPublish RPC on Postgres 18 (T06.12)", () => {
     expect(review.statusCode).toBeGreaterThanOrEqual(400);
   });
 });
+
+describe("pages.reviewPublish with a scene (T08.02)", () => {
+  it("reviews a complete document carrying a visitor-local scene as ready", async () => {
+    const doubles = buildReviewDoubles();
+    const app = buildReviewApp(doubles, false);
+    const cookie = await signUpAndCookie(app, "asha@example.com");
+    const pageId = await createPage(app, cookie);
+
+    const review = await callRpc(app, cookie, "reviewPublish", {
+      pageId,
+      document: { ...READY_DOCUMENT, scene: { timing: "visitor-local" } },
+    });
+    expect(review.statusCode).toBe(200);
+    expect(rpcData(review.body)).toStrictEqual({
+      status: "ready",
+      issues: [],
+    });
+  });
+
+  it("refuses a locked scene without its creator-selected phase", async () => {
+    const doubles = buildReviewDoubles();
+    const app = buildReviewApp(doubles, false);
+    const cookie = await signUpAndCookie(app, "asha@example.com");
+    const pageId = await createPage(app, cookie);
+
+    const review = await callRpc(app, cookie, "reviewPublish", {
+      pageId,
+      document: { ...READY_DOCUMENT, scene: { timing: "locked" } },
+    });
+    // Review classifies the invalid scene into field-linked blocked issues
+    // instead of rejecting generically (D233).
+    expect(review.statusCode).toBe(200);
+    expect(rpcData(review.body)).toStrictEqual({
+      status: "blocked",
+      issues: [
+        expect.objectContaining({ kind: "structural", field: "scene.phase" }),
+      ],
+    });
+  });
+});

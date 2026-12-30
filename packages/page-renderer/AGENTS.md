@@ -19,6 +19,8 @@ visibility seam (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`
 `opensInNewTab` and `selectProfile`) / `MediaPresentation` host seams, and the
 scoped `spr-`-prefixed stylesheet plus its entry point. T07.01 adds the host-extensible block renderer registry (`createBlockRendererRegistry`, `defaultBlockRendererRegistry`, `BlockRendererRegistry`, `isBlockTypeName`), the single-column/desktop-split `layout` seam (`stack`/`split`), the T08.01 theme seam (theme resolution with provenance `resolveThemeAppearance`, `defaultPageTheme`, the generated `themeStylesheet` and `themeVariableNames`, plus the escaping helpers (`escapeHtmlText`, `escapeCssCustomPropertyValue`) used by React server rendering) and the T08.03 font stacks (one curated CSS stack per family with the self-hosted Noto Sans Devanagari fallback built in; a validated uploaded-font asset id rides its slot as `"spr-font-<uuid>"` over the curated stack, and `themeStylesheet` emits @font-face rules only for uploaded fonts the host media seam resolves — the public host resolves none until the O-S6-01 public delivery handoff lands). Zod schemas and inferred document types stay in `@saas/api-contract` (T06.01).
 
+T08.02 adds the declared `data-spr-scene` phase, config-owned Day-window attributes, the optional `scenePhase` prop and appended phase rules. Static markup declares the fallback phase. The public host script or editor preview instant resolves visitor-local phase.
+
 ## What it must never do
 
 - No client JavaScript behaviour, no hydration, no fetching, no routing and no

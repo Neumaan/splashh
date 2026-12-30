@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactElement } from "react";
 
 import { PageRenderer } from "@saas/page-renderer";
+import { scenePhaseForHour } from "@saas/config/themes";
 
 import { parsePreviewMessage } from "./preview-message";
 import {
@@ -72,6 +73,14 @@ export function PreviewApp(): ReactElement | null {
     return null;
   }
 
+  // The preview runs on the creator's machine, so its clock is the
+  // visitor-local clock: a visitor-local scene renders the phase of the
+  // preview instant (T08.02). Locked phases arrive through the renderer.
+  const scenePhase =
+    message.document.scene?.timing === "visitor-local"
+      ? scenePhaseForHour(new Date(message.now).getHours())
+      : undefined;
+
   return (
     <PageRenderer
       document={message.document}
@@ -90,6 +99,7 @@ export function PreviewApp(): ReactElement | null {
         label: message.labels.selectProfile,
         onSelect: postProfileSelection,
       }}
+      {...(scenePhase === undefined ? {} : { scenePhase })}
     />
   );
 }

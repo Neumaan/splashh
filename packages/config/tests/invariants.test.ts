@@ -597,6 +597,9 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       maxRequestsPerVisit: 1,
       maxSourceChars: 2048,
     });
+    expect(limits.publicScene).toStrictEqual({
+      maxScriptGzipBytes: 1024,
+    });
   });
 
   it("holds the T07.07 QR payload, output and cache bounds", () => {
@@ -800,6 +803,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.publicBeacon.maxScriptGzipBytes,
       limits.publicBeacon.maxRequestsPerVisit,
       limits.publicBeacon.maxSourceChars,
+      limits.publicScene.maxScriptGzipBytes,
     ];
     for (const value of numbers) {
       expect(Number.isInteger(value)).toBe(true);

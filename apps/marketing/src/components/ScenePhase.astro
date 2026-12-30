@@ -1,0 +1,73 @@
+---
+/**
+ * First-party scene timing script (Spec 8, T08.02 / CUS-02).
+ *
+ * A visitor-local scene switches its Day/Night backdrop by the visitor's own
+ * clock: Day is 06:00 inclusive to 18:00 exclusive, and the boundaries ride
+ * the renderer's config-owned data attributes — this script hardcodes no
+ * hours. The rendered HTML always declares the static Day fallback, so cached
+ * HTML stays independent of visitor time and preferences; the script only
+ * corrects the phase attribute before first paint where feasible, updates at
+ * visible boundaries, and rechecks on focus, visibility and page restoration.
+ *
+ * The script is an Astro-processed external first-party asset with no
+ * imports, runtime dependencies, requests, cookies or visitor storage. It
+ * switches without animation and, when timing is unavailable, leaves the
+ * declared Day fallback in place.
+ */
+---
+
+<script>
+  const root = document.querySelector(".spr-page[data-spr-scene]");
+  if (
+    root instanceof HTMLElement &&
+    root.dataset["sprSceneTiming"] === "visitor-local"
+  ) {
+    const start = Number(root.dataset["sprSceneDayStart"]);
+    const end = Number(root.dataset["sprSceneDayEnd"]);
+    // Timing unavailable leaves the declared Day fallback untouched.
+    const BOUNDARY_SLACK_MS = 25;
+    const MS_PER_HOUR = 3600000;
+    const MS_PER_MINUTE = 60000;
+    const MS_PER_SECOND = 1000;
+    const HOURS_PER_DAY = 24;
+    if (Number.isFinite(start) && Number.isFinite(end)) {
+      let timer = 0;
+      const apply = (): void => {
+        const hour = new Date().getHours();
+        root.dataset["sprScene"] =
+          hour >= start && hour < end ? "day" : "night";
+      };
+      const plan = (): void => {
+        clearTimeout(timer);
+        const now = new Date();
+        const hour = now.getHours();
+        const until =
+          (hour < start
+            ? start - hour
+            : hour < end
+              ? end - hour
+              : HOURS_PER_DAY - hour + start) *
+            MS_PER_HOUR -
+          (now.getMinutes() * MS_PER_MINUTE +
+            now.getSeconds() * MS_PER_SECOND +
+            now.getMilliseconds());
+        timer = setTimeout(() => {
+          apply();
+          plan();
+        }, until + BOUNDARY_SLACK_MS);
+      };
+      const recheck = (): void => {
+        if (document.visibilityState === "visible") {
+          apply();
+          plan();
+        }
+      };
+      document.addEventListener("visibilitychange", recheck);
+      window.addEventListener("focus", recheck);
+      window.addEventListener("pageshow", recheck);
+      apply();
+      plan();
+    }
+  }
+</script>

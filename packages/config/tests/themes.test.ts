@@ -5,6 +5,11 @@ import { site } from "../site";
 import {
   defaultThemePresetId,
   newPageThemeMode,
+  sceneDayEndHourExclusive,
+  sceneDayStartHour,
+  scenePhaseForHour,
+  scenePhases,
+  sceneTimings,
   themeAlignments,
   themeBackdropKinds,
   themeBlockGaps,
@@ -244,5 +249,24 @@ describe("themes - the six launch presets (T08.01)", () => {
         ).toStrictEqual(themeStarterSurface);
       }
     }
+  });
+});
+
+describe("scene timing policy (T08.02)", () => {
+  it("keeps the confirmed Day window in visitor-local hours", () => {
+    expect(sceneDayStartHour).toBe(6);
+    expect(sceneDayEndHourExclusive).toBe(18);
+    expect(sceneTimings).toStrictEqual(["locked", "visitor-local"]);
+    expect(scenePhases).toStrictEqual(["day", "night"]);
+  });
+
+  it("classifies hours as Day from 06:00 inclusive to 18:00 exclusive", () => {
+    expect(scenePhaseForHour(0)).toBe("night");
+    expect(scenePhaseForHour(5)).toBe("night");
+    expect(scenePhaseForHour(6)).toBe("day");
+    expect(scenePhaseForHour(12)).toBe("day");
+    expect(scenePhaseForHour(17)).toBe("day");
+    expect(scenePhaseForHour(18)).toBe("night");
+    expect(scenePhaseForHour(23)).toBe("night");
   });
 });
