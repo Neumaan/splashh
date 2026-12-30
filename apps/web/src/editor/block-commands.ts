@@ -10,11 +10,7 @@ import {
   type SectionNavigation,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
-import {
-  sectionNameMaxChars,
-  sectionNavLabelMaxChars,
-  sectionsMax,
-} from "@saas/config/sections";
+import { sectionsMax } from "@saas/config/sections";
 
 import { createBlockDraft } from "./block-registry";
 
@@ -176,13 +172,6 @@ function findBlockIn(
     }
   }
   return undefined;
-}
-
-export function findBlock(
-  document: PageDocumentV1Draft,
-  blockId: string,
-): BlockDraft | undefined {
-  return findBlockIn(document, blockId);
 }
 
 export function updateBlockData(
@@ -405,14 +394,6 @@ export function removeBlock(
     nextItems.push(item);
   }
   return removed ? { ...document, blocks: nextItems } : document;
-}
-
-export function sectionItems(
-  document: PageDocumentV1Draft,
-): readonly SectionDraft[] {
-  return (document.blocks ?? []).filter(
-    (item): item is SectionDraft => item.type === "section",
-  );
 }
 
 // --- section container commands (T08.06) -------------------------------------
@@ -766,10 +747,6 @@ export function updateSectionVisibility(
   }
   return { ok: true, document: replaced.document };
 }
-
-export const SECTION_NAME_MAX_CHARS = sectionNameMaxChars;
-export const SECTION_NAV_LABEL_MAX_CHARS = sectionNavLabelMaxChars;
-export const SECTIONS_MAX = sectionsMax;
 
 type ProfileDraft = NonNullable<PageDocumentV1Draft["profile"]>;
 type ProfileLinksDraft = NonNullable<ProfileDraft["links"]>;

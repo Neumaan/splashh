@@ -8,7 +8,10 @@
  * - Unreadable sources return `undefined` so the caller falls back to the
  *   documented empty v1 document, which is the fallback's exact shape.
  */
-import { pageDocumentV1DraftSchema } from "@saas/api-contract";
+import {
+  pageDocumentV1DraftSchema,
+  type DocumentItemDraft,
+} from "@saas/api-contract";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -44,15 +47,17 @@ const SOURCE_DRAFT = {
 const UUID_FORM =
   /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
-type SourceItem = (typeof SOURCE_DRAFT.blocks)[number] | undefined;
-
-function placementOf(item: SourceItem): unknown {
+function placementOf(
+  item: DocumentItemDraft | undefined,
+): unknown {
   return item !== undefined && item.type !== "section"
     ? item.placement
     : undefined;
 }
 
-function visibilityOf(item: SourceItem): unknown {
+function visibilityOf(
+  item: DocumentItemDraft | undefined,
+): unknown {
   return item !== undefined && item.type !== "section"
     ? item.visibility
     : undefined;

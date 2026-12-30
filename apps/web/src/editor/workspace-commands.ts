@@ -24,10 +24,8 @@ import {
   updateBlockData,
   updateBlockVisibility,
   updateProfile,
-  updateSectionVisibility,
   type DeleteSectionMode,
   type ScheduleValidationError,
-  type SectionResult,
 } from "./block-commands";
 import {
   sectionNameMaxChars,
@@ -45,11 +43,6 @@ import type { UseEditorStateResult } from "./use-editor-state";
  * field and visibility edits, profile validation and undo/redo with live
  * announcements.
  */
-
-/** Section command results surfaced to the editor UI (T08.06). */
-export type SectionError = SectionResult["ok"] extends never
-  ? never
-  : Extract<SectionResult, { ok: false }>["reason"];
 
 function announceSectionLimit(ctx: CommandContext): void {
   ctx.announce(
@@ -262,26 +255,6 @@ export function deleteSectionCommand(
   );
 }
 
-export function updateSectionVisibilityCommand(
-  ctx: CommandContext,
-  sectionId: string,
-  patch: Partial<BlockVisibility>,
-): VisibilityError {
-  if (ctx.readOnly) return null;
-  const result = updateSectionVisibility(
-    ctx.editor.pageState,
-    sectionId,
-    patch,
-  );
-  if (!result.ok) {
-    const reason = result.reason === "not-found" ? null : result.reason;
-    ctx.setVisibilityError(reason);
-    return reason;
-  }
-  ctx.setVisibilityError(null);
-  ctx.editor.applyPageState(result.document);
-  return null;
-}
 
 export type VisibilityError = "pin-limit" | ScheduleValidationError | null;
 
