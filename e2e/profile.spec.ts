@@ -1,5 +1,8 @@
+import { curatedFontFaces } from "@saas/config/fonts";
 import { limits } from "@saas/config/limits";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+import { collectColdRouteResources } from "./support/marketing-audit";
 
 const FIXTURE_ORIGIN = "http://localhost:4329";
 const BEACON_PATH = "/api/public/page-views";
@@ -423,4 +426,73 @@ test("rendering never waits for beacon delivery", async ({ context, page }) => {
   await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".spr-profile-name")).toBeVisible();
   await expect.poll(() => beacons.length).toBe(1);
+});
+
+test("cold-loads only same-origin curated latin font subsets within the initial-font ceiling (T08.03)", async ({
+  page,
+}, testInfo) => {
+  const { bytes, graph, failures } = await collectColdRouteResources(
+    page,
+    `${FIXTURE_ORIGIN}/@asha`,
+    false,
+  );
+  const fontEntries = graph.filter((entry) => entry.kind === "font");
+  await testInfo.attach("profile-cold-font-graph.json", {
+    body: JSON.stringify({ bytes, fontEntries }),
+    contentType: "application/json",
+  });
+  expect(failures).toEqual([]);
+  expect(fontEntries.length).toBeGreaterThan(0);
+  for (const entry of fontEntries) {
+    // Delivery is self-hosted first-party only: no third-party font host.
+    expect(new URL(entry.url).origin).toBe(FIXTURE_ORIGIN);
+    // English-only content resolves only the pairing's latin subsets.
+    expect(entry.url).toMatch(/-latin-wght-normal\.[^/.]+\.woff2$/u);
+  }
+  // The measured delivered bytes match the curated registry the budget
+  // counts, and the total pairing stays inside D223's ceiling.
+  expect(bytes.font).toBe(
+    curatedFontFaces.reduce((total, face) => total + face.byteLength, 0),
+  );
+  expect(bytes.font).toBeLessThanOrEqual(
+    limits.budgets.initialFontsKib * limits.budgets.kibBytes,
+  );
+});
+
+test("renders mixed-script Devanagari content through the fallback stack (T08.03)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`${FIXTURE_ORIGIN}/@deva`, { waitUntil: "networkidle" });
+  await expect(page.locator(".spr-profile-name")).toContainText(
+    "आशा ब्राउन Asha Brown",
+  );
+  await expect(page.locator(".spr-blocks")).toContainText(
+    "चुनिंदा काम Selected work",
+  );
+  // Devanagari text wraps like Latin text: the page never overflows its
+  // own box at phone width.
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // No devanagari subset is delivered yet (O-S8-06 licence exception), so
+  // the cold load still fetches only the pairing's latin subsets within
+  // the initial-font ceiling; the Devanagari glyphs render through the
+  // system fallback, never a third-party host.
+  const { bytes, graph, failures } = await collectColdRouteResources(
+    page,
+    `${FIXTURE_ORIGIN}/@deva`,
+    false,
+  );
+  expect(failures).toEqual([]);
+  for (const resource of graph.filter((item) => item.kind === "font")) {
+    expect(new URL(resource.url).origin).toBe(FIXTURE_ORIGIN);
+    expect(resource.url).toMatch(/-latin-wght-normal\.[^/.]+\.woff2$/u);
+  }
+  expect(bytes.font).toBeLessThanOrEqual(
+    limits.budgets.initialFontsKib * limits.budgets.kibBytes,
+  );
 });

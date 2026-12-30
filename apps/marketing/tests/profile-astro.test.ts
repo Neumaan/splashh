@@ -4,6 +4,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
+import {
+  curatedFontFamilies,
+  curatedFontFaces,
+  curatedFontLicenceId,
+  curatedFontLicenceRecords,
+} from "@saas/config/fonts";
 import { limits } from "@saas/config/limits";
 import { routes } from "@saas/config/routes";
 import { build } from "astro";
@@ -15,13 +21,16 @@ import { beforeAll, describe, expect, it } from "vitest";
  * registry, embed activation and beacon. The built profile HTML is escaped,
  * script-free except for same-origin external assets, and the complete
  * production beacon asset (including generated wrappers) stays within the
- * 1024-byte gzip ceiling.
+ * 1024-byte gzip ceiling. The public host's font delivery (T08.03, CUS-03)
+ * is self-hosted and licence-recorded: the emitted subset files measure the
+ * bytes the curated registry counts against D223's initial-font ceiling.
  */
 
 const FIXTURE_ROOT = fileURLToPath(
   new URL("./fixtures/profile/", import.meta.url),
 );
 const FIXTURE_DIST = join(FIXTURE_ROOT, "dist");
+const PUBLIC_ROOT = fileURLToPath(new URL("../public/", import.meta.url));
 const BUILD_TIMEOUT_MS = 120_000;
 
 let html = "";
@@ -144,5 +153,70 @@ describe("built public profile HTML artifact", () => {
     const rendererIndex = css.indexOf(".spr-page.spr-layout-split");
     expect(tokensIndex).toBeGreaterThanOrEqual(0);
     expect(rendererIndex).toBeGreaterThan(tokensIndex);
+  });
+
+  it("measures the emitted self-hosted font subsets against the curated registry (T08.03)", () => {
+    const assetDir = join(FIXTURE_DIST, "_astro");
+    const css = readdirSync(assetDir)
+      .filter((name) => name.endsWith(".css"))
+      .map((name) => readFileSync(join(assetDir, name), "utf8"))
+      .join("\n");
+    expect(curatedFontFaces.length).toBeGreaterThan(0);
+    for (const face of curatedFontFaces) {
+      // The shipped files keep their subset naming: <family>-<subset>-wght-normal.<hash>.woff2
+      const emitted = readdirSync(assetDir).filter((name) =>
+        new RegExp(
+          `^${face.family}-${face.subset}-wght-normal\\.[^.]+\\.woff2$`,
+        ).test(name),
+      );
+      expect(
+        emitted,
+        `exactly one emitted ${face.family} ${face.subset} subset`,
+      ).toHaveLength(1);
+      const fileName = emitted[0];
+      if (fileName === undefined) {
+        continue;
+      }
+      // The measured delivered bytes must equal the registry value the
+      // cold-load budget counts (D223), not an estimate.
+      const measured = readFileSync(join(assetDir, fileName)).byteLength;
+      expect(measured, `${fileName} bytes`).toBe(face.byteLength);
+      // The @font-face rule that fetches the file registers it under the
+      // family name the theme's font stacks reference.
+      expect(css).toContain(`font-family:${face.familyName}`);
+      expect(css).toContain(fileName);
+      expect(css).not.toMatch(/https?:\/\/[^"']*\.woff2/u);
+    }
+    // The pairing's measured cold load stays inside D223's ceiling.
+    const pairingBytes = curatedFontFaces
+      .filter((face) => face.subset === "latin")
+      .reduce((total, face) => total + face.byteLength, 0);
+    expect(
+      pairingBytes,
+      "the platform pairing must fit the initial font ceiling",
+    ).toBeLessThanOrEqual(limits.budgets.initialFontsKib * 1024);
+  });
+
+  it("serves every shipped family's licence record at its declared path (T08.03)", () => {
+    expect(curatedFontLicenceId).toBe("OFL-1.1");
+    for (const family of curatedFontFamilies) {
+      const record = curatedFontLicenceRecords[family.key];
+      expect(record.licenceId).toBe("OFL-1.1");
+      if (!family.delivered) {
+        // Records for families whose files have not shipped yet (O-S8-06)
+        // must not claim a public licence document in this checkout.
+        expect(() =>
+          readFileSync(join(PUBLIC_ROOT, record.documentPath)),
+        ).toThrow();
+        continue;
+      }
+      const licence = readFileSync(
+        join(PUBLIC_ROOT, record.documentPath),
+        "utf8",
+      );
+      expect(licence).toContain("SIL Open Font License, Version 1.1");
+      expect(licence).toContain(family.name);
+      expect(record.documentPath.startsWith("/licenses/fonts/")).toBe(true);
+    }
   });
 });

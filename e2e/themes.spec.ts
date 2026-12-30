@@ -25,6 +25,12 @@ import {
 const PAGE_ID = "01950000-0000-7000-8000-000000000020";
 const PAGE_TITLE = "Main links";
 const OWNER_ID = buildCompletedSession().id;
+const PENDING_FONT_FAMILIES = [
+  "playfair-display",
+  "lora",
+  "space-mono",
+  "noto-sans-devanagari",
+] as const;
 
 let webServer: Server | undefined;
 let webBaseUrl = "";
@@ -197,4 +203,52 @@ test("resets all appearance back to the Peach starter", async ({ page }) => {
   );
   const theme = await storedTheme(page);
   expect(theme?.["presetId"]).toBe("peach");
+});
+
+test("pairs the heading and body fonts while undelivered families stay disabled (T08.03)", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+
+  const fonts = page.getByTestId("theme-fonts");
+  const headingSelect = fonts.getByLabel("Heading font");
+  const bodySelect = fonts.getByLabel("Body font");
+
+  // The four families whose files have not shipped (O-S8-06) are offered
+  // disabled with the coming-soon label instead of selectable, so no theme
+  // can silently fall back from a choice the host cannot deliver.
+  for (const family of PENDING_FONT_FAMILIES) {
+    await expect(
+      headingSelect.locator(`option[value="${family}"]`),
+    ).toBeDisabled();
+    await expect(
+      bodySelect.locator(`option[value="${family}"]`),
+    ).toBeDisabled();
+  }
+  await expect(
+    headingSelect.locator('option[value="bricolage-grotesque"]'),
+  ).toBeEnabled();
+  await expect(headingSelect.locator('option[value="dm-sans"]')).toBeEnabled();
+
+  // Pairing the two delivered families restyles the live preview.
+  await headingSelect.selectOption("dm-sans");
+  await bodySelect.selectOption("bricolage-grotesque");
+  const nameFont = await previewArticle(page)
+    .locator(".spr-profile-name")
+    .evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(nameFont).toContain("DM Sans Variable");
+  const pageFont = await previewArticle(page).evaluate(
+    (element) => getComputedStyle(element).fontFamily,
+  );
+  expect(pageFont).toContain("Bricolage Grotesque Variable");
+
+  // The pairing is one stored theme edit on both variants.
+  const lightTypography = recordField(
+    recordField(await storedTheme(page), "light"),
+    "typography",
+  );
+  expect(lightTypography?.["headingFont"]).toBe("dm-sans");
+  expect(lightTypography?.["headingFontAssetId"]).toBeUndefined();
+  expect(lightTypography?.["bodyFont"]).toBe("bricolage-grotesque");
 });

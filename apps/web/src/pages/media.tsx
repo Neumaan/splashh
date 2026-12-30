@@ -623,7 +623,7 @@ function AssetDetailLoaded({
         assetId: detail.id,
         width: PREVIEW_WIDTH,
       }),
-    enabled: detail.status === "ready",
+    enabled: detail.status === "ready" && detail.kind !== "font",
   });
   const controller = useAssetDetailController({
     detail,
@@ -737,6 +737,20 @@ function DetailPreview({
   readonly previewUrl: string | null;
   readonly translator: MediaTranslator;
 }): ReactElement {
+  if (detail.kind === "font") {
+    // A font's deliverable is the sanitized WOFF2 itself, never an image.
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-muted/40 px-4 py-6">
+        <StatusChip
+          tone="neutral"
+          label={translator.format("media.fontBadge")}
+        />
+        <span className="max-w-full truncate text-sm" title={detail.filename}>
+          {detail.filename}
+        </span>
+      </div>
+    );
+  }
   if (previewUrl === null) {
     return (
       <p className="text-xs text-muted-foreground">
