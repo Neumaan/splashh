@@ -1,14 +1,28 @@
+import { defaultSectionLayout } from "@saas/config/sections";
+import type { SectionPublish } from "@saas/api-contract";
+
 import { BlockContent } from "./blocks.tsx";
 import { ProfileContent } from "./profile.tsx";
 import type { PageRendererProps } from "./props.ts";
 import { themeStyle } from "./theme.ts";
-import { renderableBlocks, visibleBlocks } from "./visibility.ts";
+import {
+  renderableItems,
+  visibleTopLevelItems,
+  type RenderableItem,
+} from "./visibility.ts";
 
 /**
- * The shared creator-page renderer (D230, ADR 0014): the profile `h1` and
- * the visible blocks in an `<ol>`, as pure markup scoped by `styles.css`.
- * The same component serves the editor's sandboxed preview and the public
- * host's server render; equal data, time and viewport produce equal markup.
+ * The shared creator-page renderer (D230, ADR 0014): the profile `h1` and the
+ * visible items in an `<ol>`, as pure markup scoped by `styles.css`. The same
+ * component serves the editor's sandboxed preview and the public host's
+ * server render; equal data, time and viewport produce equal markup.
+ *
+ * T08.06 adds the section containers: each visible section renders as one
+ * `<li>` wrapping its visible children in a nested list, carrying the
+ * id-based anchor (`spr-section-{id}`, stable across rename and reorder) and
+ * the per-section layout slot defaulting to the confirmed `list`. An optional
+ * in-flow navigation lists only creator-selected currently-visible sections
+ * and never mutates the saved order.
  *
  * The public host passes `layout="split"` for the canvas desktop split;
  * narrow viewports keep the single column. Theme values arrive only through
@@ -25,10 +39,158 @@ function alignmentClassOf(alignment: "left" | "center" | "right" | undefined) {
   return ALIGNMENTS[alignment ?? "left"];
 }
 
+/** The stable in-page anchor of one section, derived from its id (T08.06). */
+export function sectionAnchorId(sectionId: string): string {
+  return `spr-section-${sectionId}`;
+}
+
+function BlockItem({
+  block,
+  links,
+  media,
+  labels,
+  theme,
+  registry,
+}: {
+  readonly block: RenderableItem;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageRendererProps["theme"];
+  readonly registry: PageRendererProps["registry"];
+}) {
+  if (block.type === "section") {
+    return null;
+  }
+  return (
+    <li
+      className={`spr-block spr-block-${block.type} ${alignmentClassOf(block.placement.alignment)}`}
+    >
+      <BlockContent
+        block={block}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={theme}
+        registry={registry}
+      />
+    </li>
+  );
+}
+
+function SectionItem({
+  section,
+  links,
+  media,
+  labels,
+  theme,
+  registry,
+}: {
+  readonly section: SectionPublish;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageRendererProps["theme"];
+  readonly registry: PageRendererProps["registry"];
+}) {
+  return (
+    <li
+      className="spr-section"
+      id={sectionAnchorId(section.id)}
+      data-spr-layout={section.layout ?? defaultSectionLayout}
+    >
+      <ol className="spr-section-blocks">
+        {section.blocks.map((child) => (
+          <BlockItem
+            key={child.id}
+            block={child}
+            links={links}
+            media={media}
+            labels={labels}
+            theme={theme}
+            registry={registry}
+          />
+        ))}
+      </ol>
+    </li>
+  );
+}
+
+/** Renders one top-level item: a section container or a plain block. */
+function ItemContent({
+  item,
+  links,
+  media,
+  labels,
+  theme,
+  registry,
+}: {
+  readonly item: RenderableItem;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageRendererProps["theme"];
+  readonly registry: PageRendererProps["registry"];
+}) {
+  if (item.type === "section") {
+    return (
+      <SectionItem
+        section={item}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={theme}
+        registry={registry}
+      />
+    );
+  }
+  return (
+    <BlockItem
+      block={item}
+      links={links}
+      media={media}
+      labels={labels}
+      theme={theme}
+      registry={registry}
+    />
+  );
+}
+
+function SectionNavigation({
+  sections,
+  links,
+}: {
+  readonly sections: readonly SectionPublish[];
+  readonly links: NonNullable<PageRendererProps["links"]>;
+}) {
+  if (sections.length === 0) {
+    return null;
+  }
+  return (
+    <nav className="spr-section-nav">
+      <ul>
+        {sections.map((section) => (
+          <li key={section.id}>
+            <a
+              className="spr-section-nav-link"
+              {...(links === "enabled"
+                ? { href: `#${sectionAnchorId(section.id)}` }
+                : {})}
+            >
+              {section.navigation?.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 /**
  * Renders the document at `now`: the public display name as the `h1` (D234),
- * then the renderable, visible blocks. A draft without a display name renders
- * no `h1`: preview renders validated content only.
+ * then the renderable, visible items — ungrouped blocks and section
+ * containers (T08.06). A draft without a display name renders no `h1`:
+ * preview renders validated content only.
  */
 export function PageRenderer({
   document: pageDocument,
@@ -42,13 +204,17 @@ export function PageRenderer({
   theme,
   registry,
 }: PageRendererProps) {
-  const blocks = visibleBlocks(renderableBlocks(pageDocument.blocks), now);
+  const items = visibleTopLevelItems(renderableItems(pageDocument.blocks), now);
   const style = themeStyle(theme);
   const pageClass = [
     "spr-page",
     `spr-width-${width}`,
     `spr-layout-${layout}`,
   ].join(" ");
+  const navSections = items.filter(
+    (item): item is SectionPublish =>
+      item.type === "section" && item.navigation !== undefined,
+  );
   return (
     <article className={pageClass} style={style}>
       <ProfileContent
@@ -58,21 +224,18 @@ export function PageRenderer({
         labels={labels}
         selection={profileSelection}
       />
+      <SectionNavigation sections={navSections} links={links} />
       <ol className="spr-blocks">
-        {blocks.map((block) => (
-          <li
-            key={block.id}
-            className={`spr-block spr-block-${block.type} ${alignmentClassOf(block.placement.alignment)}`}
-          >
-            <BlockContent
-              block={block}
-              links={links}
-              media={media}
-              labels={labels}
-              theme={theme}
-              registry={registry}
-            />
-          </li>
+        {items.map((item) => (
+          <ItemContent
+            key={item.id}
+            item={item}
+            links={links}
+            media={media}
+            labels={labels}
+            theme={theme}
+            registry={registry}
+          />
         ))}
       </ol>
     </article>

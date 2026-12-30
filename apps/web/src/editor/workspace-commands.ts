@@ -49,11 +49,25 @@ function labelFor(ctx: CommandContext, type: BlockType): string {
   return ctx.translator.format(getBlockRegistryEntry(type).labelKey);
 }
 
+function blockTypeOf(block: BlockDraft): BlockType {
+  return block.type;
+}
+
 function findBlock(
   document: PageDocumentV1Draft,
   blockId: string,
 ): BlockDraft | undefined {
-  return (document.blocks ?? []).find((block) => block.id === blockId);
+  for (const item of document.blocks ?? []) {
+    if (item.type === "section") {
+      const found = (item.blocks ?? []).find((block) => block.id === blockId);
+      if (found !== undefined) {
+        return found;
+      }
+    } else if (item.id === blockId) {
+      return item;
+    }
+  }
+  return undefined;
 }
 
 function announceLimit(ctx: CommandContext): void {
@@ -91,7 +105,9 @@ export function moveBlockCommand(
   const blocks = ctx.editor.pageState.blocks ?? [];
   const fromIndex = blocks.findIndex((block) => block.id === blockId);
   const target = blocks[fromIndex];
-  if (fromIndex === -1 || target === undefined) return;
+  if (fromIndex === -1 || target === undefined || target.type === "section") {
+    return;
+  }
   const next = moveBlock(ctx.editor.pageState, blockId, direction);
   if (next === ctx.editor.pageState) return;
   ctx.editor.applyPageState(next);
@@ -99,7 +115,7 @@ export function moveBlockCommand(
   ctx.focusBlock(blockId);
   ctx.announce(
     ctx.translator.format("editor.list.announcedMoved", {
-      label: labelFor(ctx, target.type),
+      label: labelFor(ctx, blockTypeOf(target)),
       position: toIndex + 1,
       total: blocks.length,
     }),
@@ -114,14 +130,14 @@ export function reorderBlockCommand(
   if (ctx.readOnly) return;
   const blocks = ctx.editor.pageState.blocks ?? [];
   const target = blocks[fromIndex];
-  if (target === undefined) return;
+  if (target === undefined || target.type === "section") return;
   const next = reorderBlock(ctx.editor.pageState, fromIndex, toIndex);
   if (next === ctx.editor.pageState) return;
   ctx.editor.applyPageState(next);
   ctx.focusBlock(target.id);
   ctx.announce(
     ctx.translator.format("editor.list.announcedMoved", {
-      label: labelFor(ctx, target.type),
+      label: labelFor(ctx, blockTypeOf(target)),
       position: toIndex + 1,
       total: blocks.length,
     }),
@@ -167,7 +183,7 @@ function announceVisibility(
   target: BlockDraft,
   patch: Partial<BlockVisibility>,
 ): void {
-  const label = labelFor(ctx, target.type);
+  const label = labelFor(ctx, blockTypeOf(target));
   if (patch.hidden !== undefined) {
     ctx.announce(
       ctx.translator.format(
@@ -208,7 +224,7 @@ export function duplicateBlockCommand(
   if (source !== undefined) {
     ctx.announce(
       ctx.translator.format("editor.list.announcedDuplicated", {
-        label: labelFor(ctx, source.type),
+        label: labelFor(ctx, blockTypeOf(source)),
       }),
     );
   }
@@ -227,7 +243,7 @@ export function removeBlockCommand(ctx: CommandContext, blockId: string): void {
   if (source !== undefined) {
     ctx.announce(
       ctx.translator.format("editor.list.announcedRemoved", {
-        label: labelFor(ctx, source.type),
+        label: labelFor(ctx, blockTypeOf(source)),
       }),
     );
   }

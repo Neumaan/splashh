@@ -4,7 +4,7 @@ export {
   escapeCssCustomPropertyValue,
   escapeHtmlText,
 } from "./lib/escaping.ts";
-export { PageRenderer } from "./lib/page.tsx";
+export { PageRenderer, sectionAnchorId } from "./lib/page.tsx";
 export type {
   LinkMode,
   MediaImageSource,
@@ -33,6 +33,13 @@ export {
 export {
   nextVisibilityTransition,
   renderableBlocks,
+  renderableItems,
   visibleBlocks,
+  visibleTopLevelItems,
 } from "./lib/visibility.ts";
-export type { RenderableBlock, VisibilityDocument } from "./lib/visibility.ts";
+export type {
+  RenderableBlock,
+  RenderableItem,
+  RenderableItemInput,
+  VisibilityDocument,
+} from "./lib/visibility.ts";

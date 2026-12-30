@@ -172,8 +172,14 @@ function collectV1DocumentWebDestinations(
       `profile.links.${String(index)}.url`,
     );
   });
-  for (const block of document.blocks ?? []) {
-    collectBlockDestinations(destinations, block, now, includeHidden);
+  for (const item of document.blocks ?? []) {
+    if (item.type === "section") {
+      for (const child of item.blocks ?? []) {
+        collectBlockDestinations(destinations, child, now, includeHidden);
+      }
+      continue;
+    }
+    collectBlockDestinations(destinations, item, now, includeHidden);
   }
   return destinations;
 }

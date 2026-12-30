@@ -63,10 +63,16 @@ describe("block-commands (D229, D232, D237, T06.03)", () => {
     const updated = updateBlockData(start.document, ID_1, () => ({
       text: "Latest releases",
     }));
-    expect(updated.blocks?.[0]?.data).toStrictEqual({
+    const updatedBlocks = updated.blocks ?? [];
+    expect(
+      updatedBlocks[0]?.type === "header" ? updatedBlocks[0].data : undefined,
+    ).toStrictEqual({
       text: "Latest releases",
     });
-    expect(start.document.blocks?.[0]?.data).toStrictEqual({});
+    const startBlocks = start.document.blocks ?? [];
+    expect(
+      startBlocks[0]?.type === "header" ? startBlocks[0].data : undefined,
+    ).toStrictEqual({});
   });
 
   it("enforces the pinned block cap (limits.pinnedBlocks = 3) while allowing unpin", () => {
@@ -171,9 +177,12 @@ describe("block-commands (D229, D232, D237, T06.03)", () => {
       ID_5,
       ID_2,
     ]);
-    expect(duplicated.document.blocks?.[1]?.data).toStrictEqual({
-      text: "Hello",
-    });
+    const duplicatedBlocks = duplicated.document.blocks ?? [];
+    expect(
+      duplicatedBlocks[1]?.type === "header"
+        ? duplicatedBlocks[1].data
+        : undefined,
+    ).toStrictEqual({ text: "Hello" });
   });
 
   it("removes a block and updates profile fields", () => {

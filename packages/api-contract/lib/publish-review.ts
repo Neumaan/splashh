@@ -191,8 +191,7 @@ function isMissingValueIssue(issue: ZodIssueLike): boolean {
 /** True for the creator-facing fields a draft may legitimately leave unset. */
 function isCreatorFieldPath(path: readonly PropertyKey[]): boolean {
   const fieldPath = stripBlocksPath(path);
-  const strippedPairs =
-    (path.length - fieldPath.length) / PATH_PAIR_LENGTH;
+  const strippedPairs = (path.length - fieldPath.length) / PATH_PAIR_LENGTH;
   if (fieldPath.length === 0) {
     return false;
   }

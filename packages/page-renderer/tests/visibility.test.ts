@@ -397,7 +397,7 @@ describe("nextVisibilityTransition — Spec 7 cache handoff (D237)", () => {
   });
 
   it("expires cached public HTML by the computed transition (Spec 7 handoff)", () => {
-    const document: VisibilityDocument = {
+    const document = {
       blocks: [
         blockWith({ hidden: false, pinned: false }, "plain"),
         blockWith(
