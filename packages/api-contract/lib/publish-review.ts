@@ -285,6 +285,36 @@ function collectProfileAssetReferences(
   }
 }
 
+/** One ready uploaded still-image backdrop asset a theme variant references. */
+function collectThemeAssetReferences(
+  document: Record<string, unknown>,
+  references: PublishAssetReference[],
+): void {
+  const theme = document["theme"];
+  if (!isRecord(theme)) {
+    return;
+  }
+  for (const variant of ["light", "dark"] as const) {
+    const values = theme[variant];
+    if (!isRecord(values)) {
+      continue;
+    }
+    const backdrop = values["backdrop"];
+    if (
+      isRecord(backdrop) &&
+      backdrop["kind"] === "image" &&
+      typeof backdrop["assetId"] === "string" &&
+      backdrop["assetId"].length > 0
+    ) {
+      references.push({
+        blockId: null,
+        field: `theme.${variant}.backdrop.assetId`,
+        assetId: backdrop["assetId"],
+      });
+    }
+  }
+}
+
 /**
  * Collects the media assets referenced by a draft document (T06.11, T06.12,
  * T06.13): the page-profile avatar by `profile.avatarAssetId`, Image
@@ -301,6 +331,7 @@ export function collectAssetReferences(
   }
   const references: PublishAssetReference[] = [];
   collectProfileAssetReferences(document, references);
+  collectThemeAssetReferences(document, references);
   const blocks = document["blocks"];
   if (!Array.isArray(blocks)) {
     return references;

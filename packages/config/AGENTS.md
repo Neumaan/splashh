@@ -4,7 +4,7 @@
 
 Every product decision that can change: site metadata, plans, routes, limits, defaults, PWA policy and the social network destination policy.
 
-The page-document content bounds (D233), Pages management bounds (D234) and editor recovery/backup bounds (`limits.editor`, D231–D232) live in `limits.ts`; the `/pages/:pageId/edit` app route lives in `routes.ts` (T06.03).
+The page-document content bounds (D233), Pages management bounds (D234) and editor recovery/backup bounds (`limits.editor`, D231–D232) live in `limits.ts`; the `/pages/:pageId/edit` app route lives in `routes.ts` (T06.03). The Spec 8 theme policy (CUS-01/T08.01) lives in `themes.ts` (finite appearance choices, warm flat starter structure, six complete launch presets with light/dark variants, Peach/Fixed-light new-page default) plus `limits.themes` (50 private snapshots per creator, 80-character names); the contract, renderer and editor read those instead of writing literals.
 
 ## What it must never do
 
@@ -16,6 +16,7 @@ The page-document content bounds (D233), Pages management bounds (D234) and edit
 - **No invented brand or legal values.** `site.assets` and `site.legalIdentity` stay null/unverified until O-S5-02 and O-S5-03 are resolved; consumers omit the surface instead of rendering a placeholder.
 - **Keep PWA policy here.** Paths, scope, start URL, display mode, cache/update/lock names and token mappings live in `site.pwa`; approved icon references live in `site.assets.pwaIcons` and stay empty until O-S5-02. No app hardcodes them, and no placeholder icon, color or copy is added here.
 - **Name things once.** When a term is settled, add it to `GLOSSARY.md`.
+- **Theme policy stays here.** `themes.ts` is the single home of the finite appearance choices, the six launch presets (each with complete light and dark variants; contrast-corrected to WCAG AA, verified by `tests/themes.test.ts` recomputing the ratios) and the private-theme snapshot bounds. Never duplicate preset colors or finite values in the contract, renderer or editor; T08.02 (scenes/backdrops) and T08.03 (fonts) extend the backdrop/font lists here.
 - **Curated Link visuals stay here.** `link-visuals.ts` is the single `linkIconKeys` allow-list; components and renderers map every key to `@saas/ui/icons`, never invent a second icon list.
 - **Schedule input bounds stay here.** `limits.schedule` holds the D237 schedule input and creator-zone identifier caps; the contract and editor read them instead of writing literals.
 - **Provider-embed policy stays here.** `provider-embeds.ts` is the single D236 allow-list of approved HTTPS share hosts, canonical origins, official embed origins and derived frame origins; the parser, handoff, CSP consumers and public-host activation read it instead of hardcoding provider hosts or iframe URLs (T06.07).

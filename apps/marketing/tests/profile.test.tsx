@@ -10,11 +10,8 @@ import { providerEmbedFrameOrigins } from "@saas/config/provider-embeds";
 import { contentSecurityPolicy, securityHeaders } from "@saas/config/headers";
 import { routes } from "@saas/config/routes";
 import { site } from "@saas/config/site";
-import {
-  PageRenderer,
-  themeStyle,
-  themeVariableNames,
-} from "@saas/page-renderer";
+import { defaultThemePreset } from "@saas/config/themes";
+import { PageRenderer, themeVariableNames } from "@saas/page-renderer";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -96,6 +93,33 @@ const ESCAPING_DOCUMENT: PageDocumentV1Publish = {
     },
   ],
 };
+
+/**
+ * Test-only mutation of one unvalidated theme record: dangerous CSS values
+ * replace the validated palette and body size so the renderer's own
+ * re-checks are the only thing standing between them and the stylesheet.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function setDangerousThemeValues(theme: unknown): void {
+  if (!isRecord(theme)) {
+    throw new Error("Expected a theme object");
+  }
+  const light = theme["light"];
+  if (!isRecord(light)) {
+    throw new Error("Expected a light variant");
+  }
+  const lightRecord: Record<string, unknown> = light;
+  lightRecord["palette"] = {
+    page: "red;position:fixed",
+    text: "url(javascript:alert(1))",
+    accent: "#0f766e",
+    onAccent: "#ffffff",
+  };
+  lightRecord["typography"] = { bodySize: "16;}" };
+}
 
 function renderProfile(
   document: PageDocumentV1Publish = SNAPSHOT.document,
@@ -420,7 +444,7 @@ describe("profile rendering through the shared renderer", () => {
     const markup = renderProfile(ESCAPING_DOCUMENT);
 
     expect(markup).toContain(
-      'class="spr-page spr-width-fluid spr-layout-split"',
+      'class="spr-page spr-width-fluid spr-layout-split spr-content-center"',
     );
     expect(markup).not.toContain('<script>alert("name")</script>');
     expect(markup).not.toContain("<script>alert('block')</script>");
@@ -457,25 +481,30 @@ describe("profile rendering through the shared renderer", () => {
     expect(markup).not.toContain("srcdoc");
   });
 
-  it("applies only allowlisted theme variables and rejects dangerous CSS values", () => {
-    const style = themeStyle({
-      "--spr-theme-accent": "#0f766e",
-      "--spr-theme-bg": "red;position:fixed",
-      "--spr-theme-text": "url(javascript:alert(1))",
-      "--spr-theme-evil": "block",
-    } as Parameters<typeof themeStyle>[0]);
-    expect(style).toEqual({ "--spr-theme-accent": "#0f766e" });
+  it("applies only validated theme values and rejects dangerous CSS input", () => {
     expect(themeVariableNames).toContain("--spr-theme-accent");
-
-    const markup = renderProfile(SNAPSHOT.document, {
-      theme: {
-        "--spr-theme-accent": "#0f766e",
-        "--spr-theme-bg": "red;position:fixed",
-      },
-    });
+    // A theme document carrying unvalidated, dangerous palette values can
+    // never smuggle them into the generated stylesheet: every color and
+    // size is re-checked before a declaration is emitted. The document is
+    // mutated as raw JSON so the invalid values ride past the types.
+    const themedDocument: PageDocumentV1Publish = JSON.parse(
+      JSON.stringify(SNAPSHOT.document),
+    );
+    const unvalidated = JSON.parse(
+      JSON.stringify({
+        mode: "fixed-light",
+        light: defaultThemePreset.light,
+        dark: defaultThemePreset.dark,
+      }),
+    );
+    setDangerousThemeValues(unvalidated);
+    themedDocument.theme = unvalidated;
+    const markup = renderProfile(themedDocument);
     expect(markup).toContain("--spr-theme-accent:#0f766e");
     expect(markup).not.toContain("position:fixed");
-    expect(markup).not.toContain("--spr-theme-bg");
+    expect(markup).not.toContain("javascript:alert");
+    expect(markup).not.toContain("--spr-theme-bg:red");
+    expect(markup).not.toContain("16;}");
   });
 });
 
