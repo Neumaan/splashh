@@ -9,12 +9,12 @@ The pure rendering of one creator page: the `PageRenderer` props entry
 (profile `h1` + visible blocks in an `<ol>`), the fixed T06.13 profile region
 (`ProfileContent`: media-seam avatar or initials, redundant-alt-free avatar,
 escaped plain-text bio and independent ordered profile links, plus the
-editor-only opt-in `profileSelection` control), the per-type `BlockContent`
+editor-only opt-in `profileSelection` control), the section container markup with id-based stable anchors (`sectionAnchorId`), the confirmed-default `data-spr-layout` slot and the optional in-flow section navigation (T08.06), the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
 indication and linked image anchors, the T06.06 Header, Text, Divider,
 Image and Social icons output and the T06.07 Video/Music provider-specific
 placeholder title with a canonical persistent provider link), the full D237
-visibility seam (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`,
+visibility seam with its T08.06 section extensions (`renderableBlocks`, `renderableItems`, `visibleBlocks`, `visibleTopLevelItems`, section-aware `nextVisibilityTransition`,
 `VisibilityDocument`), the `RendererLabels` (including `embedTitles`,
 `opensInNewTab` and `selectProfile`) / `MediaPresentation` host seams, and the
 scoped `spr-`-prefixed stylesheet plus its entry point. T07.01 adds the host-extensible block renderer registry (`createBlockRendererRegistry`, `defaultBlockRendererRegistry`, `BlockRendererRegistry`, `isBlockTypeName`), the single-column/desktop-split `layout` seam (`stack`/`split`), the allowlisted CSS-variable theme seam (`themeStyle`, `themeVariableNames`, `ThemeVariables` with no invented presets; T08.01 owns the schema) and the escaping helpers (`escapeHtmlText`, `escapeCssCustomPropertyValue`) used by React server rendering. Zod schemas and inferred document types stay in `@saas/api-contract` (T06.01).

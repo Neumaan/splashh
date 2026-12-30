@@ -73,3 +73,5 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 - Imported by `apps/api`, `apps/web` and `apps/marketing`; the only channel types cross the API boundary through.
 - No database imports, no server-only code — the SPA bundles this package.
 - No build step (D8).
+
+| **Section container (T08.06)** | A top-level document item `{ id, type: "section", name, visibility, layout?, navigation?, blocks }` holding publish-complete child blocks; at most 20 sections, containers and children count toward the 100-node cap, section ids are unique and disjoint from block ids, children may never be pinned, and the optional `navigation: { label }` opts the section into the public in-flow navigation. The optional `layout` slot is validated against `@saas/config/sections` (confirmed default `list`) as the seam T08.04 implements. |

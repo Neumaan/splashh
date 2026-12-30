@@ -78,13 +78,9 @@ function Harness(): React.ReactElement {
 describe("SectionPanel (T08.06)", () => {
   it("renders the section card with the ungrouped block and add controls", () => {
     render(<Harness />);
-    expect(
-      screen.getByRole("heading", { name: "Sections" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Sections" })).toBeVisible();
     expect(screen.getByLabelText("Section name")).toBeEnabled();
-    expect(
-      screen.getByRole("button", { name: "Add section" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add section" })).toBeEnabled();
     expect(screen.getByText("Ungrouped blocks")).toBeVisible();
     // The ungrouped divider block appears with its grouping controls.
     expect(
@@ -96,8 +92,6 @@ describe("SectionPanel (T08.06)", () => {
   it("keeps the destructive delete copy in the catalog and out of the panel until a section exists", () => {
     render(<Harness />);
     expect(screen.queryByText("Delete section")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Delete section" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete section" })).toBeNull();
   });
 });
