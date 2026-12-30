@@ -9,7 +9,6 @@ import {
   sectionsMax,
 } from "@saas/config/sections";
 import {
-  AlertBanner,
   Button,
   Card,
   CardContent,
@@ -679,9 +678,9 @@ function UngroupedBlocks({
   const translator = useWebTranslator();
   if (ungrouped.length === 0) {
     return (
-      <AlertBanner tone="info">
+      <p className="text-help text-muted">
         {translator.format("editor.sections.ungroupedEmpty")}
-      </AlertBanner>
+      </p>
     );
   }
   return (
