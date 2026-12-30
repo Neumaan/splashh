@@ -8,13 +8,7 @@ import type {
 
 import { BlockContent } from "./blocks.tsx";
 import { ProfileContent } from "./profile.tsx";
-import type {
-  BlockRendererRegistry,
-  LinkMode,
-  MediaPresentation,
-  PageRendererProps,
-  RendererLabels,
-} from "./props.ts";
+import type { PageRendererProps } from "./props.ts";
 import {
   defaultPageTheme,
   resolveThemeAppearance,

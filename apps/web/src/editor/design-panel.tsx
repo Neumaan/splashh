@@ -715,7 +715,7 @@ function ResolutionInspector({
   const selected =
     (document.blocks ?? []).find((block) => block.id === selectedBlockId) ??
     null;
-  if (selected === null) {
+  if (selected === null || selected.type === "section") {
     return <InspectorEmpty />;
   }
   const resolved = resolveThemeAppearance(theme, "light", {
