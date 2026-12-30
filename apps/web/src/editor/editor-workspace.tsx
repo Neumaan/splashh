@@ -29,6 +29,7 @@ import {
 } from "./link-safety";
 import { buildRendererLabels } from "./renderer-labels";
 import { PreviewPane } from "./preview-pane";
+import { SectionPanel } from "./section-panel";
 import { ProfileCard } from "./profile-card";
 import type { PublishReviewPort } from "./publish-review";
 import { PublishReviewPanel } from "./publish-review-panel";
@@ -589,6 +590,11 @@ function BlocksColumn({
         blockCount={blocks.length}
         readOnly={c.readOnly}
         onAdd={(type) => addBlockCommand(c.context, type)}
+      />
+      <SectionPanel
+        document={c.editor.pageState}
+        context={c.context}
+        readOnly={c.readOnly}
       />
       <BlockList
         blocks={blocks}

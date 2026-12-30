@@ -240,6 +240,9 @@ export function nextVisibilityTransition(
       earliest = earliestSectionBoundary(item, nowMs, earliest);
       continue;
     }
+    if (item.visibility.hidden) {
+      continue;
+    }
     earliest = earliestBoundary(item.visibility, nowMs, earliest);
   }
   return Number.isFinite(earliest) ? new Date(earliest).toISOString() : null;
@@ -250,12 +253,13 @@ function earliestBoundary(
   nowMs: number,
   earliest: number,
 ): number {
+  let result = earliest;
   for (const boundary of boundariesOf(visibility, nowMs)) {
-    if (boundary < earliest) {
-      return boundary;
+    if (boundary < result) {
+      result = boundary;
     }
   }
-  return earliest;
+  return result;
 }
 
 function earliestSectionBoundary(

@@ -1,13 +1,20 @@
 import {
   blockDraftSchema,
+  sectionDraftSchema,
   type BlockDraft,
   type BlockType,
   type BlockVisibility,
   type DocumentItemDraft,
   type PageDocumentV1Draft,
   type SectionDraft,
+  type SectionNavigation,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
+import {
+  sectionNameMaxChars,
+  sectionNavLabelMaxChars,
+  sectionsMax,
+} from "@saas/config/sections";
 
 import { createBlockDraft } from "./block-registry";
 
@@ -407,6 +414,362 @@ export function sectionItems(
     (item): item is SectionDraft => item.type === "section",
   );
 }
+
+// --- section container commands (T08.06) -------------------------------------
+
+export type SectionResult =
+  | {
+      readonly ok: true;
+      readonly document: PageDocumentV1Draft;
+      readonly sectionId: string;
+    }
+  | {
+      readonly ok: false;
+      readonly document: PageDocumentV1Draft;
+      readonly reason:
+        "section-limit" | "block-limit" | "not-found" | "pin-clear-required";
+    };
+
+/** The section cap comes from config; the node cap counts the container too. */
+export function canAddSection(
+  document: PageDocumentV1Draft,
+): "section-limit" | "block-limit" | null {
+  if (countSections(document) >= sectionsMax) {
+    return "section-limit";
+  }
+  if (countDocumentNodes(document) >= limits.blocksPerPage) {
+    return "block-limit";
+  }
+  return null;
+}
+
+export function countSections(document: PageDocumentV1Draft): number {
+  return (document.blocks ?? []).filter((item) => item.type === "section")
+    .length;
+}
+
+/** Creates an empty named section at the end of the document (T08.06). */
+export function addSection(
+  document: PageDocumentV1Draft,
+  name: string,
+  options?: { readonly id?: string },
+): SectionResult {
+  const refusal = canAddSection(document);
+  if (refusal !== null) {
+    return { ok: false, document, reason: refusal };
+  }
+  const section: SectionDraft = {
+    id: options?.id ?? globalThis.crypto.randomUUID(),
+    type: "section",
+    name,
+    visibility: { hidden: false, pinned: false },
+    blocks: [],
+  };
+  const parsed = sectionDraftSchema.safeParse(section);
+  if (!parsed.success) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  return {
+    ok: true,
+    sectionId: section.id,
+    document: { ...document, blocks: [...(document.blocks ?? []), section] },
+  };
+}
+
+function findSectionIndex(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+): number {
+  return (document.blocks ?? []).findIndex(
+    (item) => item.type === "section" && item.id === sectionId,
+  );
+}
+
+/** Locates a section and returns a document with it replaced by `next`,
+ * validating the result through the section draft schema (T08.06). */
+function replaceSection(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  next: SectionDraft,
+): SectionResult {
+  const index = findSectionIndex(document, sectionId);
+  if (index === -1) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const items = document.blocks ?? [];
+  const section = items[index];
+  if (section?.type !== "section") {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const parsed = sectionDraftSchema.safeParse(next);
+  if (!parsed.success) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const nextItems = [...items];
+  nextItems[index] = next;
+  return { ok: true, sectionId, document: { ...document, blocks: nextItems } };
+}
+
+function findSection(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+): SectionDraft | undefined {
+  const item = (document.blocks ?? []).find(
+    (entry) => entry.type === "section" && entry.id === sectionId,
+  );
+  return item !== undefined && item.type === "section" ? item : undefined;
+}
+
+/** Renames a section; the trimmed name is bounded by config (T08.06). */
+export function renameSection(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  name: string,
+): SectionResult {
+  const section = findSection(document, sectionId);
+  if (section === undefined) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  return replaceSection(document, sectionId, { ...section, name });
+}
+
+/** Sets or clears the in-flow navigation opt-in and its label (T08.06). */
+export function setSectionNavigation(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  navigation: SectionNavigation | undefined,
+): SectionResult {
+  const section = findSection(document, sectionId);
+  if (section === undefined) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const next: SectionDraft = { ...section };
+  if (navigation === undefined) {
+    delete next.navigation;
+  } else {
+    next.navigation = navigation;
+  }
+  return replaceSection(document, sectionId, next);
+}
+
+/**
+ * Moves a top-level block into a section. A pinned block must be unpinned
+ * first — the contract refuses pinned children, so the caller confirms the
+ * pin clear and passes `confirmPinClear` after it (T08.06).
+ */
+interface MoveValidation {
+  readonly moving: BlockDraft | undefined;
+  readonly reason: "not-found" | "pin-clear-required" | null;
+}
+
+/** Validates the move: the block must exist ungrouped, and a pinned block
+ * moves only after the confirmed pin clear (the contract refuses pinned
+ * children, T08.06). */
+function validateMoveIntoSection(
+  document: PageDocumentV1Draft,
+  blockId: string,
+  confirmPinClear: boolean | undefined,
+): MoveValidation {
+  const ungrouped = (document.blocks ?? []).filter(
+    (item): item is BlockDraft => item.type !== "section",
+  );
+  const block = ungrouped.find((item) => item.id === blockId);
+  if (block === undefined) {
+    return { moving: undefined, reason: "not-found" };
+  }
+  if (block.visibility.pinned && confirmPinClear !== true) {
+    return { moving: undefined, reason: "pin-clear-required" };
+  }
+  const moving: BlockDraft =
+    block.visibility.pinned && confirmPinClear === true
+      ? { ...block, visibility: { ...block.visibility, pinned: false } }
+      : block;
+  return { moving, reason: null };
+}
+
+export function moveBlockIntoSection(
+  document: PageDocumentV1Draft,
+  blockId: string,
+  sectionId: string,
+  options?: { readonly confirmPinClear?: boolean },
+): SectionResult {
+  const validation = validateMoveIntoSection(
+    document,
+    blockId,
+    options?.confirmPinClear,
+  );
+  if (validation.reason !== null || validation.moving === undefined) {
+    return {
+      ok: false,
+      document,
+      reason: validation.reason ?? "not-found",
+    };
+  }
+  const hasSection = (document.blocks ?? []).some(
+    (item) => item.type === "section" && item.id === sectionId,
+  );
+  if (!hasSection) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const nextItems = placeBlockInSection(
+    document.blocks ?? [],
+    blockId,
+    sectionId,
+    validation.moving,
+  );
+  return { ok: true, sectionId, document: { ...document, blocks: nextItems } };
+}
+
+/** Drops the moving block wherever it sits and appends it into the target
+ * section in one pass, whatever their relative order (T08.06). */
+function placeBlockInSection(
+  items: readonly DocumentItemDraft[],
+  blockId: string,
+  sectionId: string,
+  moving: BlockDraft,
+): DocumentItemDraft[] {
+  const nextItems: DocumentItemDraft[] = [];
+  for (const item of items) {
+    if (item.type !== "section" && item.id === blockId) {
+      continue;
+    }
+    if (item.type === "section" && item.id === sectionId) {
+      nextItems.push({ ...item, blocks: [...(item.blocks ?? []), moving] });
+      continue;
+    }
+    nextItems.push(item);
+  }
+  return nextItems;
+}
+
+/** Moves a section child back to the top level, after its section (T08.06). */
+export function moveSectionChildOut(
+  document: PageDocumentV1Draft,
+  blockId: string,
+): SectionResult {
+  const items = [...(document.blocks ?? [])];
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (item?.type !== "section") {
+      continue;
+    }
+    const childIndex = (item.blocks ?? []).findIndex(
+      (child) => child.id === blockId,
+    );
+    if (childIndex === -1) {
+      continue;
+    }
+    const child = (item.blocks ?? [])[childIndex];
+    if (child === undefined) {
+      return { ok: false, document, reason: "not-found" };
+    }
+    const sectionBlocks = (item.blocks ?? []).filter(
+      (_, current) => current !== childIndex,
+    );
+    items[index] = { ...item, blocks: sectionBlocks };
+    items.splice(index + 1, 0, child);
+    return {
+      ok: true,
+      sectionId: item.id,
+      document: { ...document, blocks: items },
+    };
+  }
+  return { ok: false, document, reason: "not-found" };
+}
+
+/** Moves a section among its top-level siblings (undoable like all edits). */
+export function moveSection(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  direction: "up" | "down",
+): SectionResult {
+  const index = findSectionIndex(document, sectionId);
+  if (index === -1) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const targetIndex = direction === "up" ? index - 1 : index + 1;
+  const items = document.blocks ?? [];
+  if (targetIndex < 0 || targetIndex >= items.length) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const next = reorderBlock(document, index, targetIndex);
+  return { ok: true, sectionId, document: next };
+}
+
+export type DeleteSectionMode = "keep-blocks" | "delete-with-blocks";
+
+/**
+ * Deletes a section. `keep-blocks` lifts the children to the top level at the
+ * section's position; `delete-with-blocks` is the separately confirmed
+ * destructive delete that removes the children too (T08.06).
+ */
+export function deleteSection(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  mode: DeleteSectionMode,
+): SectionResult {
+  const index = findSectionIndex(document, sectionId);
+  if (index === -1) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const items = [...(document.blocks ?? [])];
+  const section = items[index];
+  if (section?.type !== "section") {
+    return { ok: false, document, reason: "not-found" };
+  }
+  items.splice(index, 1);
+  if (mode === "keep-blocks") {
+    items.splice(index, 0, ...(section.blocks ?? []));
+  }
+  return {
+    ok: true,
+    sectionId,
+    document: { ...document, blocks: items },
+  };
+}
+
+/** Updates a section's D237 visibility through the shared validators. */
+export function updateSectionVisibility(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  patch: Partial<BlockVisibility>,
+): VisibilityUpdateResult {
+  const section = findSection(document, sectionId);
+  if (section === undefined) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  const nextVisibility: BlockVisibility = {
+    ...section.visibility,
+    ...patch,
+  };
+  if ("startsAt" in patch && patch.startsAt === undefined) {
+    delete nextVisibility.startsAt;
+  }
+  if ("endsAt" in patch && patch.endsAt === undefined) {
+    delete nextVisibility.endsAt;
+  }
+  if (patch.pinned === true && !section.visibility.pinned) {
+    if (countPinnedItems(document) >= limits.pinnedBlocks) {
+      return { ok: false, document, reason: "pin-limit" };
+    }
+  }
+  const scheduleError = validateBlockSchedule(nextVisibility);
+  if (scheduleError !== null) {
+    return { ok: false, document, reason: scheduleError };
+  }
+  const replaced = replaceSection(document, sectionId, {
+    ...section,
+    visibility: nextVisibility,
+  });
+  if (!replaced.ok) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  return { ok: true, document: replaced.document };
+}
+
+export const SECTION_NAME_MAX_CHARS = sectionNameMaxChars;
+export const SECTION_NAV_LABEL_MAX_CHARS = sectionNavLabelMaxChars;
+export const SECTIONS_MAX = sectionsMax;
 
 type ProfileDraft = NonNullable<PageDocumentV1Draft["profile"]>;
 type ProfileLinksDraft = NonNullable<ProfileDraft["links"]>;

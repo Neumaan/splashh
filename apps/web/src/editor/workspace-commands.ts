@@ -10,15 +10,30 @@ import { limits } from "@saas/config/limits";
 import type { WebTranslator } from "../lib/i18n";
 import {
   addBlock,
+  addSection,
+  deleteSection,
   duplicateBlock,
   moveBlock,
+  moveBlockIntoSection,
+  moveSection,
+  moveSectionChildOut,
   removeBlock,
+  renameSection,
   reorderBlock,
+  setSectionNavigation,
   updateBlockData,
   updateBlockVisibility,
   updateProfile,
+  updateSectionVisibility,
+  type DeleteSectionMode,
   type ScheduleValidationError,
+  type SectionResult,
 } from "./block-commands";
+import {
+  sectionNameMaxChars,
+  sectionNavLabelMaxChars,
+  sectionsMax,
+} from "@saas/config/sections";
 import { getBlockRegistryEntry } from "./block-registry";
 import type { SocialItemDraft } from "./content-blocks";
 import type { PendingInputEntry } from "./working-copy";
@@ -30,6 +45,243 @@ import type { UseEditorStateResult } from "./use-editor-state";
  * field and visibility edits, profile validation and undo/redo with live
  * announcements.
  */
+
+/** Section command results surfaced to the editor UI (T08.06). */
+export type SectionError = SectionResult["ok"] extends never
+  ? never
+  : Extract<SectionResult, { ok: false }>["reason"];
+
+function announceSectionLimit(ctx: CommandContext): void {
+  ctx.announce(
+    ctx.translator.format("editor.sections.announcedSectionLimitReached", {
+      max: sectionsMax,
+    }),
+  );
+}
+
+export function addSectionCommand(
+  ctx: CommandContext,
+  name: string,
+): "invalid-name" | "limit" | null {
+  if (ctx.readOnly) return null;
+  const trimmed = name.trim();
+  if (trimmed.length === 0 || trimmed.length > sectionNameMaxChars) {
+    return "invalid-name";
+  }
+  const result = addSection(ctx.editor.pageState, trimmed);
+  if (!result.ok) {
+    announceSectionLimit(ctx);
+    return "limit";
+  }
+  ctx.editor.applyPageState(result.document);
+  ctx.announce(
+    ctx.translator.format("editor.sections.announcedAdded", {
+      label: trimmed,
+    }),
+  );
+  return null;
+}
+
+export function renameSectionCommand(
+  ctx: CommandContext,
+  sectionId: string,
+  name: string,
+): "invalid-name" | "not-found" | null {
+  if (ctx.readOnly) return null;
+  const trimmed = name.trim();
+  if (trimmed.length === 0 || trimmed.length > sectionNameMaxChars) {
+    return "invalid-name";
+  }
+  const result = renameSection(ctx.editor.pageState, sectionId, trimmed);
+  if (!result.ok) {
+    return "not-found";
+  }
+  ctx.editor.applyPageState(result.document);
+  ctx.announce(
+    ctx.translator.format("editor.sections.announcedRenamed", {
+      label: trimmed,
+    }),
+  );
+  return null;
+}
+
+export function setSectionNavigationCommand(
+  ctx: CommandContext,
+  sectionId: string,
+  enabled: boolean,
+  label: string,
+): "invalid-label" | "not-found" | null {
+  if (ctx.readOnly) return null;
+  const trimmed = label.trim();
+  if (
+    enabled &&
+    (trimmed.length === 0 || trimmed.length > sectionNavLabelMaxChars)
+  ) {
+    return "invalid-label";
+  }
+  const result = setSectionNavigation(
+    ctx.editor.pageState,
+    sectionId,
+    enabled ? { label: trimmed } : undefined,
+  );
+  if (!result.ok) {
+    return "not-found";
+  }
+  ctx.editor.applyPageState(result.document);
+  const sectionName = sectionNameOf(ctx, sectionId);
+  ctx.announce(
+    ctx.translator.format(
+      enabled
+        ? "editor.sections.announcedNavigationOn"
+        : "editor.sections.announcedNavigationOff",
+      { label: sectionName },
+    ),
+  );
+  return null;
+}
+
+function sectionNameOf(ctx: CommandContext, sectionId: string): string {
+  const item = (ctx.editor.pageState.blocks ?? []).find(
+    (entry) => entry.type === "section" && entry.id === sectionId,
+  );
+  return item !== undefined &&
+    item.type === "section" &&
+    item.name !== undefined
+    ? item.name
+    : "";
+}
+
+export function moveSectionCommand(
+  ctx: CommandContext,
+  sectionId: string,
+  direction: "up" | "down",
+): void {
+  if (ctx.readOnly) return;
+  const result = moveSection(ctx.editor.pageState, sectionId, direction);
+  if (!result.ok) return;
+  ctx.editor.applyPageState(result.document);
+  ctx.announce(
+    ctx.translator.format(
+      direction === "up"
+        ? "editor.sections.announcedMovedUp"
+        : "editor.sections.announcedMovedDown",
+      { label: sectionNameOf(ctx, sectionId) },
+    ),
+  );
+}
+
+export function moveBlockIntoSectionCommand(
+  ctx: CommandContext,
+  blockId: string,
+  sectionId: string,
+  confirmPinClear: boolean,
+): "pin-clear-required" | "not-found" | "limit" | null {
+  if (ctx.readOnly) return null;
+  const result = moveBlockIntoSection(
+    ctx.editor.pageState,
+    blockId,
+    sectionId,
+    {
+      confirmPinClear,
+    },
+  );
+  if (!result.ok) {
+    if (result.reason === "section-limit" || result.reason === "block-limit") {
+      announceSectionLimit(ctx);
+      return "limit";
+    }
+    return result.reason;
+  }
+  ctx.editor.applyPageState(result.document);
+  const blockLabel = blockSummaryOf(ctx, blockId);
+  ctx.announce(
+    ctx.translator.format("editor.sections.announcedMovedIn", {
+      label: blockLabel,
+      section: sectionNameOf(ctx, sectionId),
+    }),
+  );
+  return null;
+}
+
+export function moveSectionChildOutCommand(
+  ctx: CommandContext,
+  blockId: string,
+): "not-found" | null {
+  if (ctx.readOnly) return null;
+  const sectionName = sectionOfChild(ctx, blockId);
+  const result = moveSectionChildOut(ctx.editor.pageState, blockId);
+  if (!result.ok) {
+    return "not-found";
+  }
+  ctx.editor.applyPageState(result.document);
+  ctx.announce(
+    ctx.translator.format("editor.sections.announcedMovedOut", {
+      label: blockSummaryOf(ctx, blockId),
+      section: sectionName,
+    }),
+  );
+  return null;
+}
+
+function sectionOfChild(ctx: CommandContext, blockId: string): string {
+  for (const item of ctx.editor.pageState.blocks ?? []) {
+    if (item.type === "section") {
+      if ((item.blocks ?? []).some((child) => child.id === blockId)) {
+        return item.name ?? "";
+      }
+    }
+  }
+  return "";
+}
+
+function blockSummaryOf(ctx: CommandContext, blockId: string): string {
+  const block = findBlock(ctx.editor.pageState, blockId);
+  if (block === undefined) {
+    return "";
+  }
+  return labelFor(ctx, blockTypeOf(block));
+}
+
+export function deleteSectionCommand(
+  ctx: CommandContext,
+  sectionId: string,
+  mode: DeleteSectionMode,
+): void {
+  if (ctx.readOnly) return;
+  const label = sectionNameOf(ctx, sectionId);
+  const result = deleteSection(ctx.editor.pageState, sectionId, mode);
+  if (!result.ok) return;
+  ctx.editor.applyPageState(result.document);
+  ctx.announce(
+    ctx.translator.format(
+      mode === "keep-blocks"
+        ? "editor.sections.announcedKeptBlocks"
+        : "editor.sections.announcedDeletedBlocks",
+      { label },
+    ),
+  );
+}
+
+export function updateSectionVisibilityCommand(
+  ctx: CommandContext,
+  sectionId: string,
+  patch: Partial<BlockVisibility>,
+): VisibilityError {
+  if (ctx.readOnly) return null;
+  const result = updateSectionVisibility(
+    ctx.editor.pageState,
+    sectionId,
+    patch,
+  );
+  if (!result.ok) {
+    const reason = result.reason === "not-found" ? null : result.reason;
+    ctx.setVisibilityError(reason);
+    return reason;
+  }
+  ctx.setVisibilityError(null);
+  ctx.editor.applyPageState(result.document);
+  return null;
+}
 
 export type VisibilityError = "pin-limit" | ScheduleValidationError | null;
 
