@@ -4,6 +4,11 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 
 ## Terms
 
+| Styling matrix | `themeBlockStylingMatrix` in `src/editor/theme-commands.ts`: which finite styling controls are meaningful per registered block type — the editor offers only these per target (T08.05). |
+| Type defaults | The block-type default level of theme resolution, edited from the resolution inspector through `setTypeDefault`/`resetTypeDefaultProperty` (T08.05). |
+| Flat look | `flattenAppearance`: one undoable edit clearing the paper/tape/hard-shadow opt-ins on both variants without touching colors, fonts or layout (T08.05). |
+| Reset this override | The individual block reset (one block's override entry); distinct from the bulk Reset block overrides (confirmed) and Reset all appearance (T08.05). |
+
 | Term                       | Meaning here                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dashboard**              | The authenticated SPA itself. There is no marketing content here.                                                                                                                                                                                                                                                                                                                                                         |

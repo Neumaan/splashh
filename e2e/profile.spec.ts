@@ -424,3 +424,57 @@ test("rendering never waits for beacon delivery", async ({ context, page }) => {
   await expect(page.locator(".spr-profile-name")).toBeVisible();
   await expect.poll(() => beacons.length).toBe(1);
 });
+
+test("T08.05: the styled public page renders block styling, decorations and no script", async ({
+  page,
+}) => {
+  await page.goto(`${FIXTURE_ORIGIN}/@asha-styled`, {
+    waitUntil: "domcontentloaded",
+  });
+
+  const article = page.locator(".spr-page");
+  await expect(article).toHaveClass(/spr-surface-paper/);
+  await expect(article).toHaveClass(/spr-decoration-tape/);
+  await expect(article).toHaveClass(/spr-shadow-hard/);
+
+  // The combined treatment renders content: decorations never obscure it.
+  await expect(page.locator(".spr-link-title")).toHaveText("Latest album");
+  await expect(page.locator(".spr-header")).toHaveText("Selected work");
+
+  // The block override (square corners) styles exactly that block.
+  await expect(page.locator(".spr-block").first()).toHaveCSS(
+    "border-radius",
+    "2px",
+  );
+
+  // The block-type default (outline links) styles the Link.
+  await expect(page.locator(".spr-link-outline")).toHaveCount(1);
+
+  // No script runs on the styled public page (D230).
+  await expect(page.locator("iframe")).toHaveCount(0);
+});
+
+test("T08.05: reduced motion removes entrance movement while content stays visible", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${FIXTURE_ORIGIN}/@asha-styled`, {
+    waitUntil: "domcontentloaded",
+  });
+  await expect(page.locator(".spr-link-title")).toHaveText("Latest album");
+  await expect(page.locator(".spr-header")).toHaveText("Selected work");
+  const entrance = page.locator(".spr-entrance-rise").first();
+  await expect(entrance).toHaveCSS("animation-name", "none");
+});
+
+test("T08.05: keyboard focus reaches the styled link with a visible focus ring", async ({
+  page,
+}) => {
+  await page.goto(`${FIXTURE_ORIGIN}/@asha-styled`, {
+    waitUntil: "domcontentloaded",
+  });
+  const link = page.getByRole("link", { name: "Latest album" });
+  await link.focus();
+  await expect(link).toBeFocused();
+  await expect(link).toHaveCSS("outline-style", "solid");
+});

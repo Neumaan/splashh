@@ -3,6 +3,7 @@ import type {
   PageTheme,
   ThemeSnapshotDocument,
 } from "@saas/api-contract";
+import { blockTypeNames } from "@saas/api-contract";
 import { describe, expect, it } from "vitest";
 
 import { defaultPageTheme } from "@saas/page-renderer";
@@ -12,12 +13,19 @@ import {
   applyThemeSnapshot,
   documentTheme,
   extractThemeSnapshot,
+  flattenAppearance,
   resetAllAppearance,
   resetBlockOverride,
   resetBlockOverrideProperty,
+  resetBlockOverridesAll,
   resetSectionOverrides,
+  resetSectionOverridesAll,
+  resetTypeDefaultProperty,
   setBlockOverride,
   setPaletteRole,
+  setTypeDefault,
+  themeBlockStylingMatrix,
+  themeBlockStylingControls,
 } from "../src/editor/theme-commands";
 
 /**
@@ -179,5 +187,166 @@ describe("theme commands (T08.01)", () => {
     // Removing the last section clears the map entirely.
     const cleared = resetSectionOverrides(after, otherId);
     expect(cleared.theme?.overrides?.sections).toBeUndefined();
+  });
+});
+
+describe("T08.05 - per-target styling controls", () => {
+  it("offers exactly the meaningful controls for every registered block type", () => {
+    for (const type of blockTypeNames) {
+      expect(Object.keys(themeBlockStylingMatrix)).toContain(type);
+    }
+    // Every matrix key is one of the confirmed finite styling controls.
+    for (const controls of Object.values(themeBlockStylingMatrix)) {
+      for (const control of controls) {
+        expect(themeBlockStylingControls).toContain(control);
+      }
+    }
+    // Entrance is offered for every target; a divider has no card surface so
+    // corners and shadow are not meaningful there.
+    expect(themeBlockStylingMatrix.divider).toStrictEqual(["entrance"]);
+    // Link blocks are the button-like target: the link treatment and the
+    // button height apply to them; body text size belongs to text blocks.
+    expect(themeBlockStylingMatrix.link).toContain("linkStyle");
+    expect(themeBlockStylingMatrix.link).toContain("buttonHeight");
+    expect(themeBlockStylingMatrix.link).not.toContain("bodySize");
+    expect(themeBlockStylingMatrix.text).toContain("bodySize");
+    expect(themeBlockStylingMatrix.link).not.toContain("bodySize");
+  });
+});
+
+describe("T08.05 - flat look", () => {
+  it("removes decorations only: colors, fonts, controls and layout stay", () => {
+    const base = setPaletteRole(
+      applyThemePreset(themedDocument(), "sage"),
+      "light",
+      "accent",
+      "#ff0000",
+    );
+    const decorated: PageDocumentV1Draft = {
+      ...base,
+      theme: {
+        ...documentTheme(base),
+        light: {
+          ...documentTheme(base).light,
+          surface: { paper: true, tape: true, hardShadow: true },
+        },
+        dark: {
+          ...documentTheme(base).dark,
+          surface: { paper: true, tape: true, hardShadow: true },
+        },
+      },
+    };
+    const flat = flattenAppearance(decorated);
+    expect(flat.theme?.light.surface).toStrictEqual({
+      paper: false,
+      tape: false,
+      hardShadow: false,
+    });
+    expect(flat.theme?.dark.surface).toStrictEqual({
+      paper: false,
+      tape: false,
+      hardShadow: false,
+    });
+    // Everything that is not a decoration is untouched.
+    expect(flat.theme?.light.palette).toStrictEqual(
+      decorated.theme?.light.palette,
+    );
+    expect(flat.theme?.light.typography).toStrictEqual(
+      decorated.theme?.light.typography,
+    );
+    expect(flat.theme?.light.controls).toStrictEqual(
+      decorated.theme?.light.controls,
+    );
+    expect(flat.theme?.light.backdrop).toStrictEqual(
+      decorated.theme?.light.backdrop,
+    );
+    expect(flat.theme?.mode).toBe(decorated.theme?.mode);
+    // A flat theme stays flat.
+    const again = flattenAppearance(flat);
+    expect(again.theme?.light.surface).toStrictEqual(flat.theme?.light.surface);
+  });
+});
+
+describe("T08.05 - type defaults and bulk resets", () => {
+  it("sets and merges a block-type default as its own resolution level", () => {
+    const base = applyThemePreset(themedDocument(), "peach");
+    const once = setTypeDefault(base, "link", {
+      controls: { linkStyle: "outline" },
+    });
+    expect(once.theme?.typeDefaults?.link).toStrictEqual({
+      controls: { linkStyle: "outline" },
+    });
+    const merged = setTypeDefault(once, "link", {
+      controls: { corners: "square" },
+    });
+    expect(merged.theme?.typeDefaults?.link).toStrictEqual({
+      controls: { linkStyle: "outline", corners: "square" },
+    });
+    // Other types stay untouched.
+    expect(merged.theme?.typeDefaults?.header).toBeUndefined();
+  });
+
+  it("removes one type-default property and drops the entry when empty", () => {
+    const base = setTypeDefault(themedDocument(), "link", {
+      controls: { linkStyle: "outline", corners: "square" },
+    });
+    const one = resetTypeDefaultProperty(base, "link", "controls", "corners");
+    expect(one.theme?.typeDefaults?.link).toStrictEqual({
+      controls: { linkStyle: "outline" },
+    });
+    const empty = resetTypeDefaultProperty(
+      one,
+      "link",
+      "controls",
+      "linkStyle",
+    );
+    expect(empty.theme?.typeDefaults).toBeUndefined();
+    // Resetting an absent property is a no-op.
+    const noop = resetTypeDefaultProperty(
+      empty,
+      "link",
+      "controls",
+      "linkStyle",
+    );
+    expect(noop).toStrictEqual(empty);
+  });
+
+  it("bulk resets are scoped: block overrides and section overrides clear separately", () => {
+    const base = applyThemePreset(themedDocument(), "peach");
+    const decorated: PageDocumentV1Draft = {
+      ...base,
+      theme: {
+        ...documentTheme(base),
+        typeDefaults: { link: { controls: { linkStyle: "outline" } } },
+        overrides: {
+          sections: { [SECTION_ID]: { controls: { shadow: "soft" } } },
+          blocks: {
+            [LINK_BLOCK_ID]: { controls: { corners: "square" } },
+            "01950000-0000-7000-8000-000000000002": {
+              controls: { shadow: "lifted" },
+            },
+          },
+        },
+      },
+    };
+    // Reset block overrides clears every block entry, keeps sections and
+    // type defaults.
+    const noBlocks = resetBlockOverridesAll(decorated);
+    expect(noBlocks.theme?.overrides?.blocks).toBeUndefined();
+    expect(noBlocks.theme?.overrides?.sections).toStrictEqual(
+      decorated.theme?.overrides?.sections,
+    );
+    expect(noBlocks.theme?.typeDefaults).toStrictEqual(
+      decorated.theme?.typeDefaults,
+    );
+    // Reset section overrides clears the section map only.
+    const noSections = resetSectionOverridesAll(decorated);
+    expect(noSections.theme?.overrides?.sections).toBeUndefined();
+    expect(noSections.theme?.overrides?.blocks).toStrictEqual(
+      decorated.theme?.overrides?.blocks,
+    );
+    // Both leave content and membership untouched.
+    expect(noBlocks.blocks).toStrictEqual(decorated.blocks);
+    expect(noBlocks.profile).toStrictEqual(decorated.profile);
   });
 });

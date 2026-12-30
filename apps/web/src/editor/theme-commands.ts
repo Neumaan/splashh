@@ -1,5 +1,6 @@
 import {
   themeOverrideSchema,
+  type BlockType,
   type PageDocumentV1Draft,
   type PageTheme,
   type ThemeOverride,
@@ -9,12 +10,54 @@ import { themePresets } from "@saas/config/themes";
 import { defaultPageTheme } from "@saas/page-renderer";
 
 /**
- * The T08.01 theme command layer: pure theme-document operations the design
- * panel applies as single undoable page-state edits. Applying a preset
- * replaces the page appearance (including fonts, backdrop, buttons and the
- * declared mode) in one operation while preserving explicit section/block
- * overrides; every reset removes only its own level (CUS-01).
+ * The T08.01 theme command layer plus the T08.05 block-styling policy: pure
+ * theme-document operations the design panel applies as single undoable
+ * page-state edits. Applying a preset replaces the page appearance
+ * (including fonts, backdrop, buttons and the declared mode) in one
+ * operation while preserving explicit section/block overrides; every reset
+ * removes only its own level (CUS-01). The Flat look removes decorations
+ * only, and the per-target matrix names which finite styling controls are
+ * meaningful for each registered block type (T08.05, CUS-05).
  */
+
+/**
+ * The finite styling controls that can be meaningful for one block target:
+ * the T08.01 control groups whose values change how a single block renders.
+ * Page-level controls (block gap, content width, alignment) and the
+ * decoration opt-ins are page appearance, not per-target styling.
+ */
+export const themeBlockStylingControls = [
+  "bodySize",
+  "corners",
+  "buttonHeight",
+  "linkStyle",
+  "shadow",
+  "entrance",
+] as const;
+export type ThemeBlockStylingControl =
+  (typeof themeBlockStylingControls)[number];
+
+/**
+ * Which styling controls are meaningful per registered block type
+ * ("apply only meaningful controls per target", T08.05): every block renders
+ * the shared card surface, so corners and shadow apply to all of them except
+ * the borderless divider (entrance only); the link block is the button-like
+ * target carrying the link treatment and minimum button height; body text
+ * size applies to the text block's body copy.
+ */
+export const themeBlockStylingMatrix: Record<
+  BlockType,
+  readonly ThemeBlockStylingControl[]
+> = {
+  link: ["corners", "buttonHeight", "linkStyle", "shadow", "entrance"],
+  header: ["corners", "shadow", "entrance"],
+  text: ["bodySize", "corners", "shadow", "entrance"],
+  divider: ["entrance"],
+  image: ["corners", "shadow", "entrance"],
+  "social-icons": ["corners", "shadow", "entrance"],
+  video: ["corners", "shadow", "entrance"],
+  music: ["corners", "shadow", "entrance"],
+};
 
 /** The theme a document without one renders with: the Peach starter. */
 export function documentTheme(document: PageDocumentV1Draft): PageTheme {
@@ -297,6 +340,155 @@ export function resetSectionOverrides(
         ...theme.overrides,
         sections: Object.keys(sections).length === 0 ? undefined : sections,
       },
+    },
+  };
+}
+
+/**
+ * Removes every section override (bulk "Reset section overrides"): the
+ * section map clears while block overrides and type defaults stay.
+ */
+export function resetSectionOverridesAll(
+  document: PageDocumentV1Draft,
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  if (theme.overrides?.sections === undefined) {
+    return document;
+  }
+  const { sections: _removed, ...rest } = theme.overrides;
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      overrides: Object.keys(rest).length === 0 ? undefined : rest,
+    },
+  };
+}
+
+/**
+ * Removes every block override (bulk "Reset block overrides"): the block map
+ * clears while section overrides and type defaults stay.
+ */
+export function resetBlockOverridesAll(
+  document: PageDocumentV1Draft,
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  if (theme.overrides?.blocks === undefined) {
+    return document;
+  }
+  const { blocks: _removed, ...rest } = theme.overrides;
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      overrides: Object.keys(rest).length === 0 ? undefined : rest,
+    },
+  };
+}
+
+/**
+ * The Flat look (T08.05): removes the decorations — paper surface, tape and
+ * hard shadow — on both variants as one operation. Colors, fonts and layout
+ * are untouched: only the three decoration opt-ins change.
+ */
+export function flattenAppearance(
+  document: PageDocumentV1Draft,
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  const flat = { paper: false, tape: false, hardShadow: false } as const;
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      light: { ...theme.light, surface: flat },
+      dark: { ...theme.dark, surface: flat },
+    },
+  };
+}
+
+/** Sets (or merges) one block type's default styling entry. */
+export function setTypeDefault(
+  document: PageDocumentV1Draft,
+  blockType: BlockType,
+  patch: ThemeOverride,
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  const existing = theme.typeDefaults;
+  const previous = existing?.[blockType];
+  const merged: ThemeOverride = previous
+    ? mergeOverrides(previous, patch)
+    : patch;
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      typeDefaults: { ...existing, [blockType]: merged },
+    },
+  };
+}
+
+/**
+ * Removes one property from a block type's default (Reset to inherited at
+ * the type level). The cleaned record re-derives its shape through the
+ * shared override schema, and the entry disappears when no property is left.
+ */
+export function resetTypeDefaultProperty(
+  document: PageDocumentV1Draft,
+  blockType: BlockType,
+  group: "palette" | "typography" | "controls" | "surface",
+  property: string,
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  const existing = theme.typeDefaults;
+  const override = existing?.[blockType];
+  if (override === undefined) {
+    return document;
+  }
+  const groupValue = override[group];
+  if (groupValue === undefined || !(property in groupValue)) {
+    return document;
+  }
+  const nextGroup: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(groupValue)) {
+    if (key !== property) {
+      nextGroup[key] = value;
+    }
+  }
+  const nextRecord: Record<string, unknown> = { ...override };
+  if (Object.keys(nextGroup).length > 0) {
+    nextRecord[group] = nextGroup;
+  } else {
+    delete nextRecord[group];
+  }
+  const cleaned = themeOverrideSchema.safeParse(nextRecord);
+  if (!cleaned.success || Object.keys(cleaned.data).length === 0) {
+    return resetTypeDefault(document, blockType);
+  }
+  const typeDefaults = { ...existing, [blockType]: cleaned.data };
+  return {
+    ...document,
+    theme: { ...theme, typeDefaults },
+  };
+}
+
+/** Removes a block type's whole default entry. */
+function resetTypeDefault(
+  document: PageDocumentV1Draft,
+  blockType: BlockType,
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  const existing = theme.typeDefaults;
+  if (existing === undefined || !(blockType in existing)) {
+    return document;
+  }
+  const typeDefaults = { ...existing };
+  delete typeDefaults[blockType];
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      typeDefaults:
+        Object.keys(typeDefaults).length === 0 ? undefined : typeDefaults,
     },
   };
 }

@@ -131,3 +131,7 @@ that lead the render, D237) and reads no `process.env` or
 - `escapeHtmlText` and `escapeCssCustomPropertyValue` are the shared escaping
   helpers behind React text/style sinks; never render creator text as raw HTML
   or interpolate unvalidated CSS values.
+
+## T08.05 block styling and flat look
+
+The tape decoration paints behind block content (`z-index: -1`) so decorations never obscure content or controls; the flat look is the three decoration opt-ins off; per-block override rules carry the per-target styling controls through `data-spr-block-id`; entrance classes respect `prefers-reduced-motion` and content never depends on them executing.
