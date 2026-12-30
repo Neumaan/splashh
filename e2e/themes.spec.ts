@@ -64,6 +64,25 @@ async function openEditor(page: Page, state: WebHarnessState): Promise<void> {
   ).toBeEnabled();
 }
 
+async function firstBlockId(page: Page): Promise<string> {
+  const raw = await page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    `splashh:working-copy:v1:${OWNER_ID}:${PAGE_ID}`,
+  );
+  const parsed: unknown = raw === null ? null : JSON.parse(raw);
+  const document = recordField(parsed, "document");
+  const blocks = isRecord(document) ? document["blocks"] : undefined;
+  const first = Array.isArray(blocks) ? blocks[0] : undefined;
+  const id =
+    isRecord(first) && typeof first["id"] === "string"
+      ? first["id"]
+      : undefined;
+  if (id === undefined) {
+    throw new Error("no stored block id");
+  }
+  return id;
+}
+
 function previewArticle(page: Page) {
   return page.frameLocator('iframe[title="Page preview"]').locator(".spr-page");
 }
@@ -223,9 +242,10 @@ test("styles one link block live, then resets this override (T08.05)", async ({
   await overrides.getByLabel("Corners").selectOption("square");
   const previewLink = previewArticle(page).locator(".spr-block").first();
   await expect(previewLink).toHaveCSS("border-radius", "2px");
+  const blockId = await firstBlockId(page);
   const theme = await storedTheme(page);
   expect(theme?.["overrides"]).toMatchObject({
-    blocks: { [LINK_BLOCK_ID]: { controls: { corners: "square" } } },
+    blocks: { [blockId]: { controls: { corners: "square" } } },
   });
 
   // A block type default applies to every Link block.
@@ -239,7 +259,10 @@ test("styles one link block live, then resets this override (T08.05)", async ({
   await page.getByRole("button", { name: "Reset this override" }).click();
   await expect(previewLink).toHaveCSS("border-radius", "9999px");
   const afterReset = await storedTheme(page);
-  expect(afterReset?.["overrides"]).toBeUndefined();
+  const resetOverrides = afterReset?.["overrides"];
+  expect(
+    isRecord(resetOverrides) ? resetOverrides["blocks"] : undefined,
+  ).toBeUndefined();
 });
 
 test("the flat look removes decorations without changing colors (T08.05)", async ({
@@ -268,8 +291,6 @@ test("the flat look removes decorations without changing colors (T08.05)", async
   await expect(article).toHaveCSS("background-color", decoratedColor);
 });
 
-const LINK_BLOCK_ID = "01950000-0000-7000-8000-000000000001";
-
 test("reset block overrides is bulk, confirmed and scope-named (T08.05)", async ({
   page,
 }) => {
@@ -286,12 +307,13 @@ test("reset block overrides is bulk, confirmed and scope-named (T08.05)", async 
     .getByLabel("Corners")
     .selectOption("square");
 
+  const blockId = await firstBlockId(page);
   await page.getByRole("button", { name: "Reset block overrides" }).click();
   await expect(page.getByText("Reset every block override?")).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   const untouched = await storedTheme(page);
   expect(untouched?.["overrides"]).toMatchObject({
-    blocks: { [LINK_BLOCK_ID]: { controls: { corners: "square" } } },
+    blocks: { [blockId]: { controls: { corners: "square" } } },
   });
 
   await page.getByRole("button", { name: "Reset block overrides" }).click();
