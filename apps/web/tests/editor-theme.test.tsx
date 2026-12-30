@@ -333,6 +333,25 @@ describe("design panel - palette and modes (T08.01)", () => {
     expect(theme?.light.controls.shadow).toBe("lifted");
     expect(theme?.dark.controls.shadow).toBe("lifted");
   });
+
+  it("stores numeric controls as numbers, keeping the theme schema-valid (T08.04 regression)", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+    const controls = screen.getByTestId("theme-controls");
+    const contentWidth = within(controls).getByLabelText("Content width", {
+      selector: "select",
+    });
+    await user.selectOptions(contentWidth, "680");
+    const document = storedDocument(storage);
+    expect(document?.theme?.light.controls.contentWidth).toBe(680);
+    expect(document?.theme?.dark.controls.contentWidth).toBe(680);
+    // The document with the numeric control stays schema-valid so the
+    // sandboxed preview keeps rendering it.
+    expect(
+      pageDocumentV1DraftSchema.safeParse(document).success,
+    ).toBe(true);
+  });
 });
 
 describe("design panel - private theme snapshots (T08.01)", () => {

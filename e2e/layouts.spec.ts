@@ -2,6 +2,10 @@ import type { Server } from "node:http";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { routes } from "@saas/config/routes";
+import {
+  sectionColumnGapPx,
+  sectionColumnMinimumPx,
+} from "@saas/config/sections";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
@@ -26,6 +30,12 @@ import {
 const PAGE_ID = "01950000-0000-7000-8000-000000000020";
 const PAGE_TITLE = "Main links";
 const GRID_CHILD_COUNT = 2;
+const GRID_COLUMNS_MAX = 3;
+const WIDE_VIEWPORT = { width: 2560, height: 800 } as const;
+const GRID_COLUMNS_AT_560 = 2;
+const GRID_COLUMNS_AT_680 = 3;
+const CONTENT_WIDTH_680 = "680";
+const THREE_TRACK_WIDTH_PX = 624;
 const CAROUSEL_SLIDE_COUNT = 3;
 const CAROUSEL_FIRST_SLIDE = 1;
 const CAROUSEL_MIDDLE_SLIDE = 2;
@@ -333,3 +343,94 @@ async function assertNoBlockingAxeViolations(
     `Critical/serious axe violations in ${label}: ${JSON.stringify(blocking)}`,
   ).toStrictEqual([]);
 }
+
+/** Builds a three-column grid section and returns the preview frame. */
+async function setupThreeColumnGrid(page: Page): Promise<NonNullable<
+  ReturnType<typeof page.frames>["0"]
+> | undefined> {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+  for (const title of ["Album", "Single", "Film"]) {
+    await addLink(page, title);
+  }
+  await addSection(page, "Work");
+  for (const title of ["Album", "Single", "Film"]) {
+    await moveIntoSection(page, title, "Work");
+  }
+  await page
+    .getByRole("list", { name: "Sections" })
+    .getByLabel("Layout")
+    .selectOption("grid");
+  await page
+    .getByRole("list", { name: "Sections" })
+    .getByLabel("Columns")
+    .selectOption("3");
+  return page.frames().find((candidate) =>
+    candidate.url().endsWith("preview.html"),
+  );
+}
+
+/** The computed grid track measurement of the preview's first section. */
+const MEASURE_COLUMNS = `
+  (() => {
+    const track = document.querySelector('.spr-section-blocks');
+    const columns = getComputedStyle(track)
+      .gridTemplateColumns.split(' ').filter((value) => value !== '0px').length;
+    const width = track.getBoundingClientRect().width;
+    return { columns, width };
+  })()
+`;
+
+test("grid columns fit the actual container width (560 px fits two, 624 px fits three)", async ({
+  page,
+}) => {
+  const frame = await setupThreeColumnGrid(page);
+  expect(frame).toBeDefined();
+  if (frame === undefined) {
+    return;
+  }
+  // The binding text's arithmetic: three minimum tracks plus the two gaps
+  // are the 624 px a container needs before the third column fits.
+  const threeTrackWidth =
+    GRID_COLUMNS_MAX * sectionColumnMinimumPx +
+    (GRID_COLUMNS_MAX - 1) * sectionColumnGapPx;
+  expect(threeTrackWidth).toBe(THREE_TRACK_WIDTH_PX);
+
+  // Phone preview: one column of at least the 200 px minimum track.
+  await page.getByRole("button", { name: "Phone", exact: true }).click();
+  const phone = await frame.evaluate(MEASURE_COLUMNS);
+  expect(phone.columns).toBe(1);
+  expect(phone.width).toBeGreaterThanOrEqual(sectionColumnMinimumPx);
+
+  // Desktop preview at the default theme content width (560 px): the
+  // binding text's container behaviour — 560 px fits two columns, not the
+  // three 624 px would need. The width switch re-posts the document, so the
+  // page class is awaited first; the inline preview column is one quarter
+  // of the window, so the window is widened first.
+  await page.setViewportSize({
+    width: WIDE_VIEWPORT.width,
+    height: WIDE_VIEWPORT.height,
+  });
+  await page.getByRole("button", { name: "Desktop", exact: true }).click();
+  await expect
+    .poll(async () =>
+      frame.locator(".spr-page").evaluate((node) =>
+        node.classList.contains("spr-width-desktop"),
+      ),
+    )
+    .toBe(true);
+  const atFiveSixty = await frame.evaluate(MEASURE_COLUMNS);
+  expect(atFiveSixty.columns).toBe(GRID_COLUMNS_AT_560);
+
+  // Widening the theme content width to 680 px fits the third column: the
+  // container now clears the 624 px three-track width the config derives.
+  await page
+    .getByLabel("Content width")
+    .selectOption(CONTENT_WIDTH_680);
+  await expect
+    .poll(async () => frame.evaluate(MEASURE_COLUMNS))
+    .toMatchObject({ columns: GRID_COLUMNS_AT_680 });
+  const atSixEighty = await frame.evaluate(MEASURE_COLUMNS);
+  expect(atSixEighty.width).toBeGreaterThanOrEqual(threeTrackWidth);
+});
+

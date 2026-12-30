@@ -247,12 +247,7 @@ function SectionItem({
     ...(columns === undefined ? {} : { "data-spr-columns": columns }),
   };
   const children = section.blocks.map((child) => (
-    <BlockItem
-      key={child.id}
-      block={child}
-      labels={labels}
-      {...context}
-    />
+    <BlockItem key={child.id} block={child} labels={labels} {...context} />
   ));
   return (
     <li

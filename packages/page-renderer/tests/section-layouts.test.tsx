@@ -8,7 +8,11 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { PageRenderer, fitSectionColumns } from "../index";
+import {
+  PageRenderer,
+  fitSectionColumns,
+  sectionColumnsWidth,
+} from "../index";
 import { MEDIA_PRESENTATION, RENDERER_LABELS, RENDER_NOW } from "./fixtures";
 
 /**
@@ -301,5 +305,36 @@ describe("renderer snapshots at three widths (T08.04 acceptance)", () => {
     expect(markup).toContain(`data-spr-columns="3"`);
     expect(markup).toContain("Album");
     expect(markup).toContain("Film");
+  });
+});
+
+describe("container-width behaviour (T08.04 binding text)", () => {
+  const threeColumnDocument = documentWith([
+    section({
+      layout: "grid",
+      columns: sectionColumnCounts.grid.max,
+      blocks: [
+        linkBlock(LINK_ID_1, "Album"),
+        linkBlock(LINK_ID_2, "Single"),
+        linkBlock(LINK_ID_3, "Film"),
+      ],
+    }),
+  ]);
+
+  it("requests three columns and never more than the configured max", () => {
+    const markup = renderMarkup(threeColumnDocument);
+    expect(markup).toContain(
+      `data-spr-columns="${String(sectionColumnCounts.grid.max)}"`,
+    );
+  });
+
+  it("computes the 624 px and 560 px breakpoints from config", () => {
+    // The binding numbers: three minimum tracks at the configured gap need
+    // 624 px; a 560 px container fits two columns, not three.
+    expect(sectionColumnsWidth(3)).toBe(624);
+    expect(fitSectionColumns(3, 560)).toBe(2);
+    expect(fitSectionColumns(2, 560)).toBe(2);
+    // The stylesheet's minmax floor is the same 200 px minimum.
+    expect(sectionColumnMinimumPx).toBe(200);
   });
 });
