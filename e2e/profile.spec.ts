@@ -431,6 +431,8 @@ test("rendering never waits for beacon delivery", async ({ context, page }) => {
 test("cold-loads only same-origin curated latin font subsets within the initial-font ceiling (T08.03)", async ({
   page,
 }, testInfo) => {
+  // The beacon target is stubbed so its delivery cannot fail the audit.
+  await observeBeacons(page);
   const { bytes, graph, failures } = await collectColdRouteResources(
     page,
     `${FIXTURE_ORIGIN}/@asha`,
@@ -462,8 +464,14 @@ test("cold-loads only same-origin curated latin font subsets within the initial-
 test("renders mixed-script Devanagari content through the fallback stack (T08.03)", async ({
   page,
 }) => {
+  // The beacon target is stubbed so its delivery cannot fail the audit.
+  await observeBeacons(page);
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto(`${FIXTURE_ORIGIN}/@deva`, { waitUntil: "networkidle" });
+  const { bytes, graph, failures } = await collectColdRouteResources(
+    page,
+    `${FIXTURE_ORIGIN}/@deva`,
+    false,
+  );
   await expect(page.locator(".spr-profile-name")).toContainText(
     "आशा ब्राउन Asha Brown",
   );
@@ -479,14 +487,9 @@ test("renders mixed-script Devanagari content through the fallback stack (T08.03
   );
   expect(overflow).toBeLessThanOrEqual(0);
   // No devanagari subset is delivered yet (O-S8-06 licence exception), so
-  // the cold load still fetches only the pairing's latin subsets within
-  // the initial-font ceiling; the Devanagari glyphs render through the
-  // system fallback, never a third-party host.
-  const { bytes, graph, failures } = await collectColdRouteResources(
-    page,
-    `${FIXTURE_ORIGIN}/@deva`,
-    false,
-  );
+  // the cold load fetches only the pairing's latin subsets within the
+  // initial-font ceiling; the Devanagari glyphs render through the system
+  // fallback, never a third-party host.
   expect(failures).toEqual([]);
   for (const resource of graph.filter((item) => item.kind === "font")) {
     expect(new URL(resource.url).origin).toBe(FIXTURE_ORIGIN);

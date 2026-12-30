@@ -555,7 +555,11 @@ async function exerciseDraftReplacement(
     page.getByRole("button", { name: mediaCopy.deleteButton }),
   ).toBeDisabled();
 
-  const checkboxes = page.getByRole("checkbox");
+  // Scoped by the placement labels: the upload card also carries the font
+  // licence checkbox (T08.03), which is not a placement selector.
+  const checkboxes = page.getByRole("checkbox", {
+    name: /placement on page/u,
+  });
   await expect(checkboxes).toHaveCount(SOURCE_DRAFT_COUNT);
   await checkboxes.first().check();
   await page
