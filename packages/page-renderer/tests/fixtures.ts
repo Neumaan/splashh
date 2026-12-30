@@ -216,6 +216,10 @@ export const RENDERER_LABELS: RendererLabels = {
   },
   opensInNewTab: "Opens in a new tab",
   selectProfile: "Select public profile",
+  carouselGroup: "Work links",
+  carouselPrevious: "Previous",
+  carouselNext: "Next",
+  carouselPosition: "Item {position} of {count}",
 };
 
 const THUMBNAIL_ASSET_ID = "01980200-0000-7000-8000-0000000000aa";

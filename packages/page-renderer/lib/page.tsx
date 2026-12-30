@@ -1,4 +1,7 @@
-import { defaultSectionLayout } from "@saas/config/sections";
+import {
+  defaultSectionLayout,
+  sectionColumnCounts,
+} from "@saas/config/sections";
 import type {
   BlockPublish,
   BlockType,
@@ -88,6 +91,36 @@ export function sectionAnchorId(sectionId: string): string {
   return `spr-section-${sectionId}`;
 }
 
+/**
+ * T08.04: the column count a grid/cards section renders with. An absent slot
+ * means the configured default; the fit itself happens in the stylesheet's
+ * container queries, and the emitted attribute is the requested value the
+ * CSS clamps to what the actual container holds.
+ */
+function sectionColumnCount(section: SectionPublish): number | undefined {
+  if (section.layout !== "grid" && section.layout !== "cards") {
+    return undefined;
+  }
+  const bounds = sectionColumnCounts[section.layout];
+  return section.columns ?? bounds.default;
+}
+
+/**
+ * T08.04 carousel position information ("Item 2 of 4"): the host template's
+ * `{position}` and `{count}` tokens are replaced with the slide's 1-based
+ * position and the total, so the copy lives in the catalog and no number
+ * renders as a renderer literal.
+ */
+function carouselPositionLabel(
+  template: string,
+  position: number,
+  count: number,
+): string {
+  return template
+    .replaceAll("{position}", String(position))
+    .replaceAll("{count}", String(count));
+}
+
 function BlockItem({
   block,
   links,
@@ -119,7 +152,7 @@ function BlockItem({
     SHADOW_CLASSES[appearance.values.controls.shadow],
     ENTRANCE_CLASSES[appearance.values.controls.entrance],
   ]
-    .filter((part) => (part as string).length > 0)
+    .filter((part) => part.length > 0)
     .join(" ");
   return (
     <li
@@ -157,17 +190,93 @@ function SectionItem({
   readonly baseVariant: "light" | "dark";
   readonly registry: PageRendererProps["registry"];
 }) {
+  const layout = section.layout ?? defaultSectionLayout;
+  const columns = sectionColumnCount(section);
+  const sectionAttributes = {
+    "data-spr-layout": layout,
+    ...(columns === undefined ? {} : { "data-spr-columns": columns }),
+  };
+  const children = section.blocks.map((child) => (
+    <BlockItem
+      key={child.id}
+      block={child}
+      links={links}
+      media={media}
+      labels={labels}
+      theme={theme}
+      baseVariant={baseVariant}
+      registry={registry}
+    />
+  ));
   return (
     <li
       className="spr-section"
       id={sectionAnchorId(section.id)}
-      data-spr-layout={section.layout ?? defaultSectionLayout}
+      {...sectionAttributes}
     >
-      <ol className="spr-section-blocks">
-        {section.blocks.map((child) => (
-          <BlockItem
+      {layout === "carousel" ? (
+        <CarouselViewport
+          section={section}
+          labels={labels}
+          links={links}
+          media={media}
+          theme={theme}
+          baseVariant={baseVariant}
+          registry={registry}
+        />
+      ) : (
+        <ol className="spr-section-blocks">{children}</ol>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The T08.04 carousel: a named CSS scroll-snap region whose slides stay in
+ * the saved reading order, with visible, keyboard-operable Previous/Next
+ * controls and per-slide position information. No JavaScript is required to
+ * operate it — the controls are plain anchors to slide ids, so the pager and
+ * the keyboard both scroll the same track — and there is no autoplay, no
+ * focus trap and no required dragging: every slide is reachable through the
+ * document's normal tab order.
+ */
+function CarouselViewport({
+  section,
+  labels,
+  links,
+  media,
+  theme,
+  baseVariant,
+  registry,
+}: {
+  readonly section: SectionPublish;
+  readonly labels: NonNullable<PageRendererProps["labels"]>;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}) {
+  const count = section.blocks.length;
+  const slideId = (index: number): string =>
+    `spr-slide-${section.id}-${String(index + 1)}`;
+  return (
+    <div
+      className="spr-carousel"
+      role="group"
+      aria-label={labels.carouselGroup}
+    >
+      <ol className="spr-carousel-track" aria-label={labels.carouselGroup}>
+        {section.blocks.map((child, index) => (
+          <CarouselSlide
             key={child.id}
             block={child}
+            slideId={slideId(index)}
+            positionLabel={carouselPositionLabel(
+              labels.carouselPosition,
+              index + 1,
+              count,
+            )}
             links={links}
             media={media}
             labels={labels}
@@ -177,7 +286,78 @@ function SectionItem({
           />
         ))}
       </ol>
+      <CarouselControls
+        previous={{
+          label: labels.carouselPrevious,
+          href: `#${slideId(0)}`,
+        }}
+        next={{
+          label: labels.carouselNext,
+          href: `#${slideId(count - 1)}`,
+        }}
+        links={links}
+      />
+    </div>
+  );
+}
+
+/** One slide: a list item carrying the position information (T08.04). */
+function CarouselSlide({
+  block,
+  slideId,
+  positionLabel,
+  links,
+  media,
+  labels,
+  theme,
+  baseVariant,
+  registry,
+}: {
+  readonly block: RenderableItem;
+  readonly slideId: string;
+  readonly positionLabel: string;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}) {
+  return (
+    <li id={slideId} className="spr-carousel-slide" aria-label={positionLabel}>
+      <BlockItem
+        block={block}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={theme}
+        baseVariant={baseVariant}
+        registry={registry}
+      />
     </li>
+  );
+}
+
+/** The visible, keyboard-operable Previous/Next anchors (T08.04). */
+function CarouselControls({
+  previous,
+  next,
+  links,
+}: {
+  readonly previous: { readonly label: string; readonly href: string };
+  readonly next: { readonly label: string; readonly href: string };
+  readonly links: NonNullable<PageRendererProps["links"]>;
+}) {
+  const inert = links === "enabled" ? {} : { tabIndex: -1 };
+  return (
+    <div className="spr-carousel-controls">
+      <a className="spr-carousel-control" href={previous.href} {...inert}>
+        {previous.label}
+      </a>
+      <a className="spr-carousel-control" href={next.href} {...inert}>
+        {next.label}
+      </a>
+    </div>
   );
 }
 
@@ -279,26 +459,24 @@ export function PageRenderer({
   const theme = pageDocument.theme ?? defaultPageTheme();
   const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
   const pageAppearance = resolveThemeAppearance(theme, baseVariant);
-  const controls = pageAppearance.values.controls;
   const pageClass = pageClassNames(
     width,
     layout,
-    controls,
+    pageAppearance.values.controls,
     pageAppearance.values.surface,
   );
   const navSections = items.filter(
     (item): item is SectionPublish =>
       item.type === "section" && item.navigation !== undefined,
   );
+  const style = themeStylesheet({
+    theme,
+    media,
+    blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
+  });
   return (
     <article className={pageClass} data-spr-mode={theme.mode}>
-      <style>
-        {themeStylesheet({
-          theme,
-          media,
-          blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
-        })}
-      </style>
+      <style>{style}</style>
       <ProfileContent
         profile={pageDocument.profile}
         links={links}
@@ -307,21 +485,52 @@ export function PageRenderer({
         selection={profileSelection}
       />
       <SectionNavigation sections={navSections} links={links} />
-      <ol className="spr-blocks">
-        {items.map((item) => (
-          <ItemContent
-            key={item.id}
-            item={item}
-            links={links}
-            media={media}
-            labels={labels}
-            theme={theme}
-            baseVariant={baseVariant}
-            registry={registry}
-          />
-        ))}
-      </ol>
+      <ItemsList
+        items={items}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={theme}
+        baseVariant={baseVariant}
+        registry={registry}
+      />
     </article>
+  );
+}
+
+/** The visible top-level items in their saved order (T08.06). */
+function ItemsList({
+  items,
+  links,
+  media,
+  labels,
+  theme,
+  baseVariant,
+  registry,
+}: {
+  readonly items: readonly RenderableItem[];
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}) {
+  return (
+    <ol className="spr-blocks">
+      {items.map((item) => (
+        <ItemContent
+          key={item.id}
+          item={item}
+          links={links}
+          media={media}
+          labels={labels}
+          theme={theme}
+          baseVariant={baseVariant}
+          registry={registry}
+        />
+      ))}
+    </ol>
   );
 }
 
@@ -345,4 +554,3 @@ function pageClassNames(
     .filter((part) => part.length > 0)
     .join(" ");
 }
-

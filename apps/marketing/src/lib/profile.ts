@@ -80,8 +80,19 @@ export function profileRendererLabels(): RendererLabels {
     embedTitles,
     opensInNewTab: translator.format("profile.opensInNewTab"),
     selectProfile: translator.format("profile.selectProfile"),
+    carouselGroup: translator.format("profile.carouselGroup"),
+    carouselPrevious: translator.format("profile.carouselPrevious"),
+    carouselNext: translator.format("profile.carouselNext"),
+    // The renderer replaces the tokens with the slide's numbers (T08.04).
+    carouselPosition: translator.format("profile.carouselPosition", {
+      position: POSITION_TOKEN,
+      count: COUNT_TOKEN,
+    }),
   };
 }
+
+const POSITION_TOKEN = "{position}";
+const COUNT_TOKEN = "{count}";
 
 export function publicPageRequestUrl(apiOrigin: string, slug: string): string {
   const origin = apiOrigin.replace(/\/+$/u, "");

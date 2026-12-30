@@ -64,6 +64,10 @@ const LABELS: RendererLabels = {
   },
   opensInNewTab: "Opens in a new tab",
   selectProfile: "Select public profile",
+  carouselGroup: "Carousel",
+  carouselPrevious: "Previous",
+  carouselNext: "Next",
+  carouselPosition: "Item {position} of {count}",
 };
 
 const DRAFT: PageDocumentV1Draft = {

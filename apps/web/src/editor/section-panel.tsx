@@ -4,9 +4,12 @@ import type {
   SectionDraft,
 } from "@saas/api-contract";
 import {
+  sectionColumnCounts,
   sectionNameMaxChars,
   sectionNavLabelMaxChars,
+  sectionLayoutKinds,
   sectionsMax,
+  type SectionLayoutKind,
 } from "@saas/config/sections";
 import {
   Button,
@@ -49,6 +52,7 @@ import {
   moveSectionChildOutCommand,
   moveSectionCommand,
   renameSectionCommand,
+  setSectionLayoutCommand,
   setSectionNavigationCommand,
 } from "./workspace-commands";
 
@@ -220,6 +224,149 @@ function navLabelControl(
     </FormField>
   );
 }
+
+/** The T08.04 per-section layout picker: one undoable page-state edit per
+ * change, an inline refusal message for an incompatible switch (never a
+ * content loss), and a column-count picker for grid and cards. */
+function SectionLayoutControls({
+  section,
+  context,
+  readOnly,
+}: {
+  readonly section: SectionDraft;
+  readonly context: CommandContext;
+  readonly readOnly: boolean;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const [layoutError, setLayoutError] = useState<string | null>(null);
+  const layout = section.layout ?? "list";
+  const changeLayout = (next: string): void => {
+    const chosen = parseSectionLayout(next);
+    const error = setSectionLayoutCommand(context, section.id, chosen);
+    setLayoutError(
+      error === "incompatible"
+        ? translator.format("editor.sections.layoutIncompatibleInline")
+        : null,
+    );
+  };
+  return (
+    <div className="space-y-2">
+      <LayoutKindSelect
+        layout={layout}
+        readOnly={readOnly}
+        onChange={changeLayout}
+      />
+      <LayoutColumnsSelect
+        section={section}
+        context={context}
+        readOnly={readOnly}
+      />
+      {layoutError !== null ? (
+        <p className="text-help text-warn-fg" role="alert">
+          {layoutError}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Type guard: the picker's value names one of the configured layout kinds. */
+function isSectionLayoutKind(
+  value: string,
+): value is SectionLayoutKind {
+  return (sectionLayoutKinds as readonly string[]).includes(value);
+}
+
+/** Parses the picker's value back into the layout kind or its default. */
+function parseSectionLayout(
+  next: string,
+): SectionLayoutKind | undefined {
+  return isSectionLayoutKind(next) && next !== "list" ? next : undefined;
+}
+
+/** The layout-kind picker itself. */
+function LayoutKindSelect({
+  layout,
+  readOnly,
+  onChange,
+}: {
+  readonly layout: SectionLayoutKind;
+  readonly readOnly: boolean;
+  readonly onChange: (next: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <label className="flex flex-col gap-1 text-control">
+      {translator.format("editor.sections.layoutLabel")}
+      <select
+        aria-label={translator.format("editor.sections.layoutLabel")}
+        disabled={readOnly}
+        value={layout}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {sectionLayoutKinds.map((kind) => (
+          <option key={kind} value={kind}>
+            {translator.format(SECTION_LAYOUT_LABEL_KEYS[kind])}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The grid/cards column-count picker, absent for the other kinds. */
+function LayoutColumnsSelect({
+  section,
+  context,
+  readOnly,
+}: {
+  readonly section: SectionDraft;
+  readonly context: CommandContext;
+  readonly readOnly: boolean;
+}): ReactElement | null {
+  const translator = useWebTranslator();
+  const layout = section.layout;
+  if (layout !== "grid" && layout !== "cards") {
+    return null;
+  }
+  const counts = sectionColumnCounts[layout];
+  const columns = section.columns ?? counts.default;
+  const changeColumns = (next: string): void => {
+    const value = Number.parseInt(next, 10);
+    if (!Number.isInteger(value)) return;
+    setSectionLayoutCommand(context, section.id, layout, value);
+  };
+  return (
+    <label className="flex flex-col gap-1 text-control">
+      {translator.format("editor.sections.layoutColumnsLabel")}
+      <select
+        aria-label={translator.format("editor.sections.layoutColumnsLabel")}
+        disabled={readOnly}
+        value={String(columns)}
+        onChange={(event) => changeColumns(event.target.value)}
+      >
+        {Array.from(
+          { length: counts.max - counts.default + 1 },
+          (_, index) => counts.default + index,
+        ).map((count) => (
+          <option key={count} value={String(count)}>
+            {translator.format("editor.sections.layoutColumnCount", {
+              count,
+            })}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const SECTION_LAYOUT_LABEL_KEYS = {
+  list: "editor.sections.layoutValueList",
+  grid: "editor.sections.layoutValueGrid",
+  cards: "editor.sections.layoutValueCards",
+  carousel: "editor.sections.layoutValueCarousel",
+  banner: "editor.sections.layoutValueBanner",
+} as const satisfies Record<SectionLayoutKind, string>;
 
 interface SectionChildrenListProps {
   readonly section: SectionDraft;
@@ -400,7 +547,6 @@ function SectionRow({
   context,
   readOnly,
 }: SectionRowProps): ReactElement {
-  const translator = useWebTranslator();
   return (
     <li className="space-y-2 rounded-lg border border-line bg-card p-3">
       <div className="flex items-center gap-2">
@@ -409,38 +555,17 @@ function SectionRow({
           context={context}
           readOnly={readOnly}
         />
-        <div className="flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={readOnly}
-            aria-label={translator.format("editor.sections.moveUp", {
-              label: section.name ?? "",
-            })}
-            onClick={() => moveSectionCommand(context, section.id, "up")}
-          >
-            <UiIcon icon={CaretUp} size={16} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={readOnly}
-            aria-label={translator.format("editor.sections.moveDown", {
-              label: section.name ?? "",
-            })}
-            onClick={() => moveSectionCommand(context, section.id, "down")}
-          >
-            <UiIcon icon={CaretDown} size={16} />
-          </Button>
-          <SectionDeleteDialog
-            section={section}
-            context={context}
-            readOnly={readOnly}
-          />
-        </div>
+        <SectionRowActions
+          section={section}
+          context={context}
+          readOnly={readOnly}
+        />
       </div>
+      <SectionLayoutControls
+        section={section}
+        context={context}
+        readOnly={readOnly}
+      />
       <SectionNavControls
         section={section}
         context={context}
@@ -452,6 +577,52 @@ function SectionRow({
         readOnly={readOnly}
       />
     </li>
+  );
+}
+
+/** The move-up/move-down/delete controls of one section row. */
+function SectionRowActions({
+  section,
+  context,
+  readOnly,
+}: {
+  readonly section: SectionDraft;
+  readonly context: CommandContext;
+  readonly readOnly: boolean;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={readOnly}
+        aria-label={translator.format("editor.sections.moveUp", {
+          label: section.name ?? "",
+        })}
+        onClick={() => moveSectionCommand(context, section.id, "up")}
+      >
+        <UiIcon icon={CaretUp} size={16} />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={readOnly}
+        aria-label={translator.format("editor.sections.moveDown", {
+          label: section.name ?? "",
+        })}
+        onClick={() => moveSectionCommand(context, section.id, "down")}
+      >
+        <UiIcon icon={CaretDown} size={16} />
+      </Button>
+      <SectionDeleteDialog
+        section={section}
+        context={context}
+        readOnly={readOnly}
+      />
+    </div>
   );
 }
 
@@ -559,6 +730,7 @@ function UngroupedRow({
 }: UngroupedRowProps): ReactElement {
   const translator = useWebTranslator();
   const [target, setTarget] = useState("");
+  const [moveError, setMoveError] = useState<string | null>(null);
   const summary = blockSummary(block, translator);
   const movable = sections.length > 0;
   const move = (): void => {
@@ -568,6 +740,13 @@ function UngroupedRow({
       onPinClear(block, target);
       return;
     }
+    if (error === "incompatible-child") {
+      setMoveError(
+        translator.format("editor.sections.moveInIncompatibleInline"),
+      );
+      return;
+    }
+    setMoveError(null);
     setTarget("");
   };
   return (
@@ -587,19 +766,44 @@ function UngroupedRow({
         setTarget,
         translator,
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
+      <MoveIntoButton
+        summary={summary}
         disabled={readOnly || !movable || target === ""}
-        aria-label={translator.format("editor.sections.moveIntoButtonLong", {
-          label: summary,
-        })}
-        onClick={move}
-      >
-        <span>{translator.format("editor.sections.moveIntoButton")}</span>
-      </Button>
+        onMove={move}
+      />
+      {moveError !== null ? (
+        <p className="text-help text-warn-fg" role="alert">
+          {moveError}
+        </p>
+      ) : null}
     </li>
+  );
+}
+
+/** The visible Move-into-section button of one ungrouped row. */
+function MoveIntoButton({
+  summary,
+  disabled,
+  onMove,
+}: {
+  readonly summary: string;
+  readonly disabled: boolean;
+  readonly onMove: () => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={disabled}
+      aria-label={translator.format("editor.sections.moveIntoButtonLong", {
+        label: summary,
+      })}
+      onClick={onMove}
+    >
+      <span>{translator.format("editor.sections.moveIntoButton")}</span>
+    </Button>
   );
 }
 

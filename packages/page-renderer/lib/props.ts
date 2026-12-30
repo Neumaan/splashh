@@ -46,6 +46,17 @@ export interface RendererLabels {
   readonly opensInNewTab: string;
   /** Accessible name of the preview-only profile selection control (T06.13). */
   readonly selectProfile: string;
+  /**
+   * T08.04 carousel labels: the region's accessible name, the visible
+   * keyboard-operable Previous/Next control text, and the position
+   * information template whose `{position}` and `{count}` tokens the
+   * renderer replaces with the slide's 1-based position and the total
+   * (the numbers come from the document; the copy stays in the catalog).
+   */
+  readonly carouselGroup: string;
+  readonly carouselPrevious: string;
+  readonly carouselNext: string;
+  readonly carouselPosition: string;
 }
 
 /** Preview-only selection hook for the fixed profile region (D230, T06.13). */

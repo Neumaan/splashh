@@ -522,7 +522,20 @@
       "moveOutShort": "Move out",
       "moveOutAnnounced": "Moved {label} out of {section}.",
       "moveIntoButtonLong": "Move into section: {label}",
-      "moveOutLong": "Move out: {label}"
+      "moveOutLong": "Move out: {label}",
+      "layoutLabel": "Layout",
+      "layoutValueList": "List",
+      "layoutValueGrid": "Grid",
+      "layoutValueCards": "Cards",
+      "layoutValueCarousel": "Carousel",
+      "layoutValueBanner": "Banner",
+      "layoutColumnsLabel": "Columns",
+      "layoutColumnCount": "{count} columns",
+      "layoutIncompatible": "Cannot change {label} to that layout: its blocks are not supported there. Move them out first.",
+      "layoutIncompatibleInline": "That layout supports Link and Image blocks only. Move these blocks out first.",
+      "announcedLayout": "Changed {label} to the {layout} layout.",
+      "moveInIncompatible": "{section} uses a layout that does not support that block.",
+      "moveInIncompatibleInline": "That section's layout does not support this block."
     },
     "inspector": {
       "title": "Inspector",
@@ -689,7 +702,11 @@
     "preview": {
       "frameTitle": "Page preview",
       "exit": "Exit preview",
-      "exitHint": "Press Escape or choose Exit preview to return to editing."
+      "exitHint": "Press Escape or choose Exit preview to return to editing.",
+      "carouselGroup": "Carousel",
+      "carouselPrevious": "Previous",
+      "carouselNext": "Next",
+      "carouselPosition": "Item {position} of {count}"
     },
     "qr": {
       "downloadPage": "Download page QR",

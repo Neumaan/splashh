@@ -408,7 +408,11 @@ export type SectionResult =
       readonly ok: false;
       readonly document: PageDocumentV1Draft;
       readonly reason:
-        "section-limit" | "block-limit" | "not-found" | "pin-clear-required";
+        | "section-limit"
+        | "block-limit"
+        | "not-found"
+        | "pin-clear-required"
+        | "incompatible-child";
     };
 
 /** The section cap comes from config; the node cap counts the container too. */
@@ -533,6 +537,126 @@ export function setSectionNavigation(
   return replaceSection(document, sectionId, next);
 }
 
+// --- section layout commands (T08.04, CUS-04) -------------------------------
+
+import {
+  bannerBlockKinds,
+  sectionColumnCounts,
+  sectionLayoutBlockKinds,
+  type SectionLayoutKind,
+} from "@saas/config/sections";
+
+export type SectionLayoutResult =
+  | {
+      readonly ok: true;
+      readonly document: PageDocumentV1Draft;
+      readonly sectionId: string;
+    }
+  | {
+      readonly ok: false;
+      readonly document: PageDocumentV1Draft;
+      readonly reason: "not-found" | "incompatible-children" | "columns";
+    };
+
+/**
+ * True when every present child is one of the layout's accepted kinds, and a
+ * banner holds exactly one accepted child (T08.04). Rejection keeps content:
+ * the caller never writes the refused document.
+ */
+export function areChildrenCompatible(
+  section: SectionDraft,
+  layout: SectionLayoutKind | undefined,
+): boolean {
+  if (layout === undefined) {
+    return true;
+  }
+  const allowed = sectionLayoutBlockKinds[layout];
+  const children = section.blocks ?? [];
+  for (const child of children) {
+    if (!(allowed as readonly string[]).includes(child.type)) {
+      return false;
+    }
+  }
+  if (layout === "banner") {
+    return (
+      children.length === 1 &&
+      (bannerBlockKinds as readonly string[]).includes(children[0]?.type ?? "")
+    );
+  }
+  return true;
+}
+
+/** True when one moving child of `blockType` fits the section's layout (T08.04). */
+export function isChildCompatible(
+  section: SectionDraft,
+  blockType: string,
+): boolean {
+  const layout = section.layout;
+  if (layout === undefined) {
+    return true;
+  }
+  const allowed = sectionLayoutBlockKinds[layout] as readonly string[];
+  if (!allowed.includes(blockType)) {
+    return false;
+  }
+  if (layout === "banner") {
+    return (
+      (section.blocks ?? []).length === 0 &&
+      (bannerBlockKinds as readonly string[]).includes(blockType)
+    );
+  }
+  return true;
+}
+
+/**
+ * Sets or clears a section's layout kind and its grid/cards column count
+ * (T08.04). An incompatible switch is refused with the document unchanged —
+ * rejection, never content loss — and the column slot rides only on grid and
+ * cards within the configured bounds.
+ */
+export function setSectionLayout(
+  document: PageDocumentV1Draft,
+  sectionId: string,
+  layout: SectionLayoutKind | undefined,
+  options?: { readonly columns?: number },
+): SectionLayoutResult {
+  const section = findSection(document, sectionId);
+  if (section === undefined) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  if (!areChildrenCompatible(section, layout)) {
+    return { ok: false, document, reason: "incompatible-children" };
+  }
+  const next: SectionDraft = { ...section };
+  delete next.layout;
+  delete next.columns;
+  if (layout === undefined) {
+    const cleared = replaceSection(document, sectionId, next);
+    if (!cleared.ok) {
+      return { ok: false, document, reason: "not-found" };
+    }
+    return cleared;
+  }
+  next.layout = layout;
+  if (layout === "grid" || layout === "cards") {
+    const bounds = sectionColumnCounts[layout];
+    const columns = options?.columns ?? bounds.default;
+    if (
+      !Number.isInteger(columns) ||
+      columns < bounds.default ||
+      columns > bounds.max
+    ) {
+      return { ok: false, document, reason: "columns" };
+    }
+    next.columns = columns;
+  }
+  const replaced = replaceSection(document, sectionId, next);
+  if (!replaced.ok) {
+    return { ok: false, document, reason: "not-found" };
+  }
+  return replaced;
+}
+
 /**
  * Moves a top-level block into a section. A pinned block must be unpinned
  * first — the contract refuses pinned children, so the caller confirms the
@@ -586,11 +710,14 @@ export function moveBlockIntoSection(
       reason: validation.reason ?? "not-found",
     };
   }
-  const hasSection = (document.blocks ?? []).some(
-    (item) => item.type === "section" && item.id === sectionId,
-  );
-  if (!hasSection) {
+  const target = findSection(document, sectionId);
+  if (target === undefined) {
     return { ok: false, document, reason: "not-found" };
+  }
+  // T08.04: a non-list section refuses an incompatible child — rejection,
+  // never content loss, and the block stays where the creator left it.
+  if (!isChildCompatible(target, validation.moving.type)) {
+    return { ok: false, document, reason: "incompatible-child" };
   }
   const nextItems = placeBlockInSection(
     document.blocks ?? [],

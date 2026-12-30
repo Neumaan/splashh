@@ -16,6 +16,7 @@ export type {
   RendererLabels,
   WidthMode,
 } from "./lib/props.ts";
+export { fitSectionColumns, sectionColumnsWidth } from "./lib/layouts.ts";
 export { profileInitials } from "./lib/profile.tsx";
 export {
   createBlockRendererRegistry,

@@ -7,6 +7,7 @@ import { limits } from "@saas/config/limits";
 import { describe, expect, it } from "vitest";
 
 import {
+  sectionColumnCounts,
   sectionsMax,
   sectionNameMaxChars,
   sectionNavLabelMaxChars,
@@ -26,6 +27,7 @@ import {
   removeBlock,
   renameSection,
   reorderBlock,
+  setSectionLayout,
   setSectionNavigation,
   updateBlockData,
   updateBlockVisibility,
@@ -444,3 +446,100 @@ describe("section commands (T08.06)", () => {
     expect(refused.reason).toBe("pin-limit");
   });
 });
+
+describe("section layout commands (T08.04)", () => {
+  const SECTION_ID = "01951000-0000-7000-8000-0000000000e1";
+
+  function sectionWithChildren(
+    children: ReturnType<typeof createBlockDraft>[],
+  ) {
+    const base = addSection(
+      {
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        blocks: [],
+      },
+      "Work",
+      { id: SECTION_ID },
+    );
+    if (!base.ok) throw new Error("expected ok");
+    const section = base.document.blocks?.[0];
+    if (section === undefined || section.type !== "section") {
+      throw new Error("expected the added section");
+    }
+    return {
+      ...base.document,
+      blocks: [{ ...section, blocks: children }],
+    };
+  }
+
+  it("sets a section layout to a compatible kind and clears the slot", () => {
+    const doc = sectionWithChildren([linkDraft(ID_1)]);
+    const set = setSectionLayout(doc, SECTION_ID, "grid", {
+      columns: sectionColumnCounts.grid.default,
+    });
+    expect(set.ok).toBe(true);
+    if (!set.ok) return;
+    const section = set.document.blocks?.[0];
+    expect(section?.type === "section" && section.layout).toBe("grid");
+    expect(section?.type === "section" && section.columns).toBe(
+      sectionColumnCounts.grid.default,
+    );
+    expect(pageDocumentV1DraftSchema.safeParse(set.document).success).toBe(
+      true,
+    );
+
+    const cleared = setSectionLayout(set.document, SECTION_ID, undefined);
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    const after = cleared.document.blocks?.[0];
+    expect(after?.type === "section" && after.layout).toBeUndefined();
+    expect(after?.type === "section" && after.columns).toBeUndefined();
+  });
+
+  it("refuses an incompatible layout switch without losing the children", () => {
+    const doc = sectionWithChildren([createBlockDraft("header", ID_2)]);
+    const refused = setSectionLayout(doc, SECTION_ID, "grid");
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.reason).toBe("incompatible-children");
+    // Refusal, not deletion: the document is unchanged.
+    expect(refused.document).toStrictEqual(doc);
+  });
+
+  it("refuses moving an incompatible block into a non-list section", () => {
+    const doc = sectionWithChildren([linkDraft(ID_1)]);
+    const withHeader = addBlock(doc, "header", { id: ID_2 });
+    if (!withHeader.ok) throw new Error("expected ok");
+    const setLayout = setSectionLayout(withHeader.document, SECTION_ID, "grid");
+    if (!setLayout.ok) throw new Error("expected ok");
+    const refused = moveBlockIntoSection(setLayout.document, ID_2, SECTION_ID);
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.reason).toBe("incompatible-child");
+  });
+
+  it("keeps the banner's single-child rule on layout switches", () => {
+    const doc = sectionWithChildren([linkDraft(ID_1), linkDraft(ID_2)]);
+    const refused = setSectionLayout(doc, SECTION_ID, "banner");
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.reason).toBe("incompatible-children");
+  });
+
+  it("bounds the column count to the config bounds", () => {
+    const doc = sectionWithChildren([linkDraft(ID_1)]);
+    const tooFew = setSectionLayout(doc, SECTION_ID, "grid", {
+      columns: sectionColumnCounts.grid.default - 1,
+    });
+    expect(tooFew.ok).toBe(false);
+    const tooMany = setSectionLayout(doc, SECTION_ID, "grid", {
+      columns: sectionColumnCounts.grid.max + 1,
+    });
+    expect(tooMany.ok).toBe(false);
+  });
+});
+
+/** A minimal link draft for section-children fixtures (T08.04 tests). */
+function linkDraft(id: string) {
+  return createBlockDraft("link", id);
+}
