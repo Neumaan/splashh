@@ -211,6 +211,17 @@ function DesignPanelSections({
   );
 }
 
+interface AppearanceSectionsProps {
+  readonly document: PageDocumentV1Draft;
+  readonly readOnly: boolean;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly activeVariant: "light" | "dark";
+  readonly variant: "light" | "dark";
+  readonly onVariantChange: (variant: "light" | "dark") => void;
+  readonly onEdit: DesignPanelEdit;
+  readonly fontAssetsPort: FontAssetsPort;
+}
+
 function AppearanceSections({
   document,
   readOnly,
@@ -220,16 +231,7 @@ function AppearanceSections({
   onVariantChange,
   onEdit,
   fontAssetsPort,
-}: {
-  readonly document: PageDocumentV1Draft;
-  readonly readOnly: boolean;
-  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
-  readonly activeVariant: "light" | "dark";
-  readonly variant: "light" | "dark";
-  readonly onVariantChange: (variant: "light" | "dark") => void;
-  readonly onEdit: DesignPanelEdit;
-  readonly fontAssetsPort: FontAssetsPort;
-}): ReactElement {
+}: AppearanceSectionsProps): ReactElement {
   const theme = documentTheme(document);
   return (
     <>
