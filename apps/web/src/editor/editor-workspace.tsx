@@ -20,6 +20,7 @@ import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import type { PreviewWidth } from "../preview/preview-protocol";
 import { BlockInspector } from "./block-inspector";
 import { DesignPanel } from "./design-panel";
+import type { ImageAssetOption } from "./content-image-fields";
 import { BlockList } from "./block-list";
 import { BlockPicker } from "./block-picker";
 import {
@@ -97,6 +98,8 @@ export interface EditorWorkspaceProps {
   readonly backupIntervalMs?: number | undefined;
   readonly timeZone?: string | undefined;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
+  /** Ready owned assets offered as image backdrops (T08.02 picker seam). */
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly reviewPort?: PublishReviewPort | undefined;
   readonly safetyPort?: LinkSafetyPort | undefined;
@@ -547,6 +550,7 @@ function ThemeDesignPanelSection({
       document={c.editor.pageState}
       selectedBlockId={c.selectedBlockId}
       readOnly={c.readOnly}
+      readyAssets={c.props.readyAssets}
       snapshotsPort={c.props.themeSnapshotsPort ?? apiThemeSnapshotsPort}
       onEdit={(next, message) => {
         if (c.readOnly) return;

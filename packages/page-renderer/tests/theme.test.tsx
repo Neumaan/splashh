@@ -1,5 +1,10 @@
 // @vitest-environment node
-import type { PageTheme } from "@saas/api-contract";
+import type {
+  PageScene,
+  PageTheme,
+  ThemeAppearanceValues,
+} from "@saas/api-contract";
+import { limits } from "@saas/config/limits";
 import { defaultThemePresetId, themePresets } from "@saas/config/themes";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -219,7 +224,9 @@ describe("theme stylesheet (T08.01)", () => {
       },
       blocks: [],
     });
-    expect(dots).toContain("--spr-theme-backdrop:#eef2ea");
+    expect(dots).toContain(
+      "--spr-theme-backdrop:radial-gradient(circle,#c9d6c2 1px,transparent 1px) 0 0/16px 16px,#eef2ea",
+    );
     expect(dots).toContain("--spr-theme-dot-color:#c9d6c2");
   });
 
@@ -245,13 +252,40 @@ describe("theme stylesheet (T08.01)", () => {
       }),
     };
     const css = themeStylesheet({ theme, media, blocks: [] });
+    // The complete background value in one variable: the overlay rides a
+    // same-color gradient layer above the positioned, fitted image layer,
+    // with the solid fallback color as the final layer.
     expect(css).toContain(
-      "--spr-theme-backdrop:rgba(34,20,16,0.2),url(https://media.example/variants/640.webp)",
+      "--spr-theme-backdrop:linear-gradient(rgba(34,20,16,0.2),rgba(34,20,16,0.2)),url(https://media.example/variants/640.webp) 25% 75%/cover,#fbeee4",
     );
-    expect(css).toContain("background-size:cover");
-    expect(css).toContain("background-position:25% 75%");
-    expect(css).toContain("rgba(34,20,16,0.2)");
     expect(css).toContain("--spr-theme-backdrop-fallback:#fbeee4");
+  });
+
+  it("supports the contain fit alongside cover for image backdrop crops", () => {
+    const theme: PageTheme = {
+      ...baseTheme(),
+      light: {
+        ...baseTheme().light,
+        backdrop: {
+          kind: "image",
+          assetId: "01980300-0000-7000-8000-0000000000ff",
+          fit: "contain",
+          fallbackColor: "#fbeee4",
+          overlayColor: "#221410",
+          overlayOpacityPercent: 0,
+        },
+      },
+    };
+    const css = themeStylesheet({
+      theme,
+      media: {
+        imageSource: () => ({ src: "https://media.example/variants/640.webp" }),
+      },
+      blocks: [],
+    });
+    expect(css).toContain(
+      "url(https://media.example/variants/640.webp) 50% 50%/contain,#fbeee4",
+    );
   });
 
   it("falls back to the solid color when the image asset is unresolved or unsafe", () => {
@@ -382,5 +416,238 @@ describe("PageRenderer theme wiring (T08.01)", () => {
     };
     const markup = renderWithTheme(theme);
     expect(markup).toContain(`data-spr-block-id="${publishedLinkId}"`);
+  });
+});
+
+const SCENE_ASSET_ID = "01980300-0000-7000-8000-0000000000fe";
+const NIGHT_BACKDROP = { kind: "solid", color: "#0f0b1f" } as const;
+
+/** The heaviest backdrop value: a positioned image behind a half-strength overlay. */
+function heaviestImageBackdrop(
+  color: string,
+): Extract<ThemeAppearanceValues["backdrop"], { kind: "image" }> {
+  return {
+    kind: "image",
+    assetId: SCENE_ASSET_ID,
+    fit: "cover",
+    focalPoint: { x: 0.37, y: 0.61 },
+    fallbackColor: color,
+    overlayColor: "#221410",
+    overlayOpacityPercent: 45,
+  };
+}
+
+describe("theme stylesheet scene rules (T08.02)", () => {
+  it("emits both phase rules after every other rule when a scene exists", () => {
+    const theme: PageTheme = {
+      ...baseTheme(),
+      mode: "visitor-system",
+      dark: { ...baseTheme().dark, backdrop: NIGHT_BACKDROP },
+    };
+    const css = themeStylesheet({
+      theme,
+      blocks: [{ id: BLOCK_ID, type: "link" }],
+      scene: { timing: "visitor-local" },
+    });
+    const dayRule = `.spr-page[data-spr-scene="day"]{--spr-theme-backdrop:#fbeee4}`;
+    const nightRule = `.spr-page[data-spr-scene="night"]{--spr-theme-backdrop:#0f0b1f}`;
+    expect(css).toContain(dayRule);
+    expect(css).toContain(nightRule);
+    // Scene rules follow the visitor-system dark media query, so the phase
+    // backdrop outranks the dark-variant backdrop at equal specificity.
+    expect(css.indexOf("@media (prefers-color-scheme: dark)")).toBeLessThan(
+      css.indexOf(dayRule),
+    );
+    expect(css.indexOf(dayRule)).toBeLessThan(css.indexOf(nightRule));
+  });
+
+  it("emits no scene rules without a scene", () => {
+    const css = themeStylesheet({ theme: baseTheme(), blocks: [] });
+    expect(css).not.toContain("data-spr-scene");
+  });
+
+  it("supports image backdrops independently per phase", () => {
+    const theme: PageTheme = {
+      ...baseTheme(),
+      light: {
+        ...baseTheme().light,
+        backdrop: {
+          kind: "image",
+          assetId: SCENE_ASSET_ID,
+          fit: "cover",
+          focalPoint: { x: 0, y: 1 },
+          fallbackColor: "#fbeee4",
+          overlayColor: "#221410",
+          overlayOpacityPercent: 15,
+        },
+      },
+      dark: { ...baseTheme().dark, backdrop: NIGHT_BACKDROP },
+    };
+    const css = themeStylesheet({
+      theme,
+      blocks: [],
+      scene: { timing: "visitor-local" },
+      media: {
+        imageSource: (assetId: string) =>
+          assetId === SCENE_ASSET_ID
+            ? { src: "https://media.example/variants/1280.webp" }
+            : undefined,
+      },
+    });
+    expect(css).toContain(
+      `[data-spr-scene="day"]{--spr-theme-backdrop-fallback:#fbeee4;--spr-theme-backdrop:linear-gradient(rgba(34,20,16,0.15),rgba(34,20,16,0.15)),url(https://media.example/variants/1280.webp) 0% 100%/cover,#fbeee4}`,
+    );
+    expect(css).toContain(
+      `[data-spr-scene="night"]{--spr-theme-backdrop:#0f0b1f`,
+    );
+  });
+
+  it("renders every appearance mode and scene timing combination", () => {
+    const modes = ["fixed-light", "fixed-dark", "visitor-system"] as const;
+    const scenes = [
+      { timing: "locked", phase: "day" },
+      { timing: "locked", phase: "night" },
+      { timing: "visitor-local" },
+    ] as const;
+    for (const mode of modes) {
+      for (const scene of scenes) {
+        const theme: PageTheme = { ...baseTheme(), mode };
+        const css = themeStylesheet({ theme, blocks: [], scene });
+        // The base palette still follows the mode...
+        const baseBg =
+          mode === "fixed-dark"
+            ? baseTheme().dark.palette.page
+            : baseTheme().light.palette.page;
+        expect(css, `${mode}/${scene.timing}`).toContain(
+          `--spr-theme-bg:${baseBg}`,
+        );
+        // ...while both scene phase rules are always present.
+        expect(css, `${mode}/${scene.timing}`).toContain(
+          `[data-spr-scene="day"]`,
+        );
+        expect(css, `${mode}/${scene.timing}`).toContain(
+          `[data-spr-scene="night"]`,
+        );
+      }
+    }
+  });
+});
+
+function renderWithScene(
+  scene: PageScene,
+  scenePhase?: "day" | "night",
+  now: Date | string = RENDER_NOW,
+): string {
+  const document: RenderablePageDocument = {
+    ...PUBLISHED_DOCUMENT,
+    scene,
+  };
+  return renderToStaticMarkup(
+    <PageRenderer
+      document={document}
+      now={now}
+      labels={RENDERER_LABELS}
+      {...(scenePhase === undefined ? {} : { scenePhase })}
+    />,
+  );
+}
+
+describe("PageRenderer scene wiring (T08.02)", () => {
+  it("renders the locked phase as the static scene state", () => {
+    const markup = renderWithScene({ timing: "locked", phase: "night" });
+    expect(markup).toContain('data-spr-scene="night"');
+    expect(markup).toContain('data-spr-scene-timing="locked"');
+    expect(markup).not.toContain("data-spr-scene-day-start");
+  });
+
+  it("declares the static Day fallback for visitor-local scenes", () => {
+    const markup = renderWithScene({ timing: "visitor-local" });
+    expect(markup).toContain('data-spr-scene="day"');
+    expect(markup).toContain('data-spr-scene-timing="visitor-local"');
+    expect(markup).toContain('data-spr-scene-day-start="6"');
+    expect(markup).toContain('data-spr-scene-day-end="18"');
+  });
+
+  it("lets a host render the current visitor-local phase", () => {
+    const markup = renderWithScene({ timing: "visitor-local" }, "night");
+    expect(markup).toContain('data-spr-scene="night"');
+    expect(markup).toContain('data-spr-scene-timing="visitor-local"');
+  });
+
+  it("keeps rendered scene markup independent of the render instant", () => {
+    const morning = renderWithScene(
+      { timing: "visitor-local" },
+      undefined,
+      "2026-12-28T22:15:00.000Z",
+    );
+    const evening = renderWithScene(
+      { timing: "visitor-local" },
+      undefined,
+      "2026-12-28T09:45:00.000Z",
+    );
+    expect(morning).toBe(evening);
+    expect(morning).toContain('data-spr-scene="day"');
+  });
+
+  it("renders no scene attributes without a scene", () => {
+    const markup = renderToStaticMarkup(
+      <PageRenderer
+        document={PUBLISHED_DOCUMENT}
+        now={RENDER_NOW}
+        labels={RENDERER_LABELS}
+      />,
+    );
+    expect(markup).not.toContain("data-spr-scene");
+  });
+});
+
+describe("heaviest background performance (T08.02)", () => {
+  it("keeps the heaviest complete stylesheet inside the document budget", () => {
+    const imageBackdrop = heaviestImageBackdrop;
+    const theme: PageTheme = {
+      ...baseTheme(),
+      mode: "visitor-system",
+      light: {
+        ...baseTheme().light,
+        backdrop: imageBackdrop("#fbeee4"),
+      },
+      dark: {
+        ...baseTheme().dark,
+        backdrop: imageBackdrop("#221410"),
+      },
+      overrides: {
+        blocks: Object.fromEntries(
+          Array.from({ length: 100 }, (_, index) => [
+            `01980300-0000-7000-8000-${String(index).padStart(12, "0")}`,
+            {
+              palette: { page: "#101010", text: "#f0f0f0" },
+              controls: { corners: "square", shadow: "lifted" },
+            },
+          ]),
+        ),
+      },
+    };
+    const blocks = Array.from(
+      { length: 100 },
+      (_, index): { id: string; type: "link" } => ({
+        id: `01980300-0000-7000-8000-${String(index).padStart(12, "0")}`,
+        type: "link",
+      }),
+    );
+    const css = themeStylesheet({
+      theme,
+      blocks,
+      scene: { timing: "visitor-local" },
+      media: {
+        imageSource: () => ({
+          src: "https://media.example/variants/2560.webp",
+        }),
+      },
+    });
+    expect(css.length).toBeGreaterThan(0);
+    expect(css.length).toBeLessThan(
+      limits.content.documentJsonKib * limits.budgets.kibBytes,
+    );
+    expect(css).toContain('[data-spr-scene="night"]');
   });
 });

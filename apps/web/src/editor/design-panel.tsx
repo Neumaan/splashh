@@ -1,11 +1,19 @@
 import type {
   PageDocumentV1Draft,
   PageTheme,
+  PageScene,
+  ThemeAppearanceValues,
   ThemeOverride,
   ThemeSnapshotView,
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
-import { themePresets } from "@saas/config/themes";
+import {
+  themeGradientAngleDefault,
+  themeGradientAngleMax,
+  themeOverlayOpacityMaxPercent,
+  themeOverlayOpacityStepPercent,
+  themePresets,
+} from "@saas/config/themes";
 import { resolveThemeAppearance } from "@saas/page-renderer";
 import {
   AlertBanner,
@@ -19,6 +27,39 @@ import {
   Input,
 } from "@saas/ui";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { z } from "zod";
+
+const uuidSchema = z.uuid();
+const PERCENT_SCALE = 100;
+const PERCENT_MIN = 0;
+const PERCENT_STEP = 1;
+const FOCAL_POINT_CENTER = 0.5;
+
+/**
+ * Parses one finite integer input: `undefined` unless the whole draft is an
+ * integer inside its bounds on the confirmed step, so a refused draft never
+ * reaches the document.
+ */
+function parseFiniteInteger(
+  candidate: string,
+  min: number,
+  max: number,
+  step: number,
+): number | undefined {
+  if (candidate.length === 0) {
+    return undefined;
+  }
+  const next = Number(candidate);
+  if (
+    Number.isInteger(next) &&
+    next >= min &&
+    next <= max &&
+    next % step === 0
+  ) {
+    return next;
+  }
+  return undefined;
+}
 
 import { useWebTranslator, type WebMessageKey } from "../lib/i18n";
 import {
@@ -32,8 +73,12 @@ import {
   setAppearanceControl,
   setBlockOverride,
   setPaletteRole,
+  setSceneTiming,
   setThemeMode,
+  setVariantBackdrop,
+  type SceneTimingChoice,
 } from "./theme-commands";
+import type { ImageAssetOption } from "./content-image-fields";
 import type { ThemeSnapshotsPort } from "./theme-snapshots-port";
 
 /**
@@ -42,6 +87,10 @@ import type { ThemeSnapshotsPort } from "./theme-snapshots-port";
  * inspector with scoped resets, and the private named-theme surface with
  * explicit Replace or Save as new. Every edit the panel applies is one
  * undoable page-state edit through `onEdit` (CUS-01).
+ *
+ * T08.02 adds the scene timing control and the page-level backdrop editor
+ * (CUS-02): the scene decides when the day and night backdrops show, the
+ * backdrop editor edits them in the theme's light and dark variant slots.
  */
 
 export interface DesignPanelProps {
@@ -49,6 +98,8 @@ export interface DesignPanelProps {
   readonly selectedBlockId: string | null;
   readonly readOnly: boolean;
   readonly snapshotsPort: ThemeSnapshotsPort;
+  /** Ready owned assets offered as image backdrops; absent falls back to the asset-id input. */
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly onEdit: (next: PageDocumentV1Draft, announcement: string) => void;
   readonly onAnnounce: (message: string) => void;
 }
@@ -86,6 +137,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
           selectedBlockId={props.selectedBlockId}
           readOnly={props.readOnly}
           snapshotsPort={props.snapshotsPort}
+          readyAssets={props.readyAssets}
           activeVariant={activeVariant}
           variant={variant}
           onVariantChange={setVariant}
@@ -103,6 +155,7 @@ function DesignPanelSections({
   selectedBlockId,
   readOnly,
   snapshotsPort,
+  readyAssets,
   activeVariant,
   variant,
   onVariantChange,
@@ -114,6 +167,7 @@ function DesignPanelSections({
   readonly selectedBlockId: string | null;
   readonly readOnly: boolean;
   readonly snapshotsPort: ThemeSnapshotsPort;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly activeVariant: "light" | "dark";
   readonly variant: "light" | "dark";
   readonly onVariantChange: (variant: "light" | "dark") => void;
@@ -126,6 +180,7 @@ function DesignPanelSections({
       <AppearanceSections
         document={document}
         readOnly={readOnly}
+        readyAssets={readyAssets}
         activeVariant={activeVariant}
         variant={variant}
         onVariantChange={onVariantChange}
@@ -147,6 +202,7 @@ function DesignPanelSections({
 function AppearanceSections({
   document,
   readOnly,
+  readyAssets,
   activeVariant,
   variant,
   onVariantChange,
@@ -154,6 +210,7 @@ function AppearanceSections({
 }: {
   readonly document: PageDocumentV1Draft;
   readonly readOnly: boolean;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly activeVariant: "light" | "dark";
   readonly variant: "light" | "dark";
   readonly onVariantChange: (variant: "light" | "dark") => void;
@@ -167,6 +224,14 @@ function AppearanceSections({
         document={document}
         theme={theme}
         readOnly={readOnly}
+        onEdit={onEdit}
+      />
+      <SceneSection document={document} readOnly={readOnly} onEdit={onEdit} />
+      <BackdropSection
+        document={document}
+        theme={theme}
+        readOnly={readOnly}
+        readyAssets={readyAssets}
         onEdit={onEdit}
       />
       <PaletteSection
@@ -316,13 +381,904 @@ function ModeSection({
   );
 }
 
+/**
+ * The scene timing control (T08.02): the page-level policy that decides when
+ * the day and night backdrops show, independent of the appearance mode.
+ * "Follow theme" is the absence of a scene — the backdrop follows the theme's
+ * appearance variant again.
+ */
+const SCENE_TIMING_CHOICES: readonly (readonly [
+  SceneTimingChoice,
+  WebMessageKey,
+])[] = [
+  [undefined, "editor.scene.timingFollowTheme"],
+  [{ timing: "locked", phase: "day" }, "editor.scene.timingLockedDay"],
+  [{ timing: "locked", phase: "night" }, "editor.scene.timingLockedNight"],
+  [{ timing: "visitor-local" }, "editor.scene.timingVisitorLocal"],
+];
+
+function timingMatches(
+  scene: PageScene | undefined,
+  choice: SceneTimingChoice,
+): boolean {
+  if (choice === undefined) {
+    return scene === undefined;
+  }
+  return (
+    scene?.timing === choice.timing &&
+    (choice.timing === "visitor-local" || scene.phase === choice.phase)
+  );
+}
+
+function SceneSection({
+  document,
+  readOnly,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly readOnly: boolean;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const scene = document.scene;
+  return (
+    <fieldset
+      className="mt-4 flex flex-col gap-3"
+      disabled={readOnly}
+      data-testid="scene-timing"
+    >
+      <legend className="text-control font-semibold">
+        {translator.format("editor.scene.label")}
+      </legend>
+      <p className="text-help text-muted">
+        {translator.format("editor.scene.description")}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {SCENE_TIMING_CHOICES.map(([choice, labelKey]) => (
+          <Button
+            key={labelKey}
+            variant={timingMatches(scene, choice) ? "primary" : "secondary"}
+            aria-pressed={timingMatches(scene, choice)}
+            onClick={() =>
+              onEdit(
+                setSceneTiming(document, choice),
+                translator.format(labelKey),
+              )
+            }
+          >
+            {translator.format(labelKey)}
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+type BackdropSlot = "light" | "dark";
+
+/**
+ * The page-level backdrop editor (T08.02): edits the theme's variant
+ * backdrops — the Day phase reads the light slot, the Night phase the dark
+ * slot. Kind switches seed the palette page color for every second color so
+ * no value is invented; finite inputs outside their confirmed bounds are
+ * refused instead of entering the document.
+ */
+/** The Day/Night slot toggle choosing which variant backdrop is edited. */
+function BackdropSlotToggle({
+  slot,
+  onSelect,
+}: {
+  readonly slot: BackdropSlot;
+  readonly onSelect: (slot: BackdropSlot) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <div className="flex gap-2">
+      {(["light", "dark"] as const).map((option) => (
+        <Button
+          key={option}
+          variant={slot === option ? "primary" : "secondary"}
+          aria-pressed={slot === option}
+          onClick={() => onSelect(option)}
+        >
+          {translator.format(
+            option === "light"
+              ? "editor.scene.backdropDay"
+              : "editor.scene.backdropNight",
+          )}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** The titled header of the backdrop editor. */
+function BackdropSectionHeader(): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <>
+      <legend className="text-control font-semibold">
+        {translator.format("editor.scene.backdropLabel")}
+      </legend>
+      <p className="text-help text-muted">
+        {translator.format("editor.scene.backdropDescription")}
+      </p>
+    </>
+  );
+}
+
+function BackdropSection({
+  document,
+  theme,
+  readOnly,
+  readyAssets,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly theme: PageTheme;
+  readonly readOnly: boolean;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const [slot, setSlot] = useState<BackdropSlot>("light");
+  const [stagedImage, setStagedImage] = useState(false);
+  const backdrop = theme[slot].backdrop;
+  const palettePage = theme[slot].palette.page;
+  return (
+    <fieldset
+      className="mt-4 flex flex-col gap-3"
+      disabled={readOnly}
+      data-testid="backdrop-editor"
+    >
+      <BackdropSectionHeader />
+      <BackdropSlotToggle
+        slot={slot}
+        onSelect={(next) => {
+          setSlot(next);
+          setStagedImage(false);
+        }}
+      />
+      {stagedImage ? (
+        <StagedImageFields
+          palettePage={palettePage}
+          readyAssets={readyAssets}
+          onCancel={() => setStagedImage(false)}
+          onCommit={(next) => {
+            setStagedImage(false);
+            onEdit(
+              setVariantBackdrop(document, slot, next),
+              translator.format("editor.scene.kindImage"),
+            );
+          }}
+        />
+      ) : (
+        <CommittedSlotFields
+          document={document}
+          slot={slot}
+          backdrop={backdrop}
+          palettePage={palettePage}
+          readyAssets={readyAssets}
+          onEdit={onEdit}
+          onStageImage={() => setStagedImage(true)}
+        />
+      )}
+    </fieldset>
+  );
+}
+
+/** The kind picker plus the committed fields of the slot's current backdrop. */
+function CommittedSlotFields({
+  document,
+  slot,
+  backdrop,
+  palettePage,
+  readyAssets,
+  onEdit,
+  onStageImage,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly slot: BackdropSlot;
+  readonly backdrop: ThemeAppearanceValues["backdrop"];
+  readonly palettePage: string;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly onEdit: DesignPanelEdit;
+  readonly onStageImage: () => void;
+}): ReactElement {
+  return (
+    <>
+      <BackdropKindSelect
+        document={document}
+        slot={slot}
+        backdrop={backdrop}
+        palettePage={palettePage}
+        onStageImage={onStageImage}
+        onEdit={onEdit}
+      />
+      <CommittedBackdropFields
+        document={document}
+        slot={slot}
+        backdrop={backdrop}
+        readyAssets={readyAssets}
+        onEdit={onEdit}
+      />
+    </>
+  );
+}
+
+/**
+ * The backdrop kind picker: solid, two-stop gradient, dot grid or image. A
+ * kind switch seeds the variant's palette page color for every second color
+ * so no value is invented, and the image kind only stages — an image backdrop
+ * without its asset is never a valid document.
+ */
+function labelKeyForKind(kind: string): WebMessageKey {
+  if (kind === "gradient") {
+    return "editor.scene.kindGradient";
+  }
+  if (kind === "dot-grid") {
+    return "editor.scene.kindDotGrid";
+  }
+  return "editor.scene.kindSolid";
+}
+
+function BackdropKindSelect({
+  document,
+  slot,
+  backdrop,
+  palettePage,
+  onStageImage,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly slot: BackdropSlot;
+  readonly backdrop: ThemeAppearanceValues["backdrop"];
+  readonly palettePage: string;
+  readonly onStageImage: () => void;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const apply = (
+    labelKey: WebMessageKey,
+    next: ThemeAppearanceValues["backdrop"],
+  ): void =>
+    onEdit(
+      setVariantBackdrop(document, slot, next),
+      translator.format(labelKey),
+    );
+  return (
+    <label className="flex flex-col gap-1 text-control">
+      {translator.format("editor.scene.kindLabel")}
+      <select
+        aria-label={translator.format("editor.scene.kindLabel")}
+        value={backdrop.kind}
+        onChange={(event) => {
+          const kind = event.target.value;
+          if (kind === "image") {
+            onStageImage();
+            return;
+          }
+          apply(labelKeyForKind(kind), seedBackdrop(kind, palettePage));
+        }}
+      >
+        {BACKDROP_KINDS.map(([kind, labelKey]) => (
+          <option key={kind} value={kind}>
+            {translator.format(labelKey)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** The seeded backdrop each kind switch commits, from the slot's palette page. */
+function seedBackdrop(
+  kind: string,
+  palettePage: string,
+): ThemeAppearanceValues["backdrop"] {
+  if (kind === "gradient") {
+    return {
+      kind: "gradient",
+      angle: themeGradientAngleDefault,
+      from: palettePage,
+      to: palettePage,
+    };
+  }
+  if (kind === "dot-grid") {
+    return { kind: "dot-grid", color: palettePage, dotColor: palettePage };
+  }
+  return { kind: "solid", color: palettePage };
+}
+
+const BACKDROP_KINDS: readonly (readonly [
+  ThemeAppearanceValues["backdrop"]["kind"],
+  WebMessageKey,
+])[] = [
+  ["solid", "editor.scene.kindSolid"],
+  ["gradient", "editor.scene.kindGradient"],
+  ["dot-grid", "editor.scene.kindDotGrid"],
+  ["image", "editor.scene.kindImage"],
+];
+
+type ImageBackdrop = Extract<
+  ThemeAppearanceValues["backdrop"],
+  { kind: "image" }
+>;
+
+/**
+ * The staged image backdrop (T08.02): the creator picked the image kind, and
+ * the complete backdrop commits only once a ready asset is chosen. Cancelling
+ * leaves the document on its previous backdrop untouched.
+ */
+function StagedImageFields({
+  palettePage,
+  readyAssets,
+  onCommit,
+  onCancel,
+}: {
+  readonly palettePage: string;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly onCommit: (backdrop: ImageBackdrop) => void;
+  readonly onCancel: () => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-line p-3">
+      <p className="text-control font-semibold">
+        {translator.format("editor.scene.imageStagedTitle")}
+      </p>
+      <p className="text-help text-muted">
+        {translator.format("editor.scene.imageStagedHelp")}
+      </p>
+      <ImageAssetPicker
+        selectedAssetId={undefined}
+        readyAssets={readyAssets}
+        onPick={(assetId) =>
+          onCommit({
+            kind: "image",
+            assetId,
+            fit: "cover",
+            fallbackColor: palettePage,
+            overlayColor: palettePage,
+            overlayOpacityPercent: 0,
+          })
+        }
+      />
+      <Button variant="secondary" onClick={onCancel}>
+        {translator.format("common.cancel")}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The fields of the committed backdrop in the edited slot. Every commit writes
+ * one complete valid backdrop for its kind; finite inputs outside their
+ * confirmed bounds (angle degrees, five-point overlay steps, focal
+ * percentages, asset uuids) are refused instead of entering the document.
+ */
+/** The shared commit callback of the per-kind backdrop field groups. */
+function useBackdropApply(
+  document: PageDocumentV1Draft,
+  slot: BackdropSlot,
+  onEdit: DesignPanelEdit,
+): (labelKey: WebMessageKey, next: ThemeAppearanceValues["backdrop"]) => void {
+  const translator = useWebTranslator();
+  return (labelKey, next) =>
+    onEdit(
+      setVariantBackdrop(document, slot, next),
+      translator.format(labelKey),
+    );
+}
+
+/** The shared shape of one per-kind backdrop field group. */
+type BackdropFieldGroupProps<
+  K extends ThemeAppearanceValues["backdrop"]["kind"],
+> = {
+  readonly document: PageDocumentV1Draft;
+  readonly slot: BackdropSlot;
+  readonly backdrop: Extract<ThemeAppearanceValues["backdrop"], { kind: K }>;
+  readonly onEdit: DesignPanelEdit;
+};
+
+/** The angle input and two color stops of a two-stop linear gradient. */
+function GradientBackdropFields({
+  document,
+  slot,
+  backdrop,
+  onEdit,
+}: BackdropFieldGroupProps<"gradient">): ReactElement {
+  const apply = useBackdropApply(document, slot, onEdit);
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <NumberField
+        labelKey="editor.scene.gradientAngle"
+        helpKey="editor.scene.angleHelp"
+        helpValues={{ max: themeGradientAngleMax }}
+        value={backdrop.angle}
+        min={0}
+        max={themeGradientAngleMax}
+        step={1}
+        onCommit={(angle) =>
+          apply("editor.scene.gradientAngle", {
+            kind: "gradient",
+            angle,
+            from: backdrop.from,
+            to: backdrop.to,
+          })
+        }
+      />
+      <ColorField
+        labelKey="editor.scene.gradientFrom"
+        value={backdrop.from}
+        onCommit={(from) =>
+          apply("editor.scene.gradientFrom", {
+            kind: "gradient",
+            angle: backdrop.angle,
+            from,
+            to: backdrop.to,
+          })
+        }
+      />
+      <ColorField
+        labelKey="editor.scene.gradientTo"
+        value={backdrop.to}
+        onCommit={(to) =>
+          apply("editor.scene.gradientTo", {
+            kind: "gradient",
+            angle: backdrop.angle,
+            from: backdrop.from,
+            to,
+          })
+        }
+      />
+    </div>
+  );
+}
+
+/** The base and dot colors of the shared dot-grid pattern. */
+function DotGridBackdropFields({
+  document,
+  slot,
+  backdrop,
+  onEdit,
+}: BackdropFieldGroupProps<"dot-grid">): ReactElement {
+  const apply = useBackdropApply(document, slot, onEdit);
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ColorField
+        labelKey="editor.scene.backdropColor"
+        value={backdrop.color}
+        onCommit={(color) =>
+          apply("editor.scene.backdropColor", {
+            kind: "dot-grid",
+            color,
+            dotColor: backdrop.dotColor,
+          })
+        }
+      />
+      <ColorField
+        labelKey="editor.scene.dotColor"
+        value={backdrop.dotColor}
+        onCommit={(dotColor) =>
+          apply("editor.scene.dotColor", {
+            kind: "dot-grid",
+            color: backdrop.color,
+            dotColor,
+          })
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * The fields of the committed backdrop in the edited slot. Every commit writes
+ * one complete valid backdrop for its kind; finite inputs outside their
+ * confirmed bounds (angle degrees, five-point overlay steps, focal
+ * percentages, asset uuids) are refused instead of entering the document.
+ */
+function CommittedBackdropFields({
+  document,
+  slot,
+  backdrop,
+  readyAssets,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly slot: BackdropSlot;
+  readonly backdrop: ThemeAppearanceValues["backdrop"];
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  if (backdrop.kind === "gradient") {
+    return (
+      <GradientBackdropFields
+        document={document}
+        slot={slot}
+        backdrop={backdrop}
+        onEdit={onEdit}
+      />
+    );
+  }
+  if (backdrop.kind === "dot-grid") {
+    return (
+      <DotGridBackdropFields
+        document={document}
+        slot={slot}
+        backdrop={backdrop}
+        onEdit={onEdit}
+      />
+    );
+  }
+  if (backdrop.kind === "image") {
+    return (
+      <ImageBackdropFields
+        document={document}
+        slot={slot}
+        backdrop={backdrop}
+        readyAssets={readyAssets}
+        onEdit={onEdit}
+      />
+    );
+  }
+  return (
+    <ColorField
+      labelKey="editor.scene.backdropColor"
+      value={backdrop.color}
+      onCommit={(color) =>
+        onEdit(
+          setVariantBackdrop(document, slot, { kind: "solid", color }),
+          translator.format("editor.scene.backdropColor"),
+        )
+      }
+    />
+  );
+}
+
+/** The cover/contain fit choice for an image backdrop. */
+function ImageFitField({
+  backdrop,
+  onCommit,
+}: {
+  readonly backdrop: ImageBackdrop;
+  readonly onCommit: (fit: "cover" | "contain") => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <label className="flex flex-col gap-1 text-control">
+      {translator.format("editor.scene.imageFit")}
+      <select
+        aria-label={translator.format("editor.scene.imageFit")}
+        value={backdrop.fit}
+        onChange={(event) =>
+          onCommit(event.target.value === "contain" ? "contain" : "cover")
+        }
+      >
+        <option value="cover">
+          {translator.format("editor.scene.fitCover")}
+        </option>
+        <option value="contain">
+          {translator.format("editor.scene.fitContain")}
+        </option>
+      </select>
+    </label>
+  );
+}
+
+/** The two focal-point axes, shown as whole percentages of the image. */
+function ImageFocalFields({
+  backdrop,
+  onCommit,
+}: {
+  readonly backdrop: ImageBackdrop;
+  readonly onCommit: (focalPoint: { x: number; y: number }) => void;
+}): ReactElement {
+  return (
+    <>
+      <PercentField
+        labelKey="editor.scene.focalX"
+        value={Math.round(
+          (backdrop.focalPoint?.x ?? FOCAL_POINT_CENTER) * PERCENT_SCALE,
+        )}
+        onCommit={(percent) =>
+          onCommit({
+            x: percent / PERCENT_SCALE,
+            y: backdrop.focalPoint?.y ?? FOCAL_POINT_CENTER,
+          })
+        }
+      />
+      <PercentField
+        labelKey="editor.scene.focalY"
+        value={Math.round(
+          (backdrop.focalPoint?.y ?? FOCAL_POINT_CENTER) * PERCENT_SCALE,
+        )}
+        onCommit={(percent) =>
+          onCommit({
+            x: backdrop.focalPoint?.x ?? FOCAL_POINT_CENTER,
+            y: percent / PERCENT_SCALE,
+          })
+        }
+      />
+    </>
+  );
+}
+
+/** The solid fallback color, the explicit overlay color and its strength. */
+function ImageOverlayFields({
+  backdrop,
+  onCommit,
+}: {
+  readonly backdrop: ImageBackdrop;
+  readonly onCommit: (
+    patch: Partial<
+      Pick<
+        ImageBackdrop,
+        "fallbackColor" | "overlayColor" | "overlayOpacityPercent"
+      >
+    >,
+  ) => void;
+}): ReactElement {
+  return (
+    <>
+      <ColorField
+        labelKey="editor.scene.fallbackColor"
+        value={backdrop.fallbackColor}
+        onCommit={(fallbackColor) => onCommit({ fallbackColor })}
+      />
+      <ColorField
+        labelKey="editor.scene.overlayColor"
+        value={backdrop.overlayColor}
+        onCommit={(overlayColor) => onCommit({ overlayColor })}
+      />
+      <NumberField
+        labelKey="editor.scene.overlayOpacity"
+        helpKey="editor.scene.overlayHelp"
+        helpValues={{
+          max: themeOverlayOpacityMaxPercent,
+          step: themeOverlayOpacityStepPercent,
+        }}
+        value={backdrop.overlayOpacityPercent}
+        min={0}
+        max={themeOverlayOpacityMaxPercent}
+        step={themeOverlayOpacityStepPercent}
+        onCommit={(overlayOpacityPercent) =>
+          onCommit({ overlayOpacityPercent })
+        }
+      />
+    </>
+  );
+}
+
+/**
+ * The fields of a committed image backdrop: the ready-asset picker, the fit,
+ * the focal point, the solid fallback, the overlay color and its five-point
+ * strength. Each field commits one complete backdrop value.
+ */
+function ImageBackdropFields({
+  document,
+  slot,
+  backdrop,
+  readyAssets,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly slot: BackdropSlot;
+  readonly backdrop: ImageBackdrop;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const apply = (labelKey: WebMessageKey, next: ImageBackdrop): void =>
+    onEdit(
+      setVariantBackdrop(document, slot, next),
+      translator.format(labelKey),
+    );
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ImageAssetPicker
+        selectedAssetId={backdrop.assetId}
+        readyAssets={readyAssets}
+        onPick={(assetId) =>
+          apply("editor.scene.imageAsset", { ...backdrop, assetId })
+        }
+      />
+      <ImageFitField
+        backdrop={backdrop}
+        onCommit={(fit) => apply("editor.scene.imageFit", { ...backdrop, fit })}
+      />
+      <ImageFocalFields
+        backdrop={backdrop}
+        onCommit={(focalPoint) =>
+          apply("editor.scene.focalX", { ...backdrop, focalPoint })
+        }
+      />
+      <ImageOverlayFields
+        backdrop={backdrop}
+        onCommit={(patch) =>
+          apply("editor.scene.overlayColor", { ...backdrop, ...patch })
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * The image asset selection: ready owned assets when a list is supplied, or
+ * an asset-id input that commits only a complete uuid (the same seam state
+ * image blocks ship: the library-backed list arrives with the picker wiring).
+ */
+function ImageAssetPicker({
+  selectedAssetId,
+  readyAssets,
+  onPick,
+}: {
+  readonly selectedAssetId: string | undefined;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly onPick: (assetId: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const [draft, setDraft] = useState("");
+  const options = (readyAssets ?? []).map((asset) => ({
+    value: asset.id,
+    label: asset.label ?? asset.id,
+  }));
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1 text-control">
+        {translator.format("editor.scene.imageAsset")}
+        {options.length > 0 ? (
+          <select
+            aria-label={translator.format("editor.scene.imageAsset")}
+            value={selectedAssetId ?? ""}
+            onChange={(event) => onPick(event.target.value)}
+          >
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <Input
+            type="text"
+            value={draft}
+            placeholder={translator.format(
+              "editor.scene.imageAssetPlaceholder",
+            )}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              const trimmed = event.target.value.trim();
+              if (uuidSchema.safeParse(trimmed).success) {
+                onPick(trimmed);
+                setDraft("");
+              }
+            }}
+          />
+        )}
+      </label>
+      {options.length === 0 ? (
+        <p className="text-help text-muted">
+          {translator.format("editor.scene.imageAssetHelp")}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** One canonical hex color input; the native picker only emits that shape. */
+function ColorField({
+  labelKey,
+  value,
+  onCommit,
+}: {
+  readonly labelKey: WebMessageKey;
+  readonly value: string;
+  readonly onCommit: (value: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <label className="flex items-center gap-2 text-control">
+      <input
+        type="color"
+        aria-label={translator.format(labelKey)}
+        value={value}
+        onChange={(event) => onCommit(event.target.value)}
+      />
+      {translator.format(labelKey)}
+    </label>
+  );
+}
+
+/**
+ * One finite integer input: a value is committed only when it is an integer
+ * inside its bounds on the confirmed step, so the document never holds a
+ * refused draft.
+ */
+function NumberField({
+  labelKey,
+  helpKey,
+  helpValues,
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+}: {
+  readonly labelKey: WebMessageKey;
+  readonly helpKey: WebMessageKey;
+  readonly helpValues: Record<string, number>;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly onCommit: (value: number) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  // The raw draft stays visible while the creator types; only a value on the
+  // confirmed step inside its bounds commits, and blur snaps an uncommitted
+  // draft back to the stored value.
+  const [raw, setRaw] = useState<string | null>(null);
+  const shown = raw ?? String(value);
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1 text-control">
+        {translator.format(labelKey)}
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          step={step}
+          value={shown}
+          onBlur={() => setRaw(null)}
+          onChange={(event) => {
+            setRaw(event.target.value);
+            const next = parseFiniteInteger(event.target.value, min, max, step);
+            if (next !== undefined) {
+              onCommit(next);
+            }
+          }}
+        />
+      </label>
+      <p className="text-help text-muted">
+        {translator.format(helpKey, helpValues)}
+      </p>
+    </div>
+  );
+}
+
+/** A focal-point axis: whole percentages, stored normalized 0-1 (T08.02). */
+function PercentField({
+  labelKey,
+  value,
+  onCommit,
+}: {
+  readonly labelKey: WebMessageKey;
+  readonly value: number;
+  readonly onCommit: (percent: number) => void;
+}): ReactElement {
+  return (
+    <NumberField
+      labelKey={labelKey}
+      helpKey="editor.scene.focalHelp"
+      helpValues={{}}
+      value={value}
+      min={PERCENT_MIN}
+      max={PERCENT_SCALE}
+      step={PERCENT_STEP}
+      onCommit={onCommit}
+    />
+  );
+}
+
 const PALETTE_ROLES = [
   ["page", "editor.theme.palettePage"],
   ["text", "editor.theme.paletteText"],
   ["accent", "editor.theme.paletteAccent"],
   ["onAccent", "editor.theme.paletteOnAccent"],
 ] as const;
-
 function PaletteSection({
   document,
   theme,

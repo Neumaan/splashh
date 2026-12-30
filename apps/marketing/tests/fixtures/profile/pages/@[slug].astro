@@ -5,6 +5,7 @@ import type {
 } from "@saas/api-contract";
 import { contentSecurityPolicy } from "@saas/config/headers";
 import { site } from "@saas/config/site";
+import { themePresets } from "@saas/config/themes";
 
 import ProfilePage from "../../../../src/components/ProfilePage.astro";
 
@@ -58,15 +59,61 @@ const snapshot: PublicPageSnapshot = {
   document,
 };
 
+// The visitor-local scene fixture (T08.02): the same production profile
+// component carrying a scene, so the built artifact proves the static Day
+// fallback, both phase rules and the first-party scene script end to end.
+const dusk = themePresets.find((preset) => preset.id === "dusk");
+if (dusk === undefined) {
+  throw new Error("The dusk preset must exist for the scene fixture");
+}
+const sceneDocument: PageDocumentV1Publish = {
+  schemaVersion: 1,
+  profile: { displayName: "Noor Haddad", bio: "Night-shift illustrator" },
+  blocks: [
+    {
+      id: "01980200-0000-7000-8000-000000000011",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "header",
+      data: { text: "Selected work" },
+    },
+  ],
+  theme: {
+    presetId: "dusk",
+    mode: "visitor-system",
+    light: {
+      ...dusk.light,
+      backdrop: { kind: "solid", color: "#f0eff8" },
+    },
+    dark: {
+      ...dusk.dark,
+      backdrop: { kind: "solid", color: "#0f0b1f" },
+    },
+  },
+  scene: { timing: "visitor-local" },
+};
+
+const sceneSnapshot: PublicPageSnapshot = {
+  slug: "sunset",
+  revisionId: "01980200-0000-7000-8000-0000000000bb",
+  publishedAt: PAGE_NOW.toISOString(),
+  document: sceneDocument,
+};
+
 const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
 
 export function getStaticPaths() {
-  return [{ params: { slug: "asha" } }];
+  return [{ params: { slug: "asha" } }, { params: { slug: "sunset" } }];
 }
+
+const snapshots: Record<string, PublicPageSnapshot> = {
+  asha: snapshot,
+  sunset: sceneSnapshot,
+};
 ---
 
 <ProfilePage
-  result={{ status: "ok", snapshot }}
+  result={{ status: "ok", snapshot: snapshots[Astro.params.slug ?? "asha"] }}
   apiOrigin={site.urls.api}
   nowMs={PAGE_NOW.getTime()}
 >

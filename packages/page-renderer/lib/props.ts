@@ -106,4 +106,11 @@ export interface PageRendererProps {
   readonly layout?: PageLayout | undefined;
   /** Host-supplied block registry extending the eight M1 renderers. */
   readonly registry?: BlockRendererRegistry | undefined;
+  /**
+   * The visitor-local scene phase to render (T08.02). Only a host that knows
+   * the visitor clock may pass it (the editor preview passes the phase at its
+   * render instant); the public host omits it so the declared static Day
+   * fallback reaches the cache and the scene script corrects it client-side.
+   */
+  readonly scenePhase?: "day" | "night" | undefined;
 }

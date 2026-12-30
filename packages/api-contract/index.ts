@@ -472,6 +472,7 @@ import {
 } from "./lib/page-document";
 
 export {
+  sceneSchema,
   themeAppearanceValuesSchema,
   themeBackdropFocalPointSchema,
   themeBackdropSchema,
@@ -482,6 +483,7 @@ export {
   themePaletteSchema,
   themeSurfaceSchema,
   themeTypographySchema,
+  type PageScene,
   type ThemeAppearanceValues,
   type ThemeBackdrop,
   type ThemeControls,
