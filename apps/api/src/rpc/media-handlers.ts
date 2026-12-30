@@ -608,7 +608,13 @@ async function confirmFontUpload(
     now: ctx.now,
   });
   if (!confirmed.ok) {
-    return handleFontConfirmFailure(deps, ctx, asset, stored.storedKeys, confirmed.reason);
+    return handleFontConfirmFailure(
+      deps,
+      ctx,
+      asset,
+      stored.storedKeys,
+      confirmed.reason,
+    );
   }
   return finishFontConfirmation(deps, ctx, asset, storage);
 }

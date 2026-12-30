@@ -837,7 +837,8 @@
         "destination": "Enter a valid link or contact address.",
         "asset": "The referenced image asset is not ready or is not available to your account.",
         "schedule": "Fix the schedule window of this block.",
-        "pendingInput": "Finish the invalid input saved for this field."
+        "pendingInput": "Finish the invalid input saved for this field.",
+        "font": "The theme font selection is not publishable yet."
       },
       "announced": {
         "passed": "Server check passed. The draft is ready to hand to Publish.",
@@ -847,7 +848,10 @@
       },
       "destinationBlocked": "This destination was flagged as unsafe and cannot be published.",
       "destinationInsecure": "Only HTTPS links on port 443 can be published; HTTP and custom ports stay draft-only.",
-      "destinationUnverified": "Safety verification for this destination is still pending or unavailable."
+      "destinationUnverified": "Safety verification for this destination is still pending or unavailable.",
+      "reasonFontDeliveryPending": "This font family's self-hosted files are not shipped yet, so publishing with it is blocked rather than substituting another font.",
+      "reasonFontDeliveryUploaded": "Uploaded fonts can be used privately in the editor, but public pages cannot deliver them yet.",
+      "reasonFontBudget": "The heading and body fonts together exceed the initial font budget. Choose a smaller or curated pair."
     },
     "safety": {
       "checking": "Checking link safety...",
@@ -892,6 +896,19 @@
       "paletteText": "Text",
       "paletteAccent": "Accent",
       "paletteOnAccent": "On accent",
+      "fontsLabel": "Fonts",
+      "controlHeadingFont": "Heading font",
+      "controlBodyFont": "Body font",
+      "fontFamilyBricolageGrotesque": "Bricolage Grotesque",
+      "fontFamilyDmSans": "DM Sans",
+      "fontFamilyPlayfairDisplay": "Playfair Display",
+      "fontFamilyLora": "Lora",
+      "fontFamilySpaceMono": "Space Mono",
+      "fontFamilyNotoSansDevanagari": "Noto Sans Devanagari",
+      "fontPendingOption": "{name} (coming soon)",
+      "fontUploadedGroup": "Your uploaded fonts",
+      "headingFontAnnounced": "Heading font set to {name}",
+      "bodyFontAnnounced": "Body font set to {name}",
       "controlsLabel": "Controls",
       "controlBodySize": "Body text size",
       "controlCorners": "Corners",

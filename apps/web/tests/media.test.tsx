@@ -167,6 +167,7 @@ function buildAsset(overrides: Partial<MediaAsset> = {}): MediaAsset {
     byteLength: 102_400,
     width: 1200,
     height: 600,
+    sanitizedByteLength: null,
     failureReason: null,
     suggestedAlt: "hero banner",
     createdAt: "2026-12-10T10:00:00.000Z",
@@ -354,6 +355,138 @@ describe("MediaPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the font picker disabled until the licence is acknowledged (T08.03)", async () => {
+    installApi({
+      [LIST_PATH]: () =>
+        jsonResponse({ assets: [], nextCursor: null, usage: buildUsage() }),
+    });
+    const user = userEvent.setup();
+    renderMedia();
+    await screen.findByText("No media yet");
+
+    const fontInput = screen.getByLabelText("Choose a WOFF2 file");
+    expect(fontInput).toBeDisabled();
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "I hold the rights to use this font file.",
+      }),
+    );
+    expect(fontInput).toBeEnabled();
+  });
+
+  it("uploads a font with the font reservation kind and acknowledgement (T08.03)", async () => {
+    const uploaded = buildAsset({
+      id: "01950000-0000-7000-8000-000000000030",
+      filename: "grotesk-book.woff2",
+      kind: "font",
+      contentType: "font/woff2",
+      byteLength: 512,
+      width: null,
+      height: null,
+      sanitizedByteLength: 512,
+    });
+    const calls = installApi({
+      [LIST_PATH]: () =>
+        jsonResponse({
+          assets: [],
+          nextCursor: null,
+          usage: buildUsage({ usedBytes: 0, assetCount: 0 }),
+        }),
+      [INIT_UPLOAD_PATH]: () =>
+        jsonResponse({
+          assetId: uploaded.id,
+          uploadKey: `media/owner/${uploaded.id}/upload`,
+          uploadUrl: UPLOAD_URL,
+          uploadHeaders: { "content-type": "font/woff2" },
+          expiresAt: "2026-12-10T10:05:00.000Z",
+        }),
+      [CONFIRM_UPLOAD_PATH]: () => jsonResponse(uploaded),
+      [GET_PATH]: () => jsonResponse(buildDetail(uploaded)),
+    });
+
+    const user = userEvent.setup();
+    renderMedia();
+    await screen.findByText("No media yet");
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "I hold the rights to use this font file.",
+      }),
+    );
+    const file = new File(
+      [new Uint8Array([1, 2, 3, 4])],
+      "grotesk-book.woff2",
+      {
+        type: "font/woff2",
+      },
+    );
+    await user.upload(screen.getByLabelText("Choose a WOFF2 file"), file);
+
+    await waitFor(() => {
+      expect(calls.some((call) => call.path === INIT_UPLOAD_PATH)).toBe(true);
+    });
+    const reservation = calls.find(
+      (call) => call.path === INIT_UPLOAD_PATH,
+    )?.body;
+    expect(reservation?.["kind"]).toBe("font");
+    expect(reservation?.["contentType"]).toBe("font/woff2");
+    expect(reservation?.["filename"]).toBe("grotesk-book.woff2");
+    expect(reservation?.["licenceAcknowledged"]).toBe(true);
+    expect(calls.some((call) => call.url === UPLOAD_URL)).toBe(true);
+    expect(calls.some((call) => call.path === CONFIRM_UPLOAD_PATH)).toBe(true);
+    expect(
+      await screen.findByText("Font uploaded and ready."),
+    ).toBeInTheDocument();
+  });
+
+  it("renders a font asset as a chip, never as an image (T08.03)", async () => {
+    const fontAsset = buildAsset({
+      id: "01950000-0000-7000-8000-000000000031",
+      filename: "grotesk-book.woff2",
+      kind: "font",
+      contentType: "font/woff2",
+      byteLength: 512,
+      width: null,
+      height: null,
+      sanitizedByteLength: 512,
+    });
+    const calls = installApi({
+      [LIST_PATH]: () =>
+        jsonResponse({
+          assets: [fontAsset],
+          nextCursor: null,
+          usage: buildUsage(),
+        }),
+    });
+
+    renderMedia();
+    // The filename appears in the tile header and inside the font chip.
+    expect(
+      (await screen.findAllByText("grotesk-book.woff2")).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText("Font")).toBeInTheDocument();
+    // A font tile never resolves an image preview URL or renders an <img>.
+    expect(calls.some((call) => call.path === PREVIEW_PATH)).toBe(false);
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("sends the fonts filter to media/list (T08.03)", async () => {
+    const calls = installApi({
+      [LIST_PATH]: () =>
+        jsonResponse({ assets: [], nextCursor: null, usage: buildUsage() }),
+    });
+    const user = userEvent.setup();
+    renderMedia();
+    await screen.findByText("No media yet");
+    await user.click(screen.getByRole("button", { name: "Fonts" }));
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (call) => call.path === LIST_PATH && call.body["filter"] === "fonts",
+        ),
+      ).toBe(true);
+    });
+  });
+
   it("opens asset details and blocks deletion while referenced", async () => {
     const referenced = buildAsset({
       usage: { draftCount: 1, liveCount: 1, holdCount: 1 },
@@ -463,7 +596,11 @@ describe("MediaPage", () => {
     await user.click(
       await screen.findByRole("button", { name: "Select hero-banner.png" }),
     );
-    const checkboxes = await screen.findAllByRole("checkbox");
+    // Scoped by the placement labels: the upload card now also carries the
+    // font licence checkbox (T08.03), which is not a placement selector.
+    const checkboxes = await screen.findAllByRole("checkbox", {
+      name: /placement on page/,
+    });
     expect(checkboxes).toHaveLength(2);
     const firstPlacement = checkboxes[0];
     if (firstPlacement === undefined) {

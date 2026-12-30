@@ -50,6 +50,22 @@ export interface PublishReviewPanelProps {
 type ServerCheckStatus =
   "idle" | "running" | "ready" | "blocked" | "unavailable";
 
+/**
+ * The page-level theme fields the font review issues carry (T08.03), mapped
+ * to their design-panel control labels.
+ */
+const THEME_FIELD_LABELS: Record<string, WebMessageKey> = {
+  "theme.light.typography.headingFont": "editor.theme.controlHeadingFont",
+  "theme.dark.typography.headingFont": "editor.theme.controlHeadingFont",
+  "theme.light.typography.bodyFont": "editor.theme.controlBodyFont",
+  "theme.dark.typography.bodyFont": "editor.theme.controlBodyFont",
+  "theme.light.typography.headingFontAssetId":
+    "editor.theme.controlHeadingFont",
+  "theme.dark.typography.headingFontAssetId": "editor.theme.controlHeadingFont",
+  "theme.light.typography.bodyFontAssetId": "editor.theme.controlBodyFont",
+  "theme.dark.typography.bodyFontAssetId": "editor.theme.controlBodyFont",
+};
+
 /** The field label key for a review issue, where one exists in the catalog. */
 function fieldLabelKey(
   blockType: BlockType | null,
@@ -67,6 +83,11 @@ function fieldLabelKey(
     if (field === "profile.bio") return "editor.profile.bioLabel";
     if (field === "profile.avatarAssetId") return "editor.profile.avatarLabel";
     if (field.startsWith("profile.links.")) return "editor.profile.linksTitle";
+    const themeLabel = THEME_FIELD_LABELS[field];
+    if (themeLabel !== undefined) {
+      return themeLabel;
+    }
+    if (field.startsWith("theme.")) return "editor.theme.fontsLabel";
     return undefined;
   }
   const keys: Record<string, WebMessageKey> = {
@@ -98,6 +119,7 @@ function kindMessageKey(kind: PublishReviewIssueKind): WebMessageKey {
     asset: "editor.review.kind.asset",
     schedule: "editor.review.kind.schedule",
     "pending-input": "editor.review.kind.pendingInput",
+    font: "editor.review.kind.font",
   };
   return keys[kind];
 }
@@ -111,6 +133,15 @@ function issueReasonMessageKey(issue: PublishReviewIssue): WebMessageKey {
   }
   if (issue.reason === "destination_safety.unverified") {
     return "editor.review.destinationUnverified";
+  }
+  if (issue.reason === "font_delivery.family_pending") {
+    return "editor.review.reasonFontDeliveryPending";
+  }
+  if (issue.reason === "font_delivery.uploaded") {
+    return "editor.review.reasonFontDeliveryUploaded";
+  }
+  if (issue.reason === "font_budget.exceeded") {
+    return "editor.review.reasonFontBudget";
   }
   return kindMessageKey(issue.kind);
 }

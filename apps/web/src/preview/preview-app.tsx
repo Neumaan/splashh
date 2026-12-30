@@ -79,6 +79,13 @@ export function PreviewApp(): ReactElement | null {
       width={message.width}
       links="inert"
       labels={message.labels}
+      media={{
+        imageSource: () => undefined,
+        // The entry cannot call the API, so the host passes the owner-scoped
+        // preview URLs for the document's uploaded fonts with the draft.
+        fontSource: (assetId: string) =>
+          message.fonts.find((font) => font.assetId === assetId),
+      }}
       profileSelection={{
         label: message.labels.selectProfile,
         onSelect: postProfileSelection,

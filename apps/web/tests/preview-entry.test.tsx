@@ -12,7 +12,7 @@
  */
 import type { PageDocumentV1Draft, SocialNetwork } from "@saas/api-contract";
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
-import type { RendererLabels } from "@saas/page-renderer";
+import { defaultPageTheme, type RendererLabels } from "@saas/page-renderer";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +79,30 @@ const RENAMED_DRAFT: PageDocumentV1Draft = {
   blocks: [],
 };
 
+const FONT_ASSET_ID = "01950000-0000-7000-8000-0000000000f7";
+
+/** A draft whose theme rides an uploaded font over the curated stack (T08.03). */
+const FONT_DRAFT: PageDocumentV1Draft = {
+  ...DRAFT,
+  theme: {
+    ...defaultPageTheme(),
+    light: {
+      ...defaultPageTheme().light,
+      typography: {
+        ...defaultPageTheme().light.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+      },
+    },
+    dark: {
+      ...defaultPageTheme().dark,
+      typography: {
+        ...defaultPageTheme().dark.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+      },
+    },
+  },
+};
+
 const NOW = "2027-01-15T12:00:00Z";
 const SELF_ORIGIN: string = new URL(document.baseURI).origin;
 
@@ -90,6 +114,7 @@ function buildMessage(
     document: DRAFT,
     now: NOW,
     width: "phone",
+    fonts: [],
     labels: LABELS,
     ...overrides,
   };
@@ -349,5 +374,30 @@ describe("PreviewApp — ignored messages (D230)", () => {
     expect(anchor).not.toHaveAttribute("href");
     expect(anchor).not.toHaveAttribute("target");
     expect(anchor).not.toHaveAttribute("rel");
+  });
+
+  it("registers an uploaded font through the host-provided preview URL (T08.03)", () => {
+    render(<PreviewApp />);
+    postMessage(
+      buildMessage({
+        document: FONT_DRAFT,
+        fonts: [
+          { assetId: FONT_ASSET_ID, src: "https://preview.test/font.woff2" },
+        ],
+      }),
+    );
+    // The entry cannot call the API itself; the theme's uploaded face loads
+    // only from the owner-scoped URL the host passed with the draft.
+    const style = document.querySelector("style");
+    expect(style?.textContent).toContain(
+      `@font-face{font-family:"spr-font-${FONT_ASSET_ID}";src:url(https://preview.test/font.woff2) format("woff2");font-display:swap}`,
+    );
+  });
+
+  it("omits the @font-face rule when the host sends no source for a font", () => {
+    render(<PreviewApp />);
+    postMessage(buildMessage({ document: FONT_DRAFT, fonts: [] }));
+    const style = document.querySelector("style");
+    expect(style?.textContent).not.toContain("@font-face");
   });
 });

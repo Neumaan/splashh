@@ -21,6 +21,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EditorWorkspace } from "../src/editor/editor-workspace";
+import type { FontAssetsPort } from "../src/editor/font-assets-port";
 import type { ThemeSnapshotsPort } from "../src/editor/theme-snapshots-port";
 import {
   readWorkingCopy,
@@ -171,6 +172,18 @@ function snapshotPortDouble(): {
 interface RenderOptions {
   readonly storage?: WorkingCopyStorage;
   readonly snapshotsPort?: ThemeSnapshotsPort;
+  readonly fontAssetsPort?: FontAssetsPort;
+}
+
+/** A font library double so panel tests never reach the real media RPC. */
+function fontAssetsPortDouble(
+  assets: readonly { assetId: string; filename: string }[] = [],
+): FontAssetsPort {
+  return {
+    list() {
+      return Promise.resolve(assets);
+    },
+  };
 }
 
 function renderWorkspace(options: RenderOptions = {}) {
@@ -194,6 +207,7 @@ function renderWorkspace(options: RenderOptions = {}) {
               themeSnapshotsPort={
                 options.snapshotsPort ?? snapshotPortDouble().port
               }
+              fontAssetsPort={options.fontAssetsPort ?? fontAssetsPortDouble()}
             />
           </MemoryRouter>
         </DirtyWorkProvider>
@@ -399,5 +413,97 @@ describe("design panel - private theme snapshots (T08.01)", () => {
     expect(saved?.light.palette.page).toBe("#fbeee4");
     expect(saved?.dark.palette.page).toBe("#221410");
     expect(saved !== undefined && "overrides" in saved).toBe(false);
+  });
+});
+
+describe("design panel - fonts (T08.03)", () => {
+  it("lists the six curated families with undelivered ones disabled, not hidden", async () => {
+    renderWorkspace();
+    await waitForReady();
+    const fonts = screen.getByTestId("theme-fonts");
+    const heading = within(fonts).getByLabelText("Heading font", {
+      selector: "select",
+    });
+    const options = within(heading).getAllByRole("option");
+    // All six families stay visible; the four whose files have not shipped
+    // (O-S8-06) are offered disabled with the coming-soon label instead of
+    // silently substituting a delivered family.
+    expect(options.map((option) => option.textContent)).toStrictEqual([
+      "Bricolage Grotesque",
+      "DM Sans",
+      "Playfair Display (coming soon)",
+      "Lora (coming soon)",
+      "Space Mono (coming soon)",
+      "Noto Sans Devanagari (coming soon)",
+    ]);
+    const pending = [
+      "playfair-display",
+      "lora",
+      "space-mono",
+      "noto-sans-devanagari",
+    ];
+    for (const option of options) {
+      const key = option.getAttribute("value") ?? "";
+      if (pending.includes(key)) {
+        expect(
+          option,
+          `${key} must be disabled until its files ship`,
+        ).toBeDisabled();
+      } else {
+        expect(option, `${key} is delivered and selectable`).toBeEnabled();
+      }
+    }
+  });
+
+  it("selects the heading and body family on both variants as separate edits", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+    const fonts = screen.getByTestId("theme-fonts");
+    await user.selectOptions(
+      within(fonts).getByLabelText("Heading font", { selector: "select" }),
+      "dm-sans",
+    );
+    const afterHeading = storedDocument(storage)?.theme;
+    expect(afterHeading?.light.typography.headingFont).toBe("dm-sans");
+    expect(afterHeading?.dark.typography.headingFont).toBe("dm-sans");
+    expect(afterHeading?.light.typography.bodyFont).toBe("dm-sans");
+
+    await user.selectOptions(
+      within(fonts).getByLabelText("Body font", { selector: "select" }),
+      "bricolage-grotesque",
+    );
+    const afterBody = storedDocument(storage)?.theme;
+    expect(afterBody?.light.typography.bodyFont).toBe("bricolage-grotesque");
+    expect(afterBody?.dark.typography.bodyFont).toBe("bricolage-grotesque");
+    expect(afterBody?.light.typography.headingFont).toBe("dm-sans");
+  });
+
+  it("stages an uploaded font over the curated fallback stack", async () => {
+    const uploadedAssetId = "01950000-0000-7000-8000-0000000000f7";
+    const { storage } = renderWorkspace({
+      fontAssetsPort: fontAssetsPortDouble([
+        { assetId: uploadedAssetId, filename: "grotesk-book.woff2" },
+      ]),
+    });
+    await waitForReady();
+    const user = userEvent.setup();
+    const fonts = screen.getByTestId("theme-fonts");
+    const heading = within(fonts).getByLabelText("Heading font", {
+      selector: "select",
+    });
+    await waitFor(() => {
+      expect(
+        within(heading).getByRole("option", {
+          name: "grotesk-book.woff2",
+        }),
+      ).toBeInTheDocument();
+    });
+    await user.selectOptions(heading, `asset:${uploadedAssetId}`);
+    const theme = storedDocument(storage)?.theme;
+    expect(theme?.light.typography.headingFontAssetId).toBe(uploadedAssetId);
+    expect(theme?.dark.typography.headingFontAssetId).toBe(uploadedAssetId);
+    // The uploaded face rides over the curated family, which stays the stack.
+    expect(theme?.light.typography.headingFont).toBe("bricolage-grotesque");
   });
 });

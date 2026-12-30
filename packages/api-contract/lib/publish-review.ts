@@ -345,8 +345,11 @@ const FONT_SLOTS = ["headingFont", "bodyFont"] as const;
  * selection contributes to what a published page loads.
  */
 export function collectThemeFontSelections(
-  document: Record<string, unknown>,
+  document: unknown,
 ): readonly ThemeFontSelection[] {
+  if (!isRecord(document)) {
+    return [];
+  }
   const theme = document["theme"];
   if (!isRecord(theme)) {
     return [];

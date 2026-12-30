@@ -20,6 +20,12 @@ import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import type { PreviewWidth } from "../preview/preview-protocol";
 import { BlockInspector } from "./block-inspector";
 import { DesignPanel } from "./design-panel";
+import {
+  apiFontAssetsPort,
+  apiFontSourceResolver,
+  type FontAssetsPort,
+  type FontSourceResolver,
+} from "./font-assets-port";
 import { BlockList } from "./block-list";
 import { BlockPicker } from "./block-picker";
 import {
@@ -102,6 +108,8 @@ export interface EditorWorkspaceProps {
   readonly safetyPort?: LinkSafetyPort | undefined;
   readonly qrPort?: QrDownloadPort | undefined;
   readonly themeSnapshotsPort?: ThemeSnapshotsPort | undefined;
+  readonly fontAssetsPort?: FontAssetsPort | undefined;
+  readonly fontSourceResolver?: FontSourceResolver | undefined;
   readonly now?: Date | string | undefined;
 }
 
@@ -548,6 +556,7 @@ function ThemeDesignPanelSection({
       selectedBlockId={c.selectedBlockId}
       readOnly={c.readOnly}
       snapshotsPort={c.props.themeSnapshotsPort ?? apiThemeSnapshotsPort}
+      fontAssetsPort={c.props.fontAssetsPort ?? apiFontAssetsPort}
       onEdit={(next, message) => {
         if (c.readOnly) return;
         c.editor.applyPageState(next);
@@ -664,6 +673,7 @@ function PreviewColumn({
         onWidthChange={c.setPreviewWidth}
         onFullScreenChange={c.setFullScreenPreview}
         onSelectProfile={c.selectProfile}
+        resolveFontSources={c.props.fontSourceResolver ?? apiFontSourceResolver}
       />
     </div>
   );
