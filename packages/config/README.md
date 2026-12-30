@@ -54,6 +54,7 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 | `@saas/config/headers`         | `headers.ts`         |
 | `@saas/config/qr`              | `qr.ts`              |
 | `@saas/config/themes`          | `themes.ts`          |
+| `@saas/config/fonts`           | `fonts.ts`           |
 
 | `@saas/config/public-cache` | `public-cache.ts` |
 

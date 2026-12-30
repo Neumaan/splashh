@@ -11,6 +11,8 @@
  * remains release evidence, not a code claim.
  */
 
+import { curatedFontFamilyKeys, type CuratedFontFamilyKey } from "./fonts";
+
 /** How a page declares which appearance variant visitors get. */
 export const themeModes = [
   "fixed-light",
@@ -88,14 +90,16 @@ export const themeEntrances = ["none", "fade", "rise"] as const;
 export type ThemeEntrance = (typeof themeEntrances)[number];
 
 /**
- * The confirmed heading/body font choices. T08.01 ships the confirmed
- * defaults only (Bricolage Grotesque headings, DM Sans body); T08.03 extends
- * these lists with the complete font catalogue.
+ * The confirmed heading/body font choices: the six-family curated library
+ * (T08.03, CUS-03). Heading and body are two independent choices over the same
+ * catalogue; delivery availability, scripts and licence records live in
+ * `fonts.ts`, whose `delivered` flags publish review enforces (a family whose
+ * files have not shipped blocks Publish instead of being substituted).
  */
-export const themeHeadingFonts = ["bricolage-grotesque"] as const;
-export type ThemeHeadingFont = (typeof themeHeadingFonts)[number];
-export const themeBodyFonts = ["dm-sans"] as const;
-export type ThemeBodyFont = (typeof themeBodyFonts)[number];
+export const themeHeadingFonts = curatedFontFamilyKeys;
+export type ThemeHeadingFont = CuratedFontFamilyKey;
+export const themeBodyFonts = curatedFontFamilyKeys;
+export type ThemeBodyFont = CuratedFontFamilyKey;
 
 /** Supported backdrop kinds; blur, more patterns and multi-stop gradients stay deferred. */
 export const themeBackdropKinds = [
