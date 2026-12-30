@@ -1,8 +1,9 @@
-import type {
-  BlockType,
-  PageTheme,
-  ThemeAppearanceValues,
-  ThemeOverride,
+import {
+  collectThemeFontSelections,
+  type BlockType,
+  type PageTheme,
+  type ThemeAppearanceValues,
+  type ThemeOverride,
 } from "@saas/api-contract";
 import {
   defaultThemePreset,
@@ -29,6 +30,8 @@ import {
  */
 interface ThemeMediaSource {
   imageSource(assetId: string): { readonly src: string } | undefined;
+  /** Uploaded-font delivery (T08.03): a host that can load a sanitized font resolves its URL here. */
+  fontSource?(assetId: string): { readonly src: string } | undefined;
 }
 
 /** Which level won for one resolved property. */
@@ -251,9 +254,24 @@ const RADIUS_PX: Partial<Record<string, string>> = {
   rounded: "12px",
   pill: "9999px",
 };
+/**
+ * The curated families' CSS stacks (T08.03): each face names its shipped
+ * subset family first, then the curated Noto Sans Devanagari fallback so
+ * Devanagari text falls through to it, then the script-generic system
+ * fallback. A browser only fetches the subset files the rendered text
+ * actually resolves to, so a page loads only the families it uses.
+ */
 const FONT_STACKS: Partial<Record<string, string>> = {
-  "bricolage-grotesque": "var(--font-heading)",
-  "dm-sans": "var(--font-sans)",
+  "bricolage-grotesque":
+    '"Bricolage Grotesque Variable","Bricolage Grotesque","Noto Sans Devanagari",system-ui,sans-serif',
+  "dm-sans":
+    '"DM Sans Variable","DM Sans","Noto Sans Devanagari",system-ui,sans-serif',
+  "playfair-display":
+    '"Playfair Display Variable","Playfair Display","Noto Sans Devanagari",Georgia,serif',
+  lora: '"Lora Variable","Lora","Noto Sans Devanagari",Georgia,serif',
+  "space-mono": '"Space Mono","Noto Sans Devanagari",ui-monospace,monospace',
+  "noto-sans-devanagari":
+    '"Noto Sans Devanagari Variable","Noto Sans Devanagari",system-ui,sans-serif',
 };
 
 /** A URL safe to embed in a CSS `url()`: no quotes, parens or whitespace. */
@@ -284,6 +302,56 @@ function safePx(value: unknown): number | undefined {
 
 function fontStackFor(key: string): string {
   return FONT_STACKS[key] ?? "var(--font-heading)";
+}
+
+/** A validated uuid's uploaded face rides the curated stack as its fallback. */
+const FONT_ASSET_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const FONT_ASSET_FAMILY_PREFIX = "spr-font-";
+
+function selectionStack(key: string, assetId: string | undefined): string {
+  const stack = fontStackFor(key);
+  if (assetId === undefined || !FONT_ASSET_ID_PATTERN.test(assetId)) {
+    return stack;
+  }
+  return `"${FONT_ASSET_FAMILY_PREFIX}${assetId}",${stack}`;
+}
+
+/**
+ * The @font-face rules for every uploaded font the theme references that the
+ * host media seam can load. The public host resolves nothing yet (public font
+ * delivery is the open O-S6-01 handoff and publish review blocks such themes),
+ * so the curated fallback stack renders instead.
+ */
+function fontFaceRules(
+  theme: PageTheme,
+  media: ThemeMediaSource | undefined,
+): readonly string[] {
+  if (media?.fontSource === undefined) {
+    return [];
+  }
+  const rules: string[] = [];
+  const seen = new Set<string>();
+  for (const selection of collectThemeFontSelections({ theme })) {
+    const assetId = selection.assetId;
+    if (
+      assetId === undefined ||
+      seen.has(assetId) ||
+      !FONT_ASSET_ID_PATTERN.test(assetId)
+    ) {
+      continue;
+    }
+    seen.add(assetId);
+    const source = media.fontSource(assetId);
+    const src = source === undefined ? undefined : safeCssUrl(source.src);
+    if (src === undefined) {
+      continue;
+    }
+    rules.push(
+      `@font-face{font-family:"${FONT_ASSET_FAMILY_PREFIX}${assetId}";src:url(${src}) format("woff2");font-display:swap}`,
+    );
+  }
+  return rules;
 }
 
 function radiusFor(corner: string): string {
@@ -323,8 +391,8 @@ function declarations(
 ): string {
   const parts: string[] = [
     ...colorDeclarations(values),
-    `--spr-theme-font-heading:${fontStackFor(values.typography.headingFont)}`,
-    `--spr-theme-font-body:${fontStackFor(values.typography.bodyFont)}`,
+    `--spr-theme-font-heading:${selectionStack(values.typography.headingFont, values.typography.headingFontAssetId)}`,
+    `--spr-theme-font-body:${selectionStack(values.typography.bodyFont, values.typography.bodyFontAssetId)}`,
     `--spr-theme-radius:${radiusFor(values.controls.corners)}`,
   ];
   const bodySize = safePx(values.typography.bodySize);
@@ -464,20 +532,22 @@ function blockDeclarations(
       parts.push(`--spr-theme-${role}:${values.palette[role]}`);
     }
   }
-  // Widened to strings: T08.03 adds font choices, so the comparison is
-  // meaningful even while a single choice ships.
-  const headingFont: string = values.typography.headingFont;
-  const pageHeadingFont: string = page.typography.headingFont;
-  if (headingFont !== pageHeadingFont) {
+  // Font selections compare as the curated key plus its optional uploaded
+  // asset, so an override that changes either emits its own declaration.
+  if (
+    values.typography.headingFont !== page.typography.headingFont ||
+    values.typography.headingFontAssetId !== page.typography.headingFontAssetId
+  ) {
     parts.push(
-      `--spr-theme-font-heading:${fontStackFor(values.typography.headingFont)}`,
+      `--spr-theme-font-heading:${selectionStack(values.typography.headingFont, values.typography.headingFontAssetId)}`,
     );
   }
-  const bodyFont: string = values.typography.bodyFont;
-  const pageBodyFont: string = page.typography.bodyFont;
-  if (bodyFont !== pageBodyFont) {
+  if (
+    values.typography.bodyFont !== page.typography.bodyFont ||
+    values.typography.bodyFontAssetId !== page.typography.bodyFontAssetId
+  ) {
     parts.push(
-      `--spr-theme-font-body:${fontStackFor(values.typography.bodyFont)}`,
+      `--spr-theme-font-body:${selectionStack(values.typography.bodyFont, values.typography.bodyFontAssetId)}`,
     );
   }
   if (values.typography.bodySize !== page.typography.bodySize) {
@@ -527,6 +597,7 @@ export function themeStylesheet(options: {
     theme.mode === "fixed-dark" ? "dark" : "light";
   const pageBase = resolveThemeAppearance(theme, baseVariant).values;
   const rules: string[] = [
+    ...fontFaceRules(theme, options.media),
     `.spr-page{${declarations(pageBase, options.media)}}`,
   ];
   for (const block of options.blocks) {

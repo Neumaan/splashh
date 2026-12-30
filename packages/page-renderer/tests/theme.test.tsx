@@ -5,6 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  curatedFontFamilyKeys,
+  isCuratedFontFamilyDelivered,
+} from "@saas/config/fonts";
+import {
   defaultPageTheme,
   PageRenderer,
   resolveThemeAppearance,
@@ -178,8 +182,12 @@ describe("theme stylesheet (T08.01)", () => {
     expect(css).toContain("--spr-theme-block-gap:12px");
     expect(css).toContain("--spr-theme-content-width:560px");
     expect(css).toContain("--spr-theme-body-size:16px");
-    expect(css).toContain("--spr-theme-font-heading:var(--font-heading)");
-    expect(css).toContain("--spr-theme-font-body:var(--font-sans)");
+    expect(css).toContain(
+      '--spr-theme-font-heading:"Bricolage Grotesque Variable","Bricolage Grotesque","Noto Sans Devanagari",system-ui,sans-serif',
+    );
+    expect(css).toContain(
+      '--spr-theme-font-body:"DM Sans Variable","DM Sans","Noto Sans Devanagari",system-ui,sans-serif',
+    );
   });
 
   it("renders the confirmed backdrop kinds", () => {
@@ -382,5 +390,140 @@ describe("PageRenderer theme wiring (T08.01)", () => {
     };
     const markup = renderWithTheme(theme);
     expect(markup).toContain(`data-spr-block-id="${publishedLinkId}"`);
+  });
+});
+
+describe("theme font stacks (T08.03)", () => {
+  const FONT_ASSET_ID = "01980100-0000-7000-8000-0000000000fa";
+  const OTHER_FONT_ASSET_ID = "01980100-0000-7000-8000-0000000000fb";
+
+  it("emits each curated family's stack with the Noto Devanagari fallback", () => {
+    for (const family of curatedFontFamilyKeys) {
+      const theme = baseTheme();
+      const light = {
+        ...theme.light,
+        typography: { ...theme.light.typography, headingFont: family },
+      };
+      const css = themeStylesheet({
+        theme: { ...theme, light },
+        blocks: [],
+      });
+      expect(css).toContain(`--spr-theme-font-heading:"`);
+      expect(css).toContain("Noto Sans Devanagari");
+      // The delivered platform families name their shipped subset family.
+      if (family === "bricolage-grotesque") {
+        expect(css).toContain("Bricolage Grotesque Variable");
+      }
+      if (family === "dm-sans") {
+        expect(css).toContain("DM Sans Variable");
+      }
+    }
+  });
+
+  it("rides an uploaded font asset over the curated fallback stack", () => {
+    const theme = baseTheme();
+    const light = {
+      ...theme.light,
+      typography: {
+        ...theme.light.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+      },
+    };
+    const css = themeStylesheet({ theme: { ...theme, light }, blocks: [] });
+    expect(css).toContain(
+      `--spr-theme-font-heading:"spr-font-${FONT_ASSET_ID}","Bricolage Grotesque Variable"`,
+    );
+  });
+
+  it("emits @font-face rules only for uploaded fonts the host media seam resolves", () => {
+    const theme = baseTheme();
+    const light = {
+      ...theme.light,
+      typography: {
+        ...theme.light.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+        bodyFontAssetId: OTHER_FONT_ASSET_ID,
+      },
+    };
+    const withSeam = themeStylesheet({
+      theme: { ...theme, light },
+      blocks: [],
+      media: {
+        imageSource: () => undefined,
+        fontSource: (assetId: string) =>
+          assetId === FONT_ASSET_ID
+            ? { src: "https://media.test/sanitized/font.woff2" }
+            : undefined,
+      },
+    });
+    expect(withSeam).toContain(
+      `@font-face{font-family:"spr-font-${FONT_ASSET_ID}";src:url(https://media.test/sanitized/font.woff2) format("woff2");font-display:swap}`,
+    );
+    // The unresolved body asset emits no @font-face rule: the browser cannot
+    // find its family, so the stack falls through to the curated fallback.
+    expect(withSeam.match(/@font-face/gu)).toHaveLength(1);
+    expect(withSeam).not.toContain(
+      `@font-face{font-family:"spr-font-${OTHER_FONT_ASSET_ID}"`,
+    );
+
+    const withoutSeam = themeStylesheet({
+      theme: { ...theme, light },
+      blocks: [],
+    });
+    expect(withoutSeam).not.toContain("@font-face");
+    expect(withoutSeam).toContain(`"spr-font-${FONT_ASSET_ID}"`);
+  });
+
+  it("ignores an uploaded asset id outside the validated uuid shape", () => {
+    const theme = baseTheme();
+    const light = {
+      ...theme.light,
+      typography: {
+        ...theme.light.typography,
+        // Defense in depth: the contract validates uuids; a crafted document
+        // must not smuggle arbitrary text into the stylesheet.
+        headingFontAssetId: "evil'); } body { display:none",
+      } as typeof theme.light.typography,
+    };
+    const css = themeStylesheet({ theme: { ...theme, light }, blocks: [] });
+    expect(css).not.toContain("evil");
+    expect(css).toContain('--spr-theme-font-heading:"Bricolage');
+  });
+
+  it("emits a block-level declaration when an override changes only the uploaded asset", () => {
+    const theme = baseTheme();
+    const withOverride = {
+      ...theme,
+      overrides: {
+        blocks: {
+          [BLOCK_ID]: {
+            typography: { headingFontAssetId: FONT_ASSET_ID },
+          },
+        },
+      },
+    };
+    const css = themeStylesheet({
+      theme: withOverride,
+      blocks: [{ id: BLOCK_ID, type: "link" }],
+    });
+    expect(css).toContain(
+      `[data-spr-block-id="${BLOCK_ID}"]{--spr-theme-font-heading:"spr-font-${FONT_ASSET_ID}",`,
+    );
+  });
+
+  it("keeps every delivered family's stack free of a third-party host", () => {
+    for (const family of curatedFontFamilyKeys) {
+      if (!isCuratedFontFamilyDelivered(family)) {
+        continue;
+      }
+      const theme = baseTheme();
+      const light = {
+        ...theme.light,
+        typography: { ...theme.light.typography, headingFont: family },
+      };
+      const css = themeStylesheet({ theme: { ...theme, light }, blocks: [] });
+      expect(css).not.toContain("fonts.googleapis");
+      expect(css).not.toContain("https://");
+    }
   });
 });

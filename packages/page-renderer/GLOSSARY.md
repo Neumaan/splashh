@@ -38,7 +38,9 @@ the root meaning; renderer-specific terms are defined here.
 | Theme variables         | Allowlisted CSS custom properties (`themeVariableNames`, `themeStyle`, `ThemeVariables`) for the T08.01 theme JSON handoff (`--spr-theme-*`); unsafe names/values are omitted and shared `@saas/ui` tokens remain fallbacks. No presets are invented here (T07.01).                                                                                                   |
 | Escaping helpers        | `escapeHtmlText` and `escapeCssCustomPropertyValue`: shared React-server escaping for creator text and allowlisted CSS custom-property values so creator input cannot inject markup, script or CSS (T07.01).                                                                                                                                                          |
 
-| Template term  | Meaning                                                                                             |
-| -------------- | --------------------------------------------------------------------------------------------------- |
-| Entry point    | A file at the package root listed in `exports` (`index.ts`, `styles.css`). The only import surface. |
-| Implementation | Anything under `lib/`. Private: unreachable through the package name, by design.                    |
+| Template term          | Meaning                                                                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry point            | A file at the package root listed in `exports` (`index.ts`, `styles.css`). The only import surface.                                                                                                       |
+| Implementation         | Anything under `lib/`. Private: unreachable through the package name, by design.                                                                                                                          |
+| **Curated font stack** | The CSS `font-family` stack `themeStylesheet` emits for a curated family: the shipped subset family first, then the self-hosted Noto Sans Devanagari fallback, then the generic system fallback (T08.03). |
+| **Uploaded font face** | The `"spr-font-<uuid>"` family an uploaded font's asset id registers; only hosts whose media seam resolves the sanitized file get its @font-face rule.                                                    |
