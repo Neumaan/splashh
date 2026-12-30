@@ -636,9 +636,7 @@ function ControlSelect<K extends ControlKey>({
       onSelect={(next) =>
         onEdit(
           setAppearanceControl(document, "controls", {
-            [key]: isNumericControlKey(key)
-              ? Number.parseInt(next, 10)
-              : next,
+            [key]: isNumericControlKey(key) ? Number.parseInt(next, 10) : next,
           }),
           translator.format(labelKey),
         )

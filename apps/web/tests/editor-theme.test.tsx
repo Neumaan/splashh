@@ -348,9 +348,7 @@ describe("design panel - palette and modes (T08.01)", () => {
     expect(document?.theme?.dark.controls.contentWidth).toBe(680);
     // The document with the numeric control stays schema-valid so the
     // sandboxed preview keeps rendering it.
-    expect(
-      pageDocumentV1DraftSchema.safeParse(document).success,
-    ).toBe(true);
+    expect(pageDocumentV1DraftSchema.safeParse(document).success).toBe(true);
   });
 });
 

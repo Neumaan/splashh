@@ -10,6 +10,7 @@ const RELOADED_BEACON_COUNT = 2;
 const BEACON_RESPONSE_DELAY_MS = 1_500;
 const OVERFLOW_TOLERANCE_PX = 1;
 const CAROUSEL_SLIDE_COUNT = 2;
+const CAROUSEL_CONTROLS = 2;
 const CAROUSEL_LAST_SLIDE = 2;
 const CAROUSEL_FIRST_SLIDE = 1;
 
@@ -503,4 +504,42 @@ test("the T08.04 carousel works with JavaScript disabled and keeps the page over
     );
   }
   await context.close();
+});
+
+test("the carousel keeps one saved reading and keyboard order (T08.04)", async ({
+  page,
+}) => {
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "domcontentloaded" });
+  const slides = page.locator(".spr-carousel-slide");
+  await expect(slides).toHaveCount(CAROUSEL_SLIDE_COUNT);
+
+  // Reading order: the DOM order is the saved order.
+  const texts = await slides.allInnerTexts();
+  expect(texts[0]).toContain("First slide");
+  expect(texts[CAROUSEL_SLIDE_COUNT - 1]).toContain("Second slide");
+
+  // Keyboard order: tabbing from the track reaches the slides' links in
+  // the same saved order, then the two controls. The list holds the track,
+  // both slide links, then Previous and Next — one order for reading and
+  // keyboard, no reordering, no trap.
+  const focused: string[] = [];
+  const track = page.locator(".spr-carousel-track");
+  await track.focus();
+  for (const step of Array.from({
+    length: CAROUSEL_SLIDE_COUNT + CAROUSEL_CONTROLS,
+  }).keys()) {
+    await page.keyboard.press("Tab");
+    const label = await page.evaluate(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) {
+        return active.textContent ?? active.className;
+      }
+      return "none";
+    });
+    focused[step] = String(label).trim();
+  }
+  expect(focused[CAROUSEL_FIRST_SLIDE - 1]).toContain("First slide");
+  expect(focused[CAROUSEL_SLIDE_COUNT - 1]).toContain("Second slide");
+  expect(focused[CAROUSEL_SLIDE_COUNT]).toBe("Previous");
+  expect(focused[CAROUSEL_SLIDE_COUNT + 1]).toBe("Next");
 });

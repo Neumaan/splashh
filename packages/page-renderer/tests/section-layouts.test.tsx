@@ -8,11 +8,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  PageRenderer,
-  fitSectionColumns,
-  sectionColumnsWidth,
-} from "../index";
+import { PageRenderer, fitSectionColumns, sectionColumnsWidth } from "../index";
 import { MEDIA_PRESENTATION, RENDERER_LABELS, RENDER_NOW } from "./fixtures";
 
 /**

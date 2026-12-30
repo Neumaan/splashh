@@ -345,9 +345,9 @@ async function assertNoBlockingAxeViolations(
 }
 
 /** Builds a three-column grid section and returns the preview frame. */
-async function setupThreeColumnGrid(page: Page): Promise<NonNullable<
-  ReturnType<typeof page.frames>["0"]
-> | undefined> {
+async function setupThreeColumnGrid(
+  page: Page,
+): Promise<NonNullable<ReturnType<typeof page.frames>["0"]> | undefined> {
   const state = createWebHarnessState([pageSummary()]);
   await openEditor(page, state);
   for (const title of ["Album", "Single", "Film"]) {
@@ -365,9 +365,9 @@ async function setupThreeColumnGrid(page: Page): Promise<NonNullable<
     .getByRole("list", { name: "Sections" })
     .getByLabel("Columns")
     .selectOption("3");
-  return page.frames().find((candidate) =>
-    candidate.url().endsWith("preview.html"),
-  );
+  return page
+    .frames()
+    .find((candidate) => candidate.url().endsWith("preview.html"));
 }
 
 /** The computed grid track measurement of the preview's first section. */
@@ -414,9 +414,9 @@ test("grid columns fit the actual container width (560 px fits two, 624 px fits 
   await page.getByRole("button", { name: "Desktop", exact: true }).click();
   await expect
     .poll(async () =>
-      frame.locator(".spr-page").evaluate((node) =>
-        node.classList.contains("spr-width-desktop"),
-      ),
+      frame
+        .locator(".spr-page")
+        .evaluate((node) => node.classList.contains("spr-width-desktop")),
     )
     .toBe(true);
   const atFiveSixty = await frame.evaluate(MEASURE_COLUMNS);
@@ -424,13 +424,10 @@ test("grid columns fit the actual container width (560 px fits two, 624 px fits 
 
   // Widening the theme content width to 680 px fits the third column: the
   // container now clears the 624 px three-track width the config derives.
-  await page
-    .getByLabel("Content width")
-    .selectOption(CONTENT_WIDTH_680);
+  await page.getByLabel("Content width").selectOption(CONTENT_WIDTH_680);
   await expect
     .poll(async () => frame.evaluate(MEASURE_COLUMNS))
     .toMatchObject({ columns: GRID_COLUMNS_AT_680 });
   const atSixEighty = await frame.evaluate(MEASURE_COLUMNS);
   expect(atSixEighty.width).toBeGreaterThanOrEqual(threeTrackWidth);
 });
-
