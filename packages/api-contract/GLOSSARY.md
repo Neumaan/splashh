@@ -70,6 +70,9 @@ Terms as they are used inside this package. The root `GLOSSARY-MAP.md` explains 
 | **Visitor report acknowledgement** | The strict `publicReportAckSchema` receipt `{ accepted: true, reportId, caseId, followUpRef, revisionStatus, expiresAt }`; idempotent retries return the same acknowledgement (T07.06). |
 | **Moderation case view** | The strict `moderationCaseSchema` operator projection: case status/outcome, first-submission/resolution timestamps, `mergedCaseIds`, erased marker, grouped submissions/decisions and `upcomingExpiry`; decisions carry actor/time/decision/reason without report evidence copies (T07.06). |
 | **Moderation procedure** | One of the strict `moderation.*` operator routes (`list`, `review`, `reopen`, `merge`, `erase`, `purgeExpired`) guarded at the API by admin + enrolled-2FA role checks (T07.06). |
+| **Font selection** | A theme typography slot's curated family key plus its optional uploaded-font asset id; the curated key is the fallback stack (T08.03). |
+| **Font issue** | The `font` publish-review kind: an undelivered curated family (`font_delivery.family_pending`), a private uploaded font with no public delivery (`font_delivery.uploaded`), or a combination over the initial-font ceiling (`font_budget.exceeded`). |
+| **Sanitized font asset** | A static-WOFF2 upload after server validation and container rebuild; `sanitizedByteLength` is its measured deliverable size. |
 
 ## Boundaries
 

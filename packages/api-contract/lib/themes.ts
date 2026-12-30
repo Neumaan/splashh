@@ -163,6 +163,23 @@ export function collectThemeSnapshotAssetIds(
     if (backdrop.kind === "image") {
       assetIds.push(backdrop.assetId);
     }
+    const typography = theme[variant].typography;
+    if (typography.headingFontAssetId !== undefined) {
+      assetIds.push(typography.headingFontAssetId);
+    }
+    if (typography.bodyFontAssetId !== undefined) {
+      assetIds.push(typography.bodyFontAssetId);
+    }
+  }
+  if (theme.typeDefaults !== undefined) {
+    for (const override of Object.values(theme.typeDefaults)) {
+      if (override.typography?.headingFontAssetId !== undefined) {
+        assetIds.push(override.typography.headingFontAssetId);
+      }
+      if (override.typography?.bodyFontAssetId !== undefined) {
+        assetIds.push(override.typography.bodyFontAssetId);
+      }
+    }
   }
   return assetIds;
 }

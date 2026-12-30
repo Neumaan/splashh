@@ -63,6 +63,15 @@ export type ThemeMode = z.infer<typeof themeModeSchema>;
 export const themeTypographySchema = z.strictObject({
   headingFont: z.enum(themeHeadingFonts),
   bodyFont: z.enum(themeBodyFonts),
+  /**
+   * The owner's sanitized uploaded font asset overriding the curated heading
+   * face (T08.03). The curated key stays as the fallback stack; an uploaded
+   * font is private-use and publish review blocks it from public delivery
+   * (O-S6-01/T13.01) instead of substituting another family.
+   */
+  headingFontAssetId: z.uuid().optional(),
+  /** The body-face counterpart of `headingFontAssetId`. */
+  bodyFontAssetId: z.uuid().optional(),
   bodySize: literalUnion(themeBodySizes),
 });
 export type ThemeTypography = z.infer<typeof themeTypographySchema>;

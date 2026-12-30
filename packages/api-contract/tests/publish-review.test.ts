@@ -5,12 +5,18 @@ import {
   collectAssetReferences,
   collectBlockPublishReadinessIssues,
   collectPublishReviewIssues,
+  collectThemeFontIssues,
+  fontIssuesForSelections,
   pageDocumentV1DraftSchema,
   pagesReviewPublishInputSchema,
   pagesReviewPublishOutputSchema,
   publishReviewIssueSchema,
+  themeFontPolicy,
   type PageDocumentV1Draft,
+  type ThemeFontPolicy,
+  type ThemeTypography,
 } from "../index";
+import { themePresets } from "@saas/config/themes";
 
 /**
  * Table-driven readiness coverage for the shared publish-review contract
@@ -691,5 +697,207 @@ describe("pages.reviewPublish contract", () => {
       expect(issue.blockId).toBeNull();
       expect(publishReviewIssueSchema.safeParse(issue).success).toBe(true);
     }
+  });
+});
+
+interface ThemeFixture {
+  mode: unknown;
+  light: PresetAppearance;
+  dark: PresetAppearance;
+  typeDefaults?: Record<string, unknown>;
+  overrides?: Record<string, unknown>;
+}
+
+type PresetAppearance = (typeof themePresets)[number]["light"];
+
+/** A complete theme built from the first launch preset, as a fixture base. */
+function peachThemeFixture(): ThemeFixture {
+  const preset = themePresets[0];
+  if (preset === undefined) {
+    throw new Error("missing preset fixture");
+  }
+  return {
+    mode: preset.defaultMode,
+    light: { ...preset.light, typography: { ...preset.light.typography } },
+    dark: { ...preset.dark, typography: { ...preset.dark.typography } },
+  };
+}
+
+/** One variant's typography with a patch applied, keeping the typed shape. */
+function withVariantTypography(
+  theme: ThemeFixture,
+  variant: "light" | "dark",
+  patch: Partial<ThemeTypography>,
+): ThemeFixture {
+  const values = theme[variant];
+  return {
+    ...theme,
+    [variant]: {
+      ...values,
+      typography: { ...values.typography, ...patch },
+    },
+  };
+}
+
+/** Parses the theme into a valid draft document or fails the fixture. */
+function draftWithTheme(theme: ThemeFixture): unknown {
+  const document = {
+    schemaVersion: 1,
+    profile: { displayName: "Asha Brown", bio: "Sound designer." },
+    blocks: [],
+    theme,
+  };
+  const parsed = pageDocumentV1DraftSchema.safeParse(document);
+  if (!parsed.success) {
+    throw new Error(
+      `invalid draft fixture: ${JSON.stringify(parsed.error.issues)}`,
+    );
+  }
+  return parsed.data;
+}
+
+describe("theme font readiness (T08.03)", () => {
+  const FONT_ASSET_ID = "01980400-0000-7000-8000-0000000000f3";
+
+  it("reviews the shipped starter pair clean", () => {
+    expect(collectThemeFontIssues(draftWithTheme(peachThemeFixture()))).toEqual([]);
+  });
+
+  it("blocks a curated family whose files have not shipped (O-S8-06), never substituting", () => {
+    const theme = withVariantTypography(peachThemeFixture(), "light", {
+      headingFont: "lora",
+    });
+    const issues = collectPublishReviewIssues(draftWithTheme(theme));
+    expect(issues).toContainEqual({
+      kind: "font",
+      blockId: null,
+      field: "theme.light.typography.headingFont",
+      reason: "font_delivery.family_pending",
+    });
+  });
+
+  it("blocks an uploaded font from public delivery (O-S6-01, T13.01)", () => {
+    const theme = withVariantTypography(peachThemeFixture(), "dark", {
+      bodyFontAssetId: FONT_ASSET_ID,
+    });
+    const issues = collectPublishReviewIssues(draftWithTheme(theme));
+    expect(issues).toContainEqual({
+      kind: "font",
+      blockId: null,
+      field: "theme.dark.typography.bodyFontAssetId",
+      reason: "font_delivery.uploaded",
+    });
+  });
+
+  it("reports a block-level font override against its block", () => {
+    const theme = peachThemeFixture();
+    theme.overrides = {
+      blocks: {
+        [BLOCK_ID]: {
+          typography: { headingFont: "space-mono" },
+        },
+      },
+    };
+    const issues = collectPublishReviewIssues(draftWithTheme(theme));
+    expect(issues).toContainEqual({
+      kind: "font",
+      blockId: BLOCK_ID,
+      field: "theme.typography.headingFont",
+      reason: "font_delivery.family_pending",
+    });
+  });
+
+  it("reports a combination over the initial-font ceiling with the contributing fonts' field", () => {
+    // Policy seam: the confirmed policy cannot exceed today (the config test
+    // pins every combination inside D223's ceiling), so the classification is
+    // proven against a policy whose ceiling the current families exceed.
+    const ceilingTooSmall: ThemeFontPolicy = {
+      ...themeFontPolicy,
+      ceilingBytes: 1,
+    };
+    const issues = fontIssuesForSelections(
+      [
+        {
+          blockId: null,
+          field: "theme.light.typography.headingFont",
+          font: "bricolage-grotesque",
+          assetId: undefined,
+        },
+        {
+          blockId: null,
+          field: "theme.light.typography.bodyFont",
+          font: "dm-sans",
+          assetId: undefined,
+        },
+      ],
+      ceilingTooSmall,
+    );
+    expect(issues).toEqual([
+      {
+        kind: "font",
+        blockId: null,
+        field: "theme.typography",
+        reason: "font_budget.exceeded",
+      },
+    ]);
+  });
+
+  it("keeps every delivered-family combination free of budget issues", () => {
+    const issues = fontIssuesForSelections(
+      [
+        {
+          blockId: null,
+          field: "theme.light.typography.headingFont",
+          font: "bricolage-grotesque",
+          assetId: undefined,
+        },
+        {
+          blockId: null,
+          field: "theme.light.typography.bodyFont",
+          font: "dm-sans",
+          assetId: undefined,
+        },
+      ],
+      themeFontPolicy,
+    );
+    expect(issues).toEqual([]);
+  });
+
+  it("collects uploaded font asset references from every theme home", () => {
+    const theme = withVariantTypography(peachThemeFixture(), "light", {
+      headingFontAssetId: ASSET_ID,
+    });
+    theme.overrides = {
+      blocks: {
+        [BLOCK_ID]: {
+          typography: { headingFont: "dm-sans", bodyFontAssetId: ASSET_ID },
+        },
+      },
+    };
+    const references = collectAssetReferences(draftWithTheme(theme));
+    expect(references).toContainEqual({
+      blockId: null,
+      field: "theme.light.typography.headingFontAssetId",
+      assetId: ASSET_ID,
+    });
+    expect(references).toContainEqual({
+      blockId: BLOCK_ID,
+      field: "theme.typography.bodyFontAssetId",
+      assetId: ASSET_ID,
+    });
+  });
+
+  it("surfaces font issues on an otherwise publishable document", () => {
+    const theme = withVariantTypography(peachThemeFixture(), "light", {
+      headingFont: "playfair-display",
+    });
+    expect(collectPublishReviewIssues(draftWithTheme(theme))).toEqual([
+      {
+        kind: "font",
+        blockId: null,
+        field: "theme.light.typography.headingFont",
+        reason: "font_delivery.family_pending",
+      },
+    ]);
   });
 });

@@ -11,6 +11,7 @@ import {
   blockDraftSchemas,
   blockTypeNames,
   collectAssetReferences,
+  collectThemeSnapshotAssetIds,
   pageDocumentV1DraftSchema,
   pageDocumentV1PublishSchema,
   themeAppearanceValuesSchema,
@@ -21,6 +22,7 @@ import {
   themeTypeDefaultsSchema,
   type ThemeOverride,
   type PageTheme,
+  type ThemeSnapshotDocument,
 } from "../index";
 
 /**
@@ -414,5 +416,112 @@ describe("theme in the page document (T08.01)", () => {
       field: "theme.dark.backdrop.assetId",
       assetId: ASSET_ID,
     });
+  });
+});
+
+describe("theme font selections (T08.03)", () => {
+  const FONT_ASSET_ID = "01980300-0000-7000-8000-0000000000fa";
+
+  it("accepts an uploaded font asset per typography slot as the curated fallback's override", () => {
+    const values = presetAppearance("peach", "light");
+    const parsed = themeAppearanceValuesSchema.safeParse({
+      ...values,
+      typography: {
+        ...values.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects a non-uuid font asset id", () => {
+    const values = presetAppearance("peach", "light");
+    expect(
+      themeAppearanceValuesSchema.safeParse({
+        ...values,
+        typography: { ...values.typography, bodyFontAssetId: "not-a-uuid" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a font outside the curated library", () => {
+    const values = presetAppearance("peach", "light");
+    expect(
+      themeAppearanceValuesSchema.safeParse({
+        ...values,
+        typography: { ...values.typography, headingFont: "comic-sans" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("collects uploaded font assets for publish readiness from every home", () => {
+    const theme = completeTheme();
+    const document = {
+      schemaVersion: 1,
+      theme: {
+        ...theme,
+        light: {
+          ...theme.light,
+          typography: {
+            ...theme.light.typography,
+            headingFontAssetId: FONT_ASSET_ID,
+          },
+        },
+        typeDefaults: {
+          link: {
+            typography: {
+              bodyFont: "dm-sans",
+              bodyFontAssetId: ASSET_ID,
+            },
+          },
+        },
+        overrides: {
+          blocks: {
+            [BLOCK_ID]: {
+              typography: { headingFont: "bricolage-grotesque" },
+            },
+          },
+        },
+      },
+    };
+    const references = collectAssetReferences(document);
+    expect(references).toContainEqual({
+      blockId: null,
+      field: "theme.light.typography.headingFontAssetId",
+      assetId: FONT_ASSET_ID,
+    });
+    expect(references).toContainEqual({
+      blockId: null,
+      field: "theme.typeDefaults.link.typography.bodyFontAssetId",
+      assetId: ASSET_ID,
+    });
+    expect(references).not.toContainEqual(
+      expect.objectContaining({ field: "theme.typography.headingFont" }),
+    );
+  });
+
+  it("collects uploaded font assets referenced by a private theme snapshot", () => {
+    const theme = completeTheme();
+    const snapshot: ThemeSnapshotDocument = {
+      mode: theme.mode,
+      light: {
+        ...theme.light,
+        typography: {
+          ...theme.light.typography,
+          headingFontAssetId: FONT_ASSET_ID,
+        },
+      },
+      dark: theme.dark,
+      typeDefaults: {
+        link: {
+          typography: {
+            bodyFont: "dm-sans",
+            bodyFontAssetId: ASSET_ID,
+          },
+        },
+      },
+    };
+    expect(collectThemeSnapshotAssetIds(snapshot)).toContain(FONT_ASSET_ID);
+    expect(collectThemeSnapshotAssetIds(snapshot)).toContain(ASSET_ID);
   });
 });
