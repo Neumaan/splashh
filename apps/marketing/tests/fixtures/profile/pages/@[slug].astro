@@ -139,7 +139,6 @@ const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
 export function getStaticPaths() {
   return ["asha", "deva", "sunset"].map((slug) => ({ params: { slug } }));
 }
-
 ---
 
 <ProfilePage
