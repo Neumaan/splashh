@@ -53,6 +53,6 @@ jobs:
       # compiles: esbuild for the API, Vite for the SPA, Astro for marketing.
       - name: Production build
         run: pnpm build
-      # `--pass-with-no-tests` keeps this green until the first scenario lands;
-      # browsers are installed once that happens.
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps
       - run: pnpm test:e2e
