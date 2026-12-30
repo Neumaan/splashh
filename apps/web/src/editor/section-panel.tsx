@@ -254,9 +254,8 @@ function SectionChildrenList({
             variant="ghost"
             size="sm"
             disabled={readOnly}
-            aria-label={translator.format("editor.sections.moveOut", {
+            aria-label={translator.format("editor.sections.moveOutLong", {
               label: blockSummary(child, translator),
-              section: section.name ?? "",
             })}
             onClick={() => moveSectionChildOutCommand(context, child.id)}
           >
@@ -593,7 +592,7 @@ function UngroupedRow({
         variant="ghost"
         size="sm"
         disabled={readOnly || !movable || target === ""}
-        aria-label={translator.format("editor.sections.moveIntoLabel", {
+        aria-label={translator.format("editor.sections.moveIntoButtonLong", {
           label: summary,
         })}
         onClick={move}

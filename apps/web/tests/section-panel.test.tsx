@@ -25,11 +25,12 @@ const document: PageDocumentV1Draft = {
 };
 
 function stubContext(): CommandContext {
-  const editorResult: UseEditorStateResult<PageDocumentV1Draft> = makeEditorResult({
-    pageState: document,
-    pending: [],
-    status: "confirmed-local",
-  });
+  const editorResult: UseEditorStateResult<PageDocumentV1Draft> =
+    makeEditorResult({
+      pageState: document,
+      pending: [],
+      status: "confirmed-local",
+    });
   const translator: CommandContext["translator"] = stubTranslator();
   return {
     editor: editorResult,

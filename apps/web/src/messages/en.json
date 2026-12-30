@@ -516,7 +516,9 @@
       "pinClearConfirm": "Move and clear pin",
       "cancel": "Cancel",
       "moveOutShort": "Move out",
-      "moveOutAnnounced": "Moved {label} out of {section}."
+      "moveOutAnnounced": "Moved {label} out of {section}.",
+      "moveIntoButtonLong": "Move into section: {label}",
+      "moveOutLong": "Move out: {label}"
     },
     "inspector": {
       "title": "Inspector",
