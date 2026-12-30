@@ -170,6 +170,42 @@ export function setPaletteRole(
   };
 }
 
+/**
+ * Sets the page's heading or body font selection (T08.03): a curated family
+ * clears any uploaded asset from the slot (the family keeps its own stack),
+ * while an uploaded sanitized font asset rides over the curated fallback.
+ */
+export function setThemeFont(
+  document: PageDocumentV1Draft,
+  slot: "heading" | "body",
+  selection:
+    | { readonly curated: PageTheme["light"]["typography"]["headingFont"] }
+    | { readonly assetId: string },
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  const fontKey = slot === "heading" ? "headingFont" : "bodyFont";
+  const assetKey =
+    slot === "heading" ? "headingFontAssetId" : "bodyFontAssetId";
+  const patch =
+    "curated" in selection
+      ? { [fontKey]: selection.curated, [assetKey]: undefined }
+      : { [assetKey]: selection.assetId };
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      light: {
+        ...theme.light,
+        typography: { ...theme.light.typography, ...patch },
+      },
+      dark: {
+        ...theme.dark,
+        typography: { ...theme.dark.typography, ...patch },
+      },
+    },
+  };
+}
+
 /** Declares the appearance mode: Fixed light, Fixed dark or Visitor system. */
 export function setThemeMode(
   document: PageDocumentV1Draft,

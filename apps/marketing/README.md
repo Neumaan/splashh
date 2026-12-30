@@ -122,6 +122,26 @@ layer's HIT/MISS, source-normalized shared entries, t0/t0+4m/t0+5m permission,
 visibility transitions and malformed metadata; a local Worker run with a stub
 API is not deployed evidence. T07.02 and T08.01 remain open dependencies.
 
+## Self-hosted public fonts (T08.03, CUS-03)
+
+Published profiles load the curated font families self-hosted: `@saas/ui/fonts.css`
+(imported through `src/styles/global.css` into `ProfileLayout`) registers the
+delivered families with `@font-face` unicode-range rules, so a cold load fetches
+only the same-origin latin subsets the rendered text resolves to — never a
+third-party font host. The library (six confirmed families), delivery flags,
+measured subset bytes and licence paths are owned by `@saas/config/fonts`
+(`curatedFontFamilies`, `curatedFontFaces`, `curatedFontLicenceRecords`); today
+only the two platform faces (Bricolage Grotesque, DM Sans) ship, and the other
+four families stay blocked until the written D54 licence exception is recorded
+(O-S8-06). Every shipped family's OFL-1.1 record is served at its config-declared
+path from `public/licenses/fonts/<family>/OFL.txt`.
+`tests/profile-astro.test.ts` builds the profile fixture and measures the
+emitted subset files against the registry values D223's
+`limits.budgets.initialFontsKib` ceiling counts; `e2e/profile.spec.ts`
+re-measures the real browser cold load and asserts same-origin latin-only font
+requests, plus a mixed-script Devanagari fixture page (`/@deva`) proving
+Devanagari content renders and wraps through the fallback stack.
+
 ## Visitor reports (T07.06)
 
 `src/components/ReportControl.astro` renders the catalog-backed “Report this page” link in the `ProfileLayout` footer slot outside the creator-rendered surface, so creator custom CSS cannot hide or remove it. It links to `routes.marketing.report(slug)` (`/report?slug=...`). `src/pages/report.astro` (`prerender = false`) resolves the request through `resolveReportPage` in `src/lib/report.ts`: it loads the strict public profile snapshot and the server-minted challenge from `GET /api/public/reports/token` (via `safeFetch`), renders `ReportPage.astro` only when both exist, and returns strict `no-store` 404/503 states otherwise (missing page vs unavailable intake stay distinct). `ReportPage.astro` is static SSR markup inside the neutral `UtilityLayout` with zero client JavaScript: a native `POST` form to `routes.api.publicReports()` carrying slug, revision id, submission token, timing token, honeypot, target (whole page/block/individual link from the rendered document), configured categories, 2000-character-capped optional details, optional email and follow-up guidance; the approved prohibited-content policy copy comes from `src/messages/en.json` under `report.*`. The middleware caches only `/@{slug}`; `/report` always sets `no-store`, the shared security headers and a CSP whose `form-action` permits the configured API origin. `tests/report.test.ts` covers the catalog helpers and snapshot-then-challenge resolution; `tests/fixtures/report` + `tests/report-astro.test.ts` compile the production component and verify the zero-script native form fields, configured categories/limits, explicit no-form states and report footer control; `tests/profile-astro.test.ts` asserts the footer control renders outside the creator surface. Deployed provider/browser report flow evidence remains open with T14.01-T14.04.

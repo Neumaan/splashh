@@ -25,11 +25,18 @@ const animatedPngBase64 =
 
 const malformedBase64 = "/9j/AAEC";
 
+// A real 512-byte static WOFF2 (the same fontTools-built file the API
+// sanitizer tests use), plus bytes that are not WOFF2 at all.
+const fontWoff2Base64 =
+  "d09GMgABAAAAAAIAAAoAAAAABIgAAAG3AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqBeIEdATYCJAMkCxQABCAFgmUHNBtnA2Aeg+NuKa0eeQxtwaAMpo946H+/dmfe20VUm3fxuolE5FCChkSlems0Uif/n8a97/53AhOo5gTw7mNw3TJYihTa0vpWApS3/AcGmDjX+SpxO08czadYBTjwgUb7zAPr29LoQV7wSeh1bsD4SWwWVSwmk36ckmx0hK5CIYB1dDQK4ESqKJoASI1nAMCyOlEwHkYoaZaB+ksD1404aVgA6AGjQA/mgCMAKgijCjVduanjQX0ADg/GFbYxmIbt3uT4a/O/9/cB2GtLdo7qfmK0319nnYkRC3/4d5A+v/PyuIbnYBH3+n0Odne8Ugl2ZqufytsAgeD+Dp46nMg/C1Hf4HHjbhu3eW3lTRlFguCc/s58JZaILwEA6Ilb8ng1H39mUkacUeEkArnPGzdc8WIHQo8iQAIAoN8bIBD6ESB16RegGCeAQC0SWvps7beNcaGKyoYwLT4Q0qBbodg2a1cVWiadzrZtOi8sz3trhHzBbb+MlZmLFbAvxonT5lg3HLLeDQXL5nrWEIRC0ciadXkj2AZLlvUp4rvKRlatmViySMHJxrHdoZ51AEVDeyyt09LRMzAyMQM=";
+
+const notAFontBase64 = "bm90LXdvZmYyAAAAAAAAAAAAAAAA";
+
 export interface MediaFixture {
   readonly filename: string;
   readonly contentType: string;
   readonly base64: string;
-  readonly kind: "still" | "gps" | "animated" | "malformed";
+  readonly kind: "still" | "gps" | "animated" | "malformed" | "font";
 }
 
 export const MEDIA_FIXTURES = {
@@ -80,6 +87,18 @@ export const MEDIA_FIXTURES = {
     contentType: "image/jpeg",
     base64: malformedBase64,
     kind: "malformed",
+  },
+  fontWoff2: {
+    filename: "grotesk-book.woff2",
+    contentType: "font/woff2",
+    base64: fontWoff2Base64,
+    kind: "font",
+  },
+  notAFont: {
+    filename: "decoy.woff2",
+    contentType: "font/woff2",
+    base64: notAFontBase64,
+    kind: "font",
   },
 } as const satisfies Record<string, MediaFixture>;
 

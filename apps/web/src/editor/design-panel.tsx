@@ -6,6 +6,11 @@ import type {
   ThemeOverride,
   ThemeSnapshotView,
 } from "@saas/api-contract";
+import {
+  curatedFontFamilies,
+  isCuratedFontFamilyDelivered,
+  type CuratedFontFamily,
+} from "@saas/config/fonts";
 import { limits } from "@saas/config/limits";
 import {
   themeGradientAngleDefault,
@@ -73,11 +78,13 @@ import {
   setAppearanceControl,
   setBlockOverride,
   setPaletteRole,
+  setThemeFont,
   setSceneTiming,
   setThemeMode,
   setVariantBackdrop,
   type SceneTimingChoice,
 } from "./theme-commands";
+import type { FontAssetOption, FontAssetsPort } from "./font-assets-port";
 import type { ImageAssetOption } from "./content-image-fields";
 import type { ThemeSnapshotsPort } from "./theme-snapshots-port";
 
@@ -98,6 +105,7 @@ export interface DesignPanelProps {
   readonly selectedBlockId: string | null;
   readonly readOnly: boolean;
   readonly snapshotsPort: ThemeSnapshotsPort;
+  readonly fontAssetsPort: FontAssetsPort;
   /** Ready owned assets offered as image backdrops; absent falls back to the asset-id input. */
   readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly onEdit: (next: PageDocumentV1Draft, announcement: string) => void;
@@ -137,6 +145,7 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
           selectedBlockId={props.selectedBlockId}
           readOnly={props.readOnly}
           snapshotsPort={props.snapshotsPort}
+          fontAssetsPort={props.fontAssetsPort}
           readyAssets={props.readyAssets}
           activeVariant={activeVariant}
           variant={variant}
@@ -155,6 +164,7 @@ function DesignPanelSections({
   selectedBlockId,
   readOnly,
   snapshotsPort,
+  fontAssetsPort,
   readyAssets,
   activeVariant,
   variant,
@@ -167,6 +177,7 @@ function DesignPanelSections({
   readonly selectedBlockId: string | null;
   readonly readOnly: boolean;
   readonly snapshotsPort: ThemeSnapshotsPort;
+  readonly fontAssetsPort: FontAssetsPort;
   readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly activeVariant: "light" | "dark";
   readonly variant: "light" | "dark";
@@ -185,6 +196,7 @@ function DesignPanelSections({
         variant={variant}
         onVariantChange={onVariantChange}
         onEdit={onEdit}
+        fontAssetsPort={fontAssetsPort}
       />
       <ThemeToolingSections
         document={document}
@@ -199,6 +211,17 @@ function DesignPanelSections({
   );
 }
 
+interface AppearanceSectionsProps {
+  readonly document: PageDocumentV1Draft;
+  readonly readOnly: boolean;
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
+  readonly activeVariant: "light" | "dark";
+  readonly variant: "light" | "dark";
+  readonly onVariantChange: (variant: "light" | "dark") => void;
+  readonly onEdit: DesignPanelEdit;
+  readonly fontAssetsPort: FontAssetsPort;
+}
+
 function AppearanceSections({
   document,
   readOnly,
@@ -207,15 +230,8 @@ function AppearanceSections({
   variant,
   onVariantChange,
   onEdit,
-}: {
-  readonly document: PageDocumentV1Draft;
-  readonly readOnly: boolean;
-  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
-  readonly activeVariant: "light" | "dark";
-  readonly variant: "light" | "dark";
-  readonly onVariantChange: (variant: "light" | "dark") => void;
-  readonly onEdit: DesignPanelEdit;
-}): ReactElement {
+  fontAssetsPort,
+}: AppearanceSectionsProps): ReactElement {
   const theme = documentTheme(document);
   return (
     <>
@@ -242,6 +258,13 @@ function AppearanceSections({
         onVariantChange={onVariantChange}
         readOnly={readOnly}
         onEdit={onEdit}
+      />
+      <FontsSection
+        document={document}
+        theme={theme}
+        readOnly={readOnly}
+        onEdit={onEdit}
+        fontAssetsPort={fontAssetsPort}
       />
       <ControlsSection
         document={document}
@@ -1381,6 +1404,214 @@ function PaletteRoleField({
       />
       {translator.format(labelKey)}
     </label>
+  );
+}
+
+const FONT_FAMILY_LABELS: Readonly<
+  Record<CuratedFontFamily["key"], WebMessageKey>
+> = {
+  "bricolage-grotesque": "editor.theme.fontFamilyBricolageGrotesque",
+  "dm-sans": "editor.theme.fontFamilyDmSans",
+  "playfair-display": "editor.theme.fontFamilyPlayfairDisplay",
+  lora: "editor.theme.fontFamilyLora",
+  "space-mono": "editor.theme.fontFamilySpaceMono",
+  "noto-sans-devanagari": "editor.theme.fontFamilyNotoSansDevanagari",
+};
+
+const FONT_UPLOAD_VALUE_PREFIX = "asset:";
+
+function fontOptionLabel(
+  translator: ReturnType<typeof useWebTranslator>,
+  family: CuratedFontFamily,
+): string {
+  const label = translator.format(FONT_FAMILY_LABELS[family.key]);
+  return isCuratedFontFamilyDelivered(family.key)
+    ? label
+    : translator.format("editor.theme.fontPendingOption", { name: label });
+}
+
+function selectedFontValue(font: string, assetId: string | undefined): string {
+  return assetId === undefined ? font : `${FONT_UPLOAD_VALUE_PREFIX}${assetId}`;
+}
+
+/** One font slot's select control: curated families plus the owner's uploads. */
+function FontSelectField({
+  slot,
+  labelKey,
+  font,
+  assetId,
+  fontAssets,
+  onSelect,
+}: {
+  readonly slot: "heading" | "body";
+  readonly labelKey: WebMessageKey;
+  readonly font: string;
+  readonly assetId: string | undefined;
+  readonly fontAssets: readonly FontAssetOption[];
+  readonly onSelect: (slot: "heading" | "body", value: string) => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <label className="flex flex-col gap-1 text-control">
+      {translator.format(labelKey)}
+      <select
+        aria-label={translator.format(labelKey)}
+        value={selectedFontValue(font, assetId)}
+        onChange={(event) => {
+          onSelect(slot, event.target.value);
+        }}
+      >
+        {curatedFontFamilies.map((family) => (
+          <option
+            key={family.key}
+            value={family.key}
+            disabled={!isCuratedFontFamilyDelivered(family.key)}
+          >
+            {fontOptionLabel(translator, family)}
+          </option>
+        ))}
+        {fontAssets.length > 0 ? (
+          <optgroup label={translator.format("editor.theme.fontUploadedGroup")}>
+            {fontAssets.map((asset) => (
+              <option
+                key={asset.assetId}
+                value={`${FONT_UPLOAD_VALUE_PREFIX}${asset.assetId}`}
+              >
+                {asset.filename}
+              </option>
+            ))}
+          </optgroup>
+        ) : null}
+      </select>
+    </label>
+  );
+}
+
+/** Loads the owner's ready uploaded fonts; an unavailable port yields none. */
+function useFontAssets(port: FontAssetsPort): readonly FontAssetOption[] {
+  const [fontAssets, setFontAssets] = useState<readonly FontAssetOption[]>([]);
+  useEffect(() => {
+    let active = true;
+    void port
+      .list()
+      .then((assets) => {
+        if (active) {
+          setFontAssets(assets);
+        }
+        return undefined;
+      })
+      .catch(() => {
+        // An unavailable library leaves the curated families selectable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [port]);
+  return fontAssets;
+}
+
+/**
+ * Applies one font-slot selection and returns the edit announcement. Every
+ * enabled option is either a delivered curated family or an uploaded asset,
+ * so an unknown value returns no edit (the theme stays untouched).
+ */
+function applyFontSelection(
+  document: PageDocumentV1Draft,
+  slot: "heading" | "body",
+  value: string,
+  fontAssets: readonly FontAssetOption[],
+  translator: ReturnType<typeof useWebTranslator>,
+):
+  | { readonly document: PageDocumentV1Draft; readonly announcement: string }
+  | undefined {
+  const uploaded = fontAssets.find(
+    (asset) => `${FONT_UPLOAD_VALUE_PREFIX}${asset.assetId}` === value,
+  );
+  const family = curatedFontFamilies.find((entry) => entry.key === value);
+  let next: PageDocumentV1Draft;
+  let label: string;
+  if (uploaded !== undefined) {
+    next = setThemeFont(document, slot, { assetId: uploaded.assetId });
+    label = uploaded.filename;
+  } else if (family !== undefined) {
+    next = setThemeFont(document, slot, { curated: family.key });
+    label = fontOptionLabel(translator, family);
+  } else {
+    return undefined;
+  }
+  return {
+    document: next,
+    announcement: translator.format(
+      slot === "heading"
+        ? "editor.theme.headingFontAnnounced"
+        : "editor.theme.bodyFontAnnounced",
+      { name: label },
+    ),
+  };
+}
+
+/**
+ * The T08.03 font pairing controls: one heading and one body selection over
+ * the curated library plus the owner's uploaded fonts. A family whose files
+ * have not shipped yet (O-S8-06) is offered disabled rather than selectable,
+ * so no theme can silently fall back from a choice the host cannot deliver.
+ */
+function FontsSection({
+  document,
+  theme,
+  readOnly,
+  onEdit,
+  fontAssetsPort,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly theme: PageTheme;
+  readonly readOnly: boolean;
+  readonly onEdit: DesignPanelEdit;
+  readonly fontAssetsPort: FontAssetsPort;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const fontAssets = useFontAssets(fontAssetsPort);
+  const select = (slot: "heading" | "body", value: string): void => {
+    const selection = applyFontSelection(
+      document,
+      slot,
+      value,
+      fontAssets,
+      translator,
+    );
+    if (selection === undefined) {
+      return;
+    }
+    onEdit(selection.document, selection.announcement);
+  };
+  return (
+    <fieldset
+      className="mt-4 flex flex-col gap-3"
+      disabled={readOnly}
+      data-testid="theme-fonts"
+    >
+      <legend className="text-control font-semibold">
+        {translator.format("editor.theme.fontsLabel")}
+      </legend>
+      <div className="grid grid-cols-2 gap-3">
+        <FontSelectField
+          slot="heading"
+          labelKey="editor.theme.controlHeadingFont"
+          font={theme.light.typography.headingFont}
+          assetId={theme.light.typography.headingFontAssetId}
+          fontAssets={fontAssets}
+          onSelect={select}
+        />
+        <FontSelectField
+          slot="body"
+          labelKey="editor.theme.controlBodyFont"
+          font={theme.light.typography.bodyFont}
+          assetId={theme.light.typography.bodyFontAssetId}
+          fontAssets={fontAssets}
+          onSelect={select}
+        />
+      </div>
+    </fieldset>
   );
 }
 

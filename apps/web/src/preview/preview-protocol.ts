@@ -27,6 +27,16 @@ export const PREVIEW_SELECT_PROFILE_MESSAGE_TYPE = "saas.page.select-profile";
 /** The preview device widths the editor host can request (D230). */
 export type PreviewWidth = "phone" | "desktop";
 
+/**
+ * One owner-scoped preview URL for an uploaded font the document references
+ * (T08.03): the host resolves them through the media RPC because the
+ * sandboxed entry cannot call the API itself.
+ */
+export interface PreviewFontSource {
+  readonly assetId: string;
+  readonly src: string;
+}
+
 /** The one message the host posts into the preview iframe. */
 export interface PreviewMessage {
   readonly type: typeof PREVIEW_MESSAGE_TYPE;
@@ -34,6 +44,7 @@ export interface PreviewMessage {
   readonly now: Date | string;
   readonly width: PreviewWidth;
   readonly labels: RendererLabels;
+  readonly fonts: readonly PreviewFontSource[];
 }
 
 /** The one message the preview frame posts back: listener ready. */

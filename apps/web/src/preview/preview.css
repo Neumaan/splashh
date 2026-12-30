@@ -5,4 +5,5 @@
  * `index.html` links `src/styles/app.css`.
  */
 @import "@saas/ui/tokens.css";
+@import "@saas/ui/fonts.css";
 @import "@saas/page-renderer/styles.css";

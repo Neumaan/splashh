@@ -6,6 +6,7 @@ import type {
 import { describe, expect, it } from "vitest";
 
 import { defaultPageTheme } from "@saas/page-renderer";
+import { themeStarterTypography } from "@saas/config/themes";
 
 import {
   applyThemePreset,
@@ -18,6 +19,7 @@ import {
   resetSectionOverrides,
   setBlockOverride,
   setPaletteRole,
+  setThemeFont,
   setSceneTiming,
   setVariantBackdrop,
 } from "../src/editor/theme-commands";
@@ -181,6 +183,52 @@ describe("theme commands (T08.01)", () => {
     // Removing the last section clears the map entirely.
     const cleared = resetSectionOverrides(after, otherId);
     expect(cleared.theme?.overrides?.sections).toBeUndefined();
+  });
+});
+
+describe("theme font commands (T08.03)", () => {
+  const FONT_ASSET_ID = "01950000-0000-7000-8000-0000000000f7";
+
+  it("a curated family sets both variants and clears an uploaded asset", () => {
+    const withAsset = setThemeFont(
+      applyThemePreset(themedDocument(), "sage"),
+      "heading",
+      {
+        assetId: FONT_ASSET_ID,
+      },
+    );
+    const after = setThemeFont(withAsset, "heading", {
+      curated: "space-mono",
+    });
+    expect(after.theme?.light.typography.headingFont).toBe("space-mono");
+    expect(after.theme?.dark.typography.headingFont).toBe("space-mono");
+    expect(after.theme?.light.typography.headingFontAssetId).toBeUndefined();
+    expect(after.theme?.dark.typography.headingFontAssetId).toBeUndefined();
+  });
+
+  it("an uploaded font sets the asset id on both variants over the family", () => {
+    const after = setThemeFont(
+      applyThemePreset(themedDocument(), "sage"),
+      "body",
+      { assetId: FONT_ASSET_ID },
+    );
+    // Every starter shares the curated pairing, so the family the upload
+    // rides over stays the declared starter body font (config source).
+    expect(after.theme?.light.typography.bodyFont).toBe(
+      themeStarterTypography.bodyFont,
+    );
+    expect(after.theme?.light.typography.bodyFontAssetId).toBe(FONT_ASSET_ID);
+    expect(after.theme?.dark.typography.bodyFontAssetId).toBe(FONT_ASSET_ID);
+  });
+
+  it("each slot edits only its own typography slot", () => {
+    const base = applyThemePreset(themedDocument(), "peach");
+    const after = setThemeFont(base, "heading", { curated: "dm-sans" });
+    expect(after.theme?.light.typography.headingFont).toBe("dm-sans");
+    expect(after.theme?.light.typography.bodyFont).toBe(
+      documentTheme(base).light.typography.bodyFont,
+    );
+    expect(after.theme?.light.typography.bodyFontAssetId).toBeUndefined();
   });
 });
 

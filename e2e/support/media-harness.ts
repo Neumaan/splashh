@@ -12,7 +12,7 @@ import { buildRpcPayload, type TestSession } from "./web-harness";
  * release, replacement and typed deletion against real fixture bytes.
  */
 
-type MediaAssetKind = "image" | "avatar";
+type MediaAssetKind = "image" | "avatar" | "font";
 type MediaAssetStatus = "processing" | "ready" | "failed";
 type MediaReferenceKind = "draft" | "live";
 type MediaHoldScopeKind = "working_copy" | "page";
@@ -32,6 +32,7 @@ interface MediaAsset {
   readonly byteLength: number;
   readonly width: number | null;
   readonly height: number | null;
+  readonly sanitizedByteLength: number | null;
   readonly failureReason: string | null;
   readonly suggestedAlt: string;
   readonly createdAt: string;
@@ -239,6 +240,8 @@ export function seedMediaAsset(
     byteLength: withDefault(input.byteLength, DEFAULT_BYTE_LENGTH),
     width: withDefault(input.width, DEFAULT_WIDTH),
     height: withDefault(input.height, DEFAULT_HEIGHT),
+    sanitizedByteLength:
+      input.kind === "font" ? (input.sanitizedByteLength ?? null) : null,
     failureReason: withDefault(input.failureReason, null),
     suggestedAlt: withDefault(input.suggestedAlt, "image"),
     createdAt: withDefault(input.createdAt, CREATED_AT),
@@ -474,6 +477,54 @@ function suggestAlt(filename: string): string {
     .slice(0, limits.content.imageAlt);
 }
 
+/**
+ * The font confirmation path (T08.03): actual-format validation on the
+ * uploaded bytes (magic text, never the extension) and the sanitized WOFF2
+ * becomes the asset's only retained deliverable.
+ */
+function confirmSanitizedFont(
+  stored: StoredMediaAsset,
+  pending: PendingMediaUpload | undefined,
+): boolean {
+  const bytes = pending?.bytes;
+  if (
+    pending === undefined ||
+    bytes === undefined ||
+    bytes.byteLength !== pending.byteLength ||
+    !isWoff2(bytes)
+  ) {
+    markConfirmationFailed(stored);
+    return false;
+  }
+  stored.asset = {
+    ...stored.asset,
+    status: "ready",
+    byteLength: bytes.byteLength,
+    width: null,
+    height: null,
+    sanitizedByteLength: bytes.byteLength,
+    failureReason: null,
+    readyAt: READY_AT,
+  };
+  stored.bytes = bytes;
+  stored.variants = [];
+  return true;
+}
+
+/** The WOFF2 signature the actual-format validation requires. */
+function isWoff2(bytes: Uint8Array): boolean {
+  const signature = "wOF2";
+  if (bytes.length < signature.length) {
+    return false;
+  }
+  for (let index = 0; index < signature.length; index += 1) {
+    if (bytes[index] !== signature.charCodeAt(index)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function markConfirmationFailed(stored: StoredMediaAsset): void {
   stored.asset = {
     ...stored.asset,
@@ -519,6 +570,39 @@ function applyProcessedImage(
   ];
 }
 
+/**
+ * The font reservation policy mirrors the real API (T08.03): an explicit
+ * licence acknowledgement, the static WOFF2 content type and its own cap.
+ */
+type InitCheck =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly status: number; readonly code: string };
+
+function parseFontInitInput(
+  body: Record<string, unknown>,
+  contentType: string,
+  byteLength: number,
+): InitCheck {
+  if (body["licenceAcknowledged"] !== true) {
+    return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
+  }
+  if (byteLength > limits.fonts.uploadMib * MIB) {
+    return {
+      ok: false,
+      status: HTTP_PAYLOAD_TOO_LARGE,
+      code: "PAYLOAD_TOO_LARGE",
+    };
+  }
+  if (contentType !== limits.fonts.uploadContentType) {
+    return {
+      ok: false,
+      status: HTTP_UNSUPPORTED_MEDIA_TYPE,
+      code: "UNSUPPORTED_MEDIA_TYPE",
+    };
+  }
+  return { ok: true };
+}
+
 function parseInitInput(body: Record<string, unknown>):
   | {
       readonly ok: true;
@@ -541,7 +625,15 @@ function parseInitInput(body: Record<string, unknown>):
   ) {
     return { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
   }
-  const kind = stringField(body, "kind") === "avatar" ? "avatar" : "image";
+  const kindField = stringField(body, "kind");
+  const kind: MediaAssetKind =
+    kindField === "avatar" ? "avatar" : kindField === "font" ? "font" : "image";
+  if (kind === "font") {
+    const font = parseFontInitInput(body, contentType, byteLength);
+    return font.ok
+      ? { ok: true, filename, contentType, byteLength, kind }
+      : font;
+  }
   const limitMib =
     kind === "avatar" ? limits.uploads.avatarsMib : limits.uploads.imagesMib;
   if (byteLength > limitMib * MIB) {
@@ -618,6 +710,12 @@ function confirmUploadResult(
     return { ok: true, payload: toMediaAsset(stored) };
   }
   const pending = state.uploads.get(assetId);
+  if (stored.asset.kind === "font") {
+    const sanitized = confirmSanitizedFont(stored, pending);
+    return sanitized
+      ? { ok: true, payload: toMediaAsset(stored) }
+      : { ok: false, status: HTTP_BAD_REQUEST, code: "VALIDATION_FAILED" };
+  }
   const sniffed =
     pending?.bytes === undefined
       ? { ok: false as const }
@@ -656,6 +754,13 @@ function filterListAssets(
       filter === "unused" &&
       usage.draftCount + usage.liveCount + usage.holdCount > 0
     ) {
+      continue;
+    }
+    // Kind filters mirror the real media/list policy (T08.03).
+    if (filter === "images" && asset.kind === "font") {
+      continue;
+    }
+    if (filter === "fonts" && asset.kind !== "font") {
       continue;
     }
     assets.push(asset);

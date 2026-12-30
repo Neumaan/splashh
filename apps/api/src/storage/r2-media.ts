@@ -127,13 +127,28 @@ export function mediaVariantKey(
   return `${MEDIA_KEY_PREFIX}/${ownerId}/${assetId}/w-${String(width)}.webp`;
 }
 
+/** The sanitized rebuilt WOFF2 deliverable of a font asset (T08.03). */
+export function mediaSanitizedFontKey(
+  ownerId: string,
+  assetId: string,
+): string {
+  return `${MEDIA_KEY_PREFIX}/${ownerId}/${assetId}/font.woff2`;
+}
+
 export function mediaAssetStorageKeys(
-  entry: { readonly uploadKey: string; readonly originalKey: string | null },
+  entry: {
+    readonly uploadKey: string;
+    readonly originalKey: string | null;
+    readonly sanitizedKey?: string | null;
+  },
   variantKeys: readonly string[],
 ): readonly string[] {
   return [
     entry.uploadKey,
     ...(entry.originalKey === null ? [] : [entry.originalKey]),
+    ...(entry.sanitizedKey === null || entry.sanitizedKey === undefined
+      ? []
+      : [entry.sanitizedKey]),
     ...variantKeys,
   ];
 }

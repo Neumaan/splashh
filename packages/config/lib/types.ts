@@ -442,6 +442,14 @@ export interface Limits {
     readonly otherMib: number;
     readonly avatarsMib: number;
   };
+  /** T08.03/CUS-03: static-WOFF2 font uploads and isolated processing bounds. */
+  readonly fonts: {
+    readonly uploadMib: number;
+    readonly decodedMib: number;
+    readonly processingTimeoutMs: number;
+    readonly processingMemoryMib: number;
+    readonly uploadContentType: string;
+  };
   readonly blocksPerPage: number;
   /** D237: the maximum number of visible pinned blocks leading the render. */
   readonly pinnedBlocks: number;

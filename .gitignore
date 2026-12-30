@@ -24,3 +24,6 @@ Thumbs.db
 
 # Local-only skill references: kept on disk, never committed.
 .agents/saas-engineering-standards/
+
+# Node crash dumps.
+core

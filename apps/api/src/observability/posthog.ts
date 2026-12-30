@@ -34,7 +34,11 @@ export interface AnalyticsTracker {
   trackPageDraftSaved(userId: string, pageId: string): void;
   trackPagePublished(userId: string, pageId: string): void;
   /** D240: media events carry asset/category IDs only, after success. */
-  trackAssetUploaded(userId: string, assetId: string): void;
+  trackAssetUploaded(
+    userId: string,
+    assetId: string,
+    category: "image" | "avatar" | "font",
+  ): void;
   trackAssetDeleted(userId: string, assetId: string): void;
   /** T07.05: ID-only event emitted per blocked destination without URLs/PII. */
   trackLinkSafetyBlocked(

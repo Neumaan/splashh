@@ -185,6 +185,9 @@ describe("media RPC handlers", () => {
       byteLength: 1234,
       width: 800,
       height: 400,
+      sanitizedKey: null,
+      sanitizedByteLength: null,
+      licenceAcknowledgedAt: null,
       failureReason: null,
       suggestedAlt: "cover image",
       uploadKey,
@@ -669,6 +672,7 @@ describe("media RPC handlers", () => {
       expect(analytics.trackAssetUploaded).toHaveBeenCalledWith(
         ownerId,
         assetId,
+        "image",
       );
     });
 
