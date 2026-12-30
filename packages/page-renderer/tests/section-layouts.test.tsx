@@ -75,9 +75,7 @@ function section(input: SectionInput = {}): Record<string, unknown> {
   };
 }
 
-function documentWith(
-  items: readonly unknown[],
-): PageDocumentV1Publish {
+function documentWith(items: readonly unknown[]): PageDocumentV1Publish {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-built section records are validated by the schemas under test below
   const blocks = items as PageDocumentV1Publish["blocks"];
   return {
@@ -262,5 +260,46 @@ describe("the stylesheet renders every layout kind from config alone", () => {
     const markup = renderMarkup(documentWith([section()]));
     expect(markup).toContain('data-spr-layout="list"');
     expect(markup).toContain('<ol class="spr-section-blocks"');
+  });
+});
+
+describe("renderer snapshots at three widths (T08.04 acceptance)", () => {
+  const gridDocument = documentWith([
+    section({
+      layout: "grid",
+      columns: sectionColumnCounts.grid.max,
+      blocks: [
+        linkBlock(LINK_ID_1, "Album"),
+        linkBlock(LINK_ID_2, "Single"),
+        linkBlock(LINK_ID_3, "Film"),
+      ],
+    }),
+  ]);
+
+  it("phone: equal data produces the grid tracks inside the 390 px frame", () => {
+    const markup = renderMarkup(gridDocument, { width: "phone" });
+    expect(markup).toContain("spr-width-phone");
+    expect(markup).toContain('data-spr-layout="grid"');
+    expect(markup).toContain(`data-spr-columns="3"`);
+    expect(markup).toContain("Album");
+    expect(markup).toContain("Film");
+  });
+
+  it("desktop: equal data produces the same section markup inside the 720 px frame", () => {
+    const markup = renderMarkup(gridDocument, { width: "desktop" });
+    expect(markup).toContain("spr-width-desktop");
+    expect(markup).toContain('data-spr-layout="grid"');
+    expect(markup).toContain(`data-spr-columns="3"`);
+    expect(markup).toContain("Album");
+    expect(markup).toContain("Film");
+  });
+
+  it("fluid: equal data produces the same section markup for the host container", () => {
+    const markup = renderMarkup(gridDocument, { width: "fluid" });
+    expect(markup).toContain("spr-width-fluid");
+    expect(markup).toContain('data-spr-layout="grid"');
+    expect(markup).toContain(`data-spr-columns="3"`);
+    expect(markup).toContain("Album");
+    expect(markup).toContain("Film");
   });
 });

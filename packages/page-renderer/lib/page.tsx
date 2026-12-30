@@ -173,23 +173,73 @@ function BlockItem({
   );
 }
 
-function SectionItem({
-  section,
-  links,
-  media,
-  labels,
-  theme,
-  baseVariant,
-  registry,
+/**
+ * One block rendered inside a non-list layout (T08.04): the carousel slide
+ * is the list item, so the block itself must not be a second `<li>`.
+ */
+function InlineBlockItem({
+  block,
+  ...context
 }: {
-  readonly section: SectionPublish;
+  readonly block: RenderableItem;
+} & SectionRenderContext) {
+  if (block.type === "section") {
+    return null;
+  }
+  const appearance = resolveThemeAppearance(
+    context.theme,
+    context.baseVariant,
+    {
+      blockType: block.type,
+      blockId: block.id,
+    },
+  );
+  const blockClass = [
+    "spr-block",
+    `spr-block-${block.type}`,
+    alignmentClassOf(block.placement.alignment),
+    SHADOW_CLASSES[appearance.values.controls.shadow],
+    ENTRANCE_CLASSES[appearance.values.controls.entrance],
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  return (
+    <div
+      className={blockClass}
+      {...(blockHasThemeOverride(context.theme, block.type, block.id)
+        ? { "data-spr-block-id": block.id }
+        : {})}
+    >
+      <BlockContent
+        block={block}
+        links={context.links}
+        media={context.media}
+        labels={context.labels}
+        theme={appearance}
+        registry={context.registry}
+      />
+    </div>
+  );
+}
+
+/** The render context every section child renders within (T08.04). */
+interface SectionRenderContext {
   readonly links: NonNullable<PageRendererProps["links"]>;
   readonly media: PageRendererProps["media"];
   readonly labels: PageRendererProps["labels"];
   readonly theme: PageTheme;
   readonly baseVariant: "light" | "dark";
   readonly registry: PageRendererProps["registry"];
-}) {
+}
+
+function SectionItem({
+  section,
+  labels,
+  ...context
+}: {
+  readonly section: SectionPublish;
+  readonly labels: NonNullable<PageRendererProps["labels"]>;
+} & SectionRenderContext) {
   const layout = section.layout ?? defaultSectionLayout;
   const columns = sectionColumnCount(section);
   const sectionAttributes = {
@@ -200,12 +250,8 @@ function SectionItem({
     <BlockItem
       key={child.id}
       block={child}
-      links={links}
-      media={media}
       labels={labels}
-      theme={theme}
-      baseVariant={baseVariant}
-      registry={registry}
+      {...context}
     />
   ));
   return (
@@ -215,15 +261,7 @@ function SectionItem({
       {...sectionAttributes}
     >
       {layout === "carousel" ? (
-        <CarouselViewport
-          section={section}
-          labels={labels}
-          links={links}
-          media={media}
-          theme={theme}
-          baseVariant={baseVariant}
-          registry={registry}
-        />
+        <CarouselViewport section={section} labels={labels} {...context} />
       ) : (
         <ol className="spr-section-blocks">{children}</ol>
       )}
@@ -243,20 +281,11 @@ function SectionItem({
 function CarouselViewport({
   section,
   labels,
-  links,
-  media,
-  theme,
-  baseVariant,
-  registry,
+  ...context
 }: {
   readonly section: SectionPublish;
   readonly labels: NonNullable<PageRendererProps["labels"]>;
-  readonly links: NonNullable<PageRendererProps["links"]>;
-  readonly media: PageRendererProps["media"];
-  readonly theme: PageTheme;
-  readonly baseVariant: "light" | "dark";
-  readonly registry: PageRendererProps["registry"];
-}) {
+} & SectionRenderContext) {
   const count = section.blocks.length;
   const slideId = (index: number): string =>
     `spr-slide-${section.id}-${String(index + 1)}`;
@@ -266,26 +295,7 @@ function CarouselViewport({
       role="group"
       aria-label={labels.carouselGroup}
     >
-      <ol className="spr-carousel-track" aria-label={labels.carouselGroup}>
-        {section.blocks.map((child, index) => (
-          <CarouselSlide
-            key={child.id}
-            block={child}
-            slideId={slideId(index)}
-            positionLabel={carouselPositionLabel(
-              labels.carouselPosition,
-              index + 1,
-              count,
-            )}
-            links={links}
-            media={media}
-            labels={labels}
-            theme={theme}
-            baseVariant={baseVariant}
-            registry={registry}
-          />
-        ))}
-      </ol>
+      <CarouselSlides section={section} labels={labels} {...context} />
       <CarouselControls
         previous={{
           label: labels.carouselPrevious,
@@ -295,9 +305,45 @@ function CarouselViewport({
           label: labels.carouselNext,
           href: `#${slideId(count - 1)}`,
         }}
-        links={links}
+        links={context.links}
       />
     </div>
+  );
+}
+
+/** The scroll-snap track: every slide in the saved order (T08.04). */
+function CarouselSlides({
+  section,
+  labels,
+  ...context
+}: {
+  readonly section: SectionPublish;
+  readonly labels: NonNullable<PageRendererProps["labels"]>;
+} & SectionRenderContext) {
+  const count = section.blocks.length;
+  const slideId = (index: number): string =>
+    `spr-slide-${section.id}-${String(index + 1)}`;
+  return (
+    <ol
+      className="spr-carousel-track"
+      aria-label={labels.carouselGroup}
+      tabIndex={0}
+    >
+      {section.blocks.map((child, index) => (
+        <CarouselSlide
+          key={child.id}
+          block={child}
+          slideId={slideId(index)}
+          positionLabel={carouselPositionLabel(
+            labels.carouselPosition,
+            index + 1,
+            count,
+          )}
+          labels={labels}
+          {...context}
+        />
+      ))}
+    </ol>
   );
 }
 
@@ -306,34 +352,15 @@ function CarouselSlide({
   block,
   slideId,
   positionLabel,
-  links,
-  media,
-  labels,
-  theme,
-  baseVariant,
-  registry,
+  ...context
 }: {
   readonly block: RenderableItem;
   readonly slideId: string;
   readonly positionLabel: string;
-  readonly links: NonNullable<PageRendererProps["links"]>;
-  readonly media: PageRendererProps["media"];
-  readonly labels: PageRendererProps["labels"];
-  readonly theme: PageTheme;
-  readonly baseVariant: "light" | "dark";
-  readonly registry: PageRendererProps["registry"];
-}) {
+} & SectionRenderContext) {
   return (
     <li id={slideId} className="spr-carousel-slide" aria-label={positionLabel}>
-      <BlockItem
-        block={block}
-        links={links}
-        media={media}
-        labels={labels}
-        theme={theme}
-        baseVariant={baseVariant}
-        registry={registry}
-      />
+      <InlineBlockItem block={block} {...context} />
     </li>
   );
 }

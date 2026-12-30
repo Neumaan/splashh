@@ -787,3 +787,15 @@
   padding: var(--space-sm) var(--space-lg);
   text-decoration: none;
 }
+
+/* The scrollable carousel track is keyboard-focusable (WCAG 2.1.1) so its
+ * scroll is reachable without dragging; the visible focus ring keeps it
+ * discoverable, and the whole region stays script-free (T08.04). */
+.spr-carousel-track:focus {
+  outline: none;
+}
+
+.spr-carousel-track:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

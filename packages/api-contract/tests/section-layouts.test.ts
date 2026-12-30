@@ -130,10 +130,11 @@ describe("layout-kind compatibility (T08.04)", () => {
   });
 
   it("accepts every configured compatible kind for each non-list layout", () => {
-    const nonListLayouts = (
+    const nonListLayouts =
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.keys returns string[]; the record keys are exactly the layout kinds
-      Object.keys(sectionLayoutBlockKinds) as SectionLayoutKind[]
-    ).filter((layout) => layout !== "list");
+      (Object.keys(sectionLayoutBlockKinds) as SectionLayoutKind[]).filter(
+        (layout) => layout !== "list",
+      );
     for (const layout of nonListLayouts) {
       for (const kind of sectionLayoutBlockKinds[layout]) {
         const children =
@@ -299,9 +300,9 @@ describe("layout compatibility under fast-check (T08.04)", () => {
       })
       .filter(
         (case_) =>
-          !(sectionLayoutBlockKinds[case_.layout] as readonly string[]).includes(
-            case_.kind,
-          ),
+          !(
+            sectionLayoutBlockKinds[case_.layout] as readonly string[]
+          ).includes(case_.kind),
       );
     fc.assert(
       fc.property(incompatiblePair, (case_) => {

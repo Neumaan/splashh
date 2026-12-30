@@ -271,16 +271,12 @@ function SectionLayoutControls({
 }
 
 /** Type guard: the picker's value names one of the configured layout kinds. */
-function isSectionLayoutKind(
-  value: string,
-): value is SectionLayoutKind {
+function isSectionLayoutKind(value: string): value is SectionLayoutKind {
   return (sectionLayoutKinds as readonly string[]).includes(value);
 }
 
 /** Parses the picker's value back into the layout kind or its default. */
-function parseSectionLayout(
-  next: string,
-): SectionLayoutKind | undefined {
+function parseSectionLayout(next: string): SectionLayoutKind | undefined {
   return isSectionLayoutKind(next) && next !== "list" ? next : undefined;
 }
 

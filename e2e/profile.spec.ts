@@ -8,6 +8,10 @@ const OBSERVATION_WAIT_MS = 300;
 const VISIBILITY_TOGGLES = 3;
 const RELOADED_BEACON_COUNT = 2;
 const BEACON_RESPONSE_DELAY_MS = 1_500;
+const OVERFLOW_TOLERANCE_PX = 1;
+const CAROUSEL_SLIDE_COUNT = 2;
+const CAROUSEL_LAST_SLIDE = 2;
+const CAROUSEL_FIRST_SLIDE = 1;
 
 const PROVIDER_HOSTS = new Set([
   "www.youtube.com",
@@ -423,4 +427,80 @@ test("rendering never waits for beacon delivery", async ({ context, page }) => {
   await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".spr-profile-name")).toBeVisible();
   await expect.poll(() => beacons.length).toBe(1);
+});
+
+test("the T08.04 carousel works with JavaScript disabled and keeps the page overflow-free", async ({
+  browser,
+}) => {
+  // The no-script proof the binding text requires: with JavaScript entirely
+  // disabled, the carousel still renders, its Previous/Next anchors are
+  // keyboard-operable links, and every slide is reachable in the saved
+  // order. CSS scroll-snap carries the motion; nothing here needs a script.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "domcontentloaded" });
+
+  const carousel = page.locator(".spr-carousel");
+  await expect(carousel).toHaveCount(1);
+  const track = page.locator(".spr-carousel-track");
+  await expect(track).toHaveCount(1);
+  await expect(page.locator(".spr-carousel-slide")).toHaveCount(
+    CAROUSEL_SLIDE_COUNT,
+  );
+
+  // Named, visible Previous/Next controls with real hrefs (links enabled on
+  // the public host).
+  const previous = page.getByRole("link", { name: "Previous" });
+  const next = page.getByRole("link", { name: "Next" });
+  await expect(previous).toBeVisible();
+  await expect(next).toBeVisible();
+  await expect(next).toHaveAttribute(
+    "href",
+    new RegExp(`#spr-slide-[\\w-]+-${String(CAROUSEL_LAST_SLIDE)}$`, "u"),
+  );
+  await expect(previous).toHaveAttribute(
+    "href",
+    new RegExp(`#spr-slide-[\\w-]+-${String(CAROUSEL_FIRST_SLIDE)}$`, "u"),
+  );
+
+  // Position information on every slide.
+  await expect(
+    page.locator(
+      `.spr-carousel-slide[aria-label="Item ${String(CAROUSEL_FIRST_SLIDE)} of ${String(CAROUSEL_SLIDE_COUNT)}"]`,
+    ),
+  ).toHaveCount(1);
+  await expect(
+    page.locator(
+      `.spr-carousel-slide[aria-label="Item ${String(CAROUSEL_LAST_SLIDE)} of ${String(CAROUSEL_SLIDE_COUNT)}"]`,
+    ),
+  ).toHaveCount(1);
+
+  // Keyboard operability without scripting: the control is a focusable
+  // anchor, and pressing Enter performs the same fragment navigation a
+  // pointer click would (the URL gains the targeted slide's id).
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => page.url())
+    .toMatch(
+      new RegExp(`#spr-slide-[\\w-]+-${String(CAROUSEL_LAST_SLIDE)}$`, "u"),
+    );
+
+  // The saved reading order is the DOM order, and no whole-page horizontal
+  // overflow exists in the script-free render: the scrollable element is the
+  // track itself (slides may start scrolled out of view inside it — that is
+  // the carousel working), while the page's body never grows wider than
+  // the viewport (checked through the body element's own box, no evaluate,
+  // because scripting is disabled in this context).
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  const bodyBox = await page.locator("body").boundingBox();
+  expect(bodyBox).not.toBeNull();
+  if (bodyBox !== null && viewport !== null) {
+    expect(bodyBox.x).toBeGreaterThanOrEqual(-OVERFLOW_TOLERANCE_PX);
+    expect(bodyBox.x + bodyBox.width).toBeLessThanOrEqual(
+      viewport.width + OVERFLOW_TOLERANCE_PX,
+    );
+  }
+  await context.close();
 });

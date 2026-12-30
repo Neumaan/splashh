@@ -834,9 +834,7 @@ function checkNoStrayColumns(
   layout?: SectionLayout,
 ): void {
   const ridesOnLayout =
-    layout === undefined ||
-    layout === "grid" ||
-    layout === "cards";
+    layout === undefined || layout === "grid" || layout === "cards";
   if (columns !== undefined && !ridesOnLayout) {
     ctx.addIssue({
       code: "custom",

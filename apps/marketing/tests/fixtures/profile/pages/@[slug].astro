@@ -48,6 +48,39 @@ const document: PageDocumentV1Publish = {
       type: "header",
       data: { text: "Hidden draft block" },
     },
+    {
+      id: "01980200-0000-7000-8000-0000000000e1",
+      type: "section",
+      name: "Selected links",
+      visibility: { hidden: false, pinned: false },
+      layout: "carousel",
+      blocks: [
+        {
+          id: "01980200-0000-7000-8000-0000000000c1",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "link",
+          data: {
+            title: "First slide",
+            destination: "https://asha.example/first",
+            highlight: false,
+            openInNewTab: false,
+          },
+        },
+        {
+          id: "01980200-0000-7000-8000-0000000000c2",
+          placement: {},
+          visibility: { hidden: false, pinned: false },
+          type: "link",
+          data: {
+            title: "Second slide",
+            destination: "https://asha.example/second",
+            highlight: false,
+            openInNewTab: false,
+          },
+        },
+      ],
+    },
   ],
 };
 
