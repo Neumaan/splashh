@@ -758,22 +758,6 @@ export const sectionLayoutSchema = z.enum(sectionLayoutKinds);
 export type SectionLayout = z.infer<typeof sectionLayoutSchema>;
 
 /**
- * T08.04 layout-kind compatibility: each layout accepts exactly the block
- * vocabulary `@saas/config/sections` declares (list: every shipped block;
- * grid/cards/carousel: Link and Image only; banner: one Image or Text).
- * The renderer and the editor read the same config map instead of
- * re-deriving the rules here.
- */
-export function isLayoutCompatibleChild(
-  layout: SectionLayout,
-  blockType: string,
-): boolean {
-  return (sectionLayoutBlockKinds[layout] as readonly string[]).includes(
-    blockType,
-  );
-}
-
-/**
  * The per-section column slot for grid/cards (T08.04): two default, three
  * maximum, read from `@saas/config/sections`. Only grid and cards carry it.
  */
