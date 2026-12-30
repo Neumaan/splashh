@@ -81,6 +81,8 @@ export interface MediaVariantInput {
 export interface MediaStorageKeys {
   readonly uploadKey: string;
   readonly originalKey: string | null;
+  /** The retained sanitized WOFF2 deliverable of a font asset (T08.03). */
+  readonly sanitizedKey: string | null;
   readonly variantKeys: readonly string[];
 }
 
@@ -211,9 +213,11 @@ export function reserveOwnedMediaUpload(
   input: {
     readonly userId: string;
     readonly filename: string;
-    readonly kind?: "image" | "avatar" | undefined;
+    readonly kind?: "image" | "avatar" | "font" | undefined;
     readonly contentType: string;
     readonly byteLength: number;
+    /** T08.03: a font reservation records the creator's licence acknowledgement. */
+    readonly licenceAcknowledgedAt?: Date | undefined;
     /** Derives the private staging key once Postgres assigns the asset id. */
     readonly uploadKeyFor: (assetId: string) => string;
     readonly now: Date;
@@ -237,6 +241,9 @@ export function reserveOwnedMediaUpload(
         status: "processing",
         contentType: input.contentType,
         byteLength: input.byteLength,
+        ...(input.licenceAcknowledgedAt === undefined
+          ? {}
+          : { licenceAcknowledgedAt: input.licenceAcknowledgedAt }),
         uploadKey: "",
         createdAt: input.now,
         updatedAt: input.now,
@@ -286,16 +293,25 @@ export type ConfirmMediaAssetOutcome =
       readonly reason: "not_found" | "not_processing" | "quota_exceeded";
     };
 
+/**
+ * One confirmed asset. Image/avatar confirmations carry their retained
+ * original plus config-width WebP variants; a font confirmation (T08.03)
+ * carries only the sanitized rebuilt WOFF2 as its deliverable — the
+ * original upload is discarded, so nothing but the validated rebuild is
+ * ever stored or served.
+ */
 interface ConfirmMediaAssetInput {
   readonly assetId: string;
   readonly userId: string;
   readonly contentType: string;
   readonly byteLength: number;
-  readonly width: number;
-  readonly height: number;
+  readonly width: number | null;
+  readonly height: number | null;
   readonly suggestedAlt: string;
-  readonly originalKey: string;
+  readonly originalKey: string | null;
   readonly variants: readonly MediaVariantInput[];
+  readonly sanitizedKey: string | null;
+  readonly sanitizedByteLength: number | null;
   readonly now: Date;
 }
 
@@ -334,6 +350,8 @@ async function markAssetReady(
       height: input.height,
       suggestedAlt: input.suggestedAlt.slice(0, limits.content.imageAlt),
       originalKey: input.originalKey,
+      sanitizedKey: input.sanitizedKey,
+      sanitizedByteLength: input.sanitizedByteLength,
       confirmedAt: input.now,
       readyAt: input.now,
       failureReason: null,
@@ -396,13 +414,29 @@ export function confirmOwnedMediaAsset(
     readonly userId: string;
     readonly contentType: string;
     readonly byteLength: number;
-    readonly width: number;
-    readonly height: number;
+    readonly width: number | null;
+    readonly height: number | null;
     readonly suggestedAlt: string;
-    readonly originalKey: string;
+    readonly originalKey: string | null;
     readonly variants: readonly MediaVariantInput[];
+    readonly sanitizedKey?: string | null;
+    readonly sanitizedByteLength?: number | null;
     readonly now: Date;
   },
+): Promise<ConfirmMediaAssetOutcome> {
+  const sanitizedKey = input.sanitizedKey ?? null;
+  const sanitizedByteLength =
+    sanitizedKey === null ? null : (input.sanitizedByteLength ?? null);
+  return confirmOwnedMediaAssetWithSanitized(db, {
+    ...input,
+    sanitizedKey,
+    sanitizedByteLength,
+  });
+}
+
+function confirmOwnedMediaAssetWithSanitized(
+  db: Db,
+  input: ConfirmMediaAssetInput,
 ): Promise<ConfirmMediaAssetOutcome> {
   return db.transaction(async (tx) => {
     await lockOwner(tx, input.userId);
@@ -478,7 +512,7 @@ function buildMediaListConditions(
   input: {
     readonly userId: string;
     readonly search?: string | undefined;
-    readonly filter?: "all" | "images" | "unused" | undefined;
+    readonly filter?: "all" | "images" | "unused" | "fonts" | undefined;
   },
   cursor: MediaListCursor | undefined,
 ): SQL[] {
@@ -491,6 +525,9 @@ function buildMediaListConditions(
   }
   if (input.filter === "images") {
     conditions.push(inArray(schema.mediaAssets.kind, ["image", "avatar"]));
+  }
+  if (input.filter === "fonts") {
+    conditions.push(eq(schema.mediaAssets.kind, "font"));
   }
   if (input.filter === "unused") {
     conditions.push(
@@ -538,7 +575,7 @@ export async function listOwnedMediaAssets(
   input: {
     readonly userId: string;
     readonly search?: string | undefined;
-    readonly filter?: "all" | "images" | "unused" | undefined;
+    readonly filter?: "all" | "images" | "unused" | "fonts" | undefined;
     readonly cursor?: string | undefined;
   },
 ): Promise<
@@ -1488,6 +1525,7 @@ export async function listMediaAssetStorageKeys(
   return {
     uploadKey: asset.uploadKey,
     originalKey: asset.originalKey,
+    sanitizedKey: asset.sanitizedKey,
     variantKeys: await listAssetVariantKeys(db, input.userId, asset.id),
   };
 }
@@ -1506,6 +1544,7 @@ export async function listOwnerMediaStorageKeys(
     result.push({
       uploadKey: asset.uploadKey,
       originalKey: asset.originalKey,
+      sanitizedKey: asset.sanitizedKey,
       variantKeys: await listAssetVariantKeys(db, userId, asset.id),
     });
   }
