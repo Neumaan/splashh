@@ -2255,7 +2255,11 @@ function OverrideControls({
 }): ReactElement {
   const translator = useWebTranslator();
   const selected =
-    (document.blocks ?? []).find((block) => block.id === blockId) ?? null;
+    (document.blocks ?? [])
+      .flatMap((item) =>
+        item.type === "section" ? (item.blocks ?? []) : [item],
+      )
+      .find((block) => block.id === blockId) ?? null;
   if (selected === null) {
     return <></>;
   }
