@@ -56,3 +56,5 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 - Runs on Cloudflare Workers. No TCP sockets, no `pg`, no Node `fs`/`net`.
 - Never imports `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security` — enforced by `.dependency-cruiser.cjs`.
 - Public profile pages ship no marketing JavaScript or hydration: only same-origin external first-party scripts for the approved page-view beacon (within the 1024 gzip-byte ceiling, no dependencies/cookies/storage) and the D236 feature-local provider embed activation under visitor action and approved consent, with no host player SDK or React hydration. Other interactivity belongs in `apps/web`.
+
+| Styled profile fixture | The `asha-styled` public test route exercising block styling alongside the base profile, font and scene routes. |

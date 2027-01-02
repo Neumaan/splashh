@@ -1,8 +1,10 @@
+import { defaultSectionLayout } from "@saas/config/sections";
 import type {
   BlockPublish,
   BlockType,
   PageScene,
   PageTheme,
+  SectionPublish,
 } from "@saas/api-contract";
 import {
   sceneDayEndHourExclusive,
@@ -25,7 +27,11 @@ import {
   resolveThemeAppearance,
   themeStylesheet,
 } from "./theme.ts";
-import { renderableBlocks, visibleBlocks } from "./visibility.ts";
+import {
+  renderableItems,
+  visibleTopLevelItems,
+  type RenderableItem,
+} from "./visibility.ts";
 
 /**
  * The shared creator-page renderer (D230, ADR 0014): the profile `h1` and
@@ -87,6 +93,148 @@ function blockHasThemeOverride(
   );
 }
 
+/** The stable in-page anchor of one section, derived from its id (T08.06). */
+export function sectionAnchorId(sectionId: string): string {
+  return `spr-section-${sectionId}`;
+}
+
+function SectionItem({
+  section,
+  links,
+  media,
+  labels,
+  theme,
+  baseVariant,
+  registry,
+}: {
+  readonly section: SectionPublish;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}) {
+  return (
+    <li
+      className="spr-section"
+      id={sectionAnchorId(section.id)}
+      data-spr-layout={section.layout ?? defaultSectionLayout}
+    >
+      <ol className="spr-section-blocks">
+        {section.blocks.map((child) => (
+          <ThemeAwareBlock
+            key={child.id}
+            block={child}
+            links={links}
+            media={media}
+            labels={labels}
+            theme={theme}
+            baseVariant={baseVariant}
+            registry={registry}
+          />
+        ))}
+      </ol>
+    </li>
+  );
+}
+
+/** Renders one top-level item: a section container or a plain block. */
+function ItemContent({
+  item,
+  links,
+  media,
+  labels,
+  theme,
+  baseVariant,
+  registry,
+}: {
+  readonly item: RenderableItem;
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}) {
+  if (item.type === "section") {
+    return (
+      <SectionItem
+        section={item}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={theme}
+        baseVariant={baseVariant}
+        registry={registry}
+      />
+    );
+  }
+  return (
+    <ThemeAwareBlock
+      block={item}
+      links={links}
+      media={media}
+      labels={labels}
+      theme={theme}
+      baseVariant={baseVariant}
+      registry={registry}
+    />
+  );
+}
+
+function SectionNavigation({
+  sections,
+  links,
+}: {
+  readonly sections: readonly SectionPublish[];
+  readonly links: NonNullable<PageRendererProps["links"]>;
+}) {
+  if (sections.length === 0) {
+    return null;
+  }
+  return (
+    <nav className="spr-section-nav">
+      <ul>
+        {sections.map((section) => (
+          <li key={section.id}>
+            <a
+              className="spr-section-nav-link"
+              {...(links === "enabled"
+                ? { href: `#${sectionAnchorId(section.id)}` }
+                : {})}
+            >
+              {section.navigation?.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function PageItems({
+  items,
+  ...props
+}: {
+  readonly items: readonly RenderableItem[];
+} & Omit<Parameters<typeof ItemContent>[0], "item">) {
+  const sections = items.filter(
+    (item): item is SectionPublish =>
+      item.type === "section" && item.navigation !== undefined,
+  );
+  return (
+    <>
+      <SectionNavigation sections={sections} links={props.links} />
+      <ol className="spr-blocks">
+        {items.map((item) => (
+          <ItemContent key={item.id} item={item} {...props} />
+        ))}
+      </ol>
+    </>
+  );
+}
+
 /**
  * Renders the document at `now`: the public display name as the `h1` (D234),
  * then the renderable, visible blocks. A draft without a display name renders
@@ -104,7 +252,10 @@ export function PageRenderer({
   registry,
   scenePhase,
 }: PageRendererProps) {
-  const blocks = visibleBlocks(renderableBlocks(pageDocument.blocks), now);
+  const items = visibleTopLevelItems(renderableItems(pageDocument.blocks), now);
+  const blocks = items.flatMap((item) =>
+    item.type === "section" ? item.blocks : [item],
+  );
   const theme = pageDocument.theme ?? defaultPageTheme();
   const scene = pageDocument.scene;
   const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
@@ -135,20 +286,15 @@ export function PageRenderer({
         labels={labels}
         selection={profileSelection}
       />
-      <ol className="spr-blocks">
-        {blocks.map((block) => (
-          <ThemeAwareBlock
-            key={block.id}
-            block={block}
-            theme={theme}
-            baseVariant={baseVariant}
-            links={links}
-            media={media}
-            labels={labels}
-            registry={registry}
-          />
-        ))}
-      </ol>
+      <PageItems
+        items={items}
+        theme={theme}
+        baseVariant={baseVariant}
+        links={links}
+        media={media}
+        labels={labels}
+        registry={registry}
+      />
     </article>
   );
 }

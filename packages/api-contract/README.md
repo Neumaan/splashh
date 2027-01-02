@@ -218,3 +218,5 @@ enforcement, scrubbing) stays in `apps/api`/`@saas/db`.
 
 None. This package reads no environment variables; its page document bounds
 are product limits imported from `@saas/config/limits`.
+
+Section documents compose with the optional complete theme and scene contracts. Publish review collects both nested child assets and theme/font asset references.

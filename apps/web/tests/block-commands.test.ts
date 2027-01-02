@@ -7,15 +7,30 @@ import { limits } from "@saas/config/limits";
 import { describe, expect, it } from "vitest";
 
 import {
+  sectionsMax,
+  sectionNameMaxChars,
+  sectionNavLabelMaxChars,
+} from "@saas/config/sections";
+import {
   addBlock,
+  addSection,
   countPinnedBlocks,
+  countSections,
+  countPinnedItems,
+  deleteSection,
   duplicateBlock,
   moveBlock,
+  moveBlockIntoSection,
+  moveSection,
+  moveSectionChildOut,
   removeBlock,
+  renameSection,
   reorderBlock,
+  setSectionNavigation,
   updateBlockData,
   updateBlockVisibility,
   updateProfile,
+  updateSectionVisibility,
   validateBlockSchedule,
 } from "../src/editor/block-commands";
 import { createBlockDraft } from "../src/editor/block-registry";
@@ -63,10 +78,16 @@ describe("block-commands (D229, D232, D237, T06.03)", () => {
     const updated = updateBlockData(start.document, ID_1, () => ({
       text: "Latest releases",
     }));
-    expect(updated.blocks?.[0]?.data).toStrictEqual({
+    const updatedBlocks = updated.blocks ?? [];
+    expect(
+      updatedBlocks[0]?.type === "header" ? updatedBlocks[0].data : undefined,
+    ).toStrictEqual({
       text: "Latest releases",
     });
-    expect(start.document.blocks?.[0]?.data).toStrictEqual({});
+    const startBlocks = start.document.blocks ?? [];
+    expect(
+      startBlocks[0]?.type === "header" ? startBlocks[0].data : undefined,
+    ).toStrictEqual({});
   });
 
   it("enforces the pinned block cap (limits.pinnedBlocks = 3) while allowing unpin", () => {
@@ -171,9 +192,12 @@ describe("block-commands (D229, D232, D237, T06.03)", () => {
       ID_5,
       ID_2,
     ]);
-    expect(duplicated.document.blocks?.[1]?.data).toStrictEqual({
-      text: "Hello",
-    });
+    const duplicatedBlocks = duplicated.document.blocks ?? [];
+    expect(
+      duplicatedBlocks[1]?.type === "header"
+        ? duplicatedBlocks[1].data
+        : undefined,
+    ).toStrictEqual({ text: "Hello" });
   });
 
   it("removes a block and updates profile fields", () => {
@@ -209,5 +233,214 @@ describe("block-commands (D229, D232, D237, T06.03)", () => {
     expect(cleared.profile).toStrictEqual({
       displayName: "Ada Lovelace",
     });
+  });
+});
+
+function docWithBlocks(ids: readonly string[]): PageDocumentV1Draft {
+  return {
+    schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+    blocks: ids.map((id) => createBlockDraft("divider", id)),
+  };
+}
+
+describe("section commands (T08.06)", () => {
+  const SECTION_ID = "01951000-0000-7000-8000-0000000000e1";
+  const SECTION_ID_2 = "01951000-0000-7000-8000-0000000000e2";
+
+  it("adds a named section within the section and node caps", () => {
+    const doc = docWithBlocks([ID_1]);
+    const added = addSection(doc, "Work", { id: SECTION_ID });
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    expect(added.sectionId).toBe(SECTION_ID);
+    expect(added.document.blocks).toHaveLength(2);
+    expect(pageDocumentV1DraftSchema.safeParse(added.document).success).toBe(
+      true,
+    );
+
+    let full = docWithBlocks([]);
+    for (let index = 0; index < sectionsMax; index += 1) {
+      const each = addSection(full, `S${index}`, {
+        id: `01951100-0000-7000-8000-${String(index).padStart(12, "0")}`,
+      });
+      if (each.ok) {
+        full = each.document;
+      }
+    }
+    expect(countSections(full)).toBe(sectionsMax);
+    const refused = addSection(full, "Too many", { id: SECTION_ID_2 });
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.reason).toBe("section-limit");
+  });
+
+  it("renames a section and refuses an over-limit name", () => {
+    const base = addSection(docWithBlocks([]), "Work", { id: SECTION_ID });
+    if (!base.ok) throw new Error("expected ok");
+    const renamed = renameSection(base.document, SECTION_ID, "Selected work");
+    expect(renamed.ok).toBe(true);
+    if (!renamed.ok) return;
+    const section = renamed.document.blocks?.[0];
+    expect(section?.type === "section" && section.name).toBe("Selected work");
+
+    const overLimit = "x".repeat(sectionNameMaxChars + 1);
+    const refused = renameSection(base.document, SECTION_ID, overLimit);
+    expect(refused.ok).toBe(false);
+  });
+
+  it("moves a pinned block into a section only after the confirmed pin clear", () => {
+    let doc = docWithBlocks([ID_1, ID_2]);
+    const pinned = updateBlockVisibility(doc, ID_1, { pinned: true });
+    if (!pinned.ok) throw new Error("expected ok");
+    doc = pinned.document;
+    const withSection = addSection(doc, "Work", { id: SECTION_ID });
+    if (!withSection.ok) throw new Error("expected ok");
+    doc = withSection.document;
+
+    const refused = moveBlockIntoSection(doc, ID_1, SECTION_ID);
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.reason).toBe("pin-clear-required");
+
+    const moved = moveBlockIntoSection(doc, ID_1, SECTION_ID, {
+      confirmPinClear: true,
+    });
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    const section = moved.document.blocks?.find(
+      (item) => item.id === SECTION_ID,
+    );
+    expect(section?.type === "section" && section.blocks?.[0]?.id).toBe(ID_1);
+    expect(
+      section?.type === "section" && section.blocks?.[0]?.visibility.pinned,
+    ).toBe(false);
+    expect(pageDocumentV1DraftSchema.safeParse(moved.document).success).toBe(
+      true,
+    );
+  });
+
+  it("keeps saved order and moves a child out to just after its section", () => {
+    let doc = docWithBlocks([ID_1, ID_2]);
+    const withSection = addSection(doc, "Work", { id: SECTION_ID });
+    if (!withSection.ok) throw new Error("expected ok");
+    doc = withSection.document;
+    const movedIn = moveBlockIntoSection(doc, ID_1, SECTION_ID);
+    if (!movedIn.ok) throw new Error("expected ok");
+    doc = movedIn.document;
+    const movedIn2 = moveBlockIntoSection(doc, ID_2, SECTION_ID);
+    if (!movedIn2.ok) throw new Error("expected ok");
+    doc = movedIn2.document;
+
+    const out = moveSectionChildOut(doc, ID_1);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.document.blocks?.map((item) => item.id)).toEqual([
+      SECTION_ID,
+      ID_1,
+    ]);
+    const section = out.document.blocks?.[0];
+    expect(section?.type === "section" && section.blocks?.[0]?.id).toBe(ID_2);
+  });
+
+  it("moves sections up and down among top-level items", () => {
+    let doc = docWithBlocks([]);
+    const first = addSection(doc, "First", { id: SECTION_ID });
+    if (!first.ok) throw new Error("expected ok");
+    doc = first.document;
+    const second = addSection(doc, "Second", { id: SECTION_ID_2 });
+    if (!second.ok) throw new Error("expected ok");
+    doc = second.document;
+
+    const moved = moveSection(doc, SECTION_ID_2, "up");
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(moved.document.blocks?.map((item) => item.id)).toEqual([
+      SECTION_ID_2,
+      SECTION_ID,
+    ]);
+    const boundary = moveSection(moved.document, SECTION_ID_2, "up");
+    expect(boundary.ok).toBe(false);
+  });
+
+  it("deletes a section keeping its blocks or destroying them", () => {
+    let doc = docWithBlocks([ID_1, ID_2]);
+    const withSection = addSection(doc, "Work", { id: SECTION_ID });
+    if (!withSection.ok) throw new Error("expected ok");
+    doc = withSection.document;
+    const movedIn = moveBlockIntoSection(doc, ID_2, SECTION_ID);
+    if (!movedIn.ok) throw new Error("expected ok");
+    doc = movedIn.document;
+
+    const kept = deleteSection(doc, SECTION_ID, "keep-blocks");
+    expect(kept.ok).toBe(true);
+    if (!kept.ok) return;
+    expect(kept.document.blocks?.map((item) => item.id)).toEqual([ID_1, ID_2]);
+
+    const destroyed = deleteSection(doc, SECTION_ID, "delete-with-blocks");
+    expect(destroyed.ok).toBe(true);
+    if (!destroyed.ok) return;
+    expect(destroyed.document.blocks?.map((item) => item.id)).toEqual([ID_1]);
+  });
+
+  it("opts a section into navigation with a bounded label and can clear it", () => {
+    const withSection = addSection(docWithBlocks([]), "Work", {
+      id: SECTION_ID,
+    });
+    if (!withSection.ok) throw new Error("expected ok");
+    const optedIn = setSectionNavigation(withSection.document, SECTION_ID, {
+      label: "Selected work",
+    });
+    expect(optedIn.ok).toBe(true);
+    if (!optedIn.ok) return;
+    const section = optedIn.document.blocks?.[0];
+    expect(section?.type === "section" && section.navigation?.label).toBe(
+      "Selected work",
+    );
+
+    const overLimit = "y".repeat(sectionNavLabelMaxChars + 1);
+    const refused = setSectionNavigation(withSection.document, SECTION_ID, {
+      label: overLimit,
+    });
+    expect(refused.ok).toBe(false);
+
+    const cleared = setSectionNavigation(
+      optedIn.document,
+      SECTION_ID,
+      undefined,
+    );
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    const after = cleared.document.blocks?.[0];
+    expect(after?.type === "section" && after.navigation).toBeUndefined();
+  });
+
+  it("shares the pin budget across sections and ungrouped blocks", () => {
+    let doc = docWithBlocks([ID_1, ID_2]);
+    const withSection = addSection(doc, "Work", { id: SECTION_ID });
+    if (!withSection.ok) throw new Error("expected ok");
+    doc = withSection.document;
+    for (const [blockId] of [[ID_1] as const, [ID_2] as const]) {
+      const pinnedBlock = updateBlockVisibility(doc, blockId, {
+        pinned: true,
+      });
+      if (!pinnedBlock.ok) throw new Error("expected ok");
+      doc = pinnedBlock.document;
+    }
+    const pinnedSection = updateSectionVisibility(doc, SECTION_ID, {
+      pinned: true,
+    });
+    if (!pinnedSection.ok) throw new Error("expected ok");
+    expect(countPinnedItems(pinnedSection.document)).toBe(limits.pinnedBlocks);
+
+    const second = addSection(pinnedSection.document, "Second", {
+      id: SECTION_ID_2,
+    });
+    if (!second.ok) throw new Error("expected ok");
+    const refused = updateSectionVisibility(second.document, SECTION_ID_2, {
+      pinned: true,
+    });
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.reason).toBe("pin-limit");
   });
 });

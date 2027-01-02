@@ -47,3 +47,5 @@ pnpm typecheck
 pnpm lint
 pnpm lint:boundaries
 ```
+
+Static fixture-path callbacks use a route-local name so the rendered profile slug is never shadowed.

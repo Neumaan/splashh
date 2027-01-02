@@ -1,4 +1,5 @@
 import type {
+  BlockDraft,
   BlockType,
   PageDocumentV1Draft,
   PublishReviewIssue,
@@ -155,12 +156,27 @@ interface ReviewRow {
   readonly navigable: boolean;
 }
 
+/** Every block of the document, including section children (T08.06). */
+function documentBlocksOf(
+  document: PageDocumentV1Draft,
+): readonly BlockDraft[] {
+  const blocks: BlockDraft[] = [];
+  for (const item of document.blocks ?? []) {
+    if (item.type === "section") {
+      blocks.push(...(item.blocks ?? []));
+    } else {
+      blocks.push(item);
+    }
+  }
+  return blocks;
+}
+
 function buildReviewRows(
   issues: readonly PublishReviewIssue[],
   document: PageDocumentV1Draft,
   translator: WebTranslator,
 ): readonly ReviewRow[] {
-  const blocks = document.blocks ?? [];
+  const blocks = documentBlocksOf(document);
   return issues.map((issue) => {
     const block =
       issue.blockId === null

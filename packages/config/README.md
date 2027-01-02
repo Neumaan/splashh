@@ -53,6 +53,7 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 | `@saas/config/short-links`     | `short-links.ts`     |
 | `@saas/config/headers`         | `headers.ts`         |
 | `@saas/config/qr`              | `qr.ts`              |
+| `@saas/config/sections`        | `sections.ts`        |
 | `@saas/config/themes`          | `themes.ts`          |
 | `@saas/config/fonts`           | `fonts.ts`           |
 
@@ -71,3 +72,4 @@ Static product flags live in `defaults.flags`. Runtime operational switches (for
 - `tests/qr.test.ts` - T07.07 QR formats, default 512 preset, PNG sizes, M correction, quiet-zone minimum, black/white colors, `src=qr` attribution and bounds.
 - `tests/public-cache.test.ts` - T07.01/T07.07 cache-key normalization (`src=qr`, `utm_*`, sorted retained params, deploy id) and verified-public permission/header behavior.
 - `tests/provider-embeds.test.ts` — D236 provider allow-list values, unique share hosts, exact HTTPS origins and derived frame origins.
+- `tests/sections.test.ts` — T08.06 section caps (20), name/navigation label bounds, the confirmed layout vocabulary and the `list` defaults for sections and ungrouped blocks.

@@ -2034,8 +2034,11 @@ function ResolutionInspector({
 }): ReactElement {
   const theme = documentTheme(document);
   const selected =
-    (document.blocks ?? []).find((block) => block.id === selectedBlockId) ??
-    null;
+    (document.blocks ?? [])
+      .flatMap((item) =>
+        item.type === "section" ? (item.blocks ?? []) : [item],
+      )
+      .find((block) => block.id === selectedBlockId) ?? null;
   if (selected === null) {
     return <InspectorEmpty />;
   }

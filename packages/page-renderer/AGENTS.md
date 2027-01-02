@@ -9,12 +9,12 @@ The pure rendering of one creator page: the `PageRenderer` props entry
 (profile `h1` + visible blocks in an `<ol>`), the fixed T06.13 profile region
 (`ProfileContent`: media-seam avatar or initials, redundant-alt-free avatar,
 escaped plain-text bio and independent ordered profile links, plus the
-editor-only opt-in `profileSelection` control), the per-type `BlockContent`
+editor-only opt-in `profileSelection` control), the section container markup with id-based stable anchors (`sectionAnchorId`), the confirmed-default `data-spr-layout` slot and the optional in-flow section navigation (T08.06), the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
 indication and linked image anchors, the T06.06 Header, Text, Divider,
 Image and Social icons output and the T06.07 Video/Music provider-specific
 placeholder title with a canonical persistent provider link), the full D237
-visibility seam (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`,
+visibility seam with its T08.06 section extensions (`renderableBlocks`, `renderableItems`, `visibleBlocks`, `visibleTopLevelItems`, section-aware `nextVisibilityTransition`,
 `VisibilityDocument`), the `RendererLabels` (including `embedTitles`,
 `opensInNewTab` and `selectProfile`) / `MediaPresentation` host seams, and the
 scoped `spr-`-prefixed stylesheet plus its entry point. T07.01 adds the host-extensible block renderer registry (`createBlockRendererRegistry`, `defaultBlockRendererRegistry`, `BlockRendererRegistry`, `isBlockTypeName`), the single-column/desktop-split `layout` seam (`stack`/`split`), the T08.01 theme seam (theme resolution with provenance `resolveThemeAppearance`, `defaultPageTheme`, the generated `themeStylesheet` and `themeVariableNames`, plus the escaping helpers (`escapeHtmlText`, `escapeCssCustomPropertyValue`) used by React server rendering) and the T08.03 font stacks (one curated CSS stack per family with the self-hosted Noto Sans Devanagari fallback built in; a validated uploaded-font asset id rides its slot as `"spr-font-<uuid>"` over the curated stack, and `themeStylesheet` emits @font-face rules only for uploaded fonts the host media seam resolves — the public host resolves none until the O-S6-01 public delivery handoff lands). The T08.05 block-styling layer rides the same seam: per-block override rules already carry the per-target controls, the tape decoration sits behind block content (`z-index: -1`) so decorations can never obscure content or controls, and the flat look is simply all three decoration opt-ins off (no separate flat mode in the renderer).
@@ -65,3 +65,5 @@ T08.02 adds the declared `data-spr-scene` phase, config-owned Day-window attribu
   add client behaviour to this package.
 - No build step and no `lib/` exports: `exports` points at root files only.
 - Finish without `pnpm verify` from the repository root.
+
+Section integration retains scene attributes and host-resolved uploaded-font rules. Include visible section children when generating per-block theme styles.

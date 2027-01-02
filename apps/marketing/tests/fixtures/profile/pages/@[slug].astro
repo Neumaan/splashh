@@ -199,8 +199,8 @@ const snapshots: Record<string, PublicPageSnapshot> = {
 const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
 
 export function getStaticPaths() {
-  return ["asha", "asha-styled", "deva", "sunset"].map((slug) => ({
-    params: { slug },
+  return ["asha", "asha-styled", "deva", "sunset"].map((routeSlug) => ({
+    params: { slug: routeSlug },
   }));
 }
 ---
