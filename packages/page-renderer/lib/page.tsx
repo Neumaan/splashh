@@ -29,17 +29,10 @@ import {
 } from "./visibility.ts";
 
 /**
- * The shared creator-page renderer (D230, ADR 0014): the profile `h1` and the
- * visible items in an `<ol>`, as pure markup scoped by `styles.css`. The same
- * component serves the editor's sandboxed preview and the public host's
- * server render; equal data, time and viewport produce equal markup.
- *
- * T08.06 adds the section containers: each visible section renders as one
- * `<li>` wrapping its visible children in a nested list, carrying the
- * id-based anchor (`spr-section-{id}`, stable across rename and reorder) and
- * the per-section layout slot defaulting to the confirmed `list`. An optional
- * in-flow navigation lists only creator-selected currently-visible sections
- * and never mutates the saved order.
+ * The shared creator-page renderer (D230, ADR 0014): the profile `h1` and
+ * the visible blocks in an `<ol>`, as pure markup scoped by `styles.css`.
+ * The same component serves the editor's sandboxed preview and the public
+ * host's server render; equal data, time and viewport produce equal markup.
  *
  * The public host passes `layout="split"` for the canvas desktop split;
  * narrow viewports keep the single column. The page theme (T08.01) arrives
@@ -464,9 +457,8 @@ function SectionNavigation({
 
 /**
  * Renders the document at `now`: the public display name as the `h1` (D234),
- * then the renderable, visible items — ungrouped blocks and section
- * containers (T08.06). A draft without a display name renders no `h1`:
- * preview renders validated content only.
+ * then the renderable, visible blocks. A draft without a display name renders
+ * no `h1`: preview renders validated content only.
  */
 export function PageRenderer({
   document: pageDocument,

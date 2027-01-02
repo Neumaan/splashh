@@ -147,3 +147,5 @@ that lead the render, D237) and reads no `process.env` or
 - `escapeHtmlText` and `escapeCssCustomPropertyValue` are the shared escaping
   helpers behind React text/style sinks; never render creator text as raw HTML
   or interpolate unvalidated CSS values.
+
+Section containers share the current theme, scene and uploaded-font renderer. Visible child blocks participate in stylesheet generation so per-block appearance rules apply inside sections.

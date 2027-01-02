@@ -700,113 +700,6 @@ describe("pages.reviewPublish contract", () => {
   });
 });
 
-describe("section containers in publish review (T08.06)", () => {
-  const SECTION_ID = "01980400-0000-7000-8000-0000000000e1";
-  const CHILD_ID = "01980400-0000-7000-8000-0000000000b1";
-
-  function sectionItem(
-    overrides: Record<string, unknown> = {},
-  ): Record<string, unknown> {
-    return {
-      id: SECTION_ID,
-      type: "section",
-      name: "Work",
-      visibility: { hidden: false, pinned: false },
-      blocks: [
-        envelope(
-          {
-            type: "link",
-            data: {
-              title: "Site",
-              destination: "https://example.com",
-            },
-          },
-          CHILD_ID,
-        ),
-      ],
-      ...overrides,
-    };
-  }
-
-  it("reviews a document with a complete section as ready", () => {
-    expect(
-      issuesOf({
-        schemaVersion: 1,
-        profile: { displayName: "Asha" },
-        blocks: [sectionItem()],
-      }),
-    ).toEqual([]);
-  });
-
-  it("reports a missing section name as incomplete input linked to the section", () => {
-    expect(
-      issuesOf({
-        schemaVersion: 1,
-        profile: { displayName: "Asha" },
-        blocks: [sectionItem({ name: undefined })],
-      }),
-    ).toEqual([
-      { kind: "incomplete-input", blockId: SECTION_ID, field: "name" },
-    ]);
-  });
-
-  it("reports an empty section at publish as incomplete input", () => {
-    expect(
-      issuesOf({
-        schemaVersion: 1,
-        profile: { displayName: "Asha" },
-        blocks: [sectionItem({ blocks: [] })],
-      }),
-    ).toEqual([
-      { kind: "incomplete-input", blockId: SECTION_ID, field: "blocks" },
-    ]);
-  });
-
-  it("links a child field issue to the child block and its field", () => {
-    expect(
-      issuesOf({
-        schemaVersion: 1,
-        profile: { displayName: "Asha" },
-        blocks: [
-          sectionItem({
-            blocks: [
-              envelope(
-                { type: "link", data: { title: "Unfinished" } },
-                CHILD_ID,
-              ),
-            ],
-          }),
-        ],
-      }),
-    ).toEqual([
-      {
-        kind: "incomplete-input",
-        blockId: CHILD_ID,
-        field: "data.destination",
-      },
-    ]);
-  });
-
-  it("collects asset references from blocks nested in a section", () => {
-    const document = draftDocument([
-      sectionItem({
-        blocks: [
-          envelope(
-            {
-              type: "image",
-              data: { assetId: ASSET_ID, role: "decorative", alt: "" },
-            },
-            CHILD_ID,
-          ),
-        ],
-      }),
-    ]);
-    expect(collectAssetReferences(document)).toEqual([
-      { blockId: CHILD_ID, field: "data.assetId", assetId: ASSET_ID },
-    ]);
-  });
-});
-
 interface ThemeFixture {
   mode: unknown;
   light: PresetAppearance;
@@ -1007,6 +900,113 @@ describe("theme font readiness (T08.03)", () => {
         field: "theme.light.typography.headingFont",
         reason: "font_delivery.family_pending",
       },
+    ]);
+  });
+});
+
+describe("section containers in publish review (T08.06)", () => {
+  const SECTION_ID = "01980400-0000-7000-8000-0000000000e1";
+  const CHILD_ID = "01980400-0000-7000-8000-0000000000b1";
+
+  function sectionItem(
+    overrides: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      id: SECTION_ID,
+      type: "section",
+      name: "Work",
+      visibility: { hidden: false, pinned: false },
+      blocks: [
+        envelope(
+          {
+            type: "link",
+            data: {
+              title: "Site",
+              destination: "https://example.com",
+            },
+          },
+          CHILD_ID,
+        ),
+      ],
+      ...overrides,
+    };
+  }
+
+  it("reviews a document with a complete section as ready", () => {
+    expect(
+      issuesOf({
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [sectionItem()],
+      }),
+    ).toEqual([]);
+  });
+
+  it("reports a missing section name as incomplete input linked to the section", () => {
+    expect(
+      issuesOf({
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [sectionItem({ name: undefined })],
+      }),
+    ).toEqual([
+      { kind: "incomplete-input", blockId: SECTION_ID, field: "name" },
+    ]);
+  });
+
+  it("reports an empty section at publish as incomplete input", () => {
+    expect(
+      issuesOf({
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [sectionItem({ blocks: [] })],
+      }),
+    ).toEqual([
+      { kind: "incomplete-input", blockId: SECTION_ID, field: "blocks" },
+    ]);
+  });
+
+  it("links a child field issue to the child block and its field", () => {
+    expect(
+      issuesOf({
+        schemaVersion: 1,
+        profile: { displayName: "Asha" },
+        blocks: [
+          sectionItem({
+            blocks: [
+              envelope(
+                { type: "link", data: { title: "Unfinished" } },
+                CHILD_ID,
+              ),
+            ],
+          }),
+        ],
+      }),
+    ).toEqual([
+      {
+        kind: "incomplete-input",
+        blockId: CHILD_ID,
+        field: "data.destination",
+      },
+    ]);
+  });
+
+  it("collects asset references from blocks nested in a section", () => {
+    const document = draftDocument([
+      sectionItem({
+        blocks: [
+          envelope(
+            {
+              type: "image",
+              data: { assetId: ASSET_ID, role: "decorative", alt: "" },
+            },
+            CHILD_ID,
+          ),
+        ],
+      }),
+    ]);
+    expect(collectAssetReferences(document)).toEqual([
+      { blockId: CHILD_ID, field: "data.assetId", assetId: ASSET_ID },
     ]);
   });
 });

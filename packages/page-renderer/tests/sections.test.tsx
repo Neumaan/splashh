@@ -13,10 +13,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   PageRenderer,
+  defaultPageTheme,
   nextVisibilityTransition,
   renderableItems,
   visibleTopLevelItems,
 } from "../index";
+import { pageDocumentV1PublishSchema } from "@saas/api-contract";
 import { RENDERER_LABELS, RENDER_NOW } from "./fixtures";
 
 /**
@@ -82,6 +84,54 @@ function renderMarkup(
     />,
   );
 }
+
+describe("sections with themes, scenes and fonts", () => {
+  it("preserves section content and navigation with a complete theme and locked scene", () => {
+    const document = pageDocumentV1PublishSchema.parse({
+      ...documentWith([section({ navigation: { label: "Work" } })]),
+      theme: defaultPageTheme(),
+      scene: { timing: "locked", phase: "night" },
+    });
+    const markup = renderMarkup(document, { links: "enabled" });
+
+    expect(markup).toContain('data-spr-scene="night"');
+    expect(markup).toContain('data-spr-mode="fixed-light"');
+    expect(markup).toContain(`href="#spr-section-${SECTION_ID}"`);
+    expect(markup).toContain("Album");
+  });
+
+  it("emits the nested child's theme rules and uploaded font alongside section markup", () => {
+    const fontAssetId = "01980700-0000-7000-8000-0000000000f1";
+    const document = pageDocumentV1PublishSchema.parse({
+      ...documentWith([section()]),
+      theme: {
+        ...defaultPageTheme(),
+        overrides: {
+          blocks: {
+            [BLOCK_ID_1]: {
+              controls: { shadow: "soft" },
+              typography: { headingFontAssetId: fontAssetId },
+            },
+          },
+        },
+      },
+    });
+    const markup = renderMarkup(document, {
+      media: {
+        imageSource: () => undefined,
+        fontSource: () => ({ src: "https://media.test/sanitized/font.woff2" }),
+      },
+    });
+
+    expect(markup).toContain(`data-spr-block-id="${BLOCK_ID_1}"`);
+    expect(markup).toContain(`[data-spr-block-id="${BLOCK_ID_1}"]{`);
+    expect(markup).toContain("spr-shadow-soft");
+    expect(markup).toContain(
+      `@font-face{font-family:"spr-font-${fontAssetId}"`,
+    );
+    expect(markup).toContain(`id="spr-section-${SECTION_ID}"`);
+  });
+});
 
 describe("renderableItems (T08.06)", () => {
   it("keeps publish-complete blocks and sections with their complete children", () => {

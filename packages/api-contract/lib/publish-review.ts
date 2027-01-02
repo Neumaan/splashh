@@ -663,6 +663,7 @@ function isCuratedFontFamilyKey(key: string): key is CuratedFontFamilyKey {
  * (T08.06). Accepts `unknown` so server review can still surface unready/unowned
  * asset issues on valid blocks even when another block or the profile fails
  * draft-schema validation; an unready or unowned avatar blocks Publish (D238).
+ * Block references include children nested in section containers (T08.06).
  */
 export function collectAssetReferences(
   document: unknown,

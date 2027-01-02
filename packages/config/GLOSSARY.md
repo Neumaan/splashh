@@ -73,3 +73,5 @@ Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config v
 - No Node-only APIs. The Workers build reads it too.
 - No build step (D8); consumers import the source.
 - Quotas and rate limits are distinct types. A quota is a plan entitlement; a rate limit is an abuse throttle. They do not share a table, a helper or a name.
+
+| **Section policy entry point** | `@saas/config/sections`, exported alongside theme and font policy for section-aware documents and rendering. |

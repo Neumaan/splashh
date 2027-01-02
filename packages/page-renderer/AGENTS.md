@@ -65,3 +65,5 @@ T08.02 adds the declared `data-spr-scene` phase, config-owned Day-window attribu
 - **Layout kinds stay config-owned and script-free (T08.04).** Every layout rule reads `@saas/config/sections` (`sectionLayoutBlockKinds` compatibility, `sectionColumnCounts`, `sectionColumnMinimumPx`, `sectionColumnGapPx`) — never a local literal for a column bound, minimum track or gap. The carousel is CSS scroll-snap markup only: no JavaScript, no autoplay, no focus trap, no required dragging, and the scroll track stays keyboard-focusable so its scroll is reachable without a pointer. One saved reading order: the DOM order is the saved order for every kind, and no masonry or mobile reordering exists.
 - No build step and no `lib/` exports: `exports` points at root files only.
 - Finish without `pnpm verify` from the repository root.
+
+Section integration retains scene attributes and host-resolved uploaded-font rules. Include visible section children when generating per-block theme styles.

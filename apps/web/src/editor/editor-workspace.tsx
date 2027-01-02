@@ -572,7 +572,6 @@ function ThemeDesignPanelSection({
     />
   );
 }
-
 /** The block items of the document, skipping section containers (T08.06). */
 function blockItemsOf(document: PageDocumentV1Draft): readonly BlockDraft[] {
   const items: BlockDraft[] = [];
