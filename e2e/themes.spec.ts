@@ -70,6 +70,25 @@ async function openEditor(page: Page, state: WebHarnessState): Promise<void> {
   ).toBeEnabled();
 }
 
+async function firstBlockId(page: Page): Promise<string> {
+  const raw = await page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    `splashh:working-copy:v1:${OWNER_ID}:${PAGE_ID}`,
+  );
+  const parsed: unknown = raw === null ? null : JSON.parse(raw);
+  const document = recordField(parsed, "document");
+  const blocks = isRecord(document) ? document["blocks"] : undefined;
+  const first = Array.isArray(blocks) ? blocks[0] : undefined;
+  const id =
+    isRecord(first) && typeof first["id"] === "string"
+      ? first["id"]
+      : undefined;
+  if (id === undefined) {
+    throw new Error("no stored block id");
+  }
+  return id;
+}
+
 function previewArticle(page: Page) {
   return page.frameLocator('iframe[title="Page preview"]').locator(".spr-page");
 }
@@ -203,6 +222,112 @@ test("resets all appearance back to the Peach starter", async ({ page }) => {
   );
   const theme = await storedTheme(page);
   expect(theme?.["presetId"]).toBe("peach");
+});
+
+test("styles one link block live, then resets this override (T08.05)", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+
+  // Build one Link block and select it.
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Portfolio");
+  await page
+    .getByLabel("Destination URL", { exact: true })
+    .fill("https://example.com");
+  await page.getByRole("button", { name: "Edit Portfolio" }).click();
+
+  // The override level offers only the meaningful Link controls.
+  const overrides = page.getByTestId("theme-block-override");
+  await expect(overrides.getByLabel("Corners")).toBeVisible();
+  await expect(overrides.getByLabel("Links")).toBeVisible();
+  await expect(overrides.getByLabel("Body text size")).toHaveCount(0);
+
+  // Square corners restyle that block live.
+  await overrides.getByLabel("Corners").selectOption("square");
+  const previewLink = previewArticle(page).locator(".spr-block").first();
+  await expect(previewLink).toHaveCSS("border-radius", "2px");
+  const blockId = await firstBlockId(page);
+  const theme = await storedTheme(page);
+  expect(theme?.["overrides"]).toMatchObject({
+    blocks: { [blockId]: { controls: { corners: "square" } } },
+  });
+
+  // A block type default applies to every Link block.
+  const typeDefaults = page.getByTestId("theme-type-defaults");
+  await typeDefaults.getByLabel("Links").selectOption("outline");
+  await expect(previewArticle(page).locator(".spr-link-outline")).toHaveCount(
+    1,
+  );
+
+  // Reset this override affects the individual block only.
+  await page.getByRole("button", { name: "Reset this override" }).click();
+  await expect(previewLink).toHaveCSS("border-radius", "9999px");
+  const afterReset = await storedTheme(page);
+  const resetOverrides = afterReset?.["overrides"];
+  expect(
+    isRecord(resetOverrides) ? resetOverrides["blocks"] : undefined,
+  ).toBeUndefined();
+});
+
+test("the flat look removes decorations without changing colors (T08.05)", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+
+  // Opt all three decorations in together, then flatten.
+  await page.getByRole("checkbox", { name: "Paper surface" }).click();
+  await page.getByRole("checkbox", { name: "Tape decoration" }).click();
+  await page.getByRole("checkbox", { name: "Hard shadow" }).click();
+  const article = previewArticle(page);
+  await expect(article).toHaveClass(/spr-surface-paper/);
+  await expect(article).toHaveClass(/spr-decoration-tape/);
+  await expect(article).toHaveClass(/spr-shadow-hard/);
+  const decoratedColor = await article.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+
+  await page.getByRole("button", { name: "Flat look" }).click();
+  await expect(article).not.toHaveClass(/spr-surface-paper/);
+  await expect(article).not.toHaveClass(/spr-decoration-tape/);
+  await expect(article).not.toHaveClass(/spr-shadow-hard/);
+  // Flat removes decorations only: the Peach background is unchanged.
+  await expect(article).toHaveCSS("background-color", decoratedColor);
+});
+
+test("reset block overrides is bulk, confirmed and scope-named (T08.05)", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Portfolio");
+  await page
+    .getByLabel("Destination URL", { exact: true })
+    .fill("https://example.com");
+  await page.getByRole("button", { name: "Edit Portfolio" }).click();
+  await page
+    .getByTestId("theme-block-override")
+    .getByLabel("Corners")
+    .selectOption("square");
+
+  const blockId = await firstBlockId(page);
+  await page.getByRole("button", { name: "Reset block overrides" }).click();
+  await expect(page.getByText("Reset every block override?")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  const untouched = await storedTheme(page);
+  expect(untouched?.["overrides"]).toMatchObject({
+    blocks: { [blockId]: { controls: { corners: "square" } } },
+  });
+
+  await page.getByRole("button", { name: "Reset block overrides" }).click();
+  await page
+    .getByRole("button", { name: "Reset every block override" })
+    .click();
+  const theme = await storedTheme(page);
+  expect(theme?.["overrides"]).toBeUndefined();
 });
 
 test("pairs the heading and body fonts while undelivered families stay disabled (T08.03)", async ({

@@ -44,6 +44,8 @@ expect.extend(jestDomMatchers);
 const OWNER_ID = "01950000-0000-7000-8000-000000000010";
 const PAGE_ID = "01950000-0000-7000-8000-000000000020";
 const LINK_BLOCK_ID = "01950000-0000-7000-8000-000000000001";
+const SECOND_LINK_BLOCK_ID = "01950000-0000-7000-8000-000000000003";
+const DIVIDER_BLOCK_ID = "01950000-0000-7000-8000-000000000004";
 
 afterEach(() => {
   cleanup();
@@ -85,6 +87,23 @@ function themedDocument(): PageDocumentV1Draft {
           title: "Album",
           destination: "https://asha.example/album",
         },
+      },
+      {
+        id: SECOND_LINK_BLOCK_ID,
+        type: "link",
+        placement: {},
+        visibility: { hidden: false, pinned: false },
+        data: {
+          title: "Second link",
+          destination: "https://asha.example/second",
+        },
+      },
+      {
+        id: DIVIDER_BLOCK_ID,
+        type: "divider",
+        placement: {},
+        visibility: { hidden: false, pinned: false },
+        data: {},
       },
     ],
   };
@@ -259,7 +278,7 @@ describe("design panel - presets (T08.01)", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Edit Album" }));
     const corners = await within(
-      screen.getByTestId("theme-resolution"),
+      screen.getByTestId("theme-block-override"),
     ).findByLabelText("Corners", { selector: "select" });
     await user.selectOptions(corners, "square");
     const withOverride = storedDocument(storage)?.theme;
@@ -283,7 +302,7 @@ describe("design panel - resolution and resets (T08.01)", () => {
     await waitForReady();
     await user.click(screen.getByRole("button", { name: "Edit Album" }));
     const corners = await within(
-      screen.getByTestId("theme-resolution"),
+      screen.getByTestId("theme-block-override"),
     ).findByLabelText("Corners", { selector: "select" });
     await user.selectOptions(corners, "square");
 
@@ -307,7 +326,7 @@ describe("design panel - resolution and resets (T08.01)", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Edit Album" }));
     const corners = await within(
-      screen.getByTestId("theme-resolution"),
+      screen.getByTestId("theme-block-override"),
     ).findByLabelText("Corners", { selector: "select" });
     await user.selectOptions(corners, "square");
 
@@ -320,6 +339,192 @@ describe("design panel - resolution and resets (T08.01)", () => {
     expect(theme?.mode).toBe("fixed-light");
     expect(theme?.overrides).toBeUndefined();
     expect(theme?.typeDefaults).toBeUndefined();
+  });
+});
+
+describe("design panel - per-target styling controls (T08.05)", () => {
+  it("offers only the meaningful controls for the selected block type", async () => {
+    renderWorkspace();
+    const user = userEvent.setup();
+    await waitForReady();
+
+    // A link block is the button-like target: five controls.
+    await user.click(screen.getByRole("button", { name: "Edit Album" }));
+    const linkOverrides = screen.getByTestId("theme-block-override");
+    expect(within(linkOverrides).getAllByRole("combobox").length).toBe(5);
+    expect(
+      within(linkOverrides).getByLabelText("Corners", { selector: "select" }),
+    ).toBeInTheDocument();
+    expect(
+      within(linkOverrides).getByLabelText("Links", { selector: "select" }),
+    ).toBeInTheDocument();
+    expect(
+      within(linkOverrides).getByLabelText("Button height", {
+        selector: "select",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(linkOverrides).queryByLabelText("Body text size", {
+        selector: "select",
+      }),
+    ).toBeNull();
+
+    // A divider has no card surface: entrance only.
+    await user.click(screen.getByRole("button", { name: "Edit Divider" }));
+    const dividerOverrides = screen.getByTestId("theme-block-override");
+    expect(within(dividerOverrides).getAllByRole("combobox").length).toBe(1);
+    expect(
+      within(dividerOverrides).getByLabelText("Entrance", {
+        selector: "select",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("applies a block override and a type default as separate levels", async () => {
+    const { storage } = renderWorkspace();
+    const user = userEvent.setup();
+    await waitForReady();
+    await user.click(screen.getByRole("button", { name: "Edit Album" }));
+
+    // The block override writes this block's entry.
+    const corners = within(
+      screen.getByTestId("theme-block-override"),
+    ).getByLabelText("Corners", { selector: "select" });
+    await user.selectOptions(corners, "square");
+
+    // The type default writes the shared entry for every Link block.
+    const typeLinks = within(
+      screen.getByTestId("theme-type-defaults"),
+    ).getByLabelText("Links", { selector: "select" });
+    await user.selectOptions(typeLinks, "outline");
+
+    const theme = storedDocument(storage)?.theme;
+    expect(theme?.overrides?.blocks?.[LINK_BLOCK_ID]).toStrictEqual({
+      controls: { corners: "square" },
+    });
+    expect(theme?.typeDefaults?.link).toStrictEqual({
+      controls: { linkStyle: "outline" },
+    });
+    expect(screen.getByText("Defaults for Link blocks")).toBeInTheDocument();
+  });
+
+  it("resets one type-default property to inherited", async () => {
+    const { storage } = renderWorkspace();
+    const user = userEvent.setup();
+    await waitForReady();
+    await user.click(screen.getByRole("button", { name: "Edit Album" }));
+    const typeLinks = within(
+      screen.getByTestId("theme-type-defaults"),
+    ).getByLabelText("Links", { selector: "select" });
+    await user.selectOptions(typeLinks, "outline");
+    expect(storedDocument(storage)?.theme?.typeDefaults?.link).toStrictEqual({
+      controls: { linkStyle: "outline" },
+    });
+
+    await user.selectOptions(typeLinks, "");
+    expect(storedDocument(storage)?.theme?.typeDefaults).toBeUndefined();
+  });
+});
+
+describe("design panel - flat look and decorations (T08.05)", () => {
+  it("flat removes the decorations only, keeping colors and fonts", async () => {
+    const { storage } = renderWorkspace();
+    await applyPreset("Sage");
+    const user = userEvent.setup();
+
+    // Opt all three decorations in together (reviewed as a set).
+    for (const label of ["Paper surface", "Tape decoration", "Hard shadow"]) {
+      await user.click(screen.getByRole("checkbox", { name: label }));
+    }
+    const decorated = storedDocument(storage)?.theme;
+    expect(decorated?.light.surface).toStrictEqual({
+      paper: true,
+      tape: true,
+      hardShadow: true,
+    });
+    const decoratedPalette = decorated?.light.palette;
+
+    await user.click(screen.getByRole("button", { name: "Flat look" }));
+    const flat = storedDocument(storage)?.theme;
+    expect(flat?.light.surface).toStrictEqual({
+      paper: false,
+      tape: false,
+      hardShadow: false,
+    });
+    expect(flat?.dark.surface).toStrictEqual({
+      paper: false,
+      tape: false,
+      hardShadow: false,
+    });
+    expect(flat?.light.palette).toStrictEqual(decoratedPalette);
+    expect(flat?.light.typography).toStrictEqual(decorated?.light.typography);
+    expect(flat?.light.controls).toStrictEqual(decorated?.light.controls);
+  });
+});
+
+describe("design panel - scoped resets (T08.05)", () => {
+  it("reset this override affects the individual block only", async () => {
+    const { storage } = renderWorkspace();
+    const user = userEvent.setup();
+    await waitForReady();
+    await user.click(screen.getByRole("button", { name: "Edit Album" }));
+    const corners = within(
+      screen.getByTestId("theme-block-override"),
+    ).getByLabelText("Corners", { selector: "select" });
+    await user.selectOptions(corners, "square");
+    await user.click(screen.getByRole("button", { name: "Edit Second link" }));
+    const secondCorners = within(
+      screen.getByTestId("theme-block-override"),
+    ).getByLabelText("Corners", { selector: "select" });
+    await user.selectOptions(secondCorners, "rounded");
+
+    await user.click(
+      screen.getByRole("button", { name: "Reset this override" }),
+    );
+    const theme = storedDocument(storage)?.theme;
+    expect(theme?.overrides?.blocks?.[SECOND_LINK_BLOCK_ID]).toBeUndefined();
+    expect(theme?.overrides?.blocks?.[LINK_BLOCK_ID]).toStrictEqual({
+      controls: { corners: "square" },
+    });
+  });
+
+  it("reset block overrides is bulk, identified, confirmed and scoped", async () => {
+    const { storage } = renderWorkspace();
+    const user = userEvent.setup();
+    await waitForReady();
+    await user.click(screen.getByRole("button", { name: "Edit Album" }));
+    const corners = within(
+      screen.getByTestId("theme-block-override"),
+    ).getByLabelText("Corners", { selector: "select" });
+    await user.selectOptions(corners, "square");
+    await user.click(screen.getByRole("button", { name: "Edit Second link" }));
+    const secondCorners = within(
+      screen.getByTestId("theme-block-override"),
+    ).getByLabelText("Corners", { selector: "select" });
+    await user.selectOptions(secondCorners, "rounded");
+
+    // The bulk button asks for confirmation identifying its scope.
+    await user.click(
+      screen.getByRole("button", { name: "Reset block overrides" }),
+    );
+    expect(screen.getByText("Reset every block override?")).toBeInTheDocument();
+
+    // Cancelling leaves both overrides in place.
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const untouched = storedDocument(storage)?.theme;
+    expect(untouched?.overrides?.blocks?.[LINK_BLOCK_ID]).toStrictEqual({
+      controls: { corners: "square" },
+    });
+
+    // Confirming clears every block override as one undoable edit.
+    await user.click(
+      screen.getByRole("button", { name: "Reset block overrides" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Reset every block override" }),
+    );
+    const theme = storedDocument(storage)?.theme;
+    expect(theme?.overrides?.blocks).toBeUndefined();
   });
 });
 
@@ -421,7 +626,7 @@ describe("design panel - private theme snapshots (T08.01)", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Edit Album" }));
     const corners = await within(
-      screen.getByTestId("theme-resolution"),
+      screen.getByTestId("theme-block-override"),
     ).findByLabelText("Corners", { selector: "select" });
     await user.selectOptions(corners, "square");
     const nameField = screen.getByLabelText("Theme name");

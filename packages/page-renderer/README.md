@@ -148,4 +148,8 @@ that lead the render, D237) and reads no `process.env` or
   helpers behind React text/style sinks; never render creator text as raw HTML
   or interpolate unvalidated CSS values.
 
+## T08.05 block styling and flat look
+
+The tape decoration paints behind block content (`z-index: -1`) so decorations never obscure content or controls; the flat look is the three decoration opt-ins off; per-block override rules carry the per-target styling controls through `data-spr-block-id`; entrance classes respect `prefers-reduced-motion` and content never depends on them executing.
+
 Section containers share the current theme, scene and uploaded-font renderer. Visible child blocks participate in stylesheet generation so per-block appearance rules apply inside sections.

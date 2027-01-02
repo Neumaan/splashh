@@ -6,6 +6,7 @@ import type {
 } from "@saas/api-contract";
 import { limits } from "@saas/config/limits";
 import { defaultThemePresetId, themePresets } from "@saas/config/themes";
+import * as fc from "fast-check";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -20,7 +21,12 @@ import {
   themeStylesheet,
   type RenderablePageDocument,
 } from "../index";
-import { PUBLISHED_DOCUMENT, RENDERER_LABELS, RENDER_NOW } from "./fixtures.ts";
+import {
+  PUBLISHED_BLOCKS,
+  PUBLISHED_DOCUMENT,
+  RENDERER_LABELS,
+  RENDER_NOW,
+} from "./fixtures.ts";
 
 /**
  * The T08.01 theme seam: resolution precedence with provenance, the default
@@ -424,6 +430,228 @@ describe("PageRenderer theme wiring (T08.01)", () => {
     };
     const markup = renderWithTheme(theme);
     expect(markup).toContain(`data-spr-block-id="${publishedLinkId}"`);
+  });
+});
+
+describe("block styling resolution per block (T08.05)", () => {
+  const LINK_BLOCK = PUBLISHED_BLOCKS.find((block) => block.type === "link");
+  const LINK_ID = LINK_BLOCK?.id ?? "";
+  const TEXT_BLOCK = PUBLISHED_BLOCKS.find((block) => block.type === "text");
+  const TEXT_ID = TEXT_BLOCK?.id ?? "";
+
+  it("applies one block's override to that block only: styling values and classes", () => {
+    const theme: PageTheme = {
+      ...baseTheme(),
+      overrides: {
+        blocks: {
+          [LINK_ID]: {
+            controls: {
+              buttonHeight: 60,
+              linkStyle: "outline",
+              shadow: "soft",
+              entrance: "rise",
+            },
+          },
+          [TEXT_ID]: { typography: { bodySize: 18 } },
+        },
+      },
+    };
+    const markup = renderWithTheme(theme);
+
+    // The stylesheet emits the per-block CSS variables only for the two
+    // overridden blocks, keyed by data-spr-block-id.
+    expect(markup).toContain(
+      `[data-spr-block-id="${LINK_ID}"]{--spr-theme-button-height:60px`,
+    );
+    expect(markup).toContain(
+      `[data-spr-block-id="${TEXT_ID}"]{--spr-theme-body-size:18px`,
+    );
+
+    // Classes follow the same per-block resolution: the link's own block
+    // entry drives its shadow/entrance/link treatment, other blocks keep the
+    // theme's.
+    function blockMarkup(blockId: string): string {
+      // The stylesheet precedes the blocks, so the attribute's last occurrence
+      // is the one on the block's own <li>.
+      const attrPos = markup.lastIndexOf(`data-spr-block-id="${blockId}"`);
+      const start = markup.lastIndexOf("<li", attrPos);
+      const end = markup.indexOf("</li>", attrPos);
+      return markup.slice(start, end);
+    }
+
+    const linkMarkup = blockMarkup(LINK_ID);
+    expect(linkMarkup).toContain("spr-shadow-soft");
+    expect(linkMarkup).toContain("spr-entrance-rise");
+    expect(linkMarkup).toContain("spr-link-outline");
+
+    // A block without an override keeps the theme values.
+    const textMarkup = blockMarkup(TEXT_ID);
+    expect(textMarkup).not.toContain("spr-shadow-soft");
+    expect(textMarkup).not.toContain("spr-entrance-rise");
+  });
+
+  it("applies a block-type default to every block of that type, not others", () => {
+    const theme: PageTheme = {
+      ...baseTheme(),
+      typeDefaults: { link: { controls: { corners: "square" } } },
+    };
+    const markup = renderWithTheme(theme);
+    const header = PUBLISHED_BLOCKS.find((block) => block.type === "header");
+    // Every link block carries the type-level radius override...
+    expect(markup).toContain(
+      '[data-spr-block-id="01980200-0000-7000-8000-000000000001"]{--spr-theme-radius:2px',
+    );
+    // ...while a header block keeps the theme radius (no rule is emitted).
+    expect(markup).not.toContain(
+      `[data-spr-block-id="${header?.id}"]{--spr-theme-radius`,
+    );
+  });
+
+  it("resolves a block override deeper than its type default", () => {
+    const theme: PageTheme = {
+      ...baseTheme(),
+      typeDefaults: { link: { controls: { corners: "square" } } },
+      overrides: {
+        blocks: {
+          [LINK_ID]: { controls: { corners: "rounded" } },
+        },
+      },
+    };
+    const markup = renderWithTheme(theme);
+    expect(markup).toContain(
+      `[data-spr-block-id="${LINK_ID}"]{--spr-theme-radius:12px`,
+    );
+  });
+});
+
+function surfaceTheme(
+  surface: Partial<PageTheme["light"]["surface"]>,
+): PageTheme {
+  return {
+    ...baseTheme(),
+    light: {
+      ...baseTheme().light,
+      surface: { ...baseTheme().light.surface, ...surface },
+    },
+    dark: {
+      ...baseTheme().dark,
+      surface: { ...baseTheme().dark.surface, ...surface },
+    },
+  };
+}
+
+describe("surface decorations and the flat look (T08.05)", () => {
+  it("renders the combined paper, tape and hard-shadow treatment when opted in together", () => {
+    const markup = renderWithTheme(
+      surfaceTheme({ paper: true, tape: true, hardShadow: true }),
+    );
+    expect(markup).toContain("spr-surface-paper");
+    expect(markup).toContain("spr-decoration-tape");
+    expect(markup).toContain("spr-shadow-hard");
+  });
+
+  it("flat renders no decoration classes and leaves colors, fonts and layout untouched", () => {
+    const flat = renderWithTheme(
+      surfaceTheme({ paper: false, tape: false, hardShadow: false }),
+    );
+    expect(flat).not.toContain("spr-surface-paper");
+    expect(flat).not.toContain("spr-decoration-tape");
+    expect(flat).not.toContain("spr-shadow-hard");
+    // Colors, fonts and layout come from the same validated values: the
+    // palette variables, radius and content width still render.
+    expect(flat).toContain("--spr-theme-bg:#fbeee4");
+    expect(flat).toContain("--spr-theme-text:#43230f");
+    expect(flat).toContain("--spr-theme-radius:9999px");
+    expect(flat).toContain("--spr-theme-content-width:560px");
+    // The starter look is flat by default: no decoration classes either.
+    const starter = renderWithTheme(baseTheme());
+    expect(starter).not.toContain("spr-surface-paper");
+    expect(starter).not.toContain("spr-decoration-tape");
+    expect(starter).not.toContain("spr-shadow-hard");
+  });
+
+  it("renders each decoration independently when only one is opted in", () => {
+    expect(renderWithTheme(surfaceTheme({ tape: true }))).toContain(
+      "spr-decoration-tape",
+    );
+    expect(renderWithTheme(surfaceTheme({ tape: true }))).not.toContain(
+      "spr-surface-paper",
+    );
+    expect(renderWithTheme(surfaceTheme({ hardShadow: true }))).toContain(
+      "spr-shadow-hard",
+    );
+    expect(renderWithTheme(surfaceTheme({ hardShadow: true }))).not.toContain(
+      "spr-decoration-tape",
+    );
+  });
+});
+
+describe("resolution precedence property (T08.05)", () => {
+  const CONTROL_CHOICES = {
+    corners: ["square", "rounded", "pill"] as const,
+    buttonHeight: [48, 52, 60] as const,
+    linkStyle: ["filled", "outline"] as const,
+    shadow: ["none", "soft", "lifted"] as const,
+    entrance: ["none", "fade", "rise"] as const,
+  } as const;
+  type ControlKey = keyof typeof CONTROL_CHOICES;
+  const CONTROL_KEYS: readonly ControlKey[] = [
+    "corners",
+    "buttonHeight",
+    "linkStyle",
+    "shadow",
+    "entrance",
+  ];
+
+  /** A random partial controls patch over the confirmed finite choices. */
+  const controlsPatch = fc
+    .uniqueArray(fc.constantFrom(...CONTROL_KEYS))
+    .chain((keys) =>
+      fc.record(
+        Object.fromEntries(
+          keys.map((key) => [key, fc.constantFrom(...CONTROL_CHOICES[key])]),
+        ) as Record<
+          string,
+          fc.Arbitrary<(typeof CONTROL_CHOICES)[ControlKey][number]>
+        >,
+      ),
+    );
+
+  const layerSpec = fc.record({
+    typeDefault: fc.option(controlsPatch, { nil: undefined }),
+    section: fc.option(controlsPatch, { nil: undefined }),
+    block: fc.option(controlsPatch, { nil: undefined }),
+  });
+
+  it("every property resolves to the deepest layer that set it, independently", () => {
+    fc.assert(
+      fc.property(layerSpec, ({ typeDefault, section, block }) => {
+        const theme: PageTheme = {
+          ...baseTheme(),
+          ...(typeDefault === undefined
+            ? {}
+            : { typeDefaults: { link: { controls: typeDefault } } }),
+          overrides: {
+            ...(section === undefined
+              ? {}
+              : { sections: { [SECTION_ID]: { controls: section } } }),
+            ...(block === undefined
+              ? {}
+              : { blocks: { [BLOCK_ID]: { controls: block } } }),
+          },
+        };
+        const resolved = resolveThemeAppearance(theme, "light", {
+          blockType: "link",
+          blockId: BLOCK_ID,
+          sectionId: SECTION_ID,
+        }).values.controls;
+        for (const key of CONTROL_KEYS) {
+          const winner = block?.[key] ?? section?.[key] ?? typeDefault?.[key];
+          expect(resolved[key]).toBe(winner ?? PEACH?.light.controls[key]);
+        }
+      }),
+      { numRuns: 200 },
+    );
   });
 });
 

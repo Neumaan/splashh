@@ -1,4 +1,5 @@
 import type {
+  BlockType,
   PageDocumentV1Draft,
   PageTheme,
   PageScene,
@@ -13,13 +14,25 @@ import {
 } from "@saas/config/fonts";
 import { limits } from "@saas/config/limits";
 import {
+  themeAlignments,
+  themeBlockGaps,
+  themeBodySizes,
+  themeButtonHeights,
+  themeContentWidths,
+  themeCornerStyles,
+  themeEntrances,
   themeGradientAngleDefault,
   themeGradientAngleMax,
+  themeLinkStyles,
   themeOverlayOpacityMaxPercent,
   themeOverlayOpacityStepPercent,
   themePresets,
+  themeShadowStyles,
 } from "@saas/config/themes";
-import { resolveThemeAppearance } from "@saas/page-renderer";
+import {
+  resolveThemeAppearance,
+  type ThemePropertySource,
+} from "@saas/page-renderer";
 import {
   AlertBanner,
   Button,
@@ -67,33 +80,43 @@ function parseFiniteInteger(
 }
 
 import { useWebTranslator, type WebMessageKey } from "../lib/i18n";
+import { getBlockRegistryEntry } from "./block-registry";
 import {
   applyThemePreset,
   applyThemeSnapshot,
   documentTheme,
   extractThemeSnapshot,
+  flattenAppearance,
   resetAllAppearance,
   resetBlockOverride,
   resetBlockOverrideProperty,
+  resetBlockOverridesAll,
+  resetTypeDefaultProperty,
   setAppearanceControl,
   setBlockOverride,
   setPaletteRole,
-  setThemeFont,
   setSceneTiming,
+  setThemeFont,
   setThemeMode,
+  setTypeDefault,
   setVariantBackdrop,
+  themeBlockStylingMatrix,
   type SceneTimingChoice,
+  type ThemeBlockStylingControl,
 } from "./theme-commands";
 import type { FontAssetOption, FontAssetsPort } from "./font-assets-port";
 import type { ImageAssetOption } from "./content-image-fields";
 import type { ThemeSnapshotsPort } from "./theme-snapshots-port";
 
 /**
- * The T08.01 design panel: preset picker, the four editable palette roles per
- * variant, the finite appearance controls, decoration opt-ins, the resolution
- * inspector with scoped resets, and the private named-theme surface with
- * explicit Replace or Save as new. Every edit the panel applies is one
- * undoable page-state edit through `onEdit` (CUS-01).
+ * The T08.01 design panel plus the T08.05 block-styling layer: preset
+ * picker, the four editable palette roles per variant, the finite appearance
+ * controls, decoration opt-ins with the Flat look, the resolution inspector
+ * with per-target override controls, block-type defaults and the scoped
+ * resets (Reset this override / Reset block overrides / Reset all
+ * appearance), and the private named-theme surface with explicit Replace or
+ * Save as new. Every edit the panel applies is one undoable page-state edit
+ * through `onEdit` (CUS-01, CUS-05).
  *
  * T08.02 adds the scene timing control and the page-level backdrop editor
  * (CUS-02): the scene decides when the day and night backdrops show, the
@@ -121,7 +144,6 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
   const translator = useWebTranslator();
   const theme = documentTheme(props.document);
   const [variant, setVariant] = useState<"light" | "dark">("light");
-  const [confirmResetAll, setConfirmResetAll] = useState(false);
   const activeVariant =
     theme.mode === "fixed-dark"
       ? "dark"
@@ -150,8 +172,6 @@ export function DesignPanel(props: DesignPanelProps): ReactElement {
           activeVariant={activeVariant}
           variant={variant}
           onVariantChange={setVariant}
-          confirmResetAll={confirmResetAll}
-          onConfirmResetAllChange={setConfirmResetAll}
           onEdit={edit}
         />
       </CardContent>
@@ -169,8 +189,6 @@ function DesignPanelSections({
   activeVariant,
   variant,
   onVariantChange,
-  confirmResetAll,
-  onConfirmResetAllChange,
   onEdit,
 }: {
   readonly document: PageDocumentV1Draft;
@@ -182,8 +200,6 @@ function DesignPanelSections({
   readonly activeVariant: "light" | "dark";
   readonly variant: "light" | "dark";
   readonly onVariantChange: (variant: "light" | "dark") => void;
-  readonly confirmResetAll: boolean;
-  readonly onConfirmResetAllChange: (open: boolean) => void;
   readonly onEdit: DesignPanelEdit;
 }): ReactElement {
   return (
@@ -203,8 +219,6 @@ function DesignPanelSections({
         selectedBlockId={selectedBlockId}
         readOnly={readOnly}
         snapshotsPort={snapshotsPort}
-        confirmResetAll={confirmResetAll}
-        onConfirmResetAllChange={onConfirmResetAllChange}
         onEdit={onEdit}
       />
     </>
@@ -287,16 +301,12 @@ function ThemeToolingSections({
   selectedBlockId,
   readOnly,
   snapshotsPort,
-  confirmResetAll,
-  onConfirmResetAllChange,
   onEdit,
 }: {
   readonly document: PageDocumentV1Draft;
   readonly selectedBlockId: string | null;
   readonly readOnly: boolean;
   readonly snapshotsPort: ThemeSnapshotsPort;
-  readonly confirmResetAll: boolean;
-  readonly onConfirmResetAllChange: (open: boolean) => void;
   readonly onEdit: DesignPanelEdit;
 }): ReactElement {
   return (
@@ -307,12 +317,10 @@ function ThemeToolingSections({
         readOnly={readOnly}
         onEdit={onEdit}
       />
-      <ResetAllSection
+      <BulkResetSections
         document={document}
         readOnly={readOnly}
         onEdit={onEdit}
-        confirmOpen={confirmResetAll}
-        onConfirmOpenChange={onConfirmResetAllChange}
       />
       <SnapshotsSection
         document={document}
@@ -1616,6 +1624,10 @@ function FontsSection({
 }
 
 type ControlKey = keyof PageTheme["light"]["controls"];
+type AnyControlKey = ControlKey | "bodySize";
+
+/** A partial patch of the controls group of a theme override. */
+type ThemeControlsPatch = Partial<PageTheme["light"]["controls"]>;
 
 type FiniteControlEntry<K extends string> = readonly [
   K,
@@ -1624,71 +1636,100 @@ type FiniteControlEntry<K extends string> = readonly [
   Partial<Record<string, WebMessageKey>>,
 ];
 
-const BODY_SIZE_ENTRY: FiniteControlEntry<"bodySize"> = [
-  "bodySize",
-  "editor.theme.controlBodySize",
-  ["14", "16", "18"],
-  {},
-];
-
-const CONTROL_ENTRIES: readonly FiniteControlEntry<ControlKey>[] = [
-  [
+/**
+ * Every finite appearance control keyed by name: the one source the
+ * page-level section, the per-target override levels and the type defaults
+ * render through. The value lists come from `@saas/config/themes`, so the
+ * editor offers exactly the confirmed choices.
+ */
+const CONTROL_ENTRY_BY_KEY: {
+  readonly [K in AnyControlKey]: FiniteControlEntry<K>;
+} = {
+  bodySize: [
+    "bodySize",
+    "editor.theme.controlBodySize",
+    themeBodySizes.map((value) => String(value)),
+    {},
+  ],
+  corners: [
     "corners",
     "editor.theme.controlCorners",
-    ["square", "rounded", "pill"],
+    themeCornerStyles,
     {
       square: "editor.theme.valueSquare",
       rounded: "editor.theme.valueRounded",
       pill: "editor.theme.valuePill",
     },
   ],
-  ["buttonHeight", "editor.theme.controlButtonHeight", ["48", "52", "60"], {}],
-  ["blockGap", "editor.theme.controlBlockGap", ["8", "12", "20"], {}],
-  [
-    "contentWidth",
-    "editor.theme.controlContentWidth",
-    ["400", "560", "680"],
+  buttonHeight: [
+    "buttonHeight",
+    "editor.theme.controlButtonHeight",
+    themeButtonHeights.map((value) => String(value)),
     {},
   ],
-  [
+  blockGap: [
+    "blockGap",
+    "editor.theme.controlBlockGap",
+    themeBlockGaps.map((value) => String(value)),
+    {},
+  ],
+  contentWidth: [
+    "contentWidth",
+    "editor.theme.controlContentWidth",
+    themeContentWidths.map((value) => String(value)),
+    {},
+  ],
+  alignment: [
     "alignment",
     "editor.theme.controlAlignment",
-    ["start", "center", "end"],
+    themeAlignments,
     {
       start: "editor.theme.valueStart",
       center: "editor.theme.valueCentre",
       end: "editor.theme.valueEnd",
     },
   ],
-  [
+  linkStyle: [
     "linkStyle",
     "editor.theme.controlLinkStyle",
-    ["filled", "outline"],
+    themeLinkStyles,
     {
       filled: "editor.theme.valueFilled",
       outline: "editor.theme.valueOutline",
     },
   ],
-  [
+  shadow: [
     "shadow",
     "editor.theme.controlShadow",
-    ["none", "soft", "lifted"],
+    themeShadowStyles,
     {
       none: "editor.theme.valueNone",
       soft: "editor.theme.valueSoft",
       lifted: "editor.theme.valueLifted",
     },
   ],
-  [
+  entrance: [
     "entrance",
     "editor.theme.controlEntrance",
-    ["none", "fade", "rise"],
+    themeEntrances,
     {
       none: "editor.theme.valueNone",
       fade: "editor.theme.valueFade",
       rise: "editor.theme.valueRise",
     },
   ],
+};
+
+/** The page-level controls render order (body size first, as before). */
+const PAGE_CONTROL_KEYS: readonly ControlKey[] = [
+  "corners",
+  "buttonHeight",
+  "blockGap",
+  "contentWidth",
+  "alignment",
+  "linkStyle",
+  "shadow",
+  "entrance",
 ];
 
 function ControlsSection({
@@ -1717,17 +1758,17 @@ function ControlsSection({
           {translator.format("editor.theme.controlBodySize")}
           <BodySizeSelect
             document={document}
-            entry={BODY_SIZE_ENTRY}
+            entry={CONTROL_ENTRY_BY_KEY.bodySize}
             theme={theme}
             onEdit={onEdit}
           />
         </label>
-        {CONTROL_ENTRIES.map((entry) => (
-          <label key={entry[0]} className="flex flex-col gap-1 text-control">
-            {translator.format(entry[1])}
+        {PAGE_CONTROL_KEYS.map((key) => (
+          <label key={key} className="flex flex-col gap-1 text-control">
+            {translator.format(CONTROL_ENTRY_BY_KEY[key][1])}
             <ControlSelect
               document={document}
-              entry={entry}
+              entry={CONTROL_ENTRY_BY_KEY[key]}
               theme={theme}
               onEdit={onEdit}
             />
@@ -1883,15 +1924,108 @@ function OptInsSection({
           {translator.format(labelKey)}
         </label>
       ))}
+      <Button
+        variant="secondary"
+        disabled={readOnly}
+        onClick={() =>
+          onEdit(
+            flattenAppearance(document),
+            translator.format("editor.theme.flatLookAnnounced"),
+          )
+        }
+      >
+        {translator.format("editor.theme.flatLook")}
+      </Button>
     </fieldset>
   );
 }
 
-const INSPECTOR_PROPERTIES = [
-  ["controls.corners", "editor.theme.controlCorners"],
-  ["controls.linkStyle", "editor.theme.controlLinkStyle"],
-  ["controls.shadow", "editor.theme.controlShadow"],
-] as const;
+/**
+ * One per-target styling control, discriminated by the appearance group it
+ * lives in (body text size is typography; the rest are controls). The finite
+ * values and labels come from the shared `CONTROL_ENTRY_BY_KEY` record.
+ */
+type StylingDescriptor =
+  | {
+      readonly key: "bodySize";
+      readonly group: "typography";
+      readonly labelKey: WebMessageKey;
+      readonly values: readonly string[];
+      readonly labels: Partial<Record<string, WebMessageKey>>;
+    }
+  | {
+      readonly key: Exclude<ThemeBlockStylingControl, "bodySize">;
+      readonly group: "controls";
+      readonly labelKey: WebMessageKey;
+      readonly values: readonly string[];
+      readonly labels: Partial<Record<string, WebMessageKey>>;
+    };
+
+function stylingDescriptor(key: ThemeBlockStylingControl): StylingDescriptor {
+  const entry = CONTROL_ENTRY_BY_KEY[key];
+  const base = {
+    labelKey: entry[1],
+    values: entry[2],
+    labels: entry[3],
+  };
+  if (key === "bodySize") {
+    return { key, group: "typography", ...base };
+  }
+  return { key, group: "controls", ...base };
+}
+
+/** The stored value of one control at one resolution level, for the select. */
+function stylingLevelValue(
+  level: ThemeOverride | undefined,
+  descriptor: StylingDescriptor,
+): string {
+  if (descriptor.group === "typography") {
+    return String(level?.typography?.[descriptor.key] ?? "");
+  }
+  return String(level?.controls?.[descriptor.key] ?? "");
+}
+
+/** Parses one confirmed finite choice back into its typed value. */
+function finiteChoice<V>(values: readonly V[], next: string): V {
+  const found = values.find((value) => String(value) === next);
+  if (found === undefined) {
+    // The select only offers these values; anything else is a bug.
+    throw new TypeError("unsupported styling choice");
+  }
+  return found;
+}
+
+/** The override patch that writes one control at one resolution level. */
+/** The controls-group choice parser for each per-target styling control. */
+const CONTROL_CHOICE_PARSER: Record<
+  Exclude<ThemeBlockStylingControl, "bodySize">,
+  (next: string) => ThemeControlsPatch
+> = {
+  buttonHeight: (next) => ({
+    buttonHeight: finiteChoice(themeButtonHeights, next),
+  }),
+  corners: (next) => ({ corners: finiteChoice(themeCornerStyles, next) }),
+  linkStyle: (next) => ({ linkStyle: finiteChoice(themeLinkStyles, next) }),
+  shadow: (next) => ({ shadow: finiteChoice(themeShadowStyles, next) }),
+  entrance: (next) => ({ entrance: finiteChoice(themeEntrances, next) }),
+};
+
+/** The override patch that writes one control at one resolution level. */
+function stylingLevelPatch(
+  descriptor: StylingDescriptor,
+  next: string,
+): ThemeOverride {
+  if (descriptor.group === "typography") {
+    return { typography: { bodySize: finiteChoice(themeBodySizes, next) } };
+  }
+  return { controls: CONTROL_CHOICE_PARSER[descriptor.key](next) };
+}
+
+function stylingDescriptorsFor(
+  blockType: BlockType,
+): readonly StylingDescriptor[] {
+  return themeBlockStylingMatrix[blockType].map(stylingDescriptor);
+}
 
 const SOURCE_LABELS = {
   theme: "editor.theme.sourceTheme",
@@ -1930,18 +2064,10 @@ function ResolutionInspector({
       <h3 className="text-control font-semibold">
         <InspectorTitle />
       </h3>
-      <dl className="mt-2 flex flex-col gap-1">
-        {INSPECTOR_PROPERTIES.map(([path, labelKey]) => (
-          <div key={path} className="flex justify-between gap-2 text-control">
-            <dt>
-              <ControlLabel labelKey={labelKey} />
-            </dt>
-            <dd>
-              <SourceLabel source={resolved.provenance[path] ?? "theme"} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <ProvenanceList
+        descriptors={stylingDescriptorsFor(selected.type)}
+        provenance={resolved.provenance}
+      />
       <OverrideControls
         document={document}
         blockId={selected.id}
@@ -1949,7 +2075,44 @@ function ResolutionInspector({
         readOnly={readOnly}
         onEdit={onEdit}
       />
+      <TypeDefaultControls
+        document={document}
+        blockType={selected.type}
+        readOnly={readOnly}
+        onEdit={onEdit}
+      />
     </div>
+  );
+}
+
+/** The winning source for every meaningful control of the selected target. */
+function ProvenanceList({
+  descriptors,
+  provenance,
+}: {
+  readonly descriptors: readonly StylingDescriptor[];
+  readonly provenance: Readonly<Record<string, ThemePropertySource>>;
+}): ReactElement {
+  return (
+    <dl className="mt-2 flex flex-col gap-1">
+      {descriptors.map((descriptor) => (
+        <div
+          key={descriptor.key}
+          className="flex justify-between gap-2 text-control"
+        >
+          <dt>
+            <ControlLabel labelKey={descriptor.labelKey} />
+          </dt>
+          <dd>
+            <SourceLabel
+              source={
+                provenance[`${descriptor.group}.${descriptor.key}`] ?? "theme"
+              }
+            />
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -1987,61 +2150,93 @@ function SourceLabel({ source }: { readonly source: string }) {
   return <>{useWebTranslator().format(key)}</>;
 }
 
-const OVERRIDE_CONTROLS = [
-  ["corners", "editor.theme.controlCorners", ["square", "rounded", "pill"]],
-  ["linkStyle", "editor.theme.controlLinkStyle", ["filled", "outline"]],
-  ["shadow", "editor.theme.controlShadow", ["none", "soft", "lifted"]],
-] as const;
+/**
+ * The finite select one resolution level (block override or type default)
+ * offers for one styling control: `Inherited` resets the property at that
+ * level, a value writes it there.
+ */
+function StylingLevelSelect({
+  descriptor,
+  value,
+  onSet,
+  onReset,
+}: {
+  readonly descriptor: StylingDescriptor;
+  readonly value: string;
+  readonly onSet: (next: string) => void;
+  readonly onReset: () => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <label className="flex flex-col gap-1 text-control">
+      {translator.format(descriptor.labelKey)}
+      <select
+        aria-label={translator.format(descriptor.labelKey)}
+        value={value}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (next === "") {
+            onReset();
+            return;
+          }
+          onSet(next);
+        }}
+      >
+        <option value="">{translator.format("editor.theme.inherited")}</option>
+        {descriptor.values.map((option) => (
+          <option key={option} value={option}>
+            {translator.format(
+              descriptor.labels[option] ?? "editor.theme.pxValue",
+              { value: option },
+            )}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
-function OverrideSelect({
+/** One finite select writing a single block's override entry. */
+function BlockOverrideSelect({
   document,
   blockId,
-  controlKey,
-  labelKey,
-  values,
+  descriptor,
   value,
   onEdit,
 }: {
   readonly document: PageDocumentV1Draft;
   readonly blockId: string;
-  readonly controlKey: "corners" | "linkStyle" | "shadow";
-  readonly labelKey: WebMessageKey;
-  readonly values: readonly string[];
-  readonly value: string | undefined;
+  readonly descriptor: StylingDescriptor;
+  readonly value: string;
   readonly onEdit: DesignPanelEdit;
 }): ReactElement {
   const translator = useWebTranslator();
   return (
-    <label className="flex flex-col gap-1 text-control">
-      {translator.format(labelKey)}
-      <select
-        aria-label={translator.format(labelKey)}
-        value={value ?? ""}
-        onChange={(event) => {
-          const next = event.target.value;
-          onEdit(
-            next === ""
-              ? resetBlockOverrideProperty(
-                  document,
-                  blockId,
-                  "controls",
-                  controlKey,
-                )
-              : setBlockOverride(document, blockId, {
-                  controls: { [controlKey]: next },
-                }),
-            translator.format(labelKey),
-          );
-        }}
-      >
-        <option value="">{translator.format("editor.theme.inherited")}</option>
-        {values.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <StylingLevelSelect
+      descriptor={descriptor}
+      value={value}
+      onSet={(next) =>
+        onEdit(
+          setBlockOverride(
+            document,
+            blockId,
+            stylingLevelPatch(descriptor, next),
+          ),
+          translator.format(descriptor.labelKey),
+        )
+      }
+      onReset={() =>
+        onEdit(
+          resetBlockOverrideProperty(
+            document,
+            blockId,
+            descriptor.group,
+            descriptor.key,
+          ),
+          translator.format(descriptor.labelKey),
+        )
+      }
+    />
   );
 }
 
@@ -2059,20 +2254,27 @@ function OverrideControls({
   readonly onEdit: DesignPanelEdit;
 }): ReactElement {
   const translator = useWebTranslator();
+  const selected =
+    (document.blocks ?? []).find((block) => block.id === blockId) ?? null;
+  if (selected === null) {
+    return <></>;
+  }
   return (
-    <fieldset className="mt-3 flex flex-col gap-2" disabled={readOnly}>
+    <fieldset
+      className="mt-3 flex flex-col gap-2"
+      disabled={readOnly}
+      data-testid="theme-block-override"
+    >
       <legend className="text-help font-semibold">
         {translator.format("editor.theme.blockOverrideLabel")}
       </legend>
-      {OVERRIDE_CONTROLS.map(([key, labelKey, values]) => (
-        <OverrideSelect
-          key={key}
+      {stylingDescriptorsFor(selected.type).map((descriptor) => (
+        <BlockOverrideSelect
+          key={descriptor.key}
           document={document}
           blockId={blockId}
-          controlKey={key}
-          labelKey={labelKey}
-          values={values}
-          value={override?.controls?.[key]}
+          descriptor={descriptor}
+          value={stylingLevelValue(override, descriptor)}
           onEdit={onEdit}
         />
       ))}
@@ -2082,70 +2284,243 @@ function OverrideControls({
         onClick={() =>
           onEdit(
             resetBlockOverride(document, blockId),
-            translator.format("editor.theme.resetBlockOverrides"),
+            translator.format("editor.theme.resetOverrideAnnounced"),
           )
         }
       >
-        {translator.format("editor.theme.resetBlockOverrides")}
+        {translator.format("editor.theme.resetOverride")}
       </Button>
     </fieldset>
   );
 }
 
-function ResetAllSection({
+/**
+ * The block-type defaults level of the inspector (T08.05): the same
+ * meaningful per-target controls, written to the type's default entry so
+ * every block of that type resolves them.
+ */
+/** One finite select writing the selected block type's default entry. */
+function TypeDefaultSelect({
+  document,
+  blockType,
+  descriptor,
+  value,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly blockType: BlockType;
+  readonly descriptor: StylingDescriptor;
+  readonly value: string;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <StylingLevelSelect
+      descriptor={descriptor}
+      value={value}
+      onSet={(next) =>
+        onEdit(
+          setTypeDefault(
+            document,
+            blockType,
+            stylingLevelPatch(descriptor, next),
+          ),
+          translator.format(descriptor.labelKey),
+        )
+      }
+      onReset={() =>
+        onEdit(
+          resetTypeDefaultProperty(
+            document,
+            blockType,
+            descriptor.group,
+            descriptor.key,
+          ),
+          translator.format(descriptor.labelKey),
+        )
+      }
+    />
+  );
+}
+
+function TypeDefaultControls({
+  document,
+  blockType,
+  readOnly,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly blockType: BlockType;
+  readonly readOnly: boolean;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  const translator = useWebTranslator();
+  const typeDefault = documentTheme(document).typeDefaults?.[blockType];
+  const typeLabel = translator.format(
+    getBlockRegistryEntry(blockType).labelKey,
+  );
+  return (
+    <fieldset
+      className="mt-3 flex flex-col gap-2"
+      disabled={readOnly}
+      data-testid="theme-type-defaults"
+    >
+      <legend className="text-help font-semibold">
+        {translator.format("editor.theme.typeDefaultsLabel", {
+          type: typeLabel,
+        })}
+      </legend>
+      <p className="text-help text-muted">
+        {translator.format("editor.theme.typeDefaultsHelp")}
+      </p>
+      {stylingDescriptorsFor(blockType).map((descriptor) => (
+        <TypeDefaultSelect
+          key={descriptor.key}
+          document={document}
+          blockType={blockType}
+          descriptor={descriptor}
+          value={stylingLevelValue(typeDefault, descriptor)}
+          onEdit={onEdit}
+        />
+      ))}
+    </fieldset>
+  );
+}
+
+/** The confirmation a bulk reset asks for: scope-named title and effects. */
+function ResetConfirmationDialog({
+  titleKey,
+  descriptionKey,
+  confirmKey,
+  onConfirm,
+  onCancel,
+}: {
+  readonly titleKey: WebMessageKey;
+  readonly descriptionKey: WebMessageKey;
+  readonly confirmKey: WebMessageKey;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}): ReactElement {
+  const translator = useWebTranslator();
+  return (
+    <div className="mt-3 flex flex-col gap-2 rounded-md border border-line p-3">
+      <p className="text-control font-semibold">
+        {translator.format(titleKey)}
+      </p>
+      <p className="text-help text-muted">
+        {translator.format(descriptionKey)}
+      </p>
+      <div className="flex gap-2">
+        <Button variant="primary" onClick={onConfirm}>
+          {translator.format(confirmKey)}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          {translator.format("common.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A bulk reset (T08.05): the button names its scope, the confirmation
+ * states what it clears, and the operation applies as one undoable edit.
+ */
+function ResetWithConfirm({
   document,
   readOnly,
   onEdit,
-  confirmOpen,
-  onConfirmOpenChange,
+  triggerKey,
+  titleKey,
+  descriptionKey,
+  confirmKey,
+  announcedKey,
+  reset,
 }: {
   readonly document: PageDocumentV1Draft;
   readonly readOnly: boolean;
   readonly onEdit: DesignPanelEdit;
-  readonly confirmOpen: boolean;
-  readonly onConfirmOpenChange: (open: boolean) => void;
+  readonly triggerKey: WebMessageKey;
+  readonly titleKey: WebMessageKey;
+  readonly descriptionKey: WebMessageKey;
+  readonly confirmKey: WebMessageKey;
+  readonly announcedKey: WebMessageKey;
+  readonly reset: (document: PageDocumentV1Draft) => PageDocumentV1Draft;
 }): ReactElement {
   const translator = useWebTranslator();
+  const [confirmOpen, setConfirmOpen] = useState(false);
   return (
     <div className="mt-6">
       <Button
         variant="secondary"
         disabled={readOnly}
-        onClick={() => onConfirmOpenChange(true)}
+        onClick={() => setConfirmOpen(true)}
       >
-        {translator.format("editor.theme.resetAll")}
+        {translator.format(triggerKey)}
       </Button>
       {confirmOpen ? (
-        <div className="mt-3 flex flex-col gap-2 rounded-md border border-line p-3">
-          <p className="text-control font-semibold">
-            {translator.format("editor.theme.resetAllConfirmTitle")}
-          </p>
-          <p className="text-help text-muted">
-            {translator.format("editor.theme.resetAllConfirmDescription")}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="primary"
-              onClick={() => {
-                onConfirmOpenChange(false);
-                onEdit(
-                  resetAllAppearance(document),
-                  translator.format("editor.theme.resetAllAnnounced"),
-                );
-              }}
-            >
-              {translator.format("editor.theme.resetAllConfirm")}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => onConfirmOpenChange(false)}
-            >
-              {translator.format("common.cancel")}
-            </Button>
-          </div>
-        </div>
+        <ResetConfirmationDialog
+          titleKey={titleKey}
+          descriptionKey={descriptionKey}
+          confirmKey={confirmKey}
+          onConfirm={() => {
+            setConfirmOpen(false);
+            onEdit(reset(document), translator.format(announcedKey));
+          }}
+          onCancel={() => setConfirmOpen(false)}
+        />
       ) : null}
     </div>
+  );
+}
+
+/** The bulk resets (T08.05): each identifies its scope and asks for confirmation. */
+const BULK_RESETS = [
+  {
+    triggerKey: "editor.theme.resetBlockOverrides",
+    titleKey: "editor.theme.resetBlockOverridesConfirmTitle",
+    descriptionKey: "editor.theme.resetBlockOverridesConfirmDescription",
+    confirmKey: "editor.theme.resetBlockOverridesConfirm",
+    announcedKey: "editor.theme.resetBlockOverridesAnnounced",
+    reset: resetBlockOverridesAll,
+  },
+  {
+    triggerKey: "editor.theme.resetAll",
+    titleKey: "editor.theme.resetAllConfirmTitle",
+    descriptionKey: "editor.theme.resetAllConfirmDescription",
+    confirmKey: "editor.theme.resetAllConfirm",
+    announcedKey: "editor.theme.resetAllAnnounced",
+    reset: resetAllAppearance,
+  },
+] as const;
+
+/** Bulk "Reset block overrides" and "Reset all appearance" (CUS-01, T08.05). */
+function BulkResetSections({
+  document,
+  readOnly,
+  onEdit,
+}: {
+  readonly document: PageDocumentV1Draft;
+  readonly readOnly: boolean;
+  readonly onEdit: DesignPanelEdit;
+}): ReactElement {
+  return (
+    <>
+      {BULK_RESETS.map((options) => (
+        <ResetWithConfirm
+          key={options.triggerKey}
+          document={document}
+          readOnly={readOnly}
+          onEdit={onEdit}
+          triggerKey={options.triggerKey}
+          titleKey={options.titleKey}
+          descriptionKey={options.descriptionKey}
+          confirmKey={options.confirmKey}
+          announcedKey={options.announcedKey}
+          reset={options.reset}
+        />
+      ))}
+    </>
   );
 }
 
