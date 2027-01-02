@@ -78,6 +78,20 @@
       "when": 1798272132483,
       "tag": "0010_bouncy_korath",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798461745490,
+      "tag": "0011_wealthy_zodiak",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798624084276,
+      "tag": "0012_square_captain_cross",
+      "breakpoints": true
     }
   ]
 }

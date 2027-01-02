@@ -6,7 +6,7 @@ It owns Clerk JWT verification, the oRPC procedure implementations, the Inngest 
 
 ## Status
 
-Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`, `moderation` and related procedures) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect + delayed publication advancement + six-hour click-count flush functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
+Fastify with oRPC (`/api/rpc/*` with `system`, `auth`, `account`, `slug`, `onboarding`, `pages`, `media`, `moderation`, `themes` (private named theme snapshots, T08.01) and related procedures) backed by Clerk JWT verification (`@clerk/backend`), `/health` (no database), `/api/inngest` (daily maintenance + webhook + account export + publication async side-effect + delayed publication advancement + six-hour click-count flush functions) and the two signed webhook routes. Legacy `/api/auth/*` routes are removed.
 The built-in pino logger redacts headers and secrets; Sentry captures 5xx only.
 `src/env.ts` validates the whole environment at boot with key names only.
 `checkReadiness({ db, redis })` is a function called by the provisioning check

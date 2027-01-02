@@ -5,23 +5,26 @@ import { z } from "zod";
 import { declaredErrors } from "./errors";
 
 /**
- * Image media contract (T06.11, D228, D234, D238-D240): owner-scoped upload
+ * Media contract (T06.11, D228, D234, D238-D240, T08.03): owner-scoped upload
  * reservation and confirmation, library listing with search/filter batches,
  * draft preview access, explicit replacement of selected draft placements,
  * deletion blocked while referenced or held, and durable working-copy holds
- * serialized with deletion claims. Every bound comes from `@saas/config`.
+ * serialized with deletion claims. Font assets (T08.03) ride the same
+ * pipeline: a static-WOFF2 upload reserves with an explicit licence
+ * acknowledgement and its sanitized rebuilt file is the only deliverable.
+ * Every bound comes from `@saas/config`.
  */
 
 const MAX_IMAGE_BYTES =
   limits.uploads.imagesMib * limits.budgets.kibBytes * limits.budgets.kibBytes;
 
-export const mediaAssetKindSchema = z.enum(["image", "avatar"]);
+export const mediaAssetKindSchema = z.enum(["image", "avatar", "font"]);
 export type MediaAssetKind = z.infer<typeof mediaAssetKindSchema>;
 
 export const mediaAssetStatusSchema = z.enum(["processing", "ready", "failed"]);
 export type MediaAssetStatus = z.infer<typeof mediaAssetStatusSchema>;
 
-export const mediaFilterSchema = z.enum(["all", "images", "unused"]);
+export const mediaFilterSchema = z.enum(["all", "images", "unused", "fonts"]);
 export type MediaFilter = z.infer<typeof mediaFilterSchema>;
 
 export const mediaReferenceKindSchema = z.enum(["draft", "live"]);
@@ -57,6 +60,11 @@ export const mediaAssetSchema = z.strictObject({
   byteLength: z.number().int().nonnegative(),
   width: z.number().int().positive().nullable(),
   height: z.number().int().positive().nullable(),
+  /**
+   * The sanitized rebuilt WOFF2 file's measured size; null unless the asset
+   * is a ready font (T08.03). The original upload never has a delivery URL.
+   */
+  sanitizedByteLength: z.number().int().positive().nullable(),
   failureReason: z.string().max(limits.media.failureReasonMaxChars).nullable(),
   suggestedAlt: z.string().max(limits.content.imageAlt),
   createdAt: z.iso.datetime(),
@@ -110,12 +118,26 @@ export const mediaListOutputSchema = z.strictObject({
 });
 export type MediaListOutput = z.infer<typeof mediaListOutputSchema>;
 
-export const mediaInitUploadInputSchema = z.strictObject({
-  kind: mediaAssetKindSchema.optional(),
-  filename: z.string().trim().min(1).max(limits.media.filenameMaxChars),
-  contentType: z.string().min(1).max(limits.media.contentTypeMaxChars),
-  byteLength: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-});
+export const mediaInitUploadInputSchema = z
+  .strictObject({
+    kind: mediaAssetKindSchema.optional(),
+    filename: z.string().trim().min(1).max(limits.media.filenameMaxChars),
+    contentType: z.string().min(1).max(limits.media.contentTypeMaxChars),
+    byteLength: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    /**
+     * The explicit licence acknowledgement a font upload requires (T08.03):
+     * the creator confirms they hold the rights to the file. The server
+     * refuses a font reservation without it and records the attestation.
+     */
+    licenceAcknowledged: z.boolean().optional(),
+  })
+  .refine(
+    (input) => input.kind !== "font" || input.licenceAcknowledged === true,
+    {
+      message: "a font upload requires an explicit licence acknowledgement",
+      path: ["licenceAcknowledged"],
+    },
+  );
 export type MediaInitUploadInput = z.infer<typeof mediaInitUploadInputSchema>;
 
 export const mediaInitUploadOutputSchema = z.strictObject({

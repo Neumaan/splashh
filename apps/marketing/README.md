@@ -6,7 +6,7 @@ It serves the landing page, blog, feature pages, the creator profile at `/@{slug
 
 ## Status
 
-Shell implemented (`stub: true` remains until the content tickets land). `BaseLayout.astro` owns the marketing document shell: config language/direction, D206 prepaint and focus/visibility sync, SEO/canonical/social metadata, optional approved assets, optional verified legal identity, skip link, `<main>` target, header, footer and the 404/500 pages. The header and responsive native disclosure menu share one navigation registry (`src/lib/navigation.ts`), and the footer lists only working destinations plus the configured support address. The public root stays `noindex` with no invented landing copy until T05.10 supplies approved content; blog, feature, pricing and legal pages arrive with T05.11-T05.14. Spec 7 T07.01 adds the live server-rendered public profile at `/@{slug}` with its dedicated zero-marketing-JS `ProfileLayout`, shared renderer, strict API snapshot read, cache/CSP headers and first-party page-view beacon (see below); snapshot publication/purge orchestration remains T07.02, theme JSON/presets T08.01, provider consent O-S6-02 and beacon collection T14.05.
+Shell implemented (`stub: true` remains until the content tickets land). `BaseLayout.astro` owns the marketing document shell: config language/direction, D206 prepaint and focus/visibility sync, SEO/canonical/social metadata, optional approved assets, optional verified legal identity, skip link, `<main>` target, header, footer and the 404/500 pages. The header and responsive native disclosure menu share one navigation registry (`src/lib/navigation.ts`), and the footer lists only working destinations plus the configured support address. The public root stays `noindex` with no invented landing copy until T05.10 supplies approved content; blog, feature, pricing and legal pages arrive with T05.11-T05.14. Spec 7 T07.01 adds the live server-rendered public profile at `/@{slug}` with its dedicated zero-marketing-JS `ProfileLayout`, shared renderer, strict API snapshot read, cache/CSP headers and first-party page-view beacon (see below); snapshot publication/purge orchestration remains T07.02, theme JSON/presets T08.01, provider consent O-S6-02 and beacon collection T14.05. Spec 8 T08.02 adds the first-party scene timing script (`src/components/ScenePhase.astro`): rendered only when the published document declares a visitor-local scene, it flips the declared static Day fallback to the visitor's own phase from the config-owned Day-window data attributes — no dependencies, requests or visitor storage, complete built asset within the 1024 gzip-byte `limits.publicScene` budget, switching without animation and rechecking at visible boundaries, on focus and on page restoration.
 
 ## Shell
 
@@ -111,7 +111,7 @@ Never add inline scripts or marketing shell scripts to the profile.
 fail-closed embeds, split layout and source contracts. `tests/fixtures/profile`
 is a separate test-only Astro application compiling the production layout,
 registry, beacon and activation at `/@asha`; `tests/profile-astro.test.ts`
-checks built HTML/JS/CSS (escaped output, external scripts, beacon gzip budget,
+checks built HTML/JS/CSS (escaped output, external scripts, beacon gzip budget, the visitor-local scene page at `/@sunset` with its static Day fallback, both phase rules and the scene script gzip budget,
 CSS order). `e2e/profile.spec.ts` runs through the fixture projects and observes
 real browser provider network and beacon requests for
 foreground/background/reload/prerender/BFCache/non-blocking behavior and
@@ -121,6 +121,26 @@ consent (O-S6-02). `tests/profile-cache.test.ts` covers the explicit cache
 layer's HIT/MISS, source-normalized shared entries, t0/t0+4m/t0+5m permission,
 visibility transitions and malformed metadata; a local Worker run with a stub
 API is not deployed evidence. T07.02 and T08.01 remain open dependencies.
+
+## Self-hosted public fonts (T08.03, CUS-03)
+
+Published profiles load the curated font families self-hosted: `@saas/ui/fonts.css`
+(imported through `src/styles/global.css` into `ProfileLayout`) registers the
+delivered families with `@font-face` unicode-range rules, so a cold load fetches
+only the same-origin latin subsets the rendered text resolves to — never a
+third-party font host. The library (six confirmed families), delivery flags,
+measured subset bytes and licence paths are owned by `@saas/config/fonts`
+(`curatedFontFamilies`, `curatedFontFaces`, `curatedFontLicenceRecords`); today
+only the two platform faces (Bricolage Grotesque, DM Sans) ship, and the other
+four families stay blocked until the written D54 licence exception is recorded
+(O-S8-06). Every shipped family's OFL-1.1 record is served at its config-declared
+path from `public/licenses/fonts/<family>/OFL.txt`.
+`tests/profile-astro.test.ts` builds the profile fixture and measures the
+emitted subset files against the registry values D223's
+`limits.budgets.initialFontsKib` ceiling counts; `e2e/profile.spec.ts`
+re-measures the real browser cold load and asserts same-origin latin-only font
+requests, plus a mixed-script Devanagari fixture page (`/@deva`) proving
+Devanagari content renders and wraps through the fallback stack.
 
 ## Visitor reports (T07.06)
 

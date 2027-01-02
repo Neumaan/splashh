@@ -6,7 +6,10 @@ import {
   type RefObject,
 } from "react";
 
-import type { PageDocumentV1Draft } from "@saas/api-contract";
+import {
+  collectThemeFontSelections,
+  type PageDocumentV1Draft,
+} from "@saas/api-contract";
 import { Button } from "@saas/ui";
 import type { RendererLabels } from "@saas/page-renderer";
 
@@ -15,6 +18,7 @@ import {
   parsePreviewReadyMessage,
   parsePreviewSelectProfileMessage,
 } from "../preview/preview-message";
+import type { FontSourceResolver } from "./font-assets-port";
 import {
   PREVIEW_ENTRY_PATH,
   PREVIEW_MESSAGE_TYPE,
@@ -40,6 +44,7 @@ interface PreviewFrameProps {
   readonly fullScreen: boolean;
   readonly onExitFullScreen: () => void;
   readonly onSelectProfile?: (() => void) | undefined;
+  readonly resolveFontSources?: FontSourceResolver | undefined;
 }
 
 const EXIT_HINT_ID = "preview-exit-hint";
@@ -141,13 +146,64 @@ interface PreviewFrameHandle {
   readonly postPreviewMessage: () => void;
 }
 
+/**
+ * Resolves the owner-scoped preview URLs for the draft's uploaded fonts and
+ * re-posts the draft once they arrive (T08.03). The signed URLs are cached
+ * for the frame's lifetime; an unresolvable font keeps its curated fallback.
+ */
+function useResolvedFontSources(
+  fontAssetIds: readonly string[],
+  resolveFontSources: FontSourceResolver | undefined,
+  postPreviewMessage: () => void,
+  fontCache: RefObject<Map<string, string>>,
+): void {
+  useEffect(() => {
+    const missing = fontAssetIds.filter(
+      (assetId) => !fontCache.current.has(assetId),
+    );
+    if (missing.length === 0 || resolveFontSources === undefined) {
+      return undefined;
+    }
+    let active = true;
+    const resolve = async (): Promise<void> => {
+      const sources = (await resolveFontSources(missing)) ?? [];
+      if (!active) {
+        return;
+      }
+      for (const source of sources) {
+        fontCache.current.set(source.assetId, source.src);
+      }
+      postPreviewMessage();
+    };
+    void resolve().catch(() => {
+      // Unresolvable fonts render their curated fallback stack.
+    });
+    return () => {
+      active = false;
+    };
+  }, [fontAssetIds, resolveFontSources, postPreviewMessage, fontCache]);
+}
+
 function usePreviewMessagePosting(
   pageDocument: PageDocumentV1Draft,
   now: Date | string,
   width: PreviewWidth,
   labels: RendererLabels,
+  resolveFontSources: FontSourceResolver | undefined,
 ): PreviewFrameHandle {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  // Signed preview URLs expire, so they are resolved per session and cached
+  // until the frame unmounts; a failed resolution keeps the curated fallback.
+  const fontCacheRef = useRef(new Map<string, string>());
+  // The same uploaded asset can back several selections (both variants, a
+  // type default, an override); the message carries it once.
+  const fontAssetIds = [
+    ...new Set(
+      collectThemeFontSelections(pageDocument)
+        .map((selection) => selection.assetId)
+        .filter((assetId): assetId is string => assetId !== undefined),
+    ),
+  ];
 
   const postPreviewMessage = useCallback(() => {
     // The sandbox grants the entry scripts but not its origin, so the
@@ -160,10 +216,22 @@ function usePreviewMessagePosting(
         now,
         width,
         labels,
+        fonts: fontAssetIds.flatMap((assetId) => {
+          const src = fontCacheRef.current.get(assetId);
+          return src === undefined ? [] : [{ assetId, src }];
+        }),
       },
       "*",
     );
-  }, [pageDocument, now, width, labels]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fontAssetIds derives from pageDocument
+  }, [pageDocument, now, width, labels, fontAssetIds]);
+
+  useResolvedFontSources(
+    fontAssetIds,
+    resolveFontSources,
+    postPreviewMessage,
+    fontCacheRef,
+  );
 
   useEffect(() => {
     postPreviewMessage();
@@ -172,21 +240,15 @@ function usePreviewMessagePosting(
   return { frameRef, onFrameLoad: postPreviewMessage, postPreviewMessage };
 }
 
-export function PreviewFrame({
-  document: pageDocument,
-  now,
-  width,
-  labels,
-  fullScreen,
-  onExitFullScreen,
-  onSelectProfile,
-}: PreviewFrameProps): ReactElement {
-  const translator = useWebTranslator();
-  const frameTitle = translator.format("editor.preview.frameTitle");
-  const { frameRef, onFrameLoad, postPreviewMessage } =
-    usePreviewMessagePosting(pageDocument, now, width, labels);
-  useFullScreenExit(fullScreen, onExitFullScreen);
-
+/**
+ * The frame's own back-channel: a listener-ready handshake reposts the draft,
+ * and a strict profile-selection notification reaches the host (D230, T06.13).
+ */
+function usePreviewEntryMessages(
+  frameRef: RefObject<HTMLIFrameElement | null>,
+  postPreviewMessage: () => void,
+  onSelectProfile: (() => void) | undefined,
+): void {
   useEffect(() => {
     const onMessage = (event: MessageEvent<unknown>): void => {
       if (event.source !== frameRef.current?.contentWindow) {
@@ -204,6 +266,30 @@ export function PreviewFrame({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [frameRef, onSelectProfile, postPreviewMessage]);
+}
+
+export function PreviewFrame({
+  document: pageDocument,
+  now,
+  width,
+  labels,
+  fullScreen,
+  onExitFullScreen,
+  onSelectProfile,
+  resolveFontSources,
+}: PreviewFrameProps): ReactElement {
+  const translator = useWebTranslator();
+  const frameTitle = translator.format("editor.preview.frameTitle");
+  const { frameRef, onFrameLoad, postPreviewMessage } =
+    usePreviewMessagePosting(
+      pageDocument,
+      now,
+      width,
+      labels,
+      resolveFontSources,
+    );
+  useFullScreenExit(fullScreen, onExitFullScreen);
+  usePreviewEntryMessages(frameRef, postPreviewMessage, onSelectProfile);
 
   return (
     <div

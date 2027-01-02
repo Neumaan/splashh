@@ -597,6 +597,9 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       maxRequestsPerVisit: 1,
       maxSourceChars: 2048,
     });
+    expect(limits.publicScene).toStrictEqual({
+      maxScriptGzipBytes: 1024,
+    });
   });
 
   it("holds the T07.07 QR payload, output and cache bounds", () => {
@@ -723,11 +726,22 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       initialCssKib: 50,
       initialFontsKib: 200,
     });
+    expect(limits.fonts).toStrictEqual({
+      uploadMib: 2,
+      decodedMib: 10,
+      processingTimeoutMs: 10_000,
+      processingMemoryMib: 256,
+      uploadContentType: "font/woff2",
+    });
   });
 
   it("uses positive integers for every numeric ceiling", () => {
     const numbers = [
       limits.uploads.imagesMib,
+      limits.fonts.uploadMib,
+      limits.fonts.decodedMib,
+      limits.fonts.processingTimeoutMs,
+      limits.fonts.processingMemoryMib,
       limits.uploads.otherMib,
       limits.uploads.avatarsMib,
       limits.blocksPerPage,
@@ -789,6 +803,7 @@ describe("limits — D86, D87, D113, D114, D116, D119, D123, D140, D160-D162", (
       limits.publicBeacon.maxScriptGzipBytes,
       limits.publicBeacon.maxRequestsPerVisit,
       limits.publicBeacon.maxSourceChars,
+      limits.publicScene.maxScriptGzipBytes,
     ];
     for (const value of numbers) {
       expect(Number.isInteger(value)).toBe(true);

@@ -1,5 +1,8 @@
+import { curatedFontFaces } from "@saas/config/fonts";
 import { limits } from "@saas/config/limits";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+import { collectColdRouteResources } from "./support/marketing-audit";
 
 const FIXTURE_ORIGIN = "http://localhost:4329";
 const BEACON_PATH = "/api/public/page-views";
@@ -423,4 +426,166 @@ test("rendering never waits for beacon delivery", async ({ context, page }) => {
   await page.goto(`${FIXTURE_ORIGIN}/@asha`, { waitUntil: "domcontentloaded" });
   await expect(page.locator(".spr-profile-name")).toBeVisible();
   await expect.poll(() => beacons.length).toBe(1);
+});
+
+test("cold-loads only same-origin curated latin font subsets within the initial-font ceiling (T08.03)", async ({
+  page,
+}, testInfo) => {
+  // The beacon target is stubbed so its delivery cannot fail the audit.
+  await observeBeacons(page);
+  const { bytes, graph, failures } = await collectColdRouteResources(
+    page,
+    `${FIXTURE_ORIGIN}/@asha`,
+    false,
+  );
+  const fontEntries = graph.filter((entry) => entry.kind === "font");
+  await testInfo.attach("profile-cold-font-graph.json", {
+    body: JSON.stringify({ bytes, fontEntries }),
+    contentType: "application/json",
+  });
+  expect(failures).toEqual([]);
+  expect(fontEntries.length).toBeGreaterThan(0);
+  for (const entry of fontEntries) {
+    // Delivery is self-hosted first-party only: no third-party font host.
+    expect(new URL(entry.url).origin).toBe(FIXTURE_ORIGIN);
+    // English-only content resolves only the pairing's latin subsets.
+    expect(entry.url).toMatch(/-latin-wght-normal\.[^/.]+\.woff2$/u);
+  }
+  // The measured delivered bytes match the curated registry the budget
+  // counts, and the total pairing stays inside D223's ceiling.
+  expect(bytes.font).toBe(
+    curatedFontFaces.reduce((total, face) => total + face.byteLength, 0),
+  );
+  expect(bytes.font).toBeLessThanOrEqual(
+    limits.budgets.initialFontsKib * limits.budgets.kibBytes,
+  );
+});
+
+test("renders mixed-script Devanagari content through the fallback stack (T08.03)", async ({
+  page,
+}) => {
+  // The beacon target is stubbed so its delivery cannot fail the audit.
+  await observeBeacons(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const { bytes, graph, failures } = await collectColdRouteResources(
+    page,
+    `${FIXTURE_ORIGIN}/@deva`,
+    false,
+  );
+  await expect(page.locator(".spr-profile-name")).toContainText(
+    "आशा ब्राउन Asha Brown",
+  );
+  await expect(page.locator(".spr-blocks")).toContainText(
+    "चुनिंदा काम Selected work",
+  );
+  // Devanagari text wraps like Latin text: the page never overflows its
+  // own box at phone width.
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  // No devanagari subset is delivered yet (O-S8-06 licence exception), so
+  // the cold load fetches only the pairing's latin subsets within the
+  // initial-font ceiling; the Devanagari glyphs render through the system
+  // fallback, never a third-party host.
+  expect(failures).toEqual([]);
+  for (const resource of graph.filter((item) => item.kind === "font")) {
+    expect(new URL(resource.url).origin).toBe(FIXTURE_ORIGIN);
+    expect(resource.url).toMatch(/-latin-wght-normal\.[^/.]+\.woff2$/u);
+  }
+  expect(bytes.font).toBeLessThanOrEqual(
+    limits.budgets.initialFontsKib * limits.budgets.kibBytes,
+  );
+});
+
+// --- visitor-local scene timing (T08.02) -------------------------------------
+//
+// The @sunset fixture page carries a visitor-local scene: the cached HTML
+// declares the static Day fallback and both phase rules; only the
+// dependency-free first-party scene script flips the phase from the
+// visitor's clock, updates at visible boundaries and rechecks focus,
+// visibility and page restoration.
+
+const DAY_BACKDROP = "rgb(240, 239, 248)";
+const NIGHT_BACKDROP = "rgb(15, 11, 31)";
+/** A scene switch carries no animation: effectively zero transition time. */
+const SCENE_TRANSITION_MAX_SECONDS = 0.001;
+
+async function sceneBackground(page: Page): Promise<string> {
+  return page
+    .locator(".spr-page")
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+}
+
+test("declares the static Day fallback and flips the visitor-local scene by the clock", async ({
+  page,
+}) => {
+  await page.clock.install({ time: "2027-03-01T13:00:00" });
+  await page.goto(`${FIXTURE_ORIGIN}/@sunset`);
+  await expect(page.locator(".spr-page")).toHaveAttribute(
+    "data-spr-scene",
+    "day",
+  );
+  await expect(page.locator(".spr-page")).toHaveAttribute(
+    "data-spr-scene-timing",
+    "visitor-local",
+  );
+  expect(await sceneBackground(page)).toBe(DAY_BACKDROP);
+
+  // Night hours (20:00 visitor-local) switch the backdrop without a reload.
+  await page.clock.install({ time: "2027-03-01T20:00:00" });
+  await page.goto(`${FIXTURE_ORIGIN}/@sunset`);
+  await expect(page.locator(".spr-page")).toHaveAttribute(
+    "data-spr-scene",
+    "night",
+  );
+  expect(await sceneBackground(page)).toBe(NIGHT_BACKDROP);
+});
+
+test("updates the scene at a visible 18:00 boundary without animation", async ({
+  page,
+}) => {
+  // Reduced motion never gates the switch: the flip is an attribute change
+  // with no transition, and content stays visible throughout.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install({ time: "2027-03-01T17:59:58" });
+  await page.goto(`${FIXTURE_ORIGIN}/@sunset`);
+  await expect(page.locator(".spr-page")).toHaveAttribute(
+    "data-spr-scene",
+    "day",
+  );
+  // Crossing 18:00 while the document stays open flips the phase in place.
+  await page.clock.fastForward("00:00:04");
+  await expect(page.locator(".spr-page")).toHaveAttribute(
+    "data-spr-scene",
+    "night",
+  );
+  await expect(page.locator(".spr-page")).toHaveCSS(
+    "background-color",
+    NIGHT_BACKDROP,
+  );
+  // The switch carries no animation: the backdrop transition duration stays
+  // effectively zero — the shared reduced-motion block clamps it to 0.01ms.
+  const transition = await page
+    .locator(".spr-page")
+    .evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).transitionDuration),
+    );
+  expect(transition).toBeLessThanOrEqual(SCENE_TRANSITION_MAX_SECONDS);
+});
+
+test("keeps the declared Day fallback when the visitor clock is unavailable", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`${FIXTURE_ORIGIN}/@sunset`);
+  await expect(page.locator(".spr-page")).toHaveAttribute(
+    "data-spr-scene",
+    "day",
+  );
+  expect(await sceneBackground(page)).toBe(DAY_BACKDROP);
+  await context.close();
 });

@@ -216,6 +216,19 @@ export {
   type ReserveMediaUploadOutcome,
 } from "./lib/media";
 export {
+  createThemeSnapshot,
+  deleteThemeSnapshot,
+  getThemeSnapshot,
+  listThemeSnapshots,
+  replaceThemeSnapshot,
+  type DeleteThemeSnapshotOutcome,
+  type ReplaceThemeSnapshotOutcome,
+  type SaveThemeSnapshotOutcome,
+  type ThemeSnapshotAsset,
+  type ThemeSnapshotListItem,
+  type ThemeSnapshotRecord,
+} from "./lib/themes";
+export {
   addClickCounts,
   findOwnedShortLinkForBlock,
   findShortLinkForRedirectByCode,

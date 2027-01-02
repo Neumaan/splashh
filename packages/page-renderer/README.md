@@ -9,10 +9,18 @@ markup.
 
 Implemented for T06.04, the T06.05 Link slice, the T06.06 content/social
 slice, the T06.07 Video/Music presentation slice, the T06.10 D237
-visibility rules, the T06.13 fixed profile region and the T07.01 public-host
-layout/theme/registry/escaping seams (`stub: false`): the
-`PageRenderer` props entry (including `layout="stack"|"split"`,
-allowlisted `theme` variables and a host `registry`), the fixed
+visibility rules, the T06.13 fixed profile region, the T07.01 public-host
+layout/registry/escaping seams and the T08.01 theme seam (`stub: false`): the
+`PageRenderer` props entry (including `layout="stack"|"split"`, the
+document-carried theme and a host `registry`), the T08.01 theme resolution
+(`resolveThemeAppearance` with per-property provenance through theme → type
+defaults → section → block, `defaultPageTheme`, the validated-value
+`themeStylesheet` with visitor-system dark media queries and per-block override
+rules), the T08.02 scene seam (the page-level `data-spr-scene` phase state with
+the declared Day window data attributes, the `scenePhase` render option a
+clock-aware host like the editor preview may pass, and the two phase rules
+`themeStylesheet` appends after every other rule so the Day/Night backdrop
+overrides only the backdrop, never the palette), the fixed
 `ProfileContent` (display name `h1`,
 media-seam avatar or initials, escaped plain-text bio and independent ordered
 profile links), the per-type `BlockContent` (Link blocks with a curated
@@ -127,3 +135,5 @@ that lead the render, D237) and reads no `process.env` or
 - `escapeHtmlText` and `escapeCssCustomPropertyValue` are the shared escaping
   helpers behind React text/style sinks; never render creator text as raw HTML
   or interpolate unvalidated CSS values.
+
+Section containers share the current theme, scene and uploaded-font renderer. Visible child blocks participate in stylesheet generation so per-block appearance rules apply inside sections.

@@ -20,6 +20,14 @@ import {
 import { useWebTranslator, type WebTranslator } from "../lib/i18n";
 import type { PreviewWidth } from "../preview/preview-protocol";
 import { BlockInspector } from "./block-inspector";
+import { DesignPanel } from "./design-panel";
+import {
+  apiFontAssetsPort,
+  apiFontSourceResolver,
+  type FontAssetsPort,
+  type FontSourceResolver,
+} from "./font-assets-port";
+import type { ImageAssetOption } from "./content-image-fields";
 import { BlockList } from "./block-list";
 import { BlockPicker } from "./block-picker";
 import {
@@ -35,6 +43,8 @@ import type { PublishReviewPort } from "./publish-review";
 import { PublishReviewPanel } from "./publish-review-panel";
 import type { QrDownloadPort } from "./qr-download";
 import { apiQrDownloadPort } from "./qr-download-port";
+import type { ThemeSnapshotsPort } from "./theme-snapshots-port";
+import { apiThemeSnapshotsPort } from "./theme-snapshots-port";
 import type { ConflictController } from "./use-conflict";
 import type { LinkPreviewPort } from "./link-preview";
 import { useConflict } from "./use-conflict";
@@ -96,10 +106,15 @@ export interface EditorWorkspaceProps {
   readonly backupIntervalMs?: number | undefined;
   readonly timeZone?: string | undefined;
   readonly mediaPicker?: MediaPickerRenderer | undefined;
+  /** Ready owned assets offered as image backdrops (T08.02 picker seam). */
+  readonly readyAssets?: readonly ImageAssetOption[] | undefined;
   readonly linkPreviewPort?: LinkPreviewPort | undefined;
   readonly reviewPort?: PublishReviewPort | undefined;
   readonly safetyPort?: LinkSafetyPort | undefined;
   readonly qrPort?: QrDownloadPort | undefined;
+  readonly themeSnapshotsPort?: ThemeSnapshotsPort | undefined;
+  readonly fontAssetsPort?: FontAssetsPort | undefined;
+  readonly fontSourceResolver?: FontSourceResolver | undefined;
   readonly now?: Date | string | undefined;
 }
 
@@ -558,6 +573,30 @@ function allBlocksOf(document: PageDocumentV1Draft): readonly BlockDraft[] {
   return items;
 }
 
+/** The T08.01 appearance panel: one undoable edit per theme change. */
+function ThemeDesignPanelSection({
+  c,
+}: {
+  readonly c: WorkspaceController;
+}): ReactElement {
+  return (
+    <DesignPanel
+      document={c.editor.pageState}
+      selectedBlockId={c.selectedBlockId}
+      readOnly={c.readOnly}
+      readyAssets={c.props.readyAssets}
+      snapshotsPort={c.props.themeSnapshotsPort ?? apiThemeSnapshotsPort}
+      fontAssetsPort={c.props.fontAssetsPort ?? apiFontAssetsPort}
+      onEdit={(next, message) => {
+        if (c.readOnly) return;
+        c.editor.applyPageState(next);
+        c.context.announce(message);
+      }}
+      onAnnounce={c.context.announce}
+    />
+  );
+}
+
 function BlocksColumn({
   c,
 }: {
@@ -566,6 +605,7 @@ function BlocksColumn({
   const blocks = blockItemsOf(c.editor.pageState);
   return (
     <div className="min-w-0 space-y-4 lg:col-span-4">
+      <ThemeDesignPanelSection c={c} />
       <ProfileCard
         profile={c.editor.pageState.profile}
         pending={c.editor.pending}
@@ -668,6 +708,7 @@ function PreviewColumn({
         onWidthChange={c.setPreviewWidth}
         onFullScreenChange={c.setFullScreenPreview}
         onSelectProfile={c.selectProfile}
+        resolveFontSources={c.props.fontSourceResolver ?? apiFontSourceResolver}
       />
     </div>
   );

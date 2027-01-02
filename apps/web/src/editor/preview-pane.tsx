@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 
 import { useWebTranslator } from "../lib/i18n";
 import type { PreviewWidth } from "../preview/preview-protocol";
+import type { FontSourceResolver } from "./font-assets-port";
 import { PreviewFrame } from "./preview-frame";
 
 /**
@@ -24,6 +25,7 @@ export interface PreviewPaneProps {
   readonly onWidthChange: (width: PreviewWidth) => void;
   readonly onFullScreenChange: (fullScreen: boolean) => void;
   readonly onSelectProfile?: (() => void) | undefined;
+  readonly resolveFontSources?: FontSourceResolver | undefined;
 }
 
 interface WidthToggleProps {
@@ -92,6 +94,7 @@ export function PreviewPane({
   onWidthChange,
   onFullScreenChange,
   onSelectProfile,
+  resolveFontSources,
 }: PreviewPaneProps): ReactElement {
   return (
     <Card>
@@ -111,6 +114,7 @@ export function PreviewPane({
           fullScreen={fullScreen}
           onExitFullScreen={() => onFullScreenChange(false)}
           onSelectProfile={onSelectProfile}
+          resolveFontSources={resolveFontSources}
         />
       </CardContent>
     </Card>

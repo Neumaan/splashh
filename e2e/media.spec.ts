@@ -555,7 +555,11 @@ async function exerciseDraftReplacement(
     page.getByRole("button", { name: mediaCopy.deleteButton }),
   ).toBeDisabled();
 
-  const checkboxes = page.getByRole("checkbox");
+  // Scoped by the placement labels: the upload card also carries the font
+  // licence checkbox (T08.03), which is not a placement selector.
+  const checkboxes = page.getByRole("checkbox", {
+    name: /placement on page/u,
+  });
   await expect(checkboxes).toHaveCount(SOURCE_DRAFT_COUNT);
   await checkboxes.first().check();
   await page
@@ -719,6 +723,81 @@ test("uploads still PNG/WebP/AVIF and GPS JPEG fixtures and rejects animated, ma
   await uploadRejectedFixtures(page, state);
   expect(pageErrors).toEqual([]);
 });
+
+test("uploads a static WOFF2 behind the licence gate and rejects non-WOFF2 bytes (T08.03)", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  const state = createMediaHarnessState();
+  await openMediaLibrary(page, state);
+  await expect(page.getByText(mediaCopy.emptyTitle)).toBeVisible();
+
+  // The font picker stays disabled until the licence is acknowledged.
+  const fontInput = page.getByLabel(mediaCopy.fontUploadAction);
+  await expect(fontInput).toBeDisabled();
+  await page
+    .getByRole("checkbox", { name: mediaCopy.fontLicenceLabel })
+    .check();
+  await expect(fontInput).toBeEnabled();
+
+  await fontInput.setInputFiles(fixtureFile("fontWoff2"));
+  const row = mediaRow(page, MEDIA_FIXTURES.fontWoff2.filename);
+  await expect(row).toBeVisible();
+  await expect(
+    row.getByText(mediaCopy.statusReady, { exact: true }),
+  ).toBeVisible();
+  // A font tile shows the font chip, never an image thumbnail.
+  await expect(
+    row.getByText(mediaCopy.fontBadge, { exact: true }),
+  ).toBeVisible();
+  await expect(row.locator("img")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText(
+    mediaCopy.fontUploadedNotice,
+  );
+  await expectFontReservation(state);
+
+  // The fonts filter shows the sanitized font deliverable.
+  await page
+    .getByRole("button", { name: mediaCopy.filterFonts, exact: true })
+    .click();
+  await expect(libraryRows(page)).toHaveCount(1);
+  await expect(
+    libraryRows(page).filter({
+      hasText: MEDIA_FIXTURES.stillWebp.filename,
+    }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: mediaCopy.filterAll, exact: true })
+    .click();
+
+  // Bytes that are not a real WOFF2 fail the actual-format validation.
+  await fontInput.setInputFiles(fixtureFile("notAFont"));
+  const failedRow = mediaRow(page, MEDIA_FIXTURES.notAFont.filename);
+  await expect(failedRow).toBeVisible();
+  await expect(
+    failedRow.getByText(mediaCopy.statusFailed, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(
+    enCatalog.errors.VALIDATION_FAILED,
+  );
+  expect(pageErrors).toEqual([]);
+});
+
+/** The font reservation must carry the acknowledgement and content type. */
+async function expectFontReservation(state: MediaHarnessState): Promise<void> {
+  await waitForRequest(state, "/api/rpc/media/initUpload", (body) => {
+    const isFontUpload =
+      body["kind"] === "font" &&
+      body["filename"] === MEDIA_FIXTURES.fontWoff2.filename;
+    if (!isFontUpload) {
+      return false;
+    }
+    expect(body["licenceAcknowledged"]).toBe(true);
+    expect(body["contentType"]).toBe("font/woff2");
+    return true;
+  });
+}
 
 test("searches, filters and paginates the media library in 24-item batches", async ({
   page,

@@ -7,7 +7,7 @@ import type {
 } from "@saas/api-contract";
 import type { ReactNode } from "react";
 
-import type { ThemeVariables } from "./theme.ts";
+import type { ResolvedThemeAppearance } from "./theme.ts";
 
 /**
  * Renderer prop types (D230, ADR 0014). The renderer is a pure function of
@@ -69,6 +69,14 @@ export interface MediaImageSource {
  */
 export interface MediaPresentation {
   imageSource(assetId: string): MediaImageSource | undefined;
+  /**
+   * Uploaded-font delivery (T08.03): a host that can load a sanitized font
+   * resolves its URL here; the theme stylesheet then emits that font's
+   * @font-face. The public host resolves nothing while public font delivery
+   * stays the open O-S6-01 handoff, so its pages render the curated
+   * fallback stack and publish review blocks such themes.
+   */
+  fontSource?(assetId: string): { readonly src: string } | undefined;
 }
 
 export type PageLayout = "stack" | "split";
@@ -78,7 +86,11 @@ export interface BlockContentProps {
   readonly links: LinkMode;
   readonly media: MediaPresentation | undefined;
   readonly labels: RendererLabels;
-  readonly theme?: ThemeVariables | undefined;
+  /**
+   * The block's resolved theme appearance (T08.01): page values merged with
+   * the block's type defaults and overrides, with per-property provenance.
+   */
+  readonly theme?: ResolvedThemeAppearance | undefined;
 }
 
 export type BlockRenderer = (props: BlockContentProps) => ReactNode;
@@ -100,8 +112,13 @@ export interface PageRendererProps {
   readonly profileSelection?: ProfileSelection | undefined;
   /** Canvas-guided public layout: single-column stack or desktop split. */
   readonly layout?: PageLayout | undefined;
-  /** Allowlisted CSS-variable seam until T08.01 supplies the theme schema. */
-  readonly theme?: ThemeVariables | undefined;
   /** Host-supplied block registry extending the eight M1 renderers. */
   readonly registry?: BlockRendererRegistry | undefined;
+  /**
+   * The visitor-local scene phase to render (T08.02). Only a host that knows
+   * the visitor clock may pass it (the editor preview passes the phase at its
+   * render instant); the public host omits it so the declared static Day
+   * fallback reaches the cache and the scene script corrects it client-side.
+   */
+  readonly scenePhase?: "day" | "night" | undefined;
 }

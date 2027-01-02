@@ -408,6 +408,10 @@ export interface Limits {
     readonly maxRequestsPerVisit: number;
     readonly maxSourceChars: number;
   };
+  /** Spec 8 / CUS-02: complete first-party scene timing script bounds. */
+  readonly publicScene: {
+    readonly maxScriptGzipBytes: number;
+  };
   /** T07.07: QR payload, output, filename, and generation-cache bounds. */
   readonly qr: {
     readonly maxPayloadBytes: number;
@@ -437,6 +441,14 @@ export interface Limits {
     readonly imagesMib: number;
     readonly otherMib: number;
     readonly avatarsMib: number;
+  };
+  /** T08.03/CUS-03: static-WOFF2 font uploads and isolated processing bounds. */
+  readonly fonts: {
+    readonly uploadMib: number;
+    readonly decodedMib: number;
+    readonly processingTimeoutMs: number;
+    readonly processingMemoryMib: number;
+    readonly uploadContentType: string;
   };
   readonly blocksPerPage: number;
   /** D237: the maximum number of visible pinned blocks leading the render. */
@@ -511,6 +523,12 @@ export interface Limits {
     readonly imageAlt: number;
     readonly imageCaption: number;
     readonly reviewFieldMaxChars: number;
+  };
+  readonly themes: {
+    /** Private named theme snapshots per creator (CUS-01). */
+    readonly perCreator: number;
+    /** Private theme name cap, user-visible characters. */
+    readonly nameMaxChars: number;
   };
   readonly newAccount: {
     readonly marketingEmailsPerDay: number;
