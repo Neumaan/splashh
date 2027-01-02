@@ -160,6 +160,7 @@ function LinkBlock({
     <a
       className={className}
       href={navigates ? destination : undefined}
+      tabIndex={navigates ? 0 : undefined}
       target={navigates && newTab ? "_blank" : undefined}
       rel={navigates && newTab ? "noopener noreferrer" : undefined}
     >
@@ -270,6 +271,7 @@ function ImageBlock({
         <a
           className="spr-image-link"
           href={links === "inert" ? undefined : destination}
+          tabIndex={links === "enabled" ? 0 : undefined}
           aria-label={decorative ? destination : undefined}
         >
           {mediaNode}

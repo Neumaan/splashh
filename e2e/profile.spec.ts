@@ -13,7 +13,6 @@ const RELOADED_BEACON_COUNT = 2;
 const BEACON_RESPONSE_DELAY_MS = 1_500;
 const OVERFLOW_TOLERANCE_PX = 1;
 const CAROUSEL_SLIDE_COUNT = 2;
-const CAROUSEL_CONTROLS = 2;
 const CAROUSEL_LAST_SLIDE = 2;
 const CAROUSEL_FIRST_SLIDE = 1;
 
@@ -525,26 +524,18 @@ test("the carousel keeps one saved reading and keyboard order (T08.04)", async (
   // the same saved order, then the two controls. The list holds the track,
   // both slide links, then Previous and Next — one order for reading and
   // keyboard, no reordering, no trap.
-  const focused: string[] = [];
   const track = page.locator(".spr-carousel-track");
+  const order = [
+    page.getByRole("link", { name: "First slide", exact: true }),
+    page.getByRole("link", { name: "Second slide", exact: true }),
+    page.getByRole("link", { name: "Previous", exact: true }),
+    page.getByRole("link", { name: "Next", exact: true }),
+  ];
   await track.focus();
-  for (const step of Array.from({
-    length: CAROUSEL_SLIDE_COUNT + CAROUSEL_CONTROLS,
-  }).keys()) {
+  for (const target of order) {
     await page.keyboard.press("Tab");
-    const label = await page.evaluate(() => {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement) {
-        return active.textContent ?? active.className;
-      }
-      return "none";
-    });
-    focused[step] = String(label).trim();
+    await expect(target).toBeFocused();
   }
-  expect(focused[CAROUSEL_FIRST_SLIDE - 1]).toContain("First slide");
-  expect(focused[CAROUSEL_SLIDE_COUNT - 1]).toContain("Second slide");
-  expect(focused[CAROUSEL_SLIDE_COUNT]).toBe("Previous");
-  expect(focused[CAROUSEL_SLIDE_COUNT + 1]).toBe("Next");
 });
 
 test("T08.05: the styled public page renders block styling, decorations and no script", async ({

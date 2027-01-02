@@ -56,3 +56,5 @@ the root meaning; renderer-specific terms are defined here.
 | Implementation         | Anything under `lib/`. Private: unreachable through the package name, by design.                                                                                                                          |
 | **Curated font stack** | The CSS `font-family` stack `themeStylesheet` emits for a curated family: the shipped subset family first, then the self-hosted Noto Sans Devanagari fallback, then the generic system fallback (T08.03). |
 | **Uploaded font face** | The `"spr-font-<uuid>"` family an uploaded font's asset id registers; only hosts whose media seam resolves the sanitized file get its @font-face rule.                                                    |
+
+Enabled Link/Image anchors and carousel controls explicitly use zero tabindex to preserve native DOM-order keyboard access on Windows WebKit; inert preview anchors remain outside navigation.

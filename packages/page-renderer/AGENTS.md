@@ -68,3 +68,5 @@ T08.02 adds the declared `data-spr-scene` phase, config-owned Day-window attribu
 - Finish without `pnpm verify` from the repository root.
 
 Section integration retains scene attributes and host-resolved uploaded-font rules. Include visible section children when generating per-block theme styles.
+
+Enabled Link/Image anchors and carousel controls explicitly use zero tabindex to preserve native DOM-order keyboard access on Windows WebKit; inert preview anchors remain outside navigation.

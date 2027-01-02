@@ -368,7 +368,7 @@ function CarouselControls({
   readonly next: { readonly label: string; readonly href: string };
   readonly links: NonNullable<PageRendererProps["links"]>;
 }) {
-  const inert = links === "enabled" ? {} : { tabIndex: -1 };
+  const inert = links === "enabled" ? { tabIndex: 0 } : { tabIndex: -1 };
   return (
     <div className="spr-carousel-controls">
       <a className="spr-carousel-control" href={previous.href} {...inert}>

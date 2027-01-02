@@ -1065,3 +1065,5 @@ The first complete integration gate passed all static checks, all 14 workspace t
 ### T08.04?T08.06 merge integration (2027-01-02)
 
 Integrate PRs #52, #53 and #54 into dev with their section, layout and block-styling behavior and test suites retained. PR #54 passed GitHub CI and merged first. The styling fixture callback uses routeSlug to avoid the CI shadowing warning. The combined initial sign-in bundle exceeded the unchanged budget; unreferenced retired-auth and obsolete editor messages were removed, and the exact cold-route budget test passes. Full final verification and remaining merge status are reported by the PR checks.
+
+Combined integration verification passed 202 unit files / 2690 tests and all three builds; browser verification passed 450 with 10 skips and exposed native Tab skipping implicit anchors on Windows WebKit in the carousel order test. Enabled Link/Image anchors and carousel controls now declare zero tabindex, preserving DOM reading order with plain Tab and script-free markup. The browser regression asserts each exact focused link after one key press; its targeted Windows WebKit run passes.
