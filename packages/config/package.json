@@ -18,7 +18,8 @@
     "./public-cache": "./public-cache.ts",
     "./qr": "./qr.ts",
     "./sections": "./sections.ts",
-    "./themes": "./themes.ts"
+    "./themes": "./themes.ts",
+    "./fonts": "./fonts.ts"
   },
   "types": "./index.ts",
   "scripts": {

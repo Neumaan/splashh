@@ -25,6 +25,12 @@ import {
 const PAGE_ID = "01950000-0000-7000-8000-000000000020";
 const PAGE_TITLE = "Main links";
 const OWNER_ID = buildCompletedSession().id;
+const PENDING_FONT_FAMILIES = [
+  "playfair-display",
+  "lora",
+  "space-mono",
+  "noto-sans-devanagari",
+] as const;
 
 let webServer: Server | undefined;
 let webBaseUrl = "";
@@ -198,3 +204,127 @@ test("resets all appearance back to the Peach starter", async ({ page }) => {
   const theme = await storedTheme(page);
   expect(theme?.["presetId"]).toBe("peach");
 });
+
+test("pairs the heading and body fonts while undelivered families stay disabled (T08.03)", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+
+  const fonts = page.getByTestId("theme-fonts");
+  const headingSelect = fonts.getByLabel("Heading font");
+  const bodySelect = fonts.getByLabel("Body font");
+
+  // The four families whose files have not shipped (O-S8-06) are offered
+  // disabled with the coming-soon label instead of selectable, so no theme
+  // can silently fall back from a choice the host cannot deliver.
+  for (const family of PENDING_FONT_FAMILIES) {
+    await expect(
+      headingSelect.locator(`option[value="${family}"]`),
+    ).toBeDisabled();
+    await expect(
+      bodySelect.locator(`option[value="${family}"]`),
+    ).toBeDisabled();
+  }
+  await expect(
+    headingSelect.locator('option[value="bricolage-grotesque"]'),
+  ).toBeEnabled();
+  await expect(headingSelect.locator('option[value="dm-sans"]')).toBeEnabled();
+
+  // Pairing the two delivered families restyles the live preview.
+  await headingSelect.selectOption("dm-sans");
+  await bodySelect.selectOption("bricolage-grotesque");
+  const nameFont = await previewArticle(page)
+    .locator(".spr-profile-name")
+    .evaluate((element) => getComputedStyle(element).fontFamily);
+  expect(nameFont).toContain("DM Sans Variable");
+  const pageFont = await previewArticle(page).evaluate(
+    (element) => getComputedStyle(element).fontFamily,
+  );
+  expect(pageFont).toContain("Bricolage Grotesque Variable");
+
+  // The pairing is one stored theme edit on both variants.
+  const lightTypography = recordField(
+    recordField(await storedTheme(page), "light"),
+    "typography",
+  );
+  expect(lightTypography?.["headingFont"]).toBe("dm-sans");
+  expect(lightTypography?.["headingFontAssetId"]).toBeUndefined();
+  expect(lightTypography?.["bodyFont"]).toBe("bricolage-grotesque");
+});
+
+test("locks the scene phase and edits the day and night backdrops independently", async ({
+  page,
+}) => {
+  const state = createWebHarnessState([pageSummary()]);
+  await openEditor(page, state);
+  const editor = page.getByTestId("backdrop-editor");
+
+  // A locked night scene renders the dark variant's backdrop statically.
+  await page.getByRole("button", { name: "Locked to Night" }).click();
+  await expect(previewArticle(page)).toHaveCSS(
+    "background-color",
+    "rgb(34, 20, 16)",
+  );
+  let scene = await storedScene(page);
+  expect(scene).toStrictEqual({ timing: "locked", phase: "night" });
+
+  // Editing the night backdrop restyles the live preview immediately.
+  await editor.getByRole("button", { name: "Night", exact: true }).click();
+  await editor.getByLabel("Backdrop type").selectOption("gradient");
+  await editor.getByLabel("Gradient angle").fill("90");
+  await expect(previewArticle(page)).toHaveCSS(
+    "background-image",
+    /linear-gradient\(90deg, rgb\(34, 20, 16\), rgb\(34, 20, 16\)\)/u,
+  );
+
+  // Day edits change the light slot only: the locked night preview holds.
+  await editor.getByRole("button", { name: "Day", exact: true }).click();
+  await editor.getByLabel("Backdrop type").selectOption("gradient");
+  await editor.getByLabel("Gradient angle").fill("90");
+  await expect(previewArticle(page)).toHaveCSS(
+    "background-image",
+    /linear-gradient\(90deg, rgb\(34, 20, 16\), rgb\(34, 20, 16\)\)/u,
+  );
+  const dayBackdrop = await storedTheme(page);
+  const light = recordField(dayBackdrop, "light");
+  const dayBackdropValues = recordField(light, "backdrop");
+  expect(dayBackdropValues).toEqual(
+    expect.objectContaining({ kind: "gradient", angle: 90 }),
+  );
+
+  // Following the visitor clock replaces the lock; the preview keeps
+  // rendering the current phase while the stored policy switches.
+  await page.getByRole("button", { name: "Match visitor's time" }).click();
+  scene = await storedScene(page);
+  expect(scene).toStrictEqual({ timing: "visitor-local" });
+  await expect(previewArticle(page)).toHaveAttribute(
+    "data-spr-scene",
+    /day|night/u,
+  );
+
+  // Without a scene the backdrop follows the theme's appearance mode again.
+  await page.getByRole("button", { name: "Follow theme" }).click();
+  scene = await storedScene(page);
+  expect(scene).toBeUndefined();
+  await expect(previewArticle(page)).toHaveCSS(
+    "background-image",
+    /linear-gradient\(90deg, rgb\(251, 238, 228\), rgb\(251, 238, 228\)\)/u,
+  );
+});
+
+async function storedScene(
+  page: Page,
+): Promise<Record<string, unknown> | undefined> {
+  const raw = await page.evaluate(
+    (key) => window.localStorage.getItem(key),
+    `splashh:working-copy:v1:${OWNER_ID}:${PAGE_ID}`,
+  );
+  if (raw === null) {
+    return undefined;
+  }
+  const parsed: unknown = JSON.parse(raw);
+  const document = recordField(parsed, "document");
+  const scene = document === undefined ? undefined : document["scene"];
+  return isRecord(scene) ? scene : undefined;
+}

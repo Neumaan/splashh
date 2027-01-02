@@ -80,6 +80,14 @@ export interface MediaImageSource {
  */
 export interface MediaPresentation {
   imageSource(assetId: string): MediaImageSource | undefined;
+  /**
+   * Uploaded-font delivery (T08.03): a host that can load a sanitized font
+   * resolves its URL here; the theme stylesheet then emits that font's
+   * @font-face. The public host resolves nothing while public font delivery
+   * stays the open O-S6-01 handoff, so its pages render the curated
+   * fallback stack and publish review blocks such themes.
+   */
+  fontSource?(assetId: string): { readonly src: string } | undefined;
 }
 
 export type PageLayout = "stack" | "split";
@@ -117,4 +125,11 @@ export interface PageRendererProps {
   readonly layout?: PageLayout | undefined;
   /** Host-supplied block registry extending the eight M1 renderers. */
   readonly registry?: BlockRendererRegistry | undefined;
+  /**
+   * The visitor-local scene phase to render (T08.02). Only a host that knows
+   * the visitor clock may pass it (the editor preview passes the phase at its
+   * render instant); the public host omits it so the declared static Day
+   * fallback reaches the cache and the scene script corrects it client-side.
+   */
+  readonly scenePhase?: "day" | "night" | undefined;
 }

@@ -30,11 +30,17 @@ const completeEmbedTitles = z.record(
   z.string(),
 );
 
+const previewFontSourceSchema = z.strictObject({
+  assetId: z.uuid(),
+  src: z.string().min(1),
+});
+
 const previewMessageSchema = z.object({
   type: z.literal(PREVIEW_MESSAGE_TYPE),
   document: pageDocumentV1DraftSchema,
   now: z.union([z.date(), z.string()]),
   width: z.enum(["phone", "desktop"]),
+  fonts: z.array(previewFontSourceSchema),
   labels: z.object({
     socialNetworks: labelRecordSchema,
     video: z.string(),
@@ -135,7 +141,7 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
   if (!parsed.success) {
     return undefined;
   }
-  const { document, now, width, labels } = parsed.data;
+  const { document, now, width, labels, fonts } = parsed.data;
   const socialNetworks = buildSocialLabels(labels.socialNetworks);
   const embedTitles = buildEmbedTitles(labels.embedTitles);
   if (socialNetworks === undefined || embedTitles === undefined) {
@@ -158,6 +164,7 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
       carouselNext: labels.carouselNext,
       carouselPosition: labels.carouselPosition,
     },
+    fonts,
   };
   return message;
 }

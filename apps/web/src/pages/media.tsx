@@ -1,6 +1,7 @@
 import type {
   MediaAsset,
   MediaAssetDetail,
+  MediaAssetKind,
   MediaAssetStatus,
   MediaFilter,
   MediaUsage,
@@ -9,6 +10,7 @@ import { limits } from "@saas/config/limits";
 import { safeFetch } from "@saas/errors";
 import type { Formatters } from "@saas/i18n";
 import {
+  Checkbox,
   AlertBanner,
   Button,
   Card,
@@ -54,6 +56,7 @@ import { queryKeys } from "../lib/query-keys";
 const ACCEPTED_MIME_TYPES = limits.media.allowedFormats
   .map((format) => `image/${format}`)
   .join(",");
+const FONT_ACCEPT = `${limits.fonts.uploadContentType},.woff2`;
 
 const STATUS_META: Record<
   MediaAssetStatus,
@@ -71,6 +74,7 @@ const FILTER_OPTIONS: readonly {
   { value: "all", labelKey: "media.filterAll" },
   { value: "images", labelKey: "media.filterImages" },
   { value: "unused", labelKey: "media.filterUnused" },
+  { value: "fonts", labelKey: "media.filterFonts" },
 ];
 
 const KIB = limits.budgets.kibBytes;
@@ -139,17 +143,33 @@ function QuotaSummary({ usage }: { readonly usage: MediaUsage }): ReactElement {
 }
 
 type UploadOutcome =
-  | { readonly ok: true; readonly assetId: string }
+  | {
+      readonly ok: true;
+      readonly assetId: string;
+      readonly kind: "image" | "font" | "avatar";
+    }
   | { readonly ok: false; readonly message: string };
 
 async function uploadMediaFile(
   file: File,
   translator: MediaTranslator,
+  options: { readonly kind?: "font" } = {},
 ): Promise<UploadOutcome> {
+  const isFont = options.kind === "font";
   try {
     const init = await apiClient.media.initUpload({
+      // A font reservation is only staged after the licence acknowledgement
+      // gate, so the acknowledgement always travels with it (D240).
+      ...(isFont
+        ? {
+            kind: "font" as const,
+            licenceAcknowledged: true,
+          }
+        : {}),
       filename: file.name,
-      contentType: file.type,
+      // The server validates the actual bytes; the content type here is the
+      // only static value a font upload may declare.
+      contentType: isFont ? limits.fonts.uploadContentType : file.type,
       byteLength: file.size,
     });
     const put = await safeFetch.put(init.uploadUrl, {
@@ -165,7 +185,7 @@ async function uploadMediaFile(
     const confirmed = await apiClient.media.confirmUpload({
       assetId: init.assetId,
     });
-    return { ok: true, assetId: confirmed.id };
+    return { ok: true, assetId: confirmed.id, kind: confirmed.kind };
   } catch (error) {
     const parsed = parseApiError(error, translator);
     return {
@@ -176,8 +196,107 @@ async function uploadMediaFile(
 }
 
 interface UploadCardProps {
-  readonly onUploaded: (assetId: string) => void;
+  readonly onUploaded: (assetId: string, kind: MediaAssetKind) => void;
   readonly onError: (message: string) => void;
+}
+
+/**
+ * The T08.03 licence acknowledgement gate: the reservation requires an
+ * explicit acknowledgement, so the picker stays disabled until it is given.
+ */
+function FontLicenceGate({
+  translator,
+  acknowledged,
+  missing,
+  onAcknowledge,
+}: {
+  readonly translator: MediaTranslator;
+  readonly acknowledged: boolean;
+  readonly missing: boolean;
+  readonly onAcknowledge: (acknowledged: boolean) => void;
+}): ReactElement {
+  return (
+    <>
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          aria-label={translator.format("media.fontLicenceLabel")}
+          checked={acknowledged}
+          onCheckedChange={(checked) => onAcknowledge(checked === true)}
+        />
+        <span>{translator.format("media.fontLicenceLabel")}</span>
+      </label>
+      {missing ? (
+        <p className="text-xs text-danger">
+          {translator.format("media.fontLicenceRequired")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The T08.03 font upload input: a static WOFF2 file plus the explicit licence
+ * acknowledgement the reservation requires. The server re-checks both; this
+ * gate exists so the creator never stages a file it cannot reserve.
+ */
+function FontUploadInput({
+  translator,
+  uploading,
+  onUpload,
+}: {
+  readonly translator: MediaTranslator;
+  readonly uploading: boolean;
+  readonly onUpload: (file: File) => void;
+}): ReactElement {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [licenceAcknowledged, setLicenceAcknowledged] = useState(false);
+  const [licenceMissing, setLicenceMissing] = useState(false);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <input
+          ref={inputRef}
+          type="file"
+          accept={FONT_ACCEPT}
+          disabled={uploading || !licenceAcknowledged}
+          aria-label={translator.format("media.fontUploadAction")}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (inputRef.current !== null) {
+              inputRef.current.value = "";
+            }
+            if (file === undefined) {
+              return;
+            }
+            if (!licenceAcknowledged) {
+              setLicenceMissing(true);
+              return;
+            }
+            setLicenceMissing(false);
+            onUpload(file);
+          }}
+          className="w-full min-w-0 max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium"
+        />
+        {uploading ? (
+          <StatusChip
+            tone="warn"
+            label={translator.format("media.uploadingNotice")}
+          />
+        ) : null}
+      </div>
+      <FontLicenceGate
+        translator={translator}
+        acknowledged={licenceAcknowledged}
+        missing={licenceMissing}
+        onAcknowledge={(acknowledged) => {
+          setLicenceAcknowledged(acknowledged);
+          if (acknowledged) {
+            setLicenceMissing(false);
+          }
+        }}
+      />
+    </div>
+  );
 }
 
 function UploadInput({
@@ -212,11 +331,55 @@ function UploadInput({
   );
 }
 
+/** The T08.03 font upload block: hint, picker and licence gate. */
+function FontUploadSection({
+  translator,
+  uploading,
+  onUpload,
+}: {
+  readonly translator: MediaTranslator;
+  readonly uploading: boolean;
+  readonly onUpload: (file: File) => void;
+}): ReactElement {
+  return (
+    <div className="border-t border-border pt-3">
+      <p className="mb-2 text-sm font-medium">
+        {translator.format("media.uploadFontLabel")}
+      </p>
+      <p className="mb-2 text-xs text-muted-foreground">
+        {translator.format("media.uploadFontHint", {
+          max: limits.fonts.uploadMib,
+        })}
+      </p>
+      <FontUploadInput
+        translator={translator}
+        uploading={uploading}
+        onUpload={onUpload}
+      />
+    </div>
+  );
+}
+
 function UploadCard({ onUploaded, onError }: UploadCardProps): ReactElement {
   const translator = useMediaTranslator();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
+
+  /**
+   * Refresh on failure too: a failed confirmation leaves a `failed` asset
+   * row in the library so its status is visible rather than hidden until
+   * the next manual reload.
+   */
+  async function finishUpload(outcome: UploadOutcome): Promise<void> {
+    setUploading(false);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.media.all });
+    if (!outcome.ok) {
+      onError(outcome.message);
+      return;
+    }
+    onUploaded(outcome.assetId, outcome.kind);
+  }
 
   async function handleFileChange(
     event: ChangeEvent<HTMLInputElement>,
@@ -226,20 +389,17 @@ function UploadCard({ onUploaded, onError }: UploadCardProps): ReactElement {
       return;
     }
     setUploading(true);
-    const outcome = await uploadMediaFile(file, translator);
-    setUploading(false);
     if (inputRef.current !== null) {
       inputRef.current.value = "";
     }
-    // Refresh on failure too: a failed confirmation leaves a `failed` asset
-    // row in the library so its status is visible rather than hidden until
-    // the next manual reload.
-    await queryClient.invalidateQueries({ queryKey: queryKeys.media.all });
-    if (!outcome.ok) {
-      onError(outcome.message);
-      return;
-    }
-    onUploaded(outcome.assetId);
+    await finishUpload(await uploadMediaFile(file, translator));
+  }
+
+  async function handleFontFileChange(file: File): Promise<void> {
+    setUploading(true);
+    await finishUpload(
+      await uploadMediaFile(file, translator, { kind: "font" }),
+    );
   }
 
   return (
@@ -258,6 +418,11 @@ function UploadCard({ onUploaded, onError }: UploadCardProps): ReactElement {
           uploading={uploading}
           translator={translator}
           onChange={(event) => void handleFileChange(event)}
+        />
+        <FontUploadSection
+          translator={translator}
+          uploading={uploading}
+          onUpload={(file) => void handleFontFileChange(file)}
         />
       </CardContent>
     </Card>
@@ -458,7 +623,7 @@ function AssetDetailLoaded({
         assetId: detail.id,
         width: PREVIEW_WIDTH,
       }),
-    enabled: detail.status === "ready",
+    enabled: detail.status === "ready" && detail.kind !== "font",
   });
   const controller = useAssetDetailController({
     detail,
@@ -572,6 +737,20 @@ function DetailPreview({
   readonly previewUrl: string | null;
   readonly translator: MediaTranslator;
 }): ReactElement {
+  if (detail.kind === "font") {
+    // A font's deliverable is the sanitized WOFF2 itself, never an image.
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-muted/40 px-4 py-6">
+        <StatusChip
+          tone="neutral"
+          label={translator.format("media.fontBadge")}
+        />
+        <span className="max-w-full truncate text-sm" title={detail.filename}>
+          {detail.filename}
+        </span>
+      </div>
+    );
+  }
   if (previewUrl === null) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -1142,6 +1321,7 @@ function MediaTileThumbnail({
 }: {
   readonly asset: MediaAsset;
 }): ReactElement {
+  const translator = useMediaTranslator();
   const previewQuery = useQuery({
     queryKey: queryKeys.media.preview(asset.id, TILE_WIDTH),
     queryFn: () =>
@@ -1149,9 +1329,27 @@ function MediaTileThumbnail({
         assetId: asset.id,
         width: TILE_WIDTH,
       }),
-    enabled: asset.status === "ready",
+    enabled: asset.status === "ready" && asset.kind !== "font",
   });
   const previewUrl = previewQuery.data?.url;
+  if (asset.kind === "font") {
+    // A font asset's deliverable is the sanitized WOFF2 itself: the tile
+    // shows a font chip, never the binary as an image.
+    return (
+      <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-md border border-border bg-muted/40">
+        <StatusChip
+          tone="neutral"
+          label={translator.format("media.fontBadge")}
+        />
+        <span
+          className="max-w-full truncate px-2 text-sm"
+          title={asset.filename}
+        >
+          {asset.filename}
+        </span>
+      </div>
+    );
+  }
   if (asset.status === "ready" && previewUrl !== undefined) {
     return (
       <img
@@ -1413,7 +1611,7 @@ function MediaUploadRow({
   onError,
 }: {
   readonly usage: MediaUsage | undefined;
-  readonly onUploaded: (assetId: string) => void;
+  readonly onUploaded: (assetId: string, kind: MediaAssetKind) => void;
   readonly onError: (message: string) => void;
 }): ReactElement {
   return (
@@ -1496,11 +1694,15 @@ export function MediaPage(): ReactElement {
       ) : null}
       <MediaUploadRow
         usage={controller.usage}
-        onUploaded={(assetId) => {
+        onUploaded={(assetId, kind) => {
           controller.setSelectedAssetId(assetId);
           controller.showFlash(
             "good",
-            translator.format("media.uploadedNotice"),
+            translator.format(
+              kind === "font"
+                ? "media.fontUploadedNotice"
+                : "media.uploadedNotice",
+            ),
           );
         }}
         onError={(message) => controller.showFlash("danger", message)}

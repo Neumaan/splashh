@@ -146,7 +146,12 @@ export const mediaAssetStatus = pgEnum("media_asset_status", [
   "failed",
 ]);
 
-export const mediaAssetKind = pgEnum("media_asset_kind", ["image", "avatar"]);
+/** T08.03 adds the sanitized font kind: static WOFF2 uploads with licence acknowledgement. */
+export const mediaAssetKind = pgEnum("media_asset_kind", [
+  "image",
+  "avatar",
+  "font",
+]);
 
 export const mediaReferenceKind = pgEnum("media_reference_kind", [
   "draft",

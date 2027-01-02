@@ -2,9 +2,14 @@ import {
   defaultSectionLayout,
   sectionColumnCounts,
 } from "@saas/config/sections";
+import {
+  sceneDayEndHourExclusive,
+  sceneDayStartHour,
+} from "@saas/config/themes";
 import type {
   BlockPublish,
   BlockType,
+  PageScene,
   PageTheme,
   SectionPublish,
 } from "@saas/api-contract";
@@ -473,31 +478,16 @@ export function PageRenderer({
   profileSelection,
   layout = "stack",
   registry,
+  scenePhase,
 }: PageRendererProps) {
-  const items = visibleTopLevelItems(renderableItems(pageDocument.blocks), now);
-  const blocks = items.filter(
-    (item): item is BlockPublish => item.type !== "section",
-  );
-  const theme = pageDocument.theme ?? defaultPageTheme();
-  const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
-  const pageAppearance = resolveThemeAppearance(theme, baseVariant);
-  const pageClass = pageClassNames(
-    width,
-    layout,
-    pageAppearance.values.controls,
-    pageAppearance.values.surface,
-  );
-  const navSections = items.filter(
-    (item): item is SectionPublish =>
-      item.type === "section" && item.navigation !== undefined,
-  );
-  const style = themeStylesheet({
-    theme,
-    media,
-    blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
-  });
+  const { items, navSections, theme, baseVariant, pageClass, style } =
+    pageRenderState(pageDocument, now, width, layout, media);
   return (
-    <article className={pageClass} data-spr-mode={theme.mode}>
+    <article
+      className={pageClass}
+      data-spr-mode={theme.mode}
+      {...sceneAttributes(pageDocument.scene, scenePhase)}
+    >
       <style>{style}</style>
       <ProfileContent
         profile={pageDocument.profile}
@@ -518,6 +508,55 @@ export function PageRenderer({
       />
     </article>
   );
+}
+
+/**
+ * The renderer's derived state (T08.01/T08.02/T08.06): visible top-level
+ * items, the stylesheet's block list including section children, the
+ * navigation sections, the theme/base variant, the page classes and the
+ * generated stylesheet.
+ */
+function pageRenderState(
+  document: PageRendererProps["document"],
+  now: Date | string,
+  width: "fluid" | "phone" | "desktop",
+  layout: "stack" | "split",
+  media: PageRendererProps["media"],
+): {
+  readonly items: readonly RenderableItem[];
+  readonly navSections: readonly SectionPublish[];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly pageClass: string;
+  readonly style: string;
+} {
+  const items = visibleTopLevelItems(renderableItems(document.blocks), now);
+  // Every visible block including section children: the stylesheet's
+  // per-block override rules must cover a section child exactly like an
+  // ungrouped block (T08.06).
+  const blocks = items.flatMap((item): readonly BlockPublish[] =>
+    item.type === "section" ? item.blocks : [item],
+  );
+  const theme = document.theme ?? defaultPageTheme();
+  const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
+  const pageAppearance = resolveThemeAppearance(theme, baseVariant);
+  const pageClass = pageClassNames(
+    width,
+    layout,
+    pageAppearance.values.controls,
+    pageAppearance.values.surface,
+  );
+  const navSections = items.filter(
+    (item): item is SectionPublish =>
+      item.type === "section" && item.navigation !== undefined,
+  );
+  const style = themeStylesheet({
+    theme,
+    media,
+    blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
+    scene: document.scene,
+  });
+  return { items, navSections, theme, baseVariant, pageClass, style };
 }
 
 /** The visible top-level items in their saved order (T08.06). */
@@ -575,4 +614,34 @@ function pageClassNames(
   ]
     .filter((part) => part.length > 0)
     .join(" ");
+}
+
+/**
+ * The declared static scene state (T08.02): a locked scene carries its
+ * creator-selected phase; a visitor-local scene declares the Day fallback
+ * that the scene script corrects from the visitor clock. A host may render
+ * the current visitor-local phase (the editor preview passes the phase at
+ * its render instant); the public host never does, so cached HTML stays
+ * visitor-independent. The Day window hours ride the markup in config-owned
+ * data attributes, the only inputs the dependency-free script may read.
+ */
+function sceneAttributes(
+  scene: PageScene | undefined,
+  scenePhase: "day" | "night" | undefined,
+): Record<string, string> {
+  if (scene === undefined) {
+    return {};
+  }
+  const attributes: Record<string, string> = {
+    "data-spr-scene":
+      scene.timing === "locked"
+        ? (scene.phase ?? "day")
+        : (scenePhase ?? "day"),
+    "data-spr-scene-timing": scene.timing,
+  };
+  if (scene.timing === "visitor-local") {
+    attributes["data-spr-scene-day-start"] = String(sceneDayStartHour);
+    attributes["data-spr-scene-day-end"] = String(sceneDayEndHourExclusive);
+  }
+  return attributes;
 }

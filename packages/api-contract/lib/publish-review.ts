@@ -1,4 +1,10 @@
 import { limits } from "@saas/config/limits";
+import {
+  curatedFontColdLoadBytes,
+  curatedFontFamilyKeys,
+  isCuratedFontFamilyDelivered,
+  type CuratedFontFamilyKey,
+} from "@saas/config/fonts";
 import { z } from "zod";
 
 import {
@@ -30,6 +36,7 @@ export const publishReviewIssueKindSchema = z.enum([
   "asset",
   "schedule",
   "pending-input",
+  "font",
 ]);
 export type PublishReviewIssueKind = z.infer<
   typeof publishReviewIssueKindSchema
@@ -269,13 +276,17 @@ export function collectPublishReviewIssues(
       toReviewIssue(issue, blockIdFromDocument(document, issue.path)),
     );
   }
+  const fontIssues = collectThemeFontIssues(draft.data);
   const publishable = pageDocumentV1PublishSchema.safeParse(draft.data);
   if (publishable.success) {
-    return [];
+    return fontIssues;
   }
-  return publishable.error.issues.map((issue) =>
-    toReviewIssue(issue, blockIdFromDocument(draft.data, issue.path)),
-  );
+  return [
+    ...publishable.error.issues.map((issue) =>
+      toReviewIssue(issue, blockIdFromDocument(draft.data, issue.path)),
+    ),
+    ...fontIssues,
+  ];
 }
 
 /** One referenced media asset with the field that references it (T06.11, T06.13 seam). */
@@ -403,14 +414,255 @@ function collectThemeAssetReferences(
   }
 }
 
+/** One font selection found wherever a theme can declare fonts (T08.03). */
+export interface ThemeFontSelection {
+  /** The review field the selection belongs to; block overrides carry their block id. */
+  readonly blockId: string | null;
+  readonly field: string;
+  /** The curated family key, when the slot selects a curated face. */
+  readonly font: string | undefined;
+  /** The uploaded font asset overriding the curated face, when the slot selects one. */
+  readonly assetId: string | undefined;
+}
+
+const FONT_SLOTS = ["headingFont", "bodyFont"] as const;
+
+/**
+ * Walks every home a theme can declare fonts in (both variants, the
+ * block-type defaults and the section/block overrides), because every
+ * selection contributes to what a published page loads.
+ */
+export function collectThemeFontSelections(
+  document: unknown,
+): readonly ThemeFontSelection[] {
+  if (!isRecord(document)) {
+    return [];
+  }
+  const theme = document["theme"];
+  if (!isRecord(theme)) {
+    return [];
+  }
+  const selections: ThemeFontSelection[] = [];
+  for (const variant of ["light", "dark"] as const) {
+    readTypography(
+      theme[variant],
+      `theme.${variant}.typography`,
+      null,
+      selections,
+    );
+  }
+  readTypeDefaultTypography(theme, selections);
+  readOverrideTypography(theme, selections);
+  return selections;
+}
+
+function readTypography(
+  values: unknown,
+  fieldPrefix: string,
+  blockId: string | null,
+  selections: ThemeFontSelection[],
+): void {
+  if (!isRecord(values)) {
+    return;
+  }
+  const typography = values["typography"];
+  if (!isRecord(typography)) {
+    return;
+  }
+  for (const slot of FONT_SLOTS) {
+    const font = typography[slot];
+    if (typeof font === "string" && font.length > 0) {
+      selections.push({
+        blockId,
+        field: `${fieldPrefix}.${slot}`,
+        font,
+        assetId: undefined,
+      });
+    }
+    const assetId = typography[`${slot}AssetId`];
+    if (typeof assetId === "string" && assetId.length > 0) {
+      selections.push({
+        blockId,
+        field: `${fieldPrefix}.${slot}AssetId`,
+        font: undefined,
+        assetId,
+      });
+    }
+  }
+}
+
+function readTypeDefaultTypography(
+  theme: Record<string, unknown>,
+  selections: ThemeFontSelection[],
+): void {
+  const typeDefaults = theme["typeDefaults"];
+  if (!isRecord(typeDefaults)) {
+    return;
+  }
+  for (const blockType of Object.keys(typeDefaults)) {
+    readTypography(
+      typeDefaults[blockType],
+      `theme.typeDefaults.${blockType}.typography`,
+      null,
+      selections,
+    );
+  }
+}
+
+function readOverrideTypography(
+  theme: Record<string, unknown>,
+  selections: ThemeFontSelection[],
+): void {
+  const overrides = theme["overrides"];
+  if (!isRecord(overrides)) {
+    return;
+  }
+  const blocks = overrides["blocks"];
+  if (isRecord(blocks)) {
+    for (const blockId of Object.keys(blocks)) {
+      readTypography(
+        blocks[blockId],
+        "theme.typography",
+        validBlockIdOrNull(blockId),
+        selections,
+      );
+    }
+  }
+  const sections = overrides["sections"];
+  if (isRecord(sections)) {
+    for (const sectionId of Object.keys(sections)) {
+      readTypography(
+        sections[sectionId],
+        `theme.overrides.sections.${sectionId}.typography`,
+        null,
+        selections,
+      );
+    }
+  }
+}
+
+function collectThemeFontAssetReferences(
+  document: Record<string, unknown>,
+  references: PublishAssetReference[],
+): void {
+  for (const selection of collectThemeFontSelections(document)) {
+    if (selection.assetId !== undefined) {
+      references.push({
+        blockId: selection.blockId,
+        field: selection.field,
+        assetId: selection.assetId,
+      });
+    }
+  }
+}
+
+/** Stable server reasons the editor maps to actionable copy. */
+export const FONT_FAMILY_PENDING_REASON = "font_delivery.family_pending";
+export const FONT_UPLOADED_REASON = "font_delivery.uploaded";
+export const FONT_BUDGET_REASON = "font_budget.exceeded";
+
+/** The font policy the classification runs against; the real values come from config. */
+export interface ThemeFontPolicy {
+  /** D223's initial-font ceiling in bytes. */
+  readonly ceilingBytes: number;
+  /** The measured cold-load bytes for the delivered families a theme uses. */
+  readonly coldLoadBytes: (families: readonly CuratedFontFamilyKey[]) => number;
+  /** Whether a curated family's files are shipped on the public host. */
+  readonly isDelivered: (key: CuratedFontFamilyKey) => boolean;
+}
+
+/** The confirmed font policy read from `@saas/config` (T08.03). */
+export const themeFontPolicy: ThemeFontPolicy = {
+  ceilingBytes: limits.budgets.initialFontsKib * limits.budgets.kibBytes,
+  coldLoadBytes: curatedFontColdLoadBytes,
+  isDelivered: isCuratedFontFamilyDelivered,
+};
+
+/**
+ * The theme font readiness rules (T08.03, CUS-03): a curated family whose
+ * self-hosted files have not shipped blocks Publish instead of being silently
+ * substituted (O-S8-06); an uploaded font stays private until public font
+ * delivery and the entitlement gate exist (O-S6-01, T13.01); and the measured
+ * cold-load bytes of every contributing family must stay inside D223's
+ * initial-font ceiling. The pure classification takes the policy so callers
+ * and tests can pin it; `collectThemeFontIssues` applies the confirmed one.
+ */
+export function fontIssuesForSelections(
+  selections: readonly ThemeFontSelection[],
+  policy: ThemeFontPolicy,
+): readonly PublishReviewIssue[] {
+  const issues: PublishReviewIssue[] = [];
+  const familiesUsed = new Set<CuratedFontFamilyKey>();
+  for (const selection of selections) {
+    if (
+      selection.font !== undefined &&
+      isCuratedFontFamilyKey(selection.font) &&
+      !policy.isDelivered(selection.font)
+    ) {
+      issues.push({
+        kind: "font",
+        blockId: selection.blockId,
+        field: selection.field,
+        reason: FONT_FAMILY_PENDING_REASON,
+      });
+    } else if (
+      selection.font !== undefined &&
+      isCuratedFontFamilyKey(selection.font)
+    ) {
+      familiesUsed.add(selection.font);
+    }
+    if (selection.assetId !== undefined) {
+      issues.push({
+        kind: "font",
+        blockId: selection.blockId,
+        field: selection.field,
+        reason: FONT_UPLOADED_REASON,
+      });
+    }
+  }
+  if (policy.coldLoadBytes([...familiesUsed]) > policy.ceilingBytes) {
+    issues.push({
+      kind: "font",
+      blockId: null,
+      field: "theme.typography",
+      reason: FONT_BUDGET_REASON,
+    });
+  }
+  return issues;
+}
+
+/** Collects the font readiness issues of a draft document's theme (T08.03). */
+export function collectThemeFontIssues(
+  document: unknown,
+): readonly PublishReviewIssue[] {
+  if (!isRecord(document)) {
+    return [];
+  }
+  return fontIssuesForSelections(
+    collectThemeFontSelections(document),
+    themeFontPolicy,
+  );
+}
+
+function isCuratedFontFamilyKey(key: string): key is CuratedFontFamilyKey {
+  for (const family of curatedFontFamilyKeys) {
+    if (family === key) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Collects the media assets referenced by a draft document (T06.11, T06.12,
- * T06.13): the page-profile avatar by `profile.avatarAssetId`, Image
+ * T06.13, T08.03): the page-profile avatar by `profile.avatarAssetId`, Image
  * placements by `data.assetId` and Link thumbnails by `data.thumbnailAssetId`,
- * including blocks nested inside section containers (T08.06). Accepts
- * `unknown` so server review can still surface unready/unowned asset issues
- * on valid blocks even when another block or the profile fails draft-schema
- * validation; an unready or unowned avatar blocks Publish (D238).
+ * image backdrops by `theme.<variant>.backdrop.assetId` and uploaded fonts by
+ * the theme's typography asset slots (variants, type defaults and
+ * section/block overrides), including blocks nested inside section containers
+ * (T08.06). Accepts `unknown` so server review can still surface unready/unowned
+ * asset issues on valid blocks even when another block or the profile fails
+ * draft-schema validation; an unready or unowned avatar blocks Publish (D238).
  */
 export function collectAssetReferences(
   document: unknown,
@@ -421,6 +673,7 @@ export function collectAssetReferences(
   const references: PublishAssetReference[] = [];
   collectProfileAssetReferences(document, references);
   collectThemeAssetReferences(document, references);
+  collectThemeFontAssetReferences(document, references);
   const blocks = document["blocks"];
   if (!Array.isArray(blocks)) {
     return references;

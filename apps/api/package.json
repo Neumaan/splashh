@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node26 --outfile=dist/index.js --external:pg-native --sourcemap",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node26 --outfile=dist/index.js --external:pg-native --sourcemap && esbuild src/media/font-worker.ts --bundle --platform=node --format=esm --target=node26 --outfile=dist/font-worker.ts --external:pg-native",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

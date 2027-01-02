@@ -5,6 +5,7 @@ import type {
 } from "@saas/api-contract";
 import { contentSecurityPolicy } from "@saas/config/headers";
 import { site } from "@saas/config/site";
+import { themePresets } from "@saas/config/themes";
 
 import ProfilePage from "../../../../src/components/ProfilePage.astro";
 
@@ -91,15 +92,93 @@ const snapshot: PublicPageSnapshot = {
   document,
 };
 
+/**
+ * A mixed-script profile (T08.03): the default curated pairing ships latin
+ * subsets only, so Devanagari content renders through the fallback stack
+ * until the Noto Sans Devanagari files ship with the O-S8-06 exception.
+ */
+const devanagariSnapshot: PublicPageSnapshot = {
+  slug: "deva",
+  revisionId: "01980200-0000-7000-8000-0000000000bb",
+  publishedAt: PAGE_NOW.toISOString(),
+  document: {
+    schemaVersion: 1,
+    profile: {
+      displayName: "आशा ब्राउन Asha Brown",
+      bio: "ध्वनि डिज़ाइनर and sound designer mixing Devanagari and Latin scripts.",
+      links: [{ network: "website", url: "https://asha.example/work" }],
+    },
+    blocks: [
+      {
+        id: "01980200-0000-7000-8000-0000000000b1",
+        placement: {},
+        visibility: { hidden: false, pinned: false },
+        type: "header",
+        data: { text: "चुनिंदा काम Selected work" },
+      },
+    ],
+  },
+};
+
+// The visitor-local scene fixture (T08.02): the same production profile
+// component carrying a scene, so the built artifact proves the static Day
+// fallback, both phase rules and the first-party scene script end to end.
+const dusk = themePresets.find((preset) => preset.id === "dusk");
+if (dusk === undefined) {
+  throw new Error("The dusk preset must exist for the scene fixture");
+}
+const sceneDocument: PageDocumentV1Publish = {
+  schemaVersion: 1,
+  profile: { displayName: "Noor Haddad", bio: "Night-shift illustrator" },
+  blocks: [
+    {
+      id: "01980200-0000-7000-8000-000000000011",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "header",
+      data: { text: "Selected work" },
+    },
+  ],
+  theme: {
+    presetId: "dusk",
+    mode: "visitor-system",
+    light: {
+      ...dusk.light,
+      backdrop: { kind: "solid", color: "#f0eff8" },
+    },
+    dark: {
+      ...dusk.dark,
+      backdrop: { kind: "solid", color: "#0f0b1f" },
+    },
+  },
+  scene: { timing: "visitor-local" },
+};
+
+const sceneSnapshot: PublicPageSnapshot = {
+  slug: "sunset",
+  revisionId: "01980200-0000-7000-8000-0000000000bb",
+  publishedAt: PAGE_NOW.toISOString(),
+  document: sceneDocument,
+};
+
+const snapshots: Record<string, PublicPageSnapshot> = {
+  asha: snapshot,
+  deva: devanagariSnapshot,
+  sunset: sceneSnapshot,
+};
+
 const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
 
 export function getStaticPaths() {
-  return [{ params: { slug: "asha" } }];
+  return ["asha", "deva", "sunset"].map((slug) => ({ params: { slug } }));
 }
 ---
 
 <ProfilePage
-  result={{ status: "ok", snapshot }}
+  result={{
+    status: "ok",
+    snapshot: snapshots[Astro.params.slug ?? "asha"] ?? snapshot,
+  }}
   apiOrigin={site.urls.api}
   nowMs={PAGE_NOW.getTime()}
 >

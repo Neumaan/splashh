@@ -21,9 +21,12 @@ import {
 import { pages } from "./pages";
 
 /**
- * Owner-scoped image assets (T06.11, D228/D238/D239). One upload is one asset;
- * reserved bytes and count are written at init before any upload access is
- * issued, and only a verified, re-encoded object becomes `ready`.
+ * Owner-scoped image and font assets (T06.11, D228/D238/D239; fonts T08.03).
+ * One upload is one asset; reserved bytes and count are written at init before
+ * any upload access is issued, and only a verified, re-encoded object becomes
+ * `ready`. A font asset additionally requires its licence acknowledgement at
+ * reservation and records the sanitized rebuilt WOFF2 as its only deliverable
+ * (the original upload is never public).
  */
 export const mediaAssets = pgTable(
   "media_assets",
@@ -43,6 +46,13 @@ export const mediaAssets = pgTable(
     height: integer("height"),
     failureReason: text("failure_reason"),
     suggestedAlt: text("suggested_alt").notNull().default(""),
+    /** T08.03: the rebuilt sanitized WOFF2 deliverable; null unless a ready font. */
+    sanitizedKey: text("sanitized_key"),
+    sanitizedByteLength: integer("sanitized_byte_length"),
+    /** T08.03: when the creator attested holding the rights to a font upload. */
+    licenceAcknowledgedAt: timestamp("licence_acknowledged_at", {
+      withTimezone: true,
+    }),
     uploadKey: text("upload_key").notNull(),
     originalKey: text("original_key"),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
@@ -66,6 +76,18 @@ export const mediaAssets = pgTable(
     check(
       "media_assets_dimensions_positive",
       sql`(${table.width} is null or ${table.width} > 0) and (${table.height} is null or ${table.height} > 0)`,
+    ),
+    check(
+      "media_assets_sanitized_pair",
+      sql`(${table.sanitizedKey} is null) = (${table.sanitizedByteLength} is null)`,
+    ),
+    check(
+      "media_assets_sanitized_positive",
+      sql`${table.sanitizedKey} is null or ${table.sanitizedByteLength} > 0`,
+    ),
+    check(
+      "media_assets_font_licence_acknowledged",
+      sql`${table.kind} <> 'font' or ${table.licenceAcknowledgedAt} is not null`,
     ),
   ],
 );

@@ -11,6 +11,8 @@
  * remains release evidence, not a code claim.
  */
 
+import { curatedFontFamilyKeys, type CuratedFontFamilyKey } from "./fonts";
+
 /** How a page declares which appearance variant visitors get. */
 export const themeModes = [
   "fixed-light",
@@ -18,6 +20,35 @@ export const themeModes = [
   "visitor-system",
 ] as const;
 export type ThemeMode = (typeof themeModes)[number];
+
+/**
+ * How a scene decides its Day/Night phase (T08.02): a locked scene uses the
+ * creator-selected phase; a visitor-local scene follows the visitor's clock.
+ */
+export const sceneTimings = ["locked", "visitor-local"] as const;
+export type SceneTiming = (typeof sceneTimings)[number];
+
+/** The two scene phases; the Day phase renders the light-variant backdrop. */
+export const scenePhases = ["day", "night"] as const;
+export type ScenePhase = (typeof scenePhases)[number];
+
+const SCENE_DAY_START_HOUR = 6;
+const SCENE_DAY_END_HOUR_EXCLUSIVE = 18;
+
+/**
+ * Day is 06:00 inclusive to 18:00 exclusive in visitor-local time; other
+ * hours are Night. The boundary values are config so no app or the scene
+ * script's data attributes carry a literal hour.
+ */
+export const sceneDayStartHour = SCENE_DAY_START_HOUR;
+export const sceneDayEndHourExclusive = SCENE_DAY_END_HOUR_EXCLUSIVE;
+
+/** The visitor-local phase for one whole visitor-local hour. */
+export function scenePhaseForHour(hour: number): ScenePhase {
+  return hour >= SCENE_DAY_START_HOUR && hour < SCENE_DAY_END_HOUR_EXCLUSIVE
+    ? "day"
+    : "night";
+}
 
 const BODY_SIZE_SMALL = 14;
 const BODY_SIZE_DEFAULT = 16;
@@ -88,14 +119,16 @@ export const themeEntrances = ["none", "fade", "rise"] as const;
 export type ThemeEntrance = (typeof themeEntrances)[number];
 
 /**
- * The confirmed heading/body font choices. T08.01 ships the confirmed
- * defaults only (Bricolage Grotesque headings, DM Sans body); T08.03 extends
- * these lists with the complete font catalogue.
+ * The confirmed heading/body font choices: the six-family curated library
+ * (T08.03, CUS-03). Heading and body are two independent choices over the same
+ * catalogue; delivery availability, scripts and licence records live in
+ * `fonts.ts`, whose `delivered` flags publish review enforces (a family whose
+ * files have not shipped blocks Publish instead of being substituted).
  */
-export const themeHeadingFonts = ["bricolage-grotesque"] as const;
-export type ThemeHeadingFont = (typeof themeHeadingFonts)[number];
-export const themeBodyFonts = ["dm-sans"] as const;
-export type ThemeBodyFont = (typeof themeBodyFonts)[number];
+export const themeHeadingFonts = curatedFontFamilyKeys;
+export type ThemeHeadingFont = CuratedFontFamilyKey;
+export const themeBodyFonts = curatedFontFamilyKeys;
+export type ThemeBodyFont = CuratedFontFamilyKey;
 
 /** Supported backdrop kinds; blur, more patterns and multi-stop gradients stay deferred. */
 export const themeBackdropKinds = [

@@ -89,6 +89,9 @@ const PREVIEW_MESSAGE = {
   },
   now: "2026-12-19T00:00:00.000Z",
   width: "desktop",
+  // The draft carries no uploaded fonts, so the host would send no sources
+  // (T08.03): the strict preview protocol requires the field.
+  fonts: [],
   labels: PREVIEW_LABELS,
 };
 

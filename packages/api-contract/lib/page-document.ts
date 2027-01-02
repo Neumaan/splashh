@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import { musicShareUrlSchema, videoShareUrlSchema } from "./provider-embeds";
 import { isValidTimeZone } from "./schedule";
-import { themeCoreSchema, themeOverrideSchema } from "./theme";
+import { sceneSchema, themeCoreSchema, themeOverrideSchema } from "./theme";
 
 /**
  * The versioned page document contract (D233, D234, T06.01): a strict draft
@@ -1172,7 +1172,8 @@ function enforceDocumentByteCap(value: unknown, ctx: z.RefinementCtx): void {
  * fields may be missing and a section may hold no name or children, but a
  * present value must satisfy the publish field validators (D233). The theme
  * (T08.01) is optional and complete when present; an absent theme renders the
- * default preset.
+ * default preset. The scene (T08.02) is optional timing policy; an absent
+ * scene keeps the backdrop following the theme's appearance variant.
  */
 export const pageDocumentV1DraftSchema = z
   .strictObject({
@@ -1184,6 +1185,7 @@ export const pageDocumentV1DraftSchema = z
       .superRefine(checkDocumentItems)
       .optional(),
     theme: themeSchema.optional(),
+    scene: sceneSchema.optional(),
   })
   .superRefine(enforceDocumentByteCap);
 export type PageDocumentV1Draft = z.infer<typeof pageDocumentV1DraftSchema>;
@@ -1200,6 +1202,7 @@ export const pageDocumentV1PublishSchema = z.strictObject({
     .max(limits.blocksPerPage)
     .superRefine(checkDocumentItems),
   theme: themeSchema.optional(),
+  scene: sceneSchema.optional(),
 });
 export type PageDocumentV1Publish = z.infer<typeof pageDocumentV1PublishSchema>;
 

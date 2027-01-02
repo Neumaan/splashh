@@ -27,6 +27,8 @@ import {
 } from "@saas/db";
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import sharp from "sharp";
 import {
   afterAll,
@@ -78,6 +80,16 @@ function rpcJson(body: Record<string, unknown>): Record<string, unknown> {
 
 function rpcData(body: Record<string, unknown>): Record<string, unknown> {
   return rpcJson(body);
+}
+
+function assetIdsOf(body: Record<string, unknown>): readonly unknown[] {
+  const assets = rpcData(body)["assets"];
+  if (!Array.isArray(assets)) {
+    throw new Error("expected a media list to return assets");
+  }
+  return assets.map((asset) =>
+    typeof asset === "object" && asset !== null ? asset["id"] : undefined,
+  );
 }
 
 function rpcErrorCode(body: Record<string, unknown>): unknown {
@@ -519,6 +531,7 @@ describe("image media on Postgres 18", () => {
     expect(doubles.analytics.trackAssetUploaded).toHaveBeenCalledWith(
       userId,
       assetId,
+      "image",
     );
 
     const detail = await callMedia(doubles.app, cookie, "get", { assetId });
@@ -1431,6 +1444,7 @@ describe("image media on Postgres 18", () => {
     expect(expiredKeys).toStrictEqual({
       uploadKey: staleKey,
       originalKey: null,
+      sanitizedKey: null,
       variantKeys: [],
     });
 
@@ -1495,3 +1509,195 @@ async function hasActiveHold(
     );
   return holds.some((hold) => hold.releasedAt === null);
 }
+
+describe("font media on Postgres 18 (T08.03)", () => {
+  const FONT_FIXTURES = join(__dirname, "fixtures", "fonts");
+  const staticFontBytes = () =>
+    new Uint8Array(readFileSync(join(FONT_FIXTURES, "static-minimal.woff2")));
+  const ttfBytes = () =>
+    new Uint8Array(readFileSync(join(FONT_FIXTURES, "static-minimal.ttf")));
+
+  async function uploadReadyFont(
+    doubles: AppDoubles,
+    media: FakeMediaStore,
+    cookie: string,
+    options: {
+      readonly bytes?: Uint8Array;
+      readonly licenceAcknowledged?: boolean;
+    } = {},
+  ): Promise<{
+    readonly statusCode: number;
+    readonly body: Record<string, unknown>;
+  }> {
+    const bytes = options.bytes ?? staticFontBytes();
+    const payload: Record<string, unknown> = {
+      kind: "font",
+      filename: "Brand WOFF2.woff2",
+      contentType: "font/woff2",
+      byteLength: bytes.byteLength,
+      licenceAcknowledged: options.licenceAcknowledged ?? true,
+    };
+    const init = await callMedia(doubles.app, cookie, "initUpload", payload);
+    if (init.statusCode !== 200) {
+      return init;
+    }
+    const initData = rpcData(init.body);
+    const assetId = initData["assetId"];
+    const uploadKey = initData["uploadKey"];
+    if (typeof assetId !== "string" || typeof uploadKey !== "string") {
+      throw new Error("expected initUpload to return assetId and uploadKey");
+    }
+    media.objects.set(uploadKey, { bytes, contentType: "font/woff2" });
+    return callMedia(doubles.app, cookie, "confirmUpload", { assetId });
+  }
+
+  it("refuses a font reservation without the explicit licence acknowledgement", async () => {
+    const media = createFakeMediaStore();
+    const doubles = buildMediaApp(media);
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+
+    const refused = await callMedia(doubles.app, cookie, "initUpload", {
+      kind: "font",
+      filename: "Brand WOFF2.woff2",
+      contentType: "font/woff2",
+      byteLength: 512,
+      licenceAcknowledged: false,
+    });
+    // The contract's refinement refuses the reservation before any access is
+    // issued, with the acknowledgement named in the issue list.
+    expect(refused.statusCode).toBe(400);
+    const refusal = JSON.stringify(refused.body);
+    expect(refusal).toContain('"code":"BAD_REQUEST"');
+    expect(refusal).toContain(
+      "a font upload requires an explicit licence acknowledgement",
+    );
+  });
+
+  it("stores only the sanitized rebuild and records the acknowledgement", async () => {
+    const media = createFakeMediaStore();
+    const doubles = buildMediaApp(media);
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+    const userId = await userIdByEmail("asha@example.com");
+
+    const confirmed = await uploadReadyFont(doubles, media, cookie);
+    expect(confirmed.statusCode).toBe(200);
+    const asset = rpcData(confirmed.body);
+    const assetId = asset["id"];
+    if (typeof assetId !== "string") {
+      throw new Error("expected a confirmed asset id");
+    }
+    expect(asset["kind"]).toBe("font");
+    expect(asset["contentType"]).toBe("font/woff2");
+    expect(asset["width"]).toBeNull();
+    expect(asset["height"]).toBeNull();
+    const sanitizedByteLength = asset["sanitizedByteLength"];
+    expect(typeof sanitizedByteLength).toBe("number");
+    expect(sanitizedByteLength).toBe(asset["byteLength"]);
+
+    const row = await db
+      .select()
+      .from(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.id, assetId))
+      .limit(1);
+    const record = row[0];
+    expect(record?.kind).toBe("font");
+    expect(record?.licenceAcknowledgedAt).not.toBeNull();
+    expect(record?.sanitizedKey).toBe(`media/${userId}/${assetId}/font.woff2`);
+    expect(record?.originalKey).toBeNull();
+    expect(record?.sanitizedByteLength).toBe(sanitizedByteLength);
+
+    // The original upload is gone: only the sanitized deliverable is stored.
+    const sanitizedKey = record?.sanitizedKey ?? "";
+    expect(media.objects.has(`media/${userId}/${assetId}/upload`)).toBe(false);
+    const stored = media.objects.get(sanitizedKey);
+    expect(stored?.contentType).toBe("font/woff2");
+    expect(stored?.bytes.byteLength).toBe(sanitizedByteLength);
+    expect(doubles.analytics.trackAssetUploaded).toHaveBeenCalledWith(
+      userId,
+      assetId,
+      "font",
+    );
+  });
+
+  it("fails a confirmation whose bytes are not static WOFF2", async () => {
+    const media = createFakeMediaStore();
+    const doubles = buildMediaApp(media);
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+    const userId = await userIdByEmail("asha@example.com");
+
+    const confirmed = await uploadReadyFont(doubles, media, cookie, {
+      bytes: ttfBytes(),
+    });
+    expect(confirmed.statusCode).toBe(415);
+    expect(rpcErrorCode(confirmed.body)).toBe("UNSUPPORTED_MEDIA_TYPE");
+
+    const rows = await db
+      .select()
+      .from(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.userId, userId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe("failed");
+    expect(rows[0]?.failureReason).toBe("UNSUPPORTED_MEDIA_TYPE");
+    expect(rows[0]?.sanitizedKey).toBeNull();
+    // No deliverable object was ever stored for the failed font.
+    expect(
+      [...media.objects.keys()].some((key) => key.endsWith("font.woff2")),
+    ).toBe(false);
+  });
+
+  it("lists font assets under the fonts filter and previews the sanitized object", async () => {
+    const media = createFakeMediaStore();
+    const doubles = buildMediaApp(media);
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+    const font = await uploadReadyFont(doubles, media, cookie);
+    expect(font.statusCode).toBe(200);
+    const fontAssetId = rpcData(font.body)["id"];
+    const image = await uploadReadyAsset(doubles, media, cookie, {
+      filename: "Photo.png",
+    });
+    expect(typeof image["id"]).toBe("string");
+
+    const fontsList = await callMedia(doubles.app, cookie, "list", {
+      filter: "fonts",
+    });
+    expect(fontsList.statusCode).toBe(200);
+    expect(assetIdsOf(fontsList.body)).toStrictEqual([fontAssetId]);
+
+    const imagesList = await callMedia(doubles.app, cookie, "list", {
+      filter: "images",
+    });
+    expect(assetIdsOf(imagesList.body)).toHaveLength(1);
+
+    const preview = await callMedia(doubles.app, cookie, "previewAccess", {
+      assetId: fontAssetId,
+    });
+    expect(preview.statusCode).toBe(200);
+    const url = rpcData(preview.body)["url"];
+    expect(typeof url).toBe("string");
+    expect(String(url)).toContain("/font.woff2");
+  });
+
+  it("deletes a font asset together with its sanitized object", async () => {
+    const media = createFakeMediaStore();
+    const doubles = buildMediaApp(media);
+    const cookie = await signUpAndCookie(doubles.app, "asha@example.com");
+    const font = await uploadReadyFont(doubles, media, cookie);
+    const assetId = rpcData(font.body)["id"];
+    if (typeof assetId !== "string") {
+      throw new Error("expected a confirmed asset id");
+    }
+    expect(
+      [...media.objects.keys()].some((key) => key.endsWith("font.woff2")),
+    ).toBe(true);
+
+    const deleted = await callMedia(doubles.app, cookie, "delete", { assetId });
+    expect(deleted.statusCode).toBe(200);
+    expect(
+      [...media.objects.keys()].some((key) => key.endsWith("font.woff2")),
+    ).toBe(false);
+    expect(doubles.analytics.trackAssetDeleted).toHaveBeenCalledWith(
+      await userIdByEmail("asha@example.com"),
+      assetId,
+    );
+  });
+});
