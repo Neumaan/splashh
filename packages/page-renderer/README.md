@@ -28,7 +28,7 @@ Phosphor icon or ready thumbnail, Highlight, accessible web-only Open in new
 tab, linked images and inline links; Header with placement alignment;
 structured Text with nested lists; Divider; Image crop/focal point, caption,
 optional link and meaningful/decorative alt; Social icons with network glyphs
-and accessible labels), the visibility and next-transition handoff
+and accessible labels), the visibility and next-transition handoff with its T08.06 section extensions (joint ancestor-and-child visibility, the shared top-level pin budget, section-aware transitions), the section container markup with stable id anchors and the optional in-flow navigation
 (`renderableBlocks`, `visibleBlocks`, `nextVisibilityTransition`) and the
 scoped stylesheet.
 
@@ -135,3 +135,5 @@ that lead the render, D237) and reads no `process.env` or
 - `escapeHtmlText` and `escapeCssCustomPropertyValue` are the shared escaping
   helpers behind React text/style sinks; never render creator text as raw HTML
   or interpolate unvalidated CSS values.
+
+Section containers share the current theme, scene and uploaded-font renderer. Visible child blocks participate in stylesheet generation so per-block appearance rules apply inside sections.

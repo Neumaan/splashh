@@ -27,7 +27,7 @@ export type WebMessageKey = MessageKey<WebCatalog>;
 export type WebTranslator = Translator<WebCatalog>;
 
 const webSurface = createSurfaceI18n<WebCatalog>();
-const DEFAULT_WEB_TRANSLATOR: WebTranslator = createTranslator({
+export const DEFAULT_WEB_TRANSLATOR: WebTranslator = createTranslator({
   englishCatalog: enCatalog,
 });
 const WebTranslatorContext = createContext<WebTranslator | null>(null);

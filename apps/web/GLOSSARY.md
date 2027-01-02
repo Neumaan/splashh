@@ -88,3 +88,7 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 - Browser code. Never imports `@saas/db`, `@saas/auth`, `@saas/email`, `@saas/security`.
 - Talks to `apps/api` only through `@saas/api-contract`.
 - `noindex` on every route; this app is never a crawl target.
+
+| **Section panel (T08.06)** | The editor card managing named sections: add/rename/reorder, the in-flow navigation opt-in with its bounded label, grouping an ungrouped block into a section (confirming the pin clear for a pinned block) and moving children back out, and the typed-confirmation destructive delete offering Keep blocks. Every string comes from the `editor.sections` catalog and every bound from `@saas/config/sections`. |
+
+| **Section and appearance workspace** | The single editor workspace keeps the section-management surface alongside the theme, scene and uploaded-font design controls. |

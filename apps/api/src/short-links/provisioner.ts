@@ -2,6 +2,7 @@ import {
   linkBlockHandoff,
   type BlockPublish,
   type PageDocumentV1Publish,
+  type SectionPublish,
 } from "@saas/api-contract";
 import {
   syncPublishedShortLinks,
@@ -21,34 +22,71 @@ import type {
  * direct and only web links enter the redirect namespace. Hidden or expired
  * blocks keep their reserved code/row but are disabled; future scheduled
  * blocks stay enabled because they can appear without another publication.
+ * A block inside a section inherits the ancestor's visibility (T08.06): a
+ * hidden or expired section disables its children's short URLs too.
  */
 export function publishedShortLinks(
   document: PageDocumentV1Publish,
   now: Date,
 ): PublishedShortLinkInput[] {
   const links: PublishedShortLinkInput[] = [];
-  for (const block of document.blocks) {
-    if (block.type !== "link") {
+  for (const item of document.blocks) {
+    if (item.type === "section") {
+      collectSectionLinks(links, item, now);
       continue;
     }
-    const handoff = linkBlockHandoff(block);
-    if (handoff.kind !== "web") {
+    if (item.type !== "link") {
       continue;
     }
-    links.push({
-      blockId: block.id,
-      targetUrl: handoff.destination,
-      enabled: blockIsEnabled(block, now),
-    });
+    pushLink(links, item, now, true);
   }
   return links;
 }
 
+function collectSectionLinks(
+  links: PublishedShortLinkInput[],
+  section: SectionPublish,
+  now: Date,
+): void {
+  const sectionEnabled = itemEnabled(section, now);
+  for (const child of section.blocks) {
+    if (child.type !== "link") {
+      continue;
+    }
+    pushLink(links, child, now, sectionEnabled);
+  }
+}
+
+function pushLink(
+  links: PublishedShortLinkInput[],
+  block: Extract<BlockPublish, { type: "link" }>,
+  now: Date,
+  ancestorEnabled: boolean,
+): void {
+  const handoff = linkBlockHandoff(block);
+  if (handoff.kind !== "web") {
+    return;
+  }
+  links.push({
+    blockId: block.id,
+    targetUrl: handoff.destination,
+    enabled: ancestorEnabled && blockIsEnabled(block, now),
+  });
+}
+
 function blockIsEnabled(block: BlockPublish, now: Date): boolean {
-  if (block.visibility.hidden) {
+  return itemEnabled(block, now);
+}
+
+/** Shared enabled predicate over any top-level item's visibility (T08.06). */
+function itemEnabled(
+  item: Pick<BlockPublish, "visibility">,
+  now: Date,
+): boolean {
+  if (item.visibility.hidden) {
     return false;
   }
-  const endsAt = block.visibility.endsAt;
+  const endsAt = item.visibility.endsAt;
   return endsAt === undefined || Date.parse(endsAt) > now.getTime();
 }
 

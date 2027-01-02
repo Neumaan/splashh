@@ -64,6 +64,7 @@ Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config v
 | **QR bounds** | `limits.qr`: maximum encoded payload (`2,048` bytes), maximum rendered output (`512 KiB`), filename cap (`128` characters), in-memory render-cache entries (`128`) and TTL (`3,600` s) (T07.07). |
 | **Public cache key** | The deploy-versioned profile cache key from `publicProfileCacheKey`: apex host plus `/@{slug}`, `?v=<deployId>`, then retained query parameters with normalized source/campaign tags (`src`, `fbclid`, `igsh`, `utm_*`) removed so tagged and untagged arrivals share HTML while the visitor URL keeps attribution (D134, T07.01, T07.07). |
 | **Verified-public permission** | The five-minute `publicPagePermission` decision in `public-cache.ts`: serving is allowed only while the configured 300-second verified ceiling minus inherited `Age` and elapsed time remains positive, with edge TTL bounded by the next visibility transition and denied decisions sending `no-store` (D134, T07.01). |
+| **Section policy** | `sections.ts` values (T08.06): the confirmed layout vocabulary (`list`, `grid`, `cards`, `carousel`, `banner` — T08.04 owns rendering the non-list kinds), the `list` default carried by every section's layout slot, the page-level `list` default governing ungrouped blocks, the 20-section cap, and the section name/navigation label bounds (both 60 characters, recorded as O-S8-07 until an owner ruling). |
 
 ## Boundaries
 
@@ -71,3 +72,5 @@ Live. The settled Spec 2 decisions D74–D118 and D156–D162, plus the config v
 - No Node-only APIs. The Workers build reads it too.
 - No build step (D8); consumers import the source.
 - Quotas and rate limits are distinct types. A quota is a plan entitlement; a rate limit is an abuse throttle. They do not share a table, a helper or a name.
+
+| **Section policy entry point** | `@saas/config/sections`, exported alongside theme and font policy for section-aware documents and rendering. |
