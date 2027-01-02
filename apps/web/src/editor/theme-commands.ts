@@ -2,7 +2,9 @@ import {
   themeOverrideSchema,
   type BlockType,
   type PageDocumentV1Draft,
+  type PageScene,
   type PageTheme,
+  type ThemeAppearanceValues,
   type ThemeOverride,
   type ThemeSnapshotDocument,
 } from "@saas/api-contract";
@@ -18,6 +20,12 @@ import { defaultPageTheme } from "@saas/page-renderer";
  * removes only its own level (CUS-01). The Flat look removes decorations
  * only, and the per-target matrix names which finite styling controls are
  * meaningful for each registered block type (T08.05, CUS-05).
+ *
+ * T08.02 adds the scene commands: the scene is page-level timing policy that
+ * overrides only which backdrop shows (the Day phase renders the light
+ * variant's backdrop, Night the dark variant's), so a preset application
+ * replaces the backdrop values while the scene keeps deciding when they
+ * switch (CUS-02).
  */
 
 /**
@@ -62,6 +70,52 @@ export const themeBlockStylingMatrix: Record<
 /** The theme a document without one renders with: the Peach starter. */
 export function documentTheme(document: PageDocumentV1Draft): PageTheme {
   return document.theme ?? defaultPageTheme();
+}
+
+/**
+ * One timing choice the scene control offers: `undefined` removes the scene
+ * so the backdrop follows the theme's appearance variant again; a locked or
+ * visitor-local choice creates or replaces the scene.
+ */
+export type SceneTimingChoice =
+  | { readonly timing: "locked"; readonly phase: "day" | "night" }
+  | { readonly timing: "visitor-local" }
+  | undefined;
+
+/** Sets (or removes) the page-level scene timing policy as one edit. */
+export function setSceneTiming(
+  document: PageDocumentV1Draft,
+  choice: SceneTimingChoice,
+): PageDocumentV1Draft {
+  if (choice === undefined) {
+    if (document.scene === undefined) {
+      return document;
+    }
+    const withoutScene = { ...document };
+    delete withoutScene.scene;
+    return withoutScene;
+  }
+  const scene: PageScene = choice;
+  return { ...document, scene };
+}
+
+/**
+ * Replaces one variant's backdrop (the Day phase reads the light variant,
+ * the Night phase the dark variant) as one undoable edit.
+ */
+export function setVariantBackdrop(
+  document: PageDocumentV1Draft,
+  variant: "light" | "dark",
+  backdrop: ThemeAppearanceValues["backdrop"],
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      [variant]: { ...theme[variant], backdrop },
+    },
+  };
 }
 
 function presetById(presetId: PageTheme["presetId"]) {
@@ -154,6 +208,42 @@ export function setPaletteRole(
       [variant]: {
         ...theme[variant],
         palette: { ...theme[variant].palette, [role]: color },
+      },
+    },
+  };
+}
+
+/**
+ * Sets the page's heading or body font selection (T08.03): a curated family
+ * clears any uploaded asset from the slot (the family keeps its own stack),
+ * while an uploaded sanitized font asset rides over the curated fallback.
+ */
+export function setThemeFont(
+  document: PageDocumentV1Draft,
+  slot: "heading" | "body",
+  selection:
+    | { readonly curated: PageTheme["light"]["typography"]["headingFont"] }
+    | { readonly assetId: string },
+): PageDocumentV1Draft {
+  const theme = documentTheme(document);
+  const fontKey = slot === "heading" ? "headingFont" : "bodyFont";
+  const assetKey =
+    slot === "heading" ? "headingFontAssetId" : "bodyFontAssetId";
+  const patch =
+    "curated" in selection
+      ? { [fontKey]: selection.curated, [assetKey]: undefined }
+      : { [assetKey]: selection.assetId };
+  return {
+    ...document,
+    theme: {
+      ...theme,
+      light: {
+        ...theme.light,
+        typography: { ...theme.light.typography, ...patch },
+      },
+      dark: {
+        ...theme.dark,
+        typography: { ...theme.dark.typography, ...patch },
       },
     },
   };
@@ -495,12 +585,14 @@ function resetTypeDefault(
 
 /**
  * Reset all appearance (CUS-01): the complete Peach starter theme with type
- * defaults and section/block overrides cleared. Content, membership,
- * visibility, schedule snapshots and live state are untouched because only
- * the theme field is replaced.
+ * defaults, section/block overrides and the scene cleared (T08.02). Content,
+ * membership, visibility, schedule snapshots and live state are untouched
+ * because only the theme and scene fields are replaced.
  */
 export function resetAllAppearance(
   document: PageDocumentV1Draft,
 ): PageDocumentV1Draft {
-  return { ...document, theme: defaultPageTheme() };
+  const withoutScene = { ...document };
+  delete withoutScene.scene;
+  return { ...withoutScene, theme: defaultPageTheme() };
 }

@@ -14,18 +14,22 @@
  */
 import type { PageDocumentV1Draft, SocialNetwork } from "@saas/api-contract";
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
-import type { RendererLabels } from "@saas/page-renderer";
+import { defaultPageTheme, type RendererLabels } from "@saas/page-renderer";
 import {
   act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { PreviewFrame } from "../src/editor/preview-frame";
+import type { FontSourceResolver } from "../src/editor/font-assets-port";
+import { parsePreviewMessage } from "../src/preview/preview-message";
+import type { PreviewFontSource } from "../src/preview/preview-protocol";
 import { WebI18nProvider } from "../src/lib/i18n";
 import {
   PREVIEW_ENTRY_PATH,
@@ -89,6 +93,30 @@ const SECOND_DRAFT: PageDocumentV1Draft = {
   blocks: [],
 };
 
+const FONT_ASSET_ID = "01950000-0000-7000-8000-0000000000f7";
+
+/** A draft whose theme rides an uploaded font over the curated stack (T08.03). */
+const FONT_DRAFT: PageDocumentV1Draft = {
+  ...DRAFT,
+  theme: {
+    ...defaultPageTheme(),
+    light: {
+      ...defaultPageTheme().light,
+      typography: {
+        ...defaultPageTheme().light.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+      },
+    },
+    dark: {
+      ...defaultPageTheme().dark,
+      typography: {
+        ...defaultPageTheme().dark.typography,
+        headingFontAssetId: FONT_ASSET_ID,
+      },
+    },
+  },
+};
+
 const NOW = new Date("2027-01-15T12:00:00Z");
 
 interface FrameHarnessProps {
@@ -96,6 +124,7 @@ interface FrameHarnessProps {
   readonly fullScreen: boolean;
   readonly onExitFullScreen: () => void;
   readonly onSelectProfile?: (() => void) | undefined;
+  readonly resolveFontSources?: FontSourceResolver | undefined;
 }
 
 function renderFrame({
@@ -103,6 +132,7 @@ function renderFrame({
   fullScreen,
   onExitFullScreen,
   onSelectProfile,
+  resolveFontSources,
 }: FrameHarnessProps) {
   return render(
     <WebI18nProvider>
@@ -114,6 +144,7 @@ function renderFrame({
         fullScreen={fullScreen}
         onExitFullScreen={onExitFullScreen}
         onSelectProfile={onSelectProfile}
+        resolveFontSources={resolveFontSources}
       />
     </WebI18nProvider>,
   );
@@ -182,6 +213,7 @@ describe("PreviewFrame — the sandboxed frame (D230)", () => {
         now: NOW,
         width: "phone",
         labels: LABELS,
+        fonts: [],
       },
       "*",
     );
@@ -214,6 +246,7 @@ describe("PreviewFrame — the sandboxed frame (D230)", () => {
         now: NOW,
         width: "phone",
         labels: LABELS,
+        fonts: [],
       },
       "*",
     );
@@ -242,6 +275,7 @@ describe("PreviewFrame — the sandboxed frame (D230)", () => {
         now: NOW,
         width: "phone",
         labels: LABELS,
+        fonts: [],
       },
       "*",
     );
@@ -337,6 +371,66 @@ describe("PreviewFrame — the sandboxed frame (D230)", () => {
       );
     });
     expect(onSelectProfile).not.toHaveBeenCalled();
+  });
+});
+
+/** The posted fonts of one call, read through the entry's own parser. */
+function postedFonts(
+  postMessage: MockInstance,
+  call: number,
+): readonly PreviewFontSource[] {
+  const message = parsePreviewMessage(postMessage.mock.calls[call]?.[0]);
+  return message === undefined ? [] : message.fonts;
+}
+
+describe("PreviewFrame — uploaded font sources (T08.03)", () => {
+  it("posts the draft before the font URL resolves, then reposts it with the source", async () => {
+    let resolveFonts: ((sources: PreviewFontSource[]) => void) | undefined;
+    const fontsReady = new Promise<PreviewFontSource[]>((resolve) => {
+      resolveFonts = resolve;
+    });
+    renderFrame({
+      document: FONT_DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+      resolveFontSources: () => fontsReady,
+    });
+    const postMessage = vi.spyOn(frameWindow(), "postMessage");
+    fireEvent.load(screen.getByTitle<HTMLIFrameElement>("Page preview"));
+    // The draft is never withheld while the owner-scoped URL resolves.
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postedFonts(postMessage, 0)).toStrictEqual([]);
+
+    await act(async () => {
+      resolveFonts?.([
+        { assetId: FONT_ASSET_ID, src: "https://preview.test/font.woff2" },
+      ]);
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(postMessage).toHaveBeenCalledTimes(2);
+    });
+    expect(postedFonts(postMessage, 1)).toStrictEqual([
+      { assetId: FONT_ASSET_ID, src: "https://preview.test/font.woff2" },
+    ]);
+  });
+
+  it("keeps the curated fallback when a font source cannot be resolved", async () => {
+    renderFrame({
+      document: FONT_DRAFT,
+      fullScreen: false,
+      onExitFullScreen: vi.fn(),
+      resolveFontSources: () => Promise.reject(new Error("signed URL refused")),
+    });
+    const postMessage = vi.spyOn(frameWindow(), "postMessage");
+    fireEvent.load(screen.getByTitle<HTMLIFrameElement>("Page preview"));
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postedFonts(postMessage, 0)).toStrictEqual([]);
+    // The rejected resolution must not crash the frame or post a broken source.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(postMessage).toHaveBeenCalledTimes(1);
   });
 });
 

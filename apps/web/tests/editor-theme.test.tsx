@@ -21,6 +21,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EditorWorkspace } from "../src/editor/editor-workspace";
+import type { FontAssetsPort } from "../src/editor/font-assets-port";
 import type { ThemeSnapshotsPort } from "../src/editor/theme-snapshots-port";
 import {
   readWorkingCopy,
@@ -190,6 +191,22 @@ function snapshotPortDouble(): {
 interface RenderOptions {
   readonly storage?: WorkingCopyStorage;
   readonly snapshotsPort?: ThemeSnapshotsPort;
+  readonly readyAssets?: readonly {
+    readonly id: string;
+    readonly label?: string | undefined;
+  }[];
+  readonly fontAssetsPort?: FontAssetsPort;
+}
+
+/** A font library double so panel tests never reach the real media RPC. */
+function fontAssetsPortDouble(
+  assets: readonly { assetId: string; filename: string }[] = [],
+): FontAssetsPort {
+  return {
+    list() {
+      return Promise.resolve(assets);
+    },
+  };
 }
 
 function renderWorkspace(options: RenderOptions = {}) {
@@ -213,6 +230,8 @@ function renderWorkspace(options: RenderOptions = {}) {
               themeSnapshotsPort={
                 options.snapshotsPort ?? snapshotPortDouble().port
               }
+              readyAssets={options.readyAssets}
+              fontAssetsPort={options.fontAssetsPort ?? fontAssetsPortDouble()}
             />
           </MemoryRouter>
         </DirtyWorkProvider>
@@ -604,5 +623,314 @@ describe("design panel - private theme snapshots (T08.01)", () => {
     expect(saved?.light.palette.page).toBe("#fbeee4");
     expect(saved?.dark.palette.page).toBe("#221410");
     expect(saved !== undefined && "overrides" in saved).toBe(false);
+  });
+});
+
+describe("design panel - scene timing (T08.02)", () => {
+  it("creates, replaces and removes the page-level scene", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+
+    await user.click(
+      screen.getByRole("button", { name: "Match visitor's time" }),
+    );
+    expect(storedDocument(storage)?.scene).toStrictEqual({
+      timing: "visitor-local",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Locked to Night" }));
+    expect(storedDocument(storage)?.scene).toStrictEqual({
+      timing: "locked",
+      phase: "night",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Follow theme" }));
+    expect(storedDocument(storage)?.scene).toBeUndefined();
+  });
+
+  it("keeps the scene while applying a preset, then clears it on reset all", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "Match visitor's time" }),
+    );
+    await applyPreset("Dusk");
+    expect(storedDocument(storage)?.scene).toStrictEqual({
+      timing: "visitor-local",
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Reset all appearance" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Reset appearance" }));
+    expect(storedDocument(storage)?.scene).toBeUndefined();
+  });
+});
+
+describe("design panel - backdrop editor (T08.02)", () => {
+  it("edits the day and night variant backdrops independently", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+    const editor = screen.getByTestId("backdrop-editor");
+
+    // The day slot starts at the Peach solid backdrop.
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop type"),
+      "gradient",
+    );
+    const angle = within(editor).getByLabelText("Gradient angle");
+    await user.clear(angle);
+    await user.type(angle, "300");
+    fireEvent.change(within(editor).getByLabelText("Gradient start"), {
+      target: { value: "#0d1017" },
+    });
+    fireEvent.change(within(editor).getByLabelText("Gradient end"), {
+      target: { value: "#10151d" },
+    });
+    expect(storedDocument(storage)?.theme?.light.backdrop).toStrictEqual({
+      kind: "gradient",
+      angle: 300,
+      from: "#0d1017",
+      to: "#10151d",
+    });
+
+    // The night slot is untouched by day edits.
+    expect(storedDocument(storage)?.theme?.dark.backdrop).toStrictEqual({
+      kind: "solid",
+      color: "#221410",
+    });
+
+    // Switching to the night slot edits the dark variant instead.
+    await user.click(within(editor).getByRole("button", { name: "Night" }));
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop type"),
+      "dot-grid",
+    );
+    fireEvent.change(within(editor).getByLabelText("Dot color"), {
+      target: { value: "#33453a" },
+    });
+    expect(storedDocument(storage)?.theme?.dark.backdrop).toStrictEqual({
+      kind: "dot-grid",
+      color: "#221410",
+      dotColor: "#33453a",
+    });
+  });
+
+  it("keeps invalid finite input out of the document", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+    const editor = screen.getByTestId("backdrop-editor");
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop type"),
+      "gradient",
+    );
+    const angle = within(editor).getByLabelText("Gradient angle");
+    await user.clear(angle);
+    await user.type(angle, "999");
+    // Incremental typing commits 9 and 99 on the way; the out-of-bounds 999
+    // is refused, so the stored angle is the last valid prefix.
+    expect(storedDocument(storage)?.theme?.light.backdrop).toStrictEqual({
+      kind: "gradient",
+      angle: 99,
+      from: "#fbeee4",
+      to: "#fbeee4",
+    });
+    await user.clear(angle);
+    await user.type(angle, "42");
+    expect(storedDocument(storage)?.theme?.light.backdrop).toStrictEqual({
+      kind: "gradient",
+      angle: 42,
+      from: "#fbeee4",
+      to: "#fbeee4",
+    });
+  });
+
+  it("stages an image backdrop from a ready asset with fit, focal point, fallback and overlay", async () => {
+    const { storage } = renderWorkspace({
+      readyAssets: [
+        { id: "01980300-0000-7000-8000-0000000000ff", label: "Studio wall" },
+      ],
+    });
+    await waitForReady();
+    const user = userEvent.setup();
+    const editor = screen.getByTestId("backdrop-editor");
+
+    // The kind switch alone changes nothing: an image backdrop needs its asset.
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop type"),
+      "gradient",
+    );
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop type"),
+      "image",
+    );
+    expect(storedDocument(storage)?.theme?.light.backdrop.kind).toBe(
+      "gradient",
+    );
+
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop image"),
+      "01980300-0000-7000-8000-0000000000ff",
+    );
+    await user.selectOptions(
+      within(editor).getByLabelText("Image fit"),
+      "contain",
+    );
+    const focalX = within(editor).getByLabelText("Focus point X (%)");
+    await user.clear(focalX);
+    await user.type(focalX, "25");
+    const focalY = within(editor).getByLabelText("Focus point Y (%)");
+    await user.clear(focalY);
+    await user.type(focalY, "80");
+    fireEvent.change(within(editor).getByLabelText("Overlay color"), {
+      target: { value: "#221410" },
+    });
+    const overlay = within(editor).getByLabelText("Overlay strength (%)");
+    await user.clear(overlay);
+    await user.type(overlay, "15");
+
+    expect(storedDocument(storage)?.theme?.light.backdrop).toStrictEqual({
+      kind: "image",
+      assetId: "01980300-0000-7000-8000-0000000000ff",
+      fit: "contain",
+      focalPoint: { x: 0.25, y: 0.8 },
+      fallbackColor: "#fbeee4",
+      overlayColor: "#221410",
+      overlayOpacityPercent: 15,
+    });
+  });
+
+  it("refuses overlay strengths outside the five-point steps", async () => {
+    const { storage } = renderWorkspace({
+      readyAssets: [{ id: "01980300-0000-7000-8000-0000000000ff" }],
+    });
+    await waitForReady();
+    const user = userEvent.setup();
+    const editor = screen.getByTestId("backdrop-editor");
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop type"),
+      "image",
+    );
+    await user.selectOptions(
+      within(editor).getByLabelText("Backdrop image"),
+      "01980300-0000-7000-8000-0000000000ff",
+    );
+    const overlay = within(editor).getByLabelText("Overlay strength (%)");
+    await user.clear(overlay);
+    await user.type(overlay, "12");
+    expect(storedDocument(storage)?.theme?.light.backdrop).toStrictEqual({
+      kind: "image",
+      assetId: "01980300-0000-7000-8000-0000000000ff",
+      fit: "cover",
+      fallbackColor: "#fbeee4",
+      overlayColor: "#fbeee4",
+      overlayOpacityPercent: 0,
+    });
+    await user.clear(overlay);
+    await user.type(overlay, "45");
+    expect(storedDocument(storage)?.theme?.light.backdrop).toStrictEqual({
+      kind: "image",
+      assetId: "01980300-0000-7000-8000-0000000000ff",
+      fit: "cover",
+      fallbackColor: "#fbeee4",
+      overlayColor: "#fbeee4",
+      overlayOpacityPercent: 45,
+    });
+  });
+});
+
+describe("design panel - fonts (T08.03)", () => {
+  it("lists the six curated families with undelivered ones disabled, not hidden", async () => {
+    renderWorkspace();
+    await waitForReady();
+    const fonts = screen.getByTestId("theme-fonts");
+    const heading = within(fonts).getByLabelText("Heading font", {
+      selector: "select",
+    });
+    const options = within(heading).getAllByRole("option");
+    // All six families stay visible; the four whose files have not shipped
+    // (O-S8-06) are offered disabled with the coming-soon label instead of
+    // silently substituting a delivered family.
+    expect(options.map((option) => option.textContent)).toStrictEqual([
+      "Bricolage Grotesque",
+      "DM Sans",
+      "Playfair Display (coming soon)",
+      "Lora (coming soon)",
+      "Space Mono (coming soon)",
+      "Noto Sans Devanagari (coming soon)",
+    ]);
+    const pending = [
+      "playfair-display",
+      "lora",
+      "space-mono",
+      "noto-sans-devanagari",
+    ];
+    for (const option of options) {
+      const key = option.getAttribute("value") ?? "";
+      if (pending.includes(key)) {
+        expect(
+          option,
+          `${key} must be disabled until its files ship`,
+        ).toBeDisabled();
+      } else {
+        expect(option, `${key} is delivered and selectable`).toBeEnabled();
+      }
+    }
+  });
+
+  it("selects the heading and body family on both variants as separate edits", async () => {
+    const { storage } = renderWorkspace();
+    await waitForReady();
+    const user = userEvent.setup();
+    const fonts = screen.getByTestId("theme-fonts");
+    await user.selectOptions(
+      within(fonts).getByLabelText("Heading font", { selector: "select" }),
+      "dm-sans",
+    );
+    const afterHeading = storedDocument(storage)?.theme;
+    expect(afterHeading?.light.typography.headingFont).toBe("dm-sans");
+    expect(afterHeading?.dark.typography.headingFont).toBe("dm-sans");
+    expect(afterHeading?.light.typography.bodyFont).toBe("dm-sans");
+
+    await user.selectOptions(
+      within(fonts).getByLabelText("Body font", { selector: "select" }),
+      "bricolage-grotesque",
+    );
+    const afterBody = storedDocument(storage)?.theme;
+    expect(afterBody?.light.typography.bodyFont).toBe("bricolage-grotesque");
+    expect(afterBody?.dark.typography.bodyFont).toBe("bricolage-grotesque");
+    expect(afterBody?.light.typography.headingFont).toBe("dm-sans");
+  });
+
+  it("stages an uploaded font over the curated fallback stack", async () => {
+    const uploadedAssetId = "01950000-0000-7000-8000-0000000000f7";
+    const { storage } = renderWorkspace({
+      fontAssetsPort: fontAssetsPortDouble([
+        { assetId: uploadedAssetId, filename: "grotesk-book.woff2" },
+      ]),
+    });
+    await waitForReady();
+    const user = userEvent.setup();
+    const fonts = screen.getByTestId("theme-fonts");
+    const heading = within(fonts).getByLabelText("Heading font", {
+      selector: "select",
+    });
+    await waitFor(() => {
+      expect(
+        within(heading).getByRole("option", {
+          name: "grotesk-book.woff2",
+        }),
+      ).toBeInTheDocument();
+    });
+    await user.selectOptions(heading, `asset:${uploadedAssetId}`);
+    const theme = storedDocument(storage)?.theme;
+    expect(theme?.light.typography.headingFontAssetId).toBe(uploadedAssetId);
+    expect(theme?.dark.typography.headingFontAssetId).toBe(uploadedAssetId);
+    // The uploaded face rides over the curated family, which stays the stack.
+    expect(theme?.light.typography.headingFont).toBe("bricolage-grotesque");
   });
 });

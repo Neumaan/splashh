@@ -7,6 +7,7 @@ import {
   type PublishReviewIssue,
 } from "@saas/api-contract";
 import * as jestDomMatchers from "@testing-library/jest-dom/matchers";
+import { defaultPageTheme } from "@saas/page-renderer";
 import {
   cleanup,
   render,
@@ -524,6 +525,54 @@ describe("PublishReviewPanel (T06.12)", () => {
         "The server check passed, but saved invalid input still blocks publishing.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("labels theme font delivery issues with their fields and reasons (T08.03)", () => {
+    const FONT_ASSET_ID = "01950700-0000-7000-8000-0000000000f7";
+    const starter = defaultPageTheme();
+    renderPanel({
+      document: {
+        schemaVersion: PAGE_DOCUMENT_SCHEMA_VERSION,
+        profile: { displayName: "Ada Lovelace" },
+        blocks: [],
+        theme: {
+          ...starter,
+          light: {
+            ...starter.light,
+            typography: {
+              ...starter.light.typography,
+              headingFont: "lora",
+              bodyFontAssetId: FONT_ASSET_ID,
+            },
+          },
+          dark: {
+            ...starter.dark,
+            typography: {
+              ...starter.dark.typography,
+              headingFont: "lora",
+              bodyFontAssetId: FONT_ASSET_ID,
+            },
+          },
+        },
+      },
+    });
+    const list = screen.getByRole("list");
+    const rows = within(list).getAllByRole("listitem");
+    // A pending family on each variant plus an uploaded font on each variant.
+    expect(rows).toHaveLength(4);
+    expect(within(list).getAllByText("Heading font")).toHaveLength(2);
+    expect(within(list).getAllByText("Body font")).toHaveLength(2);
+    expect(
+      within(list).getAllByText(
+        "This font family's self-hosted files are not shipped yet, so publishing with it is blocked rather than substituting another font.",
+      ),
+    ).toHaveLength(2);
+    expect(
+      within(list).getAllByText(
+        "Uploaded fonts can be used privately in the editor, but public pages cannot deliver them yet.",
+      ),
+    ).toHaveLength(2);
+    expect(within(list).getAllByText("Page document")).toHaveLength(4);
   });
 
   it("recovers to unavailable when the review port rejects", async () => {

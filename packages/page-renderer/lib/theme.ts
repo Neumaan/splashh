@@ -1,13 +1,16 @@
-import type {
-  BlockType,
-  PageTheme,
-  ThemeAppearanceValues,
-  ThemeOverride,
+import {
+  collectThemeFontSelections,
+  type BlockType,
+  type PageTheme,
+  type ThemeAppearanceValues,
+  type ThemeOverride,
+  type PageScene,
 } from "@saas/api-contract";
 import {
   defaultThemePreset,
   defaultThemePresetId,
   newPageThemeMode,
+  themeDotGridPattern,
 } from "@saas/config/themes";
 
 /**
@@ -29,6 +32,8 @@ import {
  */
 interface ThemeMediaSource {
   imageSource(assetId: string): { readonly src: string } | undefined;
+  /** Uploaded-font delivery (T08.03): a host that can load a sanitized font resolves its URL here. */
+  fontSource?(assetId: string): { readonly src: string } | undefined;
 }
 
 /** Which level won for one resolved property. */
@@ -251,9 +256,24 @@ const RADIUS_PX: Partial<Record<string, string>> = {
   rounded: "12px",
   pill: "9999px",
 };
+/**
+ * The curated families' CSS stacks (T08.03): each face names its shipped
+ * subset family first, then the curated Noto Sans Devanagari fallback so
+ * Devanagari text falls through to it, then the script-generic system
+ * fallback. A browser only fetches the subset files the rendered text
+ * actually resolves to, so a page loads only the families it uses.
+ */
 const FONT_STACKS: Partial<Record<string, string>> = {
-  "bricolage-grotesque": "var(--font-heading)",
-  "dm-sans": "var(--font-sans)",
+  "bricolage-grotesque":
+    '"Bricolage Grotesque Variable","Bricolage Grotesque","Noto Sans Devanagari",system-ui,sans-serif',
+  "dm-sans":
+    '"DM Sans Variable","DM Sans","Noto Sans Devanagari",system-ui,sans-serif',
+  "playfair-display":
+    '"Playfair Display Variable","Playfair Display","Noto Sans Devanagari",Georgia,serif',
+  lora: '"Lora Variable","Lora","Noto Sans Devanagari",Georgia,serif',
+  "space-mono": '"Space Mono","Noto Sans Devanagari",ui-monospace,monospace',
+  "noto-sans-devanagari":
+    '"Noto Sans Devanagari Variable","Noto Sans Devanagari",system-ui,sans-serif',
 };
 
 /** A URL safe to embed in a CSS `url()`: no quotes, parens or whitespace. */
@@ -286,6 +306,56 @@ function fontStackFor(key: string): string {
   return FONT_STACKS[key] ?? "var(--font-heading)";
 }
 
+/** A validated uuid's uploaded face rides the curated stack as its fallback. */
+const FONT_ASSET_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const FONT_ASSET_FAMILY_PREFIX = "spr-font-";
+
+function selectionStack(key: string, assetId: string | undefined): string {
+  const stack = fontStackFor(key);
+  if (assetId === undefined || !FONT_ASSET_ID_PATTERN.test(assetId)) {
+    return stack;
+  }
+  return `"${FONT_ASSET_FAMILY_PREFIX}${assetId}",${stack}`;
+}
+
+/**
+ * The @font-face rules for every uploaded font the theme references that the
+ * host media seam can load. The public host resolves nothing yet (public font
+ * delivery is the open O-S6-01 handoff and publish review blocks such themes),
+ * so the curated fallback stack renders instead.
+ */
+function fontFaceRules(
+  theme: PageTheme,
+  media: ThemeMediaSource | undefined,
+): readonly string[] {
+  if (media?.fontSource === undefined) {
+    return [];
+  }
+  const rules: string[] = [];
+  const seen = new Set<string>();
+  for (const selection of collectThemeFontSelections({ theme })) {
+    const assetId = selection.assetId;
+    if (
+      assetId === undefined ||
+      seen.has(assetId) ||
+      !FONT_ASSET_ID_PATTERN.test(assetId)
+    ) {
+      continue;
+    }
+    seen.add(assetId);
+    const source = media.fontSource(assetId);
+    const src = source === undefined ? undefined : safeCssUrl(source.src);
+    if (src === undefined) {
+      continue;
+    }
+    rules.push(
+      `@font-face{font-family:"${FONT_ASSET_FAMILY_PREFIX}${assetId}";src:url(${src}) format("woff2");font-display:swap}`,
+    );
+  }
+  return rules;
+}
+
 function radiusFor(corner: string): string {
   return RADIUS_PX[corner] ?? "9999px";
 }
@@ -314,6 +384,8 @@ function rgbaFromHex(hex: string, opacityPercent: number): string {
 }
 
 const FOCAL_POINT_CENTER = 0.5;
+/** A dot's radius is half its diameter, in whole pattern geometry. */
+const DOT_RADIUS_DIVISOR = 2;
 const GRADIENT_ANGLE_MAX_DEGREES = 359;
 const GRADIENT_ANGLE_MIN_DEGREES = 0;
 
@@ -323,8 +395,8 @@ function declarations(
 ): string {
   const parts: string[] = [
     ...colorDeclarations(values),
-    `--spr-theme-font-heading:${fontStackFor(values.typography.headingFont)}`,
-    `--spr-theme-font-body:${fontStackFor(values.typography.bodyFont)}`,
+    `--spr-theme-font-heading:${selectionStack(values.typography.headingFont, values.typography.headingFontAssetId)}`,
+    `--spr-theme-font-body:${selectionStack(values.typography.bodyFont, values.typography.bodyFontAssetId)}`,
     `--spr-theme-radius:${radiusFor(values.controls.corners)}`,
   ];
   const bodySize = safePx(values.typography.bodySize);
@@ -405,8 +477,13 @@ function dotGridBackdropDeclarations(
   const parts: string[] = [];
   const color = safeHexColor(backdrop.color);
   const dotColor = safeHexColor(backdrop.dotColor);
-  if (color !== undefined) {
-    parts.push(`--spr-theme-backdrop:${color}`);
+  if (color !== undefined && dotColor !== undefined) {
+    // The shared pattern geometry: one dot per tile, embedded in the layer so
+    // the complete background value rides a single variable.
+    const radiusPx = themeDotGridPattern.dotDiameterPx / DOT_RADIUS_DIVISOR;
+    parts.push(
+      `--spr-theme-backdrop:radial-gradient(circle,${dotColor} ${radiusPx}px,transparent ${radiusPx}px) 0 0/${themeDotGridPattern.gapPx}px ${themeDotGridPattern.gapPx}px,${color}`,
+    );
   }
   if (dotColor !== undefined) {
     parts.push(`--spr-theme-dot-color:${dotColor}`);
@@ -442,14 +519,19 @@ function imageBackdropDeclarations(
     Number.isInteger(backdrop.overlayOpacityPercent) &&
     backdrop.overlayOpacityPercent > 0
   ) {
-    layers.push(rgbaFromHex(overlay, backdrop.overlayOpacityPercent));
+    // A color alone is not a background layer: the overlay rides a
+    // same-color gradient above the image.
+    const overlayColor = rgbaFromHex(overlay, backdrop.overlayOpacityPercent);
+    layers.push(`linear-gradient(${overlayColor},${overlayColor})`);
   }
-  layers.push(`url(${src})`);
-  parts.push(`--spr-theme-backdrop:${layers.join(",")}`);
-  parts.push(
-    `background-size:${backdrop.fit === "contain" ? "contain" : "cover"}`,
+  layers.push(
+    `url(${src}) ${x}% ${y}%/${backdrop.fit === "contain" ? "contain" : "cover"}`,
   );
-  parts.push(`background-position:${x}% ${y}%`);
+  // The solid fallback is the final layer, so a failed image load shows it.
+  if (fallback !== undefined) {
+    layers.push(fallback);
+  }
+  parts.push(`--spr-theme-backdrop:${layers.join(",")}`);
   return parts;
 }
 
@@ -464,20 +546,22 @@ function blockDeclarations(
       parts.push(`--spr-theme-${role}:${values.palette[role]}`);
     }
   }
-  // Widened to strings: T08.03 adds font choices, so the comparison is
-  // meaningful even while a single choice ships.
-  const headingFont: string = values.typography.headingFont;
-  const pageHeadingFont: string = page.typography.headingFont;
-  if (headingFont !== pageHeadingFont) {
+  // Font selections compare as the curated key plus its optional uploaded
+  // asset, so an override that changes either emits its own declaration.
+  if (
+    values.typography.headingFont !== page.typography.headingFont ||
+    values.typography.headingFontAssetId !== page.typography.headingFontAssetId
+  ) {
     parts.push(
-      `--spr-theme-font-heading:${fontStackFor(values.typography.headingFont)}`,
+      `--spr-theme-font-heading:${selectionStack(values.typography.headingFont, values.typography.headingFontAssetId)}`,
     );
   }
-  const bodyFont: string = values.typography.bodyFont;
-  const pageBodyFont: string = page.typography.bodyFont;
-  if (bodyFont !== pageBodyFont) {
+  if (
+    values.typography.bodyFont !== page.typography.bodyFont ||
+    values.typography.bodyFontAssetId !== page.typography.bodyFontAssetId
+  ) {
     parts.push(
-      `--spr-theme-font-body:${fontStackFor(values.typography.bodyFont)}`,
+      `--spr-theme-font-body:${selectionStack(values.typography.bodyFont, values.typography.bodyFontAssetId)}`,
     );
   }
   if (values.typography.bodySize !== page.typography.bodySize) {
@@ -513,20 +597,25 @@ function blockRule(
 /**
  * Generates the scoped theme stylesheet: the base (light, or dark for
  * fixed-dark) page variables, the dark variant behind a
- * `prefers-color-scheme` media query for visitor-system mode, and per-block
- * override rules keyed by `data-spr-block-id`. Every value comes from the
- * validated theme document and the host media seam.
+ * `prefers-color-scheme` media query for visitor-system mode, per-block
+ * override rules keyed by `data-spr-block-id`, and — when the document
+ * declares a scene (T08.02) — the two phase rules that override only the
+ * backdrop, emitted after every other rule so a phase outranks the
+ * dark-variant backdrop. Every value comes from the validated theme
+ * document and the host media seam.
  */
 export function themeStylesheet(options: {
   readonly theme?: PageTheme | undefined;
   readonly media?: ThemeMediaSource | undefined;
   readonly blocks: readonly ThemeStyledBlock[];
+  readonly scene?: PageScene | undefined;
 }): string {
   const theme = options.theme ?? defaultPageTheme();
   const baseVariant: ThemeVariant =
     theme.mode === "fixed-dark" ? "dark" : "light";
   const pageBase = resolveThemeAppearance(theme, baseVariant).values;
   const rules: string[] = [
+    ...fontFaceRules(theme, options.media),
     `.spr-page{${declarations(pageBase, options.media)}}`,
   ];
   for (const block of options.blocks) {
@@ -554,5 +643,28 @@ export function themeStylesheet(options: {
     }
     rules.push(`@media (prefers-color-scheme: dark){${darkRules.join("")}}`);
   }
+  if (options.scene !== undefined) {
+    rules.push(...sceneRules(theme, options.media));
+  }
   return rules.join("");
+}
+
+/**
+ * The two scene phase rules (T08.02): the Day phase renders the light
+ * variant's backdrop, the Night phase the dark variant's. They override the
+ * backdrop only — the palette, typography and controls keep following the
+ * theme's appearance mode.
+ */
+function sceneRules(
+  theme: PageTheme,
+  media: ThemeMediaSource | undefined,
+): readonly string[] {
+  return (["day", "night"] as const).map((phase) => {
+    const variant: ThemeVariant = phase === "day" ? "light" : "dark";
+    const values = resolveThemeAppearance(theme, variant).values;
+    return `.spr-page[data-spr-scene="${phase}"]{${backdropDeclarations(
+      values.backdrop,
+      media,
+    ).join(";")}}`;
+  });
 }

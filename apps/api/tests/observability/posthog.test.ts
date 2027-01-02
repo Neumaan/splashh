@@ -29,7 +29,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
     tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
     tracker.trackPagePublished(USER_ID, PAGE_ID);
-    tracker.trackAssetUploaded(USER_ID, ASSET_ID);
+    tracker.trackAssetUploaded(USER_ID, ASSET_ID, "image");
     tracker.trackAssetDeleted(USER_ID, ASSET_ID);
     tracker.trackLinkSafetyBlocked(USER_ID, PAGE_ID, "malware");
     await tracker.shutdown();
@@ -51,7 +51,7 @@ describe("createPosthogTracker", () => {
     tracker.trackPageDeleted(USER_ID, PAGE_ID);
     tracker.trackPageDraftSaved(USER_ID, PAGE_ID);
     tracker.trackPagePublished(USER_ID, PAGE_ID);
-    tracker.trackAssetUploaded(USER_ID, ASSET_ID);
+    tracker.trackAssetUploaded(USER_ID, ASSET_ID, "image");
     tracker.trackAssetDeleted(USER_ID, ASSET_ID);
     tracker.trackLinkSafetyBlocked(USER_ID, PAGE_ID, "malware");
     await tracker.shutdown();

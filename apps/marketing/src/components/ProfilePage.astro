@@ -4,6 +4,7 @@ import { PageRenderer } from "@saas/page-renderer";
 
 import ProfileBeacon from "./ProfileBeacon.astro";
 import ReportControl from "./ReportControl.astro";
+import ScenePhase from "./ScenePhase.astro";
 import ProfileLayout from "../layouts/ProfileLayout.astro";
 import { formatDocumentTitle, marketingTranslator } from "../lib/i18n";
 import {
@@ -57,6 +58,9 @@ const notFound = result.status === "not-found";
       slug={result.snapshot.slug}
       maxSourceChars={profileBeaconMaxSourceChars}
     />
+    {result.snapshot.document.scene?.timing === "visitor-local" ? (
+      <ScenePhase />
+    ) : null}
     <script>
       import { installEmbedActivation } from "../lib/embed-activation";
 

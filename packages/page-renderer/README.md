@@ -16,7 +16,11 @@ document-carried theme and a host `registry`), the T08.01 theme resolution
 (`resolveThemeAppearance` with per-property provenance through theme → type
 defaults → section → block, `defaultPageTheme`, the validated-value
 `themeStylesheet` with visitor-system dark media queries and per-block override
-rules), the fixed
+rules), the T08.02 scene seam (the page-level `data-spr-scene` phase state with
+the declared Day window data attributes, the `scenePhase` render option a
+clock-aware host like the editor preview may pass, and the two phase rules
+`themeStylesheet` appends after every other rule so the Day/Night backdrop
+overrides only the backdrop, never the palette), the fixed
 `ProfileContent` (display name `h1`,
 media-seam avatar or initials, escaped plain-text bio and independent ordered
 profile links), the per-type `BlockContent` (Link blocks with a curated
