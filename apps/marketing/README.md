@@ -90,7 +90,9 @@ renderer's default block renderers and replaces Video/Music with fail-closed
 `EmbedActivationView` (`data-consent="denied"`, no iframe, canonical provider
 link) driven by `src/lib/embed-activation.ts`; production consent stays denied
 until O-S6-02. `src/lib/profile.ts` maps catalog labels (`profile.*` plus shared
-`embed.*`) and implements the header policy; the theme prop is the allowlisted
+`embed.*`, including the T08.04 carousel labels: the region name, Previous/Next
+and the position template whose `{position}`/`{count}` tokens the renderer
+substitutes) and implements the header policy; the theme prop is the allowlisted
 CSS-variable seam pending T08.01; T07.02 owns writing snapshots and purge
 orchestration.
 

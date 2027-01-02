@@ -1,6 +1,9 @@
 import { limits } from "@saas/config/limits";
 import { linkIconKeys } from "@saas/config/link-visuals";
 import {
+  bannerBlockKinds,
+  sectionColumnCounts,
+  sectionLayoutBlockKinds,
   sectionLayoutKinds,
   sectionNameMaxChars,
   sectionNavLabelMaxChars,
@@ -755,6 +758,25 @@ export const sectionLayoutSchema = z.enum(sectionLayoutKinds);
 export type SectionLayout = z.infer<typeof sectionLayoutSchema>;
 
 /**
+ * The per-section column slot for grid/cards (T08.04): two default, three
+ * maximum, read from `@saas/config/sections`. Only grid and cards carry it.
+ */
+const LAYOUTS_WITH_COLUMNS = ["grid", "cards"] as const;
+
+const COLUMN_COUNT_MIN = Math.min(
+  ...LAYOUTS_WITH_COLUMNS.map((layout) => sectionColumnCounts[layout].default),
+);
+const COLUMN_COUNT_MAX = Math.max(
+  ...LAYOUTS_WITH_COLUMNS.map((layout) => sectionColumnCounts[layout].max),
+);
+
+export const sectionColumnsSchema = z
+  .number()
+  .int()
+  .min(COLUMN_COUNT_MIN)
+  .max(COLUMN_COUNT_MAX);
+
+/**
  * The optional in-flow navigation entry (T08.06): present means the
  * creator-selected section appears in the page's navigation, and its label is
  * public content that exists even when the section has no visible heading.
@@ -765,36 +787,134 @@ export const sectionNavigationSchema = z.strictObject({
 export type SectionNavigation = z.infer<typeof sectionNavigationSchema>;
 
 /**
+ * T08.04 layout compatibility refinement shared by draft and publish: every
+ * present child must be one of the layout's accepted block kinds, a banner
+ * carries exactly one child, and the column slot rides only on grid and
+ * cards within the configured bounds. Refusal keeps the creator's content
+ * safe: the incompatible document never validates, so the editor's last
+ * valid copy is what stays saved (never deletion).
+ */
+function checkSectionLayout(
+  section: {
+    readonly layout?: SectionLayout | undefined;
+    readonly columns?: number | undefined;
+    readonly blocks?: readonly { readonly type: string }[] | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const layout = section.layout;
+  if (layout === undefined) {
+    checkNoStrayColumns(section.columns, ctx);
+    return;
+  }
+  checkNoStrayColumns(section.columns, ctx, layout);
+  checkChildrenCompatible(section.blocks ?? [], layout, ctx);
+}
+
+/** The column slot rides only on grid and cards (T08.04). */
+function checkNoStrayColumns(
+  columns: number | undefined,
+  ctx: z.RefinementCtx,
+  layout?: SectionLayout,
+): void {
+  const ridesOnLayout =
+    layout === undefined || layout === "grid" || layout === "cards";
+  if (columns !== undefined && !ridesOnLayout) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["columns"],
+      message: "columns ride only on the grid and cards layouts",
+    });
+  }
+}
+
+/**
+ * Every child must be one of the layout's accepted kinds, and a banner
+ * carries exactly one accepted child (T08.04).
+ */
+function checkChildrenCompatible(
+  children: readonly { readonly type: string }[],
+  layout: SectionLayout,
+  ctx: z.RefinementCtx,
+): void {
+  if (layout === "banner") {
+    checkBannerChild(children, ctx);
+    return;
+  }
+  const allowed = sectionLayoutBlockKinds[layout] as readonly string[];
+  for (const [index, child] of children.entries()) {
+    if (!allowed.includes(child.type)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["blocks", index, "type"],
+        message: `the ${layout} layout does not support ${child.type} blocks`,
+      });
+    }
+  }
+}
+
+/** A banner contains exactly one Image or Text block (T08.04). */
+function checkBannerChild(
+  children: readonly { readonly type: string }[],
+  ctx: z.RefinementCtx,
+): void {
+  if (children.length !== 1) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["blocks"],
+      message: "a banner contains exactly one block",
+    });
+    return;
+  }
+  const only = children[0]?.type ?? "";
+  if (!(bannerBlockKinds as readonly string[]).includes(only)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["blocks", 0, "type"],
+      message: "a banner contains one Image or Text block",
+    });
+  }
+}
+
+/**
  * The draft section: name and children may be missing while present values
  * still satisfy the publish validators (D233). Children are blocks only — one
  * level of sections, no nesting — and a child may never be pinned because the
  * three pins are a shared top-level budget (document-level refinement).
+ * The layout slot and column slot obey the T08.04 compatibility rules.
  */
-export const sectionDraftSchema = z.strictObject({
-  id: z.uuid(),
-  type: z.literal("section"),
-  name: z.string().trim().min(1).max(sectionNameMaxChars).optional(),
-  visibility: blockVisibilitySchema,
-  layout: sectionLayoutSchema.optional(),
-  navigation: sectionNavigationSchema.optional(),
-  blocks: z.array(blockDraftSchema).optional(),
-});
+export const sectionDraftSchema = z
+  .strictObject({
+    id: z.uuid(),
+    type: z.literal("section"),
+    name: z.string().trim().min(1).max(sectionNameMaxChars).optional(),
+    visibility: blockVisibilitySchema,
+    layout: sectionLayoutSchema.optional(),
+    columns: sectionColumnsSchema.optional(),
+    navigation: sectionNavigationSchema.optional(),
+    blocks: z.array(blockDraftSchema).optional(),
+  })
+  .superRefine(checkSectionLayout);
 export type SectionDraft = z.infer<typeof sectionDraftSchema>;
 
 /**
  * The publish section: a trimmed bounded name, the D237 visibility, the
  * optional layout slot and navigation entry, and at least one publish-complete
- * child block (an empty section is an unfinished draft state).
+ * child block (an empty section is an unfinished draft state). The layout
+ * slot and column slot obey the T08.04 compatibility rules.
  */
-export const sectionPublishSchema = z.strictObject({
-  id: z.uuid(),
-  type: z.literal("section"),
-  name: z.string().trim().min(1).max(sectionNameMaxChars),
-  visibility: blockVisibilitySchema,
-  layout: sectionLayoutSchema.optional(),
-  navigation: sectionNavigationSchema.optional(),
-  blocks: z.array(blockPublishSchema).min(1),
-});
+export const sectionPublishSchema = z
+  .strictObject({
+    id: z.uuid(),
+    type: z.literal("section"),
+    name: z.string().trim().min(1).max(sectionNameMaxChars),
+    visibility: blockVisibilitySchema,
+    layout: sectionLayoutSchema.optional(),
+    columns: sectionColumnsSchema.optional(),
+    navigation: sectionNavigationSchema.optional(),
+    blocks: z.array(blockPublishSchema).min(1),
+  })
+  .superRefine(checkSectionLayout);
 export type SectionPublish = z.infer<typeof sectionPublishSchema>;
 
 /** One document item's contribution to the shared section rules (T08.06). */
@@ -1050,9 +1170,10 @@ function enforceDocumentByteCap(value: unknown, ctx: z.RefinementCtx): void {
 /**
  * Strict v1 draft: `profile` and `blocks` may be missing, every block's data
  * fields may be missing and a section may hold no name or children, but a
- * present value must satisfy the publish field validators (D233).
- * The optional theme is complete when present; an absent theme renders the
- * default preset. The optional scene controls backdrop timing (T08.01–T08.02).
+ * present value must satisfy the publish field validators (D233). The theme
+ * (T08.01) is optional and complete when present; an absent theme renders the
+ * default preset. The scene (T08.02) is optional timing policy; an absent
+ * scene keeps the backdrop following the theme's appearance variant.
  */
 export const pageDocumentV1DraftSchema = z
   .strictObject({

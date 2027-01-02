@@ -32,5 +32,17 @@ export function buildRendererLabels(translator: WebTranslator): RendererLabels {
     },
     opensInNewTab: translator.format("editor.inspector.linkOpenInNewTabLabel"),
     selectProfile: translator.format("editor.profile.selectLabel"),
+    carouselGroup: translator.format("editor.preview.carouselGroup"),
+    carouselPrevious: translator.format("editor.preview.carouselPrevious"),
+    carouselNext: translator.format("editor.preview.carouselNext"),
+    // The position template crosses the sandbox boundary as a string; the
+    // renderer replaces the tokens with the slide's numbers (T08.04).
+    carouselPosition: translator.format("editor.preview.carouselPosition", {
+      position: POSITION_TOKEN,
+      count: COUNT_TOKEN,
+    }),
   };
 }
+
+const POSITION_TOKEN = "{position}";
+const COUNT_TOKEN = "{count}";

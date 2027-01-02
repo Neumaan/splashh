@@ -9,7 +9,7 @@ The pure rendering of one creator page: the `PageRenderer` props entry
 (profile `h1` + visible blocks in an `<ol>`), the fixed T06.13 profile region
 (`ProfileContent`: media-seam avatar or initials, redundant-alt-free avatar,
 escaped plain-text bio and independent ordered profile links, plus the
-editor-only opt-in `profileSelection` control), the section container markup with id-based stable anchors (`sectionAnchorId`), the confirmed-default `data-spr-layout` slot and the optional in-flow section navigation (T08.06), the per-type `BlockContent`
+editor-only opt-in `profileSelection` control), the section container markup with id-based stable anchors (`sectionAnchorId`), the `data-spr-layout`/`data-spr-columns` slots and the optional in-flow section navigation (T08.06), plus the T08.04 layout-kind rendering: grid/cards container-fitted column tracks (`fitSectionColumns`, `sectionColumnsWidth`, the config-derived 200 px minimum and gap), the single-child banner and the script-free CSS scroll-snap carousel with the keyboard-focusable track, named Previous/Next anchors and per-slide position information through the `RendererLabels` carousel fields, the per-type `BlockContent`
 (including the T06.05 Link visual/title, Highlight, web-only new-tab
 indication and linked image anchors, the T06.06 Header, Text, Divider,
 Image and Social icons output and the T06.07 Video/Music provider-specific
@@ -63,7 +63,10 @@ T08.02 adds the declared `data-spr-scene` phase, config-owned Day-window attribu
   T08.01 owns the schema. Hosts may register extra block renderers through the
   supplied `BlockRendererRegistry`, but never bypass renderer-level escaping or
   add client behaviour to this package.
+- **Layout kinds stay config-owned and script-free (T08.04).** Every layout rule reads `@saas/config/sections` (`sectionLayoutBlockKinds` compatibility, `sectionColumnCounts`, `sectionColumnMinimumPx`, `sectionColumnGapPx`) — never a local literal for a column bound, minimum track or gap. The carousel is CSS scroll-snap markup only: no JavaScript, no autoplay, no focus trap, no required dragging, and the scroll track stays keyboard-focusable so its scroll is reachable without a pointer. One saved reading order: the DOM order is the saved order for every kind, and no masonry or mobile reordering exists.
 - No build step and no `lib/` exports: `exports` points at root files only.
 - Finish without `pnpm verify` from the repository root.
 
 Section integration retains scene attributes and host-resolved uploaded-font rules. Include visible section children when generating per-block theme styles.
+
+Enabled Link/Image anchors and carousel controls explicitly use zero tabindex to preserve native DOM-order keyboard access on Windows WebKit; inert preview anchors remain outside navigation.

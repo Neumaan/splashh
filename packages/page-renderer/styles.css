@@ -509,54 +509,6 @@
   text-align: center;
 }
 
-.spr-section {
-  margin: 0;
-}
-
-.spr-section-blocks {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.spr-section:focus {
-  outline: none;
-}
-
-.spr-section:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.spr-section-nav {
-  margin-block-end: var(--space-lg);
-}
-
-.spr-section-nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  justify-content: center;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.spr-section-nav-link {
-  background: var(--color-card-quiet);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-pill);
-  color: var(--color-ink-2);
-  display: inline-flex;
-  font-size: var(--text-control);
-  min-height: var(--spacing-target-public);
-  padding: var(--space-sm) var(--space-lg);
-  text-decoration: none;
-}
-
 /*
  * T08.01 decorations: paper surface, tape and entrance effects are opt-in,
  * convey no information, never obscure content or controls, and reduced
@@ -646,4 +598,207 @@
     scroll-behavior: auto;
     transition-duration: 0.01ms;
   }
+}
+
+.spr-section {
+  margin: 0;
+}
+
+.spr-section-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/*
+ * T08.04 layout kinds. Every rule keys on the `data-spr-layout` attribute
+ * T08.06 emits, so no second markup seam exists. Grid and cards use
+ * `repeat(auto-fill, minmax())` tracks from the config-derived custom
+ * properties below (200 px minimum, the theme block gap), so the columns fit
+ * the actual container width: three 200 px tracks at the default 12 px gap
+ * need 624 px, a 560 px container fits two, and narrower containers shrink
+ * to one column. Cards adds the card surface to each item. Banner renders
+ * its single child full-width. The carousel is CSS scroll-snap only: no
+ * JavaScript, no autoplay, no focus trap, and dragging is never required
+ * because every slide stays in the tab order and the Previous/Next anchors
+ * scroll the track.
+ */
+.spr-section[data-spr-layout="grid"] .spr-section-blocks,
+.spr-section[data-spr-layout="cards"] .spr-section-blocks {
+  --spr-column-min: 200px;
+  --spr-column-gap: var(--spr-theme-block-gap, 12px);
+  display: grid;
+  gap: var(--spr-column-gap);
+  grid-template-columns: repeat(auto-fill, minmax(var(--spr-column-min), 1fr));
+}
+
+/* The requested column count caps the fitted tracks (T08.04): the grid
+ * never renders more columns than the creator chose, while the minimum
+ * keeps the tracks honest on narrow containers. */
+.spr-section[data-spr-layout="grid"][data-spr-columns="2"] .spr-section-blocks,
+.spr-section[data-spr-layout="cards"][data-spr-columns="2"]
+  .spr-section-blocks {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        var(--spr-column-min),
+        calc((100% - var(--spr-column-gap)) / 2 - var(--spr-column-gap) / 4)
+      ),
+      1fr
+    )
+  );
+  grid-auto-flow: row dense;
+  grid-auto-rows: min-content;
+  grid-auto-columns: unset;
+}
+
+.spr-section[data-spr-layout="grid"][data-spr-columns="3"] .spr-section-blocks,
+.spr-section[data-spr-layout="cards"][data-spr-columns="3"]
+  .spr-section-blocks {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        var(--spr-column-min),
+        calc((100% - 2 * var(--spr-column-gap)) / 3 - var(--spr-column-gap) / 6)
+      ),
+      1fr
+    )
+  );
+  grid-auto-flow: row dense;
+  grid-auto-rows: min-content;
+}
+
+/* Cards: every item carries the card surface and stays its own height —
+ * no masonry and no per-column equalisation. */
+.spr-section[data-spr-layout="cards"] .spr-section-blocks > .spr-block {
+  background: var(--spr-theme-surface, var(--color-card));
+  border: 1px solid var(--spr-theme-border, var(--color-line));
+  border-radius: var(--spr-theme-radius, var(--radius-md));
+  padding: var(--space-md);
+}
+
+/* Grid children stretch to the track edge so Link rows fill the column. */
+.spr-section[data-spr-layout="grid"] .spr-section-blocks > .spr-block {
+  margin: 0;
+}
+
+/* Banner: one full-width child, no column tracks at all. */
+.spr-section[data-spr-layout="banner"] .spr-section-blocks {
+  display: flex;
+  flex-direction: column;
+}
+
+.spr-section[data-spr-layout="banner"] .spr-section-blocks > .spr-block {
+  inline-size: 100%;
+}
+
+.spr-section:focus {
+  outline: none;
+}
+
+.spr-section:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * T08.04 carousel: a horizontal scroll-snap track. Slides keep the saved
+ * reading order (the DOM order is the saved order) and stay individually
+ * focusable so keyboard users reach every slide by tabbing — no focus trap,
+ * because the track never captures focus. The Previous/Next anchors are
+ * visible, named, keyboard-operable controls that scroll the track to the
+ * first/last slide; the browser's native scroll snapping does the rest.
+ */
+.spr-carousel-track {
+  display: flex;
+  gap: var(--spr-theme-block-gap, 12px);
+  list-style: none;
+  margin: 0;
+  overflow-x: auto;
+  padding: 0;
+  scroll-snap-type: x mandatory;
+  /* Vertical rhythm: the track scrolls horizontally, the page never does. */
+  overscroll-behavior-x: contain;
+}
+
+.spr-carousel-slide {
+  flex: 0 0 auto;
+  inline-size: 100%;
+  scroll-snap-align: center;
+  scroll-margin-inline: var(--space-sm);
+}
+
+.spr-carousel-controls {
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: center;
+  margin-block-start: var(--space-sm);
+}
+
+.spr-carousel-control {
+  align-items: center;
+  background: var(--spr-theme-surface, var(--color-card-quiet));
+  border: 1px solid var(--spr-theme-border, var(--color-line));
+  border-radius: var(--radius-pill);
+  color: var(--spr-theme-muted, var(--color-ink-2));
+  display: inline-flex;
+  font-size: var(--text-control);
+  min-height: var(--spacing-target-public);
+  padding: var(--space-sm) var(--space-lg);
+  text-decoration: none;
+}
+
+.spr-carousel-control:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* A phone-width track still shows whole slides, never clipped half-slides. */
+@media (max-width: 480px) {
+  .spr-carousel-slide {
+    inline-size: 100%;
+  }
+}
+
+.spr-section-nav {
+  margin-block-end: var(--space-lg);
+}
+
+.spr-section-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  justify-content: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.spr-section-nav-link {
+  background: var(--color-card-quiet);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-2);
+  display: inline-flex;
+  font-size: var(--text-control);
+  min-height: var(--spacing-target-public);
+  padding: var(--space-sm) var(--space-lg);
+  text-decoration: none;
+}
+
+/* The scrollable carousel track is keyboard-focusable (WCAG 2.1.1) so its
+ * scroll is reachable without dragging; the visible focus ring keeps it
+ * discoverable, and the whole region stays script-free (T08.04). */
+.spr-carousel-track:focus {
+  outline: none;
+}
+
+.spr-carousel-track:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }

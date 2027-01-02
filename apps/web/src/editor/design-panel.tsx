@@ -1863,12 +1863,25 @@ function ControlSelect<K extends ControlKey>({
       value={String(theme.light.controls[key])}
       onSelect={(next) =>
         onEdit(
-          setAppearanceControl(document, "controls", { [key]: next }),
+          setAppearanceControl(document, "controls", {
+            [key]: isNumericControlKey(key) ? Number.parseInt(next, 10) : next,
+          }),
           translator.format(labelKey),
         )
       }
     />
   );
+}
+
+/** The controls whose contract values are numbers, not finite words. */
+const NUMERIC_CONTROL_KEYS: readonly string[] = [
+  "buttonHeight",
+  "blockGap",
+  "contentWidth",
+];
+
+function isNumericControlKey(key: string): boolean {
+  return NUMERIC_CONTROL_KEYS.includes(key);
 }
 
 const OPT_INS = [

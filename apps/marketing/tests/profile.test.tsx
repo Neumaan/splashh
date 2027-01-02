@@ -186,6 +186,10 @@ describe("public profile renderer labels (catalog-owned)", () => {
       },
       opensInNewTab: "Opens in a new tab",
       selectProfile: "Select public profile",
+      carouselGroup: "Carousel",
+      carouselPrevious: "Previous",
+      carouselNext: "Next",
+      carouselPosition: "Item {position} of {count}",
     });
   });
 });

@@ -1,4 +1,11 @@
-import { defaultSectionLayout } from "@saas/config/sections";
+import {
+  defaultSectionLayout,
+  sectionColumnCounts,
+} from "@saas/config/sections";
+import {
+  sceneDayEndHourExclusive,
+  sceneDayStartHour,
+} from "@saas/config/themes";
 import type {
   BlockPublish,
   BlockType,
@@ -6,22 +13,10 @@ import type {
   PageTheme,
   SectionPublish,
 } from "@saas/api-contract";
-import {
-  sceneDayEndHourExclusive,
-  sceneDayStartHour,
-} from "@saas/config/themes";
-
-import type { ReactElement } from "react";
 
 import { BlockContent } from "./blocks.tsx";
 import { ProfileContent } from "./profile.tsx";
-import type {
-  BlockRendererRegistry,
-  LinkMode,
-  MediaPresentation,
-  PageRendererProps,
-  RendererLabels,
-} from "./props.ts";
+import type { PageRendererProps } from "./props.ts";
 import {
   defaultPageTheme,
   resolveThemeAppearance,
@@ -44,11 +39,7 @@ import {
  * inside the document: the renderer resolves it, emits the scoped
  * CSS-variable stylesheet and marks each block with its resolved appearance
  * classes, falling back to the default preset when the document carries no
- * theme. A scene (T08.02) overrides only the backdrop: the markup declares
- * the static phase — the locked phase, or the Day fallback for
- * visitor-local scenes until the first-party scene script resolves the
- * visitor clock — so cached HTML never depends on visitor time or
- * preferences.
+ * theme.
  */
 
 const ALIGNMENTS = {
@@ -98,8 +89,38 @@ export function sectionAnchorId(sectionId: string): string {
   return `spr-section-${sectionId}`;
 }
 
-function SectionItem({
-  section,
+/**
+ * T08.04: the column count a grid/cards section renders with. An absent slot
+ * means the configured default; the fit itself happens in the stylesheet's
+ * container queries, and the emitted attribute is the requested value the
+ * CSS clamps to what the actual container holds.
+ */
+function sectionColumnCount(section: SectionPublish): number | undefined {
+  if (section.layout !== "grid" && section.layout !== "cards") {
+    return undefined;
+  }
+  const bounds = sectionColumnCounts[section.layout];
+  return section.columns ?? bounds.default;
+}
+
+/**
+ * T08.04 carousel position information ("Item 2 of 4"): the host template's
+ * `{position}` and `{count}` tokens are replaced with the slide's 1-based
+ * position and the total, so the copy lives in the catalog and no number
+ * renders as a renderer literal.
+ */
+function carouselPositionLabel(
+  template: string,
+  position: number,
+  count: number,
+): string {
+  return template
+    .replaceAll("{position}", String(position))
+    .replaceAll("{count}", String(count));
+}
+
+function BlockItem({
+  block,
   links,
   media,
   labels,
@@ -107,7 +128,7 @@ function SectionItem({
   baseVariant,
   registry,
 }: {
-  readonly section: SectionPublish;
+  readonly block: RenderableItem;
   readonly links: NonNullable<PageRendererProps["links"]>;
   readonly media: PageRendererProps["media"];
   readonly labels: PageRendererProps["labels"];
@@ -115,27 +136,248 @@ function SectionItem({
   readonly baseVariant: "light" | "dark";
   readonly registry: PageRendererProps["registry"];
 }) {
+  if (block.type === "section") {
+    return null;
+  }
+  const appearance = resolveThemeAppearance(theme, baseVariant, {
+    blockType: block.type,
+    blockId: block.id,
+  });
+  const blockClass = [
+    "spr-block",
+    `spr-block-${block.type}`,
+    alignmentClassOf(block.placement.alignment),
+    SHADOW_CLASSES[appearance.values.controls.shadow],
+    ENTRANCE_CLASSES[appearance.values.controls.entrance],
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  return (
+    <li
+      className={blockClass}
+      {...(blockHasThemeOverride(theme, block.type, block.id)
+        ? { "data-spr-block-id": block.id }
+        : {})}
+    >
+      <BlockContent
+        block={block}
+        links={links}
+        media={media}
+        labels={labels}
+        theme={appearance}
+        registry={registry}
+      />
+    </li>
+  );
+}
+
+/**
+ * One block rendered inside a non-list layout (T08.04): the carousel slide
+ * is the list item, so the block itself must not be a second `<li>`.
+ */
+function InlineBlockItem({
+  block,
+  ...context
+}: {
+  readonly block: RenderableItem;
+} & SectionRenderContext) {
+  if (block.type === "section") {
+    return null;
+  }
+  const appearance = resolveThemeAppearance(
+    context.theme,
+    context.baseVariant,
+    {
+      blockType: block.type,
+      blockId: block.id,
+    },
+  );
+  const blockClass = [
+    "spr-block",
+    `spr-block-${block.type}`,
+    alignmentClassOf(block.placement.alignment),
+    SHADOW_CLASSES[appearance.values.controls.shadow],
+    ENTRANCE_CLASSES[appearance.values.controls.entrance],
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  return (
+    <div
+      className={blockClass}
+      {...(blockHasThemeOverride(context.theme, block.type, block.id)
+        ? { "data-spr-block-id": block.id }
+        : {})}
+    >
+      <BlockContent
+        block={block}
+        links={context.links}
+        media={context.media}
+        labels={context.labels}
+        theme={appearance}
+        registry={context.registry}
+      />
+    </div>
+  );
+}
+
+/** The render context every section child renders within (T08.04). */
+interface SectionRenderContext {
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}
+
+function SectionItem({
+  section,
+  labels,
+  ...context
+}: {
+  readonly section: SectionPublish;
+  readonly labels: NonNullable<PageRendererProps["labels"]>;
+} & SectionRenderContext) {
+  const layout = section.layout ?? defaultSectionLayout;
+  const columns = sectionColumnCount(section);
+  const sectionAttributes = {
+    "data-spr-layout": layout,
+    ...(columns === undefined ? {} : { "data-spr-columns": columns }),
+  };
+  const children = section.blocks.map((child) => (
+    <BlockItem key={child.id} block={child} labels={labels} {...context} />
+  ));
   return (
     <li
       className="spr-section"
       id={sectionAnchorId(section.id)}
-      data-spr-layout={section.layout ?? defaultSectionLayout}
+      {...sectionAttributes}
     >
-      <ol className="spr-section-blocks">
-        {section.blocks.map((child) => (
-          <ThemeAwareBlock
-            key={child.id}
-            block={child}
-            links={links}
-            media={media}
-            labels={labels}
-            theme={theme}
-            baseVariant={baseVariant}
-            registry={registry}
-          />
-        ))}
-      </ol>
+      {layout === "carousel" ? (
+        <CarouselViewport section={section} labels={labels} {...context} />
+      ) : (
+        <ol className="spr-section-blocks">{children}</ol>
+      )}
     </li>
+  );
+}
+
+/**
+ * The T08.04 carousel: a named CSS scroll-snap region whose slides stay in
+ * the saved reading order, with visible, keyboard-operable Previous/Next
+ * controls and per-slide position information. No JavaScript is required to
+ * operate it — the controls are plain anchors to slide ids, so the pager and
+ * the keyboard both scroll the same track — and there is no autoplay, no
+ * focus trap and no required dragging: every slide is reachable through the
+ * document's normal tab order.
+ */
+function CarouselViewport({
+  section,
+  labels,
+  ...context
+}: {
+  readonly section: SectionPublish;
+  readonly labels: NonNullable<PageRendererProps["labels"]>;
+} & SectionRenderContext) {
+  const count = section.blocks.length;
+  const slideId = (index: number): string =>
+    `spr-slide-${section.id}-${String(index + 1)}`;
+  return (
+    <div
+      className="spr-carousel"
+      role="group"
+      aria-label={labels.carouselGroup}
+    >
+      <CarouselSlides section={section} labels={labels} {...context} />
+      <CarouselControls
+        previous={{
+          label: labels.carouselPrevious,
+          href: `#${slideId(0)}`,
+        }}
+        next={{
+          label: labels.carouselNext,
+          href: `#${slideId(count - 1)}`,
+        }}
+        links={context.links}
+      />
+    </div>
+  );
+}
+
+/** The scroll-snap track: every slide in the saved order (T08.04). */
+function CarouselSlides({
+  section,
+  labels,
+  ...context
+}: {
+  readonly section: SectionPublish;
+  readonly labels: NonNullable<PageRendererProps["labels"]>;
+} & SectionRenderContext) {
+  const count = section.blocks.length;
+  const slideId = (index: number): string =>
+    `spr-slide-${section.id}-${String(index + 1)}`;
+  return (
+    <ol
+      className="spr-carousel-track"
+      aria-label={labels.carouselGroup}
+      tabIndex={0}
+    >
+      {section.blocks.map((child, index) => (
+        <CarouselSlide
+          key={child.id}
+          block={child}
+          slideId={slideId(index)}
+          positionLabel={carouselPositionLabel(
+            labels.carouselPosition,
+            index + 1,
+            count,
+          )}
+          labels={labels}
+          {...context}
+        />
+      ))}
+    </ol>
+  );
+}
+
+/** One slide: a list item carrying the position information (T08.04). */
+function CarouselSlide({
+  block,
+  slideId,
+  positionLabel,
+  ...context
+}: {
+  readonly block: RenderableItem;
+  readonly slideId: string;
+  readonly positionLabel: string;
+} & SectionRenderContext) {
+  return (
+    <li id={slideId} className="spr-carousel-slide" aria-label={positionLabel}>
+      <InlineBlockItem block={block} {...context} />
+    </li>
+  );
+}
+
+/** The visible, keyboard-operable Previous/Next anchors (T08.04). */
+function CarouselControls({
+  previous,
+  next,
+  links,
+}: {
+  readonly previous: { readonly label: string; readonly href: string };
+  readonly next: { readonly label: string; readonly href: string };
+  readonly links: NonNullable<PageRendererProps["links"]>;
+}) {
+  const inert = links === "enabled" ? { tabIndex: 0 } : { tabIndex: -1 };
+  return (
+    <div className="spr-carousel-controls">
+      <a className="spr-carousel-control" href={previous.href} {...inert}>
+        {previous.label}
+      </a>
+      <a className="spr-carousel-control" href={next.href} {...inert}>
+        {next.label}
+      </a>
+    </div>
   );
 }
 
@@ -171,7 +413,7 @@ function ItemContent({
     );
   }
   return (
-    <ThemeAwareBlock
+    <BlockItem
       block={item}
       links={links}
       media={media}
@@ -213,28 +455,6 @@ function SectionNavigation({
   );
 }
 
-function PageItems({
-  items,
-  ...props
-}: {
-  readonly items: readonly RenderableItem[];
-} & Omit<Parameters<typeof ItemContent>[0], "item">) {
-  const sections = items.filter(
-    (item): item is SectionPublish =>
-      item.type === "section" && item.navigation !== undefined,
-  );
-  return (
-    <>
-      <SectionNavigation sections={sections} links={props.links} />
-      <ol className="spr-blocks">
-        {items.map((item) => (
-          <ItemContent key={item.id} item={item} {...props} />
-        ))}
-      </ol>
-    </>
-  );
-}
-
 /**
  * Renders the document at `now`: the public display name as the `h1` (D234),
  * then the renderable, visible blocks. A draft without a display name renders
@@ -252,33 +472,15 @@ export function PageRenderer({
   registry,
   scenePhase,
 }: PageRendererProps) {
-  const items = visibleTopLevelItems(renderableItems(pageDocument.blocks), now);
-  const blocks = items.flatMap((item) =>
-    item.type === "section" ? item.blocks : [item],
-  );
-  const theme = pageDocument.theme ?? defaultPageTheme();
-  const scene = pageDocument.scene;
-  const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
-  const pageAppearance = resolveThemeAppearance(theme, baseVariant);
-  const controls = pageAppearance.values.controls;
-  const pageClass = pageClassNames(
-    width,
-    layout,
-    controls,
-    pageAppearance.values.surface,
-  );
+  const { items, navSections, theme, baseVariant, pageClass, style } =
+    pageRenderState(pageDocument, now, width, layout, media);
   return (
     <article
       className={pageClass}
       data-spr-mode={theme.mode}
-      {...sceneAttributes(scene, scenePhase)}
+      {...sceneAttributes(pageDocument.scene, scenePhase)}
     >
-      <PageThemeStyle
-        theme={theme}
-        media={media}
-        scene={scene}
-        blocks={blocks}
-      />
+      <style>{style}</style>
       <ProfileContent
         profile={pageDocument.profile}
         links={links}
@@ -286,13 +488,14 @@ export function PageRenderer({
         labels={labels}
         selection={profileSelection}
       />
-      <PageItems
+      <SectionNavigation sections={navSections} links={links} />
+      <ItemsList
         items={items}
-        theme={theme}
-        baseVariant={baseVariant}
         links={links}
         media={media}
         labels={labels}
+        theme={theme}
+        baseVariant={baseVariant}
         registry={registry}
       />
     </article>
@@ -300,57 +503,88 @@ export function PageRenderer({
 }
 
 /**
- * The declared static scene state (T08.02): a locked scene carries its
- * creator-selected phase; a visitor-local scene declares the Day fallback
- * that the scene script corrects from the visitor clock. A host may render
- * the current visitor-local phase (the editor preview passes the phase at
- * its render instant); the public host never does, so cached HTML stays
- * visitor-independent. The Day window hours ride the markup in config-owned
- * data attributes, the only inputs the dependency-free script may read.
+ * The renderer's derived state (T08.01/T08.02/T08.06): visible top-level
+ * items, the stylesheet's block list including section children, the
+ * navigation sections, the theme/base variant, the page classes and the
+ * generated stylesheet.
  */
-/** The generated scoped stylesheet for the rendered theme and scene. */
-function PageThemeStyle({
-  theme,
-  media,
-  scene,
-  blocks,
-}: {
+function pageRenderState(
+  document: PageRendererProps["document"],
+  now: Date | string,
+  width: "fluid" | "phone" | "desktop",
+  layout: "stack" | "split",
+  media: PageRendererProps["media"],
+): {
+  readonly items: readonly RenderableItem[];
+  readonly navSections: readonly SectionPublish[];
   readonly theme: PageTheme;
-  readonly media: MediaPresentation | undefined;
-  readonly scene: PageScene | undefined;
-  readonly blocks: readonly BlockPublish[];
-}): ReactElement {
-  return (
-    <style>
-      {themeStylesheet({
-        theme,
-        media,
-        blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
-        scene,
-      })}
-    </style>
+  readonly baseVariant: "light" | "dark";
+  readonly pageClass: string;
+  readonly style: string;
+} {
+  const items = visibleTopLevelItems(renderableItems(document.blocks), now);
+  // Every visible block including section children: the stylesheet's
+  // per-block override rules must cover a section child exactly like an
+  // ungrouped block (T08.06).
+  const blocks = items.flatMap((item): readonly BlockPublish[] =>
+    item.type === "section" ? item.blocks : [item],
   );
+  const theme = document.theme ?? defaultPageTheme();
+  const baseVariant = theme.mode === "fixed-dark" ? "dark" : "light";
+  const pageAppearance = resolveThemeAppearance(theme, baseVariant);
+  const pageClass = pageClassNames(
+    width,
+    layout,
+    pageAppearance.values.controls,
+    pageAppearance.values.surface,
+  );
+  const navSections = items.filter(
+    (item): item is SectionPublish =>
+      item.type === "section" && item.navigation !== undefined,
+  );
+  const style = themeStylesheet({
+    theme,
+    media,
+    blocks: blocks.map((block) => ({ id: block.id, type: block.type })),
+    scene: document.scene,
+  });
+  return { items, navSections, theme, baseVariant, pageClass, style };
 }
 
-function sceneAttributes(
-  scene: PageScene | undefined,
-  scenePhase: "day" | "night" | undefined,
-): Record<string, string> {
-  if (scene === undefined) {
-    return {};
-  }
-  const attributes: Record<string, string> = {
-    "data-spr-scene":
-      scene.timing === "locked"
-        ? (scene.phase ?? "day")
-        : (scenePhase ?? "day"),
-    "data-spr-scene-timing": scene.timing,
-  };
-  if (scene.timing === "visitor-local") {
-    attributes["data-spr-scene-day-start"] = String(sceneDayStartHour);
-    attributes["data-spr-scene-day-end"] = String(sceneDayEndHourExclusive);
-  }
-  return attributes;
+/** The visible top-level items in their saved order (T08.06). */
+function ItemsList({
+  items,
+  links,
+  media,
+  labels,
+  theme,
+  baseVariant,
+  registry,
+}: {
+  readonly items: readonly RenderableItem[];
+  readonly links: NonNullable<PageRendererProps["links"]>;
+  readonly media: PageRendererProps["media"];
+  readonly labels: PageRendererProps["labels"];
+  readonly theme: PageTheme;
+  readonly baseVariant: "light" | "dark";
+  readonly registry: PageRendererProps["registry"];
+}) {
+  return (
+    <ol className="spr-blocks">
+      {items.map((item) => (
+        <ItemContent
+          key={item.id}
+          item={item}
+          links={links}
+          media={media}
+          labels={labels}
+          theme={theme}
+          baseVariant={baseVariant}
+          registry={registry}
+        />
+      ))}
+    </ol>
+  );
 }
 
 function pageClassNames(
@@ -374,52 +608,32 @@ function pageClassNames(
     .join(" ");
 }
 
-/** One visible block with its resolved per-block theme classes and overrides. */
-function ThemeAwareBlock({
-  block,
-  theme,
-  baseVariant,
-  links,
-  media,
-  labels,
-  registry,
-}: {
-  readonly block: BlockPublish;
-  readonly theme: PageTheme;
-  readonly baseVariant: "light" | "dark";
-  readonly links: LinkMode;
-  readonly media: MediaPresentation | undefined;
-  readonly labels: RendererLabels;
-  readonly registry: BlockRendererRegistry | undefined;
-}) {
-  const appearance = resolveThemeAppearance(theme, baseVariant, {
-    blockType: block.type,
-    blockId: block.id,
-  });
-  const blockClass = [
-    "spr-block",
-    `spr-block-${block.type}`,
-    alignmentClassOf(block.placement.alignment),
-    SHADOW_CLASSES[appearance.values.controls.shadow],
-    ENTRANCE_CLASSES[appearance.values.controls.entrance],
-  ]
-    .filter((part) => part.length > 0)
-    .join(" ");
-  return (
-    <li
-      className={blockClass}
-      {...(blockHasThemeOverride(theme, block.type, block.id)
-        ? { "data-spr-block-id": block.id }
-        : {})}
-    >
-      <BlockContent
-        block={block}
-        links={links}
-        media={media}
-        labels={labels}
-        theme={appearance}
-        registry={registry}
-      />
-    </li>
-  );
+/**
+ * The declared static scene state (T08.02): a locked scene carries its
+ * creator-selected phase; a visitor-local scene declares the Day fallback
+ * that the scene script corrects from the visitor clock. A host may render
+ * the current visitor-local phase (the editor preview passes the phase at
+ * its render instant); the public host never does, so cached HTML stays
+ * visitor-independent. The Day window hours ride the markup in config-owned
+ * data attributes, the only inputs the dependency-free script may read.
+ */
+function sceneAttributes(
+  scene: PageScene | undefined,
+  scenePhase: "day" | "night" | undefined,
+): Record<string, string> {
+  if (scene === undefined) {
+    return {};
+  }
+  const attributes: Record<string, string> = {
+    "data-spr-scene":
+      scene.timing === "locked"
+        ? (scene.phase ?? "day")
+        : (scenePhase ?? "day"),
+    "data-spr-scene-timing": scene.timing,
+  };
+  if (scene.timing === "visitor-local") {
+    attributes["data-spr-scene-day-start"] = String(sceneDayStartHour);
+    attributes["data-spr-scene-day-end"] = String(sceneDayEndHourExclusive);
+  }
+  return attributes;
 }

@@ -182,11 +182,34 @@ describe("section items in the v1 document (T08.06)", () => {
   });
 
   it("accepts every configured layout kind and defaults to list", () => {
+    // T08.04 compatibility: the default child here is a divider, which only
+    // the list layout accepts, so non-list layouts pair with a link child and
+    // the banner with a single text child.
     for (const layout of sectionLayoutKinds) {
+      const children =
+        layout === "banner"
+          ? [
+              {
+                ...dividerBlock(BLOCK_ID_1),
+                type: "text",
+                data: {
+                  nodes: [
+                    {
+                      type: "paragraph",
+                      children: [{ type: "text", value: "Hi" }],
+                    },
+                  ],
+                },
+              },
+            ]
+          : layout === "list"
+            ? [dividerBlock(BLOCK_ID_1)]
+            : [linkPublishBlock(BLOCK_ID_1)];
       expect(
         pageDocumentV1PublishSchema.safeParse(
-          publishDocument([section({ layout })]),
+          publishDocument([section({ layout, blocks: children })]),
         ).success,
+        `publish accepts ${layout}`,
       ).toBe(true);
     }
     expect(

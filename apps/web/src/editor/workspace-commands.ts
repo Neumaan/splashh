@@ -20,6 +20,7 @@ import {
   removeBlock,
   renameSection,
   reorderBlock,
+  setSectionLayout,
   setSectionNavigation,
   updateBlockData,
   updateBlockVisibility,
@@ -31,6 +32,7 @@ import {
   sectionNameMaxChars,
   sectionNavLabelMaxChars,
   sectionsMax,
+  type SectionLayoutKind,
 } from "@saas/config/sections";
 import { getBlockRegistryEntry } from "./block-registry";
 import type { SocialItemDraft } from "./content-blocks";
@@ -133,6 +135,59 @@ export function setSectionNavigationCommand(
   return null;
 }
 
+/**
+ * Sets a section's layout kind and its grid/cards column count (T08.04).
+ * An incompatible switch is refused with the document unchanged — rejection,
+ * never content loss — and announced as such.
+ */
+export function setSectionLayoutCommand(
+  ctx: CommandContext,
+  sectionId: string,
+  layout: SectionLayoutKind | undefined,
+  columns?: number,
+): "incompatible" | "columns" | "not-found" | null {
+  if (ctx.readOnly) return null;
+  const result = setSectionLayout(
+    ctx.editor.pageState,
+    sectionId,
+    layout,
+    columns === undefined ? undefined : { columns },
+  );
+  if (!result.ok) {
+    if (result.reason === "incompatible-children") {
+      ctx.announce(
+        ctx.translator.format("editor.sections.layoutIncompatible", {
+          label: sectionNameOf(ctx, sectionId),
+        }),
+      );
+      return "incompatible";
+    }
+    if (result.reason === "columns") {
+      return "columns";
+    }
+    return "not-found";
+  }
+  ctx.editor.applyPageState(result.document);
+  const layoutLabel = layout
+    ? ctx.translator.format(SECTION_LAYOUT_LABEL_KEYS[layout])
+    : ctx.translator.format("editor.sections.layoutValueList");
+  ctx.announce(
+    ctx.translator.format("editor.sections.announcedLayout", {
+      label: sectionNameOf(ctx, sectionId),
+      layout: layoutLabel,
+    }),
+  );
+  return null;
+}
+
+const SECTION_LAYOUT_LABEL_KEYS = {
+  list: "editor.sections.layoutValueList",
+  grid: "editor.sections.layoutValueGrid",
+  cards: "editor.sections.layoutValueCards",
+  carousel: "editor.sections.layoutValueCarousel",
+  banner: "editor.sections.layoutValueBanner",
+} as const satisfies Record<SectionLayoutKind, string>;
+
 function sectionNameOf(ctx: CommandContext, sectionId: string): string {
   const item = (ctx.editor.pageState.blocks ?? []).find(
     (entry) => entry.type === "section" && entry.id === sectionId,
@@ -168,7 +223,7 @@ export function moveBlockIntoSectionCommand(
   blockId: string,
   sectionId: string,
   confirmPinClear: boolean,
-): "pin-clear-required" | "not-found" | "limit" | null {
+): "pin-clear-required" | "incompatible-child" | "not-found" | "limit" | null {
   if (ctx.readOnly) return null;
   const result = moveBlockIntoSection(
     ctx.editor.pageState,
@@ -182,6 +237,14 @@ export function moveBlockIntoSectionCommand(
     if (result.reason === "section-limit" || result.reason === "block-limit") {
       announceSectionLimit(ctx);
       return "limit";
+    }
+    if (result.reason === "incompatible-child") {
+      ctx.announce(
+        ctx.translator.format("editor.sections.moveInIncompatible", {
+          section: sectionNameOf(ctx, sectionId),
+        }),
+      );
+      return "incompatible-child";
     }
     return result.reason;
   }

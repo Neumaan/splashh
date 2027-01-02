@@ -165,5 +165,6 @@ Terms as they are used inside this app. The root `GLOSSARY-MAP.md` explains why 
 - `noindex` on every route; this app is never a crawl target.
 
 | **Section panel (T08.06)** | The editor card managing named sections: add/rename/reorder, the in-flow navigation opt-in with its bounded label, grouping an ungrouped block into a section (confirming the pin clear for a pinned block) and moving children back out, and the typed-confirmation destructive delete offering Keep blocks. Every string comes from the `editor.sections` catalog and every bound from `@saas/config/sections`. |
+| **Layout picker (T08.04)** | The per-section controls in the section panel: the layout-kind select enumerating `sectionLayoutKinds` and the grid/cards column select enumerating `sectionColumnCounts` from `@saas/config/sections`, applied through `setSectionLayoutCommand` as one undoable edit. An incompatible switch or an incompatible move into a non-list section is refused with the document unchanged and an inline localized notice — rejection, never content loss. |
 
-| **Section and appearance workspace** | The single editor workspace keeps the section-management surface alongside the theme, scene and uploaded-font design controls. |
+| Active catalog | The web message catalog consumed by implemented surfaces; retired custom-auth copy is omitted because Clerk owns those controls. |

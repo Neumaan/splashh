@@ -170,7 +170,11 @@
     "video": "Video",
     "music": "Music",
     "opensInNewTab": "Opens in a new tab",
-    "selectProfile": "Select public profile"
+    "selectProfile": "Select public profile",
+    "carouselGroup": "Carousel",
+    "carouselPrevious": "Previous",
+    "carouselNext": "Next",
+    "carouselPosition": "Item {position} of {count}"
   },
   "report": {
     "pageTitle": "Report this page",

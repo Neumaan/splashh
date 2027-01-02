@@ -48,6 +48,10 @@ const previewMessageSchema = z.object({
     embedTitles: labelRecordSchema,
     opensInNewTab: z.string(),
     selectProfile: z.string(),
+    carouselGroup: z.string(),
+    carouselPrevious: z.string(),
+    carouselNext: z.string(),
+    carouselPosition: z.string(),
   }),
 });
 
@@ -155,6 +159,10 @@ export function parsePreviewMessage(data: unknown): PreviewMessage | undefined {
       embedTitles,
       opensInNewTab: labels.opensInNewTab,
       selectProfile: labels.selectProfile,
+      carouselGroup: labels.carouselGroup,
+      carouselPrevious: labels.carouselPrevious,
+      carouselNext: labels.carouselNext,
+      carouselPosition: labels.carouselPosition,
     },
     fonts,
   };

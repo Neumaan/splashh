@@ -249,6 +249,14 @@ export const themeStarterControls: ThemeControlValues = {
   entrance: "none",
 };
 
+/**
+ * The starter's block gap in px, exported for the T08.04 column fit: three
+ * minimum 200 px tracks at this gap need 624 px of container, so the binding
+ * breakpoint follows the shared default rather than a second literal.
+ */
+export const defaultThemePresetBlockGap: ThemeBlockGap =
+  themeStarterControls.blockGap;
+
 export const themeStarterTypography: ThemeTypographyValues = {
   headingFont: "bricolage-grotesque",
   bodyFont: "dm-sans",

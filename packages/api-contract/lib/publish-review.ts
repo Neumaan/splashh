@@ -656,12 +656,12 @@ function isCuratedFontFamilyKey(key: string): key is CuratedFontFamilyKey {
 /**
  * Collects the media assets referenced by a draft document (T06.11, T06.12,
  * T06.13, T08.03): the page-profile avatar by `profile.avatarAssetId`, Image
- * placements by `data.assetId`, Link thumbnails by `data.thumbnailAssetId`,
+ * placements by `data.assetId` and Link thumbnails by `data.thumbnailAssetId`,
  * image backdrops by `theme.<variant>.backdrop.assetId` and uploaded fonts by
  * the theme's typography asset slots (variants, type defaults and
- * section/block overrides).
- * Accepts `unknown` so server review can still surface unready/unowned asset
- * issues on valid blocks even when another block or the profile fails
+ * section/block overrides), including blocks nested inside section containers
+ * (T08.06). Accepts `unknown` so server review can still surface unready/unowned
+ * asset issues on valid blocks even when another block or the profile fails
  * draft-schema validation; an unready or unowned avatar blocks Publish (D238).
  * Block references include children nested in section containers (T08.06).
  */
