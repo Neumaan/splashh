@@ -583,6 +583,9 @@
   position: relative;
 }
 
+/* T08.05: the tape sits behind the block background (negative z-index) so the
+ * decoration can never paint over content or controls — it only shows on the
+ * strip that protrudes past the block's top edge. */
 .spr-decoration-tape .spr-block::before {
   background: color-mix(
     in srgb,
@@ -597,7 +600,7 @@
   inset-inline-start: calc(50% - 28px);
   position: absolute;
   rotate: -2deg;
-  z-index: 0;
+  z-index: -1;
 }
 
 .spr-entrance-fade {

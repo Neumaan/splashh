@@ -11,7 +11,7 @@ import ProfilePage from "../../../../src/components/ProfilePage.astro";
 
 const PAGE_NOW = new Date("2026-12-23T10:00:00.000Z");
 
-const document: PageDocumentV1Publish = {
+const baseDocument: PageDocumentV1Publish = {
   schemaVersion: 1,
   profile: {
     displayName: "Asha <script>window.profileXss = 1</script>",
@@ -52,8 +52,70 @@ const document: PageDocumentV1Publish = {
   ],
 };
 
+/**
+ * T08.05 styled page: the combined paper/tape/hard-shadow treatment, a Rise
+ * entrance, a Link type default (outline) and one block override (square
+ * corners), so the public styling, reduced-motion and no-script contract is
+ * exercised on real rendered markup.
+ */
+const styledLinkId = "01980200-0000-7000-8000-000000000011";
+const sage = themePresets.find((preset) => preset.id === "sage");
+if (sage === undefined) {
+  throw new Error("sage preset missing");
+}
+const styledDocument: PageDocumentV1Publish = {
+  schemaVersion: 1,
+  profile: {
+    displayName: "Asha Studio",
+    bio: "Field recordings and quiet places.",
+  },
+  blocks: [
+    {
+      id: styledLinkId,
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "link",
+      data: {
+        title: "Latest album",
+        destination: "https://asha.example/album",
+      },
+    },
+    {
+      id: "01980200-0000-7000-8000-000000000012",
+      placement: {},
+      visibility: { hidden: false, pinned: false },
+      type: "header",
+      data: { text: "Selected work" },
+    },
+  ],
+  theme: {
+    presetId: "sage",
+    mode: "fixed-light",
+    light: {
+      ...sage.light,
+      surface: { paper: true, tape: true, hardShadow: true },
+      controls: { ...sage.light.controls, entrance: "rise" },
+    },
+    dark: {
+      ...sage.dark,
+      surface: { paper: true, tape: true, hardShadow: true },
+      controls: { ...sage.dark.controls, entrance: "rise" },
+    },
+    typeDefaults: { link: { controls: { linkStyle: "outline" } } },
+    overrides: {
+      blocks: {
+        [styledLinkId]: { controls: { corners: "square" } },
+      },
+    },
+  },
+};
+
+const document =
+  Astro.params.slug === "asha-styled" ? styledDocument : baseDocument;
+const slug = Astro.params.slug === "asha-styled" ? "asha-styled" : "asha";
+
 const snapshot: PublicPageSnapshot = {
-  slug: "asha",
+  slug,
   revisionId: "01980200-0000-7000-8000-0000000000aa",
   publishedAt: PAGE_NOW.toISOString(),
   document,
@@ -137,7 +199,9 @@ const snapshots: Record<string, PublicPageSnapshot> = {
 const csp = contentSecurityPolicy({ apiOrigin: site.urls.api });
 
 export function getStaticPaths() {
-  return ["asha", "deva", "sunset"].map((slug) => ({ params: { slug } }));
+  return ["asha", "asha-styled", "deva", "sunset"].map((routeSlug) => ({
+    params: { slug: routeSlug },
+  }));
 }
 ---
 
